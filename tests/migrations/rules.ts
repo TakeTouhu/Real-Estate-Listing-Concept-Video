@@ -40,7 +40,7 @@ export const judgedNames = (names: readonly string[]): string[] =>
 
 /** A dollar-quote tag follows identifier rules, so a letter may be any Unicode letter. */
 const DOLLAR_TAG = /\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$/uy;
-const isWord = (char: string | undefined): boolean => char !== undefined && /\w/.test(char);
+const isWord = (char: string | undefined): boolean => char !== undefined && /[\p{L}\p{N}_$]/u.test(char);
 
 /** Where the comment, quoted text or dollar-quoted body starting at `at` ends (exclusive), or -1 for none. */
 function quotedEnd(sql: string, at: number): number {

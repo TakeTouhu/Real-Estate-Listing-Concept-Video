@@ -134,6 +134,11 @@ describe("no explicit transaction", () => {
       { name: NEXT, rule: RULES.transaction },
     ]);
   });
+
+  it("reads $x$ after a non-ASCII identifier letter as part of the identifier, not a tag", () => {
+    const sql = 'ALTER TABLE "t" ADD COLUMN col\u00e9$x$ INT;\nCOMMIT;\nSELECT $x$ body $x$;';
+    expect(sqlFindings({ name: NEXT, sql })).toEqual([{ name: NEXT, rule: RULES.transaction }]);
+  });
 });
 
 describe("CONCURRENTLY alone in its file", () => {

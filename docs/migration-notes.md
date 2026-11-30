@@ -4058,7 +4058,7 @@ PGOPTIONS='-c default_transaction_read_only=on' psql -X -w -c '
 set -o pipefail
 pg_dump -w --schema-only --no-owner --no-privileges \
   --exclude-table=_prisma_migrations | grep -vE '^\\(un)?restrict ' \
-  > catalog.sql
+  > catalog.sql || { echo 'dump failed' >&2; exit 1; }
 ```
 
 **The catalog comparison** dumps the database that way and compares it
@@ -4100,14 +4100,14 @@ PT-8e), so the `indisvalid` query runs beside it.
 | `P3018` in a file with a `COMMIT` or `END` before later statements | Everything up to it stayed, the rest rolled back (`e4b-fail.txt`; tables checked, and `END` measured, in PT-8e). No merged migration has this shape, and the rules refuse it in a later one | The release stops. The catalog comparison shows what stayed; the case goes to the CTO and the owner, as the first row splits it. It is never finished by hand into a `resolve --applied` |
 | `P3018`, `25001` | `CONCURRENTLY` beside another statement (`x8-conc-two.txt`); the file rolled back whole (measured in PT-8e) | The rules forbid this file: ADR-0193's exception path, on the first row's condition |
 | `P3018` in a file holding one `CONCURRENTLY` statement | The build failed and left an INVALID index; after `resolve --rolled-back` the rerun failed with `42P07` "already exists" (measured in PT-8e, a unique index over duplicates, `23505`) | Find it read-only: `pg_index.indisvalid` false. `DROP INDEX CONCURRENTLY` on it is a manual production write (Records), done in either case. For a data refusal, the release then stops, as the first row says. For an SQL bug, once the replacing migration has merged through the exception path, `resolve --rolled-back` and run again |
-| `P3009` on the next run; the cut-off run printed no code (killed or timed out) or `P1017` (ended on the server); the row's `logs` NULL | Cut off mid-file. The server may have committed the file (`e9-*`, `x9-*`) or rolled it back (the `P1017` case, measured in PT-8e), and may still be running it | The killed-run check below, then `resolve`; never by `migrate diff` |
+| `P3009` on the next run; the cut-off run printed no code (killed or timed out) or `P1017` (ended on the server), not the "current transaction is aborted" error of the row above; the row's `logs` NULL | Cut off mid-file. The server may have committed the file (`e9-*`, `x9-*`) or rolled it back (the `P1017` case, measured in PT-8e), and may still be running it | The killed-run check below, then `resolve`; never by `migrate diff` |
 | `P3009`, the row's `logs` set | An earlier `P3018` | That row, as above |
 
 **The killed-run check.** First, read-only, the lock query above: as
-long as a session holds Prisma's advisory lock, the cut-off run's
-server session lives and may still commit the file. Until it returns
-no row, nothing is compared or resolved; a match made while such a
-session lives proves nothing. A comparison made right after the CLI
+long as any session holds or waits for Prisma's advisory lock, the
+cut-off run's server session may still live and commit the file.
+Until it returns no row, nothing is compared or resolved; a match made
+while such a session lives proves nothing. A comparison made right after the CLI
 was killed equalled "up to the one before", `resolve
 --rolled-back` followed, the session then committed the file, and the
 rerun failed with `P3018` `42P07` (measured in PT-8e). Ending such a
