@@ -3919,12 +3919,14 @@ of this file, the Roadmap, `infra/README.md`, `architecture.md`,
 deployed or pushed; no setting, route, image or dependency changes;
 still 9 checks. `production-mode` builds the migration image and runs
 it on its internal network against its PostgreSQL: the first run must
-apply as many migrations as the checkout holds, the second must find
-none pending, and `migrate status` must exit 0; each log is printed
-only once no value of the run is in it (`docs/api-changes-pt-8d.md`).
-The runner no longer migrates. A pull request whose image cannot
-migrate an empty PostgreSQL 16, or ships fewer or other migrations
-than the checkout, now fails `production-mode` too. **Rolling back** is
+find as many migrations as the checkout holds and apply each of them,
+the second must find none pending, and `migrate status` must exit 0;
+each log is printed only once no value of the run is in it
+(`docs/api-changes-pt-8d.md`). The runner no longer migrates. A pull
+request whose image cannot migrate an empty PostgreSQL 16, or ships a
+different number of migrations than the checkout, now fails
+`production-mode` too; only `migrate-image` compares the migrations
+themselves, by path and SHA-256. **Rolling back** is
 a revert, allowed because this PR adds no migration: it restores the
 runner step "Apply the migrations and make the bucket from the
 runner", the build step and `migrate.env` go from `ci.yml`, and

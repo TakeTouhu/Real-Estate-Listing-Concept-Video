@@ -1812,14 +1812,19 @@ network, read-only, with no capability, against its PostgreSQL 16,
 given only the web app's database address in a file of its own
 (`docs/api-changes-pt-8d.md`). The first run must print "`<N>`
 migrations found in prisma/migrations", N counted from the checkout,
-and "All migrations have been successfully applied."; the second "No
-pending migrations to apply."; `migrate status` must exit 0. Each log
-is printed only after it is checked for every value of the run. The
-runner keeps its database address for the browser's own reads and no
-longer migrates. Measured locally against the job's pinned
-PostgreSQL: the step passed, and failed on a flattened image, an image
-missing the newest migration, a listed host name and a stopped
-database. Still 9 checks.
+N "Applying migration" lines and "All migrations have been
+successfully applied."; the second "No pending migrations to apply.";
+`migrate status` must exit 0. Each log is printed only after it is
+checked for every value of the run. The runner keeps its database
+address for the browser's own reads and no longer migrates. Measured
+locally against the job's pinned PostgreSQL, with a rehearsal build of
+the image (a local base tag, the agent's CA in the build stage, no
+`apt-get` in the runtime stage; `/app/prisma` the same as the
+checkout's by path and SHA-256): the step passed, and failed on a
+flattened image, an image missing the newest migration, a database
+not empty, a listed host name, a missing image (Docker's reason
+printed) and a stopped database. The committed Dockerfile's first run
+in this job is the pull request's CI. Still 9 checks.
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

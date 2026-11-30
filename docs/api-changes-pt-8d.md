@@ -19,14 +19,17 @@ setting, image or migration changes.** What changes is the
   "Apply the migrations and make the bucket from the runner". It runs
   the image three times in the foreground, as `migrate`, on `rd11-int`
   alone, with `--read-only --cap-drop ALL --security-opt
-  no-new-privileges --env-file "$dir/migrate.env"`, and removes the
-  container with `docker rm` after each run. Each run's exit status is
-  kept, and its log is printed only once `grep -qFf "$dir/all-values"`
-  finds no value of this run in it:
+  no-new-privileges --env-file "$dir/migrate.env"`. Each run's exit
+  status is kept, and its log is printed only once `grep -qFf
+  "$dir/all-values"` finds no value of this run in it; a log that
+  holds one, or that `grep` cannot read, is withheld and fails the
+  step. The log is printed before the container is removed with
+  `docker rm`, so a run that never made its container still shows
+  Docker's reason:
   - the first, by default, must exit 0 and print "`<N>` migrations
     found in prisma/migrations", N being the number of migration
-    folders in the checkout, and "All migrations have been successfully
-    applied.";
+    folders in the checkout, exactly N "Applying migration" lines and
+    "All migrations have been successfully applied.";
   - the second, by default, must exit 0 and print "No pending
     migrations to apply.";
   - the third, `migrate status --schema /app/prisma/schema.prisma`,
@@ -64,7 +67,12 @@ That failure is intended; no name was changed to avoid it.
   the bucket, the web app), that nothing else migrates (the job runs
   `@app/database` only for `db:generate`), the two tags built, the
   migrate step word for word, and `migrate.env`'s line as `web.env`'s
-  own, compared by booleans so no address is ever printed.
+  own, compared by booleans so no address is ever printed. No other
+  step names one of the three logs or asks Docker for the `migrate`
+  container's log.
+- The step checks the number of migrations, not which ones: an image
+  with as many migrations as the checkout but other ones is caught by
+  `migrate-image`'s comparison by path and SHA-256.
 
 ## Not changed
 

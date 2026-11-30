@@ -1190,7 +1190,8 @@ jobs:
           dir="$RUNNER_TEMP/rd11"
           test -s "$dir/all-values"
           shown() {
-            if grep -qFf "$dir/all-values" "$dir/$1"; then echo "$1 holds a listed value: withheld" >&2; return 1; fi
+            found=0; grep -qFf "$dir/all-values" "$dir/$1" || found=$?
+            if [ "$found" -ne 1 ]; then echo "$1 holds a listed value or cannot be read: withheld" >&2; return 1; fi
             cat "$dir/$1"
           }
           count="$(find packages/database/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l)"
@@ -1199,18 +1200,19 @@ jobs:
             --env-file "$dir/migrate.env" vtavision-migrate:ci > "$dir/migrate.log" 2>&1
           code=$?
           set -e
-          docker rm migrate
           shown migrate.log
+          docker rm migrate
           test "$code" -eq 0
           grep -qxF "$count migrations found in prisma/migrations" "$dir/migrate.log"
+          test "$(grep -c '^Applying migration ' "$dir/migrate.log")" -eq "$count"
           grep -qxF 'All migrations have been successfully applied.' "$dir/migrate.log"
           set +e
           docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges \
             --env-file "$dir/migrate.env" vtavision-migrate:ci > "$dir/migrate-again.log" 2>&1
           code=$?
           set -e
-          docker rm migrate
           shown migrate-again.log
+          docker rm migrate
           test "$code" -eq 0
           grep -qxF 'No pending migrations to apply.' "$dir/migrate-again.log"
           set +e
@@ -1219,8 +1221,8 @@ jobs:
             > "$dir/migrate-status.log" 2>&1
           code=$?
           set -e
-          docker rm migrate
           shown migrate-status.log
+          docker rm migrate
           test "$code" -eq 0
 
       - name: Make the bucket

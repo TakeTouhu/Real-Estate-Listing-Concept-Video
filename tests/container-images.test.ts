@@ -1044,8 +1044,8 @@ describe("production-mode's migrations", () => {
         `--env-file "$dir/migrate.env" vtavision-migrate:ci ${rest}`,
       "code=$?",
       "set -e",
-      "docker rm migrate",
       `shown ${log}`,
+      "docker rm migrate",
       'test "$code" -eq 0',
     ];
     const [first = "", again = "", status = ""] = MIGRATE_RESTS;
@@ -1054,17 +1054,23 @@ describe("production-mode's migrations", () => {
       'dir="$RUNNER_TEMP/rd11"',
       'test -s "$dir/all-values"',
       "shown() {",
-      'if grep -qFf "$dir/all-values" "$dir/$1"; then echo "$1 holds a listed value: withheld" >&2; return 1; fi',
+      'found=0; grep -qFf "$dir/all-values" "$dir/$1" || found=$?',
+      'if [ "$found" -ne 1 ]; then echo "$1 holds a listed value or cannot be read: withheld" >&2; return 1; fi',
       'cat "$dir/$1"',
       "}",
       'count="$(find packages/database/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l)"',
       ...ran(first, "migrate.log"),
       'grep -qxF "$count migrations found in prisma/migrations" "$dir/migrate.log"',
+      `test "$(grep -c '^Applying migration ' "$dir/migrate.log")" -eq "$count"`,
       "grep -qxF 'All migrations have been successfully applied.' \"$dir/migrate.log\"",
       ...ran(again, "migrate-again.log"),
       "grep -qxF 'No pending migrations to apply.' \"$dir/migrate-again.log\"",
       ...ran(status, "migrate-status.log"),
     ]);
+    // Nothing else reads the image's logs: no other step names one, and none asks Docker for the container's own.
+    const others = job.steps.filter((s) => s.fields.get("name") !== APPLY);
+    const reads = /migrate(?:-again|-status)?\.log|\bdocker logs\b[^|;>]*\bmigrate\b/;
+    expect(others.flatMap((s) => commands(s.fields.get("run") ?? "")).filter((c) => reads.test(c))).toEqual([]);
   });
 });
 
