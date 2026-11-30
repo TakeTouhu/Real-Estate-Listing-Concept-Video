@@ -324,6 +324,19 @@ describe("append-only.sh", () => {
       expect(result.stdout).not.toContain("replaced");
     });
 
+    it("honours one new entry beside a standing entry for one folder: a second replacement, with its own ADR", () => {
+      const { t, adrs } = permit();
+      writeFileSync(join(adrs[0] ?? "", "0199-first.md"), "# ADR-0199\n");
+      writeFileSync(join(adrs[1] ?? "", "0199-first.md"), "# ADR-0199\n");
+      list(t.parent, `${NAME} 0199-first.md`);
+      list(t.head, `${NAME} 0199-first.md`, ENTRY);
+      replace(t.head);
+      const result = run(t, {}, adrs);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(`${NAME}: migration.sql replaced, as the allow-list's new entry and the new ADR`);
+      expect(result.stdout).toContain(ADR);
+    });
+
     it("matches a folder name as text, never as a pattern", () => {
       const { t, adrs } = permit();
       const dotted = "00000000000001_propertie.";

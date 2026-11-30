@@ -22,7 +22,8 @@ stored value, setting, image or migration changes.** Still 9 checks.
   ADR is in the head's folder and not in the parent's. For an honoured
   name only `migration.sql` may differ, and must; deleting, renaming,
   adding or removing a file is refused as before. A malformed line, an
-  unknown folder, a folder named twice (neither entry is honoured), or
+  unknown folder, a folder named on two new entries (neither is
+  honoured; a standing entry beside one new entry does not count), or
   an ADR that is missing, old, a link or empty is a fault. Folder names
   are compared as text, never as patterns. Without the ADR folders
   nothing is honoured. Every other name is judged as before. It prints

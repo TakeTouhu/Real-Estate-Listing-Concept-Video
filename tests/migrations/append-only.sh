@@ -16,9 +16,10 @@
 # folder> <ADR file name>", '#' comments and blank lines aside. An entry is honoured only when the parent's list lacks
 # that line, the parent holds the folder, and the ADR is in <head ADR dir> but not in <parent ADR dir> (docs/decisions
 # of each); then only that folder's migration.sql may differ, and must. Without the ADR dirs nothing is honoured. A
-# malformed line, a name on it twice, an ADR that is a link or empty, or a new entry that fails one of these, is a
-# fault. Names are compared as text, never as patterns. Whether the migration ever finished on a shared or production
-# database, and what the ADR says, are for its reviewers: this script sees no database and judges no ADR's content.
+# malformed line, a name on two new entries (neither is honoured), an ADR that is a link or empty, or a new entry
+# that fails one of these, is a fault. Names are compared as text, never as patterns. Whether the migration ever
+# finished on a shared or production database, and what the ADR says, are for its reviewers: this script sees no
+# database and judges no ADR's content.
 #
 # It prints each offending name with the rule it breaks and exits 1, or exits 0. It reads no setting and no database.
 set -euo pipefail
