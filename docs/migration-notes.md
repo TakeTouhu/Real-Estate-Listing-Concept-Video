@@ -3933,3 +3933,224 @@ runner", the build step and `migrate.env` go from `ci.yml`, and
 `container-images.test.ts` returns to PT-8c's text;
 `api-changes-pt-8d.md` and the PT-8d lines of this file, the Roadmap,
 `architecture.md`, the part 2 gap analysis and `TODO.md` go.
+
+## Running migrations in production, and fixing forward
+
+**Target procedure: not in force until PT-10/G1 provide the Job and G2
+the rollout.** No production database, migration job or deploy exists
+(ADR-0192 Decision 5). Each "Running" line is the intended design; the
+commands are rehearsed in CI from PT-8f. Only the rules for writing a
+migration are checked today, by `tests/migrations/rules.test.ts`, for
+every migration after `00000000000035_rate_limit_counters`. ADR-0193
+holds the rules. *Measured* below means a run on a throwaway
+PostgreSQL 16.15 with the repository's Prisma 5.22.0: in the PT-8
+research lab (`/mnt/project-files/cto/part2/pt8/lab`, outside the
+repository, cited by file name) or in PT-8e (its `pt8e/measured.md`
+there).
+
+**For any shared or production database, this section supersedes every
+earlier "Rolling back" instruction in this file that drops objects,
+deletes `_prisma_migrations` rows or reverts a merged migration.** Those
+notes stay as written, as history. A merged migration is undone by a
+new migration, never by a revert (ADR-0191 Decision 2).
+
+### Before a release
+
+- A merged migration is never edited, renamed or deleted (ADR-0191,
+  `append-only.sh`); Prisma itself would not notice (ADR-0191 Context).
+- Each migration's notes state, in a section naming its folder, `Safe
+  with the previous build: yes` or `no`:
+  - *yes* is an **expand** step: the build before it keeps working.
+    New tables, nullable columns, columns with a default, new indexes.
+    Code behind its schema tolerated a new table and column (measured
+    in the PT-8 plan with `lab/bin/probe.cjs`). **Adding an enum value
+    is an expand step**, safe with the previous build while no row
+    holds the value;
+  - *no* is a **contract** step: drops, renames, `NOT NULL` without a
+    default. It ships in a later release, once no previous revision
+    serves. The **first write of a new enum value** is a contract step
+    too: a client that does not know a value fails on reading it
+    (measured there with a pre-19 client and `VIEWER`), so the code
+    that writes it waits until no previous revision serves.
+- No explicit transaction: no `BEGIN`, `COMMIT` or other transaction
+  statement outside a dollar-quoted body. Prisma runs a file as one
+  implicit transaction; with a `COMMIT` inside, a later failure keeps
+  everything up to the `COMMIT` (measured in PT-8e). Migration 19 is the
+  historical exception.
+- `CONCURRENTLY` only alone in its file. Beside another statement it
+  fails with `P3018` and `25001` "CREATE INDEX CONCURRENTLY cannot run
+  inside a transaction block" (`x8-conc-two.txt`); alone it applies
+  (`x8-conc-alone.txt`).
+- A refusal of bad data is a fail-closed `DO … RAISE EXCEPTION` that
+  names the rows, as migration 9 does, never a silent rewrite.
+- A file that changes data says in its notes which read-only query
+  shows whether it ran: the catalog comparison below cannot see data.
+
+### Running (intended design)
+
+- The release's migration image runs `migrate deploy`, its default
+  command, once per release as one job, before the new web revision
+  takes traffic (ADR-0192 Decision 2).
+- Exit 0 lets the rollout go on. Any other exit stops it, and the
+  revision already serving keeps serving.
+- The retry count and task timeout are the owner's (T8(k)). The CTO
+  recommends to the owner a retry count of 0: a retry after a killed or
+  timed-out run meets `P3009`, not a recovery (`e9-next.txt`,
+  `x9-next.txt`). A timeout and a kill look the same: SIGTERM and
+  SIGKILL of the CLI both left `finished_at` and `logs` NULL (`x9-*`,
+  `e9-*`; SIGTERM again in PT-8e). No `lock_timeout` or
+  `statement_timeout` is set; they are the owner's (T8(g)).
+- Prisma's advisory lock is never turned off (ADR-0192 Decision 3).
+
+### The commands
+
+No address is ever on a command line (ADR-0191, `workflow.test.ts`).
+Prisma runs from the release's image and reads `DATABASE_URL` from an
+env file; `docker run` stands here for however PT-10's job runs it:
+
+```bash
+img() { docker run --rm --env-file migrate.env "$IMAGE" "$@"; }
+img migrate status --schema /app/prisma/schema.prisma
+img migrate resolve --applied "$NAME" --schema /app/prisma/schema.prisma
+img migrate resolve --rolled-back "$NAME" \
+  --schema /app/prisma/schema.prisma
+img migrate diff --from-schema-datasource /app/prisma/schema.prisma \
+  --to-schema-datamodel /app/prisma/schema.prisma --exit-code
+```
+
+The image has no psql or pg_dump. They run over the access path PT-10
+and G1 provide, whose holder the owner names (T15), from a checkout of
+the release's commit, reaching the server through libpq's environment
+(`PGHOST`, `PGUSER`, `PGDATABASE`, a password file), as `checksums.sh`
+does:
+
+```bash
+# the history, in a read-only transaction
+PGOPTIONS='-c default_transaction_read_only=on' psql -X -w -c '
+  SELECT migration_name, started_at, finished_at, rolled_back_at,
+         applied_steps_count, logs IS NULL AS logs_null
+  FROM _prisma_migrations ORDER BY started_at'
+# the checksums: every finished row against the release's files
+bash tests/migrations/checksums.sh packages/database/prisma/migrations
+# the catalog, without the history table and pg_dump's random lines
+pg_dump -w --schema-only --no-owner --no-privileges \
+  --exclude-table=_prisma_migrations | grep -vE '^\\(un)?restrict '
+```
+
+**The catalog comparison** dumps the database that way and compares it
+with the same dump of a scratch database on a throwaway PostgreSQL 16,
+never a production instance, built from the release's migrations up to
+a named file, as `upgrade.sh` builds its prefix. `--no-owner
+--no-privileges` matter across instances: two databases of one set,
+owned by two roles, differed in 162 `OWNER TO` lines without them and
+not at all with them (measured in PT-8e). `migrate diff` alone is never
+the comparison: it misses CHECK constraints and partial indexes
+(`x6-diff-after-drop.txt`, `x7-pgdump.diff`).
+
+### Triage after a non-zero exit
+
+1. Run nothing that writes until the row below says so.
+2. `migrate status`. Its exit 0 alone proves nothing: after a `resolve
+   --rolled-back` it printed "Database schema is up to date!" while the
+   next deploy failed again (`x3-status2.txt`, `x3-deploy3.txt`).
+3. Read the history. The row that matters is the newest one with
+   `finished_at` and `rolled_back_at` NULL; on it, `logs` set means the
+   file failed with an error, NULL means the run was cut off. A
+   finished row's `logs` is NULL too (measured in PT-8e).
+
+| Seen | Meaning (measured) | Do |
+| --- | --- | --- |
+| `P1001` | The server was not reached; nothing changed (`x5-p1001.txt`) | Fix the connection; run again |
+| `P1002`, advisory lock | Another run holds Prisma's lock; after 10 s this one stopped, having changed nothing (`e3-locked.txt`, `e3s-b.txt`) | Find the other run and let it end; run again. Never turn the lock off |
+| `P3018`, `logs` set, a file with no `COMMIT` or `CONCURRENTLY` | The file failed and rolled back whole (`e4-fail.txt`) | A data refusal (a `RAISE` as in 9, a constraint as in 34) **stops the release**: the data question goes to `TODO.md` and the owner. This procedure never says how to rewrite customer rows. An SQL bug takes ADR-0193's exception path; the file is never edited in place |
+| `P3018` in a file with `COMMIT` | Everything up to the `COMMIT` stayed, the rest rolled back (`e4b-fail.txt`; tables checked in PT-8e) | Only migration 19 can do this. The catalog comparison shows what stayed; finishing it by hand is a manual production write (Records), then `resolve --applied` |
+| `P3018`, `25001` | `CONCURRENTLY` beside another statement (`x8-conc-two.txt`); the file rolled back *(inference: one implicit transaction)* | The rules forbid this file: ADR-0193's exception path |
+| `P3018` in a file holding one `CONCURRENTLY` statement | The build failed and left an INVALID index; after `resolve --rolled-back` the rerun failed with `42P07` "already exists" (measured in PT-8e, a unique index over duplicates, `23505`) | Find it read-only: `pg_index.indisvalid` false. `DROP INDEX CONCURRENTLY` on it is a manual production write (Records). Its cause is a data refusal or an SQL bug, as above. Then `resolve --rolled-back` and run again |
+| `P3009`, the row's `logs` NULL | Killed or timed out mid-file. The server may have committed the file (`e9-*`, `x9-*`) or rolled it back (a server-side end gave `P1017`, measured in PT-8e) | The killed-run check below, then `resolve`; never by `migrate diff` |
+| `P3009`, the row's `logs` set | An earlier `P3018` | That row, as above |
+
+**The killed-run check.** Build two scratch databases from the
+release's set: one up to and including the killed file, one up to the
+file before it. Compare the database's catalog with each:
+
+- equal to "up to the killed file": `resolve --applied <name>`;
+- equal to "up to the one before": `resolve --rolled-back <name>`, then
+  run again;
+- equal to neither: stop; nothing is resolved, and it goes to the
+  owner.
+
+A file that changes data also needs the check its notes give, since
+the catalog cannot show data. The wrong choice is silent or fails
+later. `--rolled-back` on a file that committed reran it into `P3018`
+`42P07` (`e9b-wrong.txt`). `--applied` on a file that rolled back, one
+adding only a CHECK constraint, passed `migrate status`,
+`checksums.sh`, a redeploy and `migrate diff --exit-code`, with the
+constraint missing for good; only the catalog comparison saw it
+(measured in PT-8e).
+
+### After any fix
+
+All four, every time; none alone is proof:
+
+- `migrate status` exits 0;
+- `checksums.sh` exits 0 against the release's migrations;
+- the catalog comparison with a scratch database built from the
+  release's whole set finds no difference;
+- `migrate diff --from-schema-datasource … --to-schema-datamodel …
+  --exit-code` exits 0.
+
+### A bad migration that already applied
+
+- Never edit or delete it.
+- Write a new numbered migration that corrects it, named without the
+  banned words, through the normal pull request and CI.
+- Data it destroyed comes back only from a backup or point-in-time
+  copy restored into a scratch instance. Recovery targets are the
+  owner's (T4), the backup window and point-in-time retention too
+  (T13), and G1 tests a restore; none exists yet. Whether and how rows
+  are copied back is the owner's decision, and the copy is a manual
+  production write (Records).
+- Rolling the app back is allowed only when that migration's notes say
+  `Safe with the previous build: yes`.
+
+### A merged migration whose SQL is wrong
+
+If it never finished on any shared or production database, ADR-0193's
+exception path applies: a reviewed allow-list file in the repository
+names the migration and the new ADR that permits replacing it, and
+`append-only.sh` honours exactly those names. Both are built in PT-8f;
+until then, ADR-0191's rule holds: a new ADR and a guard change in the
+same pull request. If it finished anywhere, it is corrected by a new
+migration.
+
+### Records
+
+Every `resolve` and every manual SQL statement in production is a
+privileged action under `SaaSOperations.md`'s break-glass rule:
+explicit reason, highly restricted, fully audited, post-event review.
+How such an action is audited is not decided (`TODO.md`).
+
+### Who decides
+
+| Question | Who |
+| --- | --- |
+| The job's retry count and task timeout | The owner, T8(k); the CTO recommends a retry count of 0 |
+| `lock_timeout` and `statement_timeout` for migrations | The owner, T8(g) |
+| Who holds production database access | The owner, T15 |
+| Restoring destroyed data and copying it back | The owner, T4 and T13; G1 tests a restore |
+| A data refusal's data question | The owner, through `TODO.md` |
+| Replacing a merged migration that never finished | A new ADR, reviewed as any; the allow-list from PT-8f |
+
+## PT-8e — The forward-fix procedure, a target not in force
+
+**No migration** (ADR-0193); nothing deployed or pushed; no setting,
+route, image, CI step or dependency changes; still 9 checks. The
+section above writes the procedure as a target, and
+`tests/migrations/rules.ts` checks, offline, every migration after 35:
+no explicit transaction, `CONCURRENTLY` alone, and the "Safe with the
+previous build" line (`docs/api-changes-pt-8e.md`). No migration is
+after 35, so only its synthetic cases bite today. **Rolling back** is
+a revert, allowed because this PR adds no migration: the checker and
+its test go; ADR-0193, `api-changes-pt-8e.md` and the PT-8e lines of
+this file, `SaaSOperations.md`, the Roadmap, the part 2 gap analysis
+and `TODO.md` go.
