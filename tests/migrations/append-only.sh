@@ -16,8 +16,9 @@
 # folder> <ADR file name>", '#' comments and blank lines aside. An entry is honoured only when the parent's list lacks
 # that line, the parent holds the folder, and the ADR is in <head ADR dir> but not in <parent ADR dir> (docs/decisions
 # of each); then only that folder's migration.sql may differ, and must. Without the ADR dirs nothing is honoured. A
-# malformed line, or a new entry that fails one of these, is a fault. Whether the migration ever finished on a shared or
-# production database is for the ADR and its reviewers: this script sees no database.
+# malformed line, a name on it twice, an ADR that is a link or empty, or a new entry that fails one of these, is a
+# fault. Names are compared as text, never as patterns. Whether the migration ever finished on a shared or production
+# database, and what the ADR says, are for its reviewers: this script sees no database and judges no ADR's content.
 #
 # It prints each offending name with the rule it breaks and exits 1, or exits 0. It reads no setting and no database.
 set -euo pipefail
@@ -58,9 +59,26 @@ listed() {
   if [ -f "$1/$list" ]; then cat "$1/$list"; fi
 }
 
-# "<name> <ADR>" for each honoured entry, one per line.
+# "<name> <ADR>" for each honoured entry, one per line; " <name> " for every name a new entry gives, and for each given
+# twice, which none permits.
 honoured=""
+seen=" "
+barred=" "
 line_no=0
+
+# The ADR that permits replacing a migration's migration.sql, its name compared as text; nothing when none does.
+permit_for() {
+  local entry
+  [[ "$barred" == *" $1 "* ]] && return 0
+  while IFS= read -r entry; do
+    if [ -n "$entry" ] && [ "${entry%% *}" = "$1" ]; then
+      echo "${entry#* }"
+      return 0
+    fi
+  done <<< "$honoured"
+  return 0
+}
+
 while IFS= read -r line || [ -n "$line" ]; do
   line_no=$((line_no + 1))
   [[ -z "$line" || "$line" == "#"* ]] && continue
@@ -72,15 +90,21 @@ while IFS= read -r line || [ -n "$line" ]; do
   adr="${BASH_REMATCH[2]}"
   # A line the parent's list held permits nothing: a permit stands for the pull request that adds it only.
   grep -qxF -- "$line" <<< "$(listed "$1")" && continue
-  if grep -qE "^$name " <<< "$honoured"; then
+  if [[ "$seen" == *" $name "* ]]; then
     fault "$name" "is on the allow-list twice"
-  elif [ ! -d "$parent/$name" ]; then
+    barred="$barred$name "
+    continue
+  fi
+  seen="$seen$name "
+  if [ ! -d "$parent/$name" ]; then
     fault "$name" "is on the allow-list, but the parent holds no such migration"
   elif [ "$#" -ne 4 ]; then
     fault "$name" "is on the allow-list, but no ADR folders were given to check $adr"
   elif [ ! -f "$4/$adr" ]; then
     fault "$name" "is on the allow-list, but the head's ADR folder does not hold $adr"
-  elif [ -e "$3/$adr" ]; then
+  elif [ -L "$4/$adr" ] || [ ! -s "$4/$adr" ]; then
+    fault "$name" "is on the allow-list, but $adr is a link or empty"
+  elif [ -e "$3/$adr" ] || [ -L "$3/$adr" ]; then
     fault "$name" "is on the allow-list, but $adr is not new: the parent already held it"
   else
     honoured="$honoured$name $adr"$'\n'
@@ -106,7 +130,7 @@ while IFS= read -r name; do
     continue
   fi
   replaced=0
-  permit="$(grep -E "^$name " <<< "$honoured" || true)"
+  permit="$(permit_for "$name")"
   [ -n "$permit" ] && replaced=1
   while IFS= read -r entry; do
     [ -d "$parent/$name/$entry" ] && [ -d "$head/$name/$entry" ] && continue
@@ -124,7 +148,7 @@ while IFS= read -r name; do
     fault "$name" "is on the allow-list, but its migration.sql is unchanged"
   elif [ "$replaced" -eq 2 ]; then
     swapped=$((swapped + 1))
-    echo "$name: migration.sql replaced, as the allow-list's new entry and docs/decisions/${permit#* } permit"
+    echo "$name: migration.sql replaced, as the allow-list's new entry and the new ADR $permit permit"
   fi
 done <<< "$parent_names"
 

@@ -22,12 +22,15 @@ stored value, setting, image or migration changes.** Still 9 checks.
   ADR is in the head's folder and not in the parent's. For an honoured
   name only `migration.sql` may differ, and must; deleting, renaming,
   adding or removing a file is refused as before. A malformed line, an
-  unknown folder, a duplicate or a missing or old ADR is a fault.
-  Without the ADR folders nothing is honoured. Every other name is
-  judged as before. It prints each honoured name and its ADR.
+  unknown folder, a folder named twice (neither entry is honoured), or
+  an ADR that is missing, old, a link or empty is a fault. Folder names
+  are compared as text, never as patterns. Without the ADR folders
+  nothing is honoured. Every other name is judged as before. It prints
+  each honoured name and its ADR.
 - **The guard cannot check** that the migration "never finished on any
-  shared or production database": it sees no database. That is the
-  new ADR's and its reviewers' to establish, as the list's header says.
+  shared or production database": it sees no database. Nor does it
+  judge what the ADR says. Both are the new ADR's reviewers' to
+  establish, as the list's header says.
 - **`tests/migrations/rehearse.sh`** and three fixtures under
   `tests/migrations/fixtures/` (not named like a migration folder, and
   outside `packages/database/prisma/migrations`). On a throwaway
@@ -37,10 +40,11 @@ stored value, setting, image or migration changes.** Still 9 checks.
     read-only read finds the row unfinished, `logs` set, the table
     absent;
   - the exception path: `append-only.sh` refuses `fixed.sql` in its
-    place without a new entry and ADR, and honours it with them;
-    `resolve --rolled-back`, deploy 0, status 0, `checksums.sh` 0, no
-    INVALID index, and the catalog equal to a scratch database's built
-    from the same set;
+    place without a new entry and ADR, and honours it with them; the
+    catalog equal to "up to the file before"; only then
+    `resolve --rolled-back`, from the set holding `fixed.sql`; deploy 0,
+    status 0, `checksums.sh` 0, no INVALID index, and the catalog equal
+    to a scratch database's built from the same set;
   - `commits-then-fails.sql`: deploy `P3018`; the table before the
     `COMMIT` stayed and the one after did not; the catalog differs from
     "up to the file before" by that table; nothing is resolved.

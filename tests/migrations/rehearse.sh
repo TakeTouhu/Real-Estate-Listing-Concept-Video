@@ -12,7 +12,8 @@
 # a. fails.sql: deploy exits 1 with P3018, again with P3009; migrate status exits 1; a read-only read of the history
 #    finds the row unfinished with logs set, and the table absent.
 # b. The exception path for an SQL bug: append-only.sh refuses fixed.sql in place of fails.sql without a new
-#    allow-list entry and a new ADR, and honours it with them. resolve --rolled-back; then deploy and status exit 0,
+#    allow-list entry and a new ADR, and honours it with them. The catalog equals "up to the file before" (the failure
+#    left nothing); only then resolve --rolled-back, from the set holding fixed.sql; then deploy and status exit 0,
 #    checksums.sh matches fixed.sql, no index is INVALID, and the catalog equals a scratch database's of that set.
 # c. commits-then-fails.sql: deploy exits 1 with P3018; the table before the COMMIT stayed, the one after did not; the
 #    catalog differs from "up to the file before" by what stayed. The release stops there: nothing is resolved.
@@ -162,7 +163,11 @@ reads "t|t|t|t" "the history, read-only: unfinished, not rolled back, logs set; 
    FROM _prisma_migrations WHERE migration_name = '$FAILS'"
 
 echo "b. Fixed forward through the allow-list:"
-expect 0 "resolve --rolled-back" prisma migrate resolve --rolled-back "$FAILS" --schema "$work/fails/schema.prisma"
+catalog "$work/failed.sql"
+expect 0 "the catalog against the scratch one up to the file before, before any resolve" \
+  diff -u "$work/scratch-head.sql" "$work/failed.sql"
+expect 0 "resolve --rolled-back, from the set holding fixed.sql" \
+  prisma migrate resolve --rolled-back "$FAILS" --schema "$work/fixed/schema.prisma"
 expect 0 "deploy, fixed.sql in its place" prisma migrate deploy --schema "$work/fixed/schema.prisma"
 holds "Applying migration \`$FAILS\`" "deploy"
 expect 0 "migrate status" prisma migrate status --schema "$work/fixed/schema.prisma"

@@ -4228,11 +4228,12 @@ The `database` job gains "Rehearse fixing a failed migration forward",
 `tests/migrations/rehearse.sh` on a throwaway `revt_rehearsal`
 (`REHEARSAL_DATABASE_URL`). Of the procedure above, CI now rehearses
 the triage rows "`P3018`, `logs` set, a file with no `COMMIT`…" (an
-SQL bug, through the exception path, to a deploy, status, checksums,
-`indisvalid` and catalog comparison that pass) and "`P3018` in a file
-with a `COMMIT` or `END`…" (up to the comparison that shows what
-stayed; nothing is resolved, as the row says), and the `P3009` row's
-code. It does not rehearse the killed run, documented from the lab
+SQL bug, through the exception path: a catalog comparison before the
+`resolve`, then a deploy, status, checksums, `indisvalid` and catalog
+comparison that pass), "`P3018` in a file with a `COMMIT` or `END`…"
+(up to the comparison that shows what stayed; nothing is resolved, as
+the row says), and "`P3009`, the row's `logs` set" (an earlier
+`P3018`). It does not rehearse the killed run, documented from the lab
 only, a data refusal, `CONCURRENTLY`, or `migrate diff --exit-code`,
 since the fixture's table is not in `schema.prisma`. A Prisma upgrade
 that changes these codes or behaviours now fails the job.
