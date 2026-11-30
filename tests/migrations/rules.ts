@@ -165,7 +165,7 @@ export function sectionsOf(notes: string): string[] {
  * ending the line or followed by `.`, `,`, `;` or `:`, and no `or` after it. "yes or no", "no idea" and "yes?" are
  * not decided.
  */
-const SAFE = /^Safe with the previous build: (?:yes|no)(?:$|[.,;:](?!\s*or\b))/;
+const SAFE = /^Safe with the previous build: (?:yes|no)(?:$|[.,;:](?!\s*(?:[Oo]r|[Yy]es|[Nn]o)\b))/;
 const holdsSafeLine = (section: string): boolean =>
   section.split("\n").some((line) => SAFE.test(line.replace(/[*_`]/g, "").replace(/^\s*[-+]\s+/, "").trim()));
 

@@ -181,6 +181,8 @@ describe('"Safe with the previous build:" beside the migration', () => {
       "Safe with the previous build: yes, or no.",
       "Safe with the previous build: no idea",
       "Safe with the previous build: yes?",
+      "Safe with the previous build: yes; no",
+      "Safe with the previous build: no. Yes, once backfilled.",
     ]) {
       expect([line, notesFindings(NEXT, notesFor(NEXT, line))]).toEqual([line, missing]);
     }

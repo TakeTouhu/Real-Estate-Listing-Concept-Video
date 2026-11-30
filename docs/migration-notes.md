@@ -3966,7 +3966,8 @@ new migration, never by a revert (ADR-0191 Decision 2).
   `append-only.sh`); Prisma itself would not notice (ADR-0191 Context).
 - Each migration's notes state, in a section naming its folder, `Safe
   with the previous build: yes` or `no`, the answer ending the line or
-  followed by `.`, `,`, `;` or `:` and the reason:
+  followed by `.`, `,`, `;` or `:` and the reason, which does not
+  begin with another answer (`or`, `yes`, `no`):
   - *yes* is an **expand** step: the build before it keeps working.
     New tables, nullable columns, columns with a default, non-unique
     indexes. A new unique index, CHECK or foreign key is *yes* only if
