@@ -38,14 +38,24 @@ const realByLevel = (level: string): Migration => {
 
 const NEXT = "00000000000036_lab_next";
 const notesFor = (name: string, line: string): string =>
-  ["# Notes", "", `### 37 — \`${name}\``, "", "Adds a table.", "", line, "", "## Another section", ""].join("\n");
+  ["# Notes", "", `### 36 — \`${name}\``, "", "Adds a table.", "", line, "", "## Another section", ""].join("\n");
 const SAFE_NOTES = notesFor(NEXT, "Safe with the previous build: yes.");
 
 describe("which migrations the rules judge", () => {
-  it("judges only names whose level sorts after 00000000000035, in byte order", () => {
+  it("judges only names that sort after 00000000000035_rate_limit_counters, in byte order", () => {
     const names = ["00000000000036_b", "00000000000035_rate_limit_counters", "00000000000036_A", "00000000000019_x"];
     expect(judgedNames(names)).toEqual(["00000000000036_A", "00000000000036_b"]);
     expect(["b", "A", "a_z", "ab"].sort(byteOrder)).toEqual(["A", "a_z", "ab", "b"]);
+  });
+
+  it("judges a later name at level 35 by its whole name, and not 35 itself", () => {
+    const names = ["00000000000035_rate_limit_counters", "00000000000035_zz_new", "00000000000036_x"];
+    expect(judgedNames(names)).toEqual(["00000000000035_zz_new", "00000000000036_x"]);
+    const late: Migration = { name: "00000000000035_zz_new", sql: 'CREATE TABLE "a" ("id" INT);\nCOMMIT;\n' };
+    expect(checkMigrations([late], "")).toEqual([
+      { name: late.name, rule: RULES.transaction },
+      { name: late.name, rule: RULES.safe },
+    ]);
   });
 
   it("leaves every merged migration up to 35 unjudged, migration 19 included", () => {
@@ -62,7 +72,18 @@ describe("no explicit transaction", () => {
   });
 
   it("finds each transaction statement, in any case, and none inside comments, strings or dollar quotes", () => {
-    for (const statement of ["BEGIN;", "begin transaction;", "START TRANSACTION;", "COMMIT;", "ROLLBACK;"]) {
+    for (const statement of [
+      "BEGIN;",
+      "begin transaction;",
+      "START TRANSACTION;",
+      "COMMIT;",
+      "END;",
+      "end transaction;",
+      "END WORK;",
+      "ROLLBACK;",
+      "ABORT;",
+      "PREPARE TRANSACTION 'x';",
+    ]) {
       const sql = `CREATE TABLE "t" ("id" INT);\n${statement}\nCREATE TABLE "u" ("id" INT);\n`;
       const found = sqlFindings({ name: NEXT, sql });
       expect([statement, found]).toEqual([statement, [{ name: NEXT, rule: RULES.transaction }]]);
@@ -96,6 +117,22 @@ describe("no explicit transaction", () => {
   it("reads a function's BEGIN ATOMIC body as part of its statement", () => {
     const sql = 'CREATE FUNCTION "f"() RETURNS INT LANGUAGE SQL\nBEGIN ATOMIC\n  SELECT 1;\nEND;\n';
     expect(sqlFindings({ name: NEXT, sql }).map(({ rule }) => rule)).not.toContain(RULES.transaction);
+  });
+
+  it("finds an END that closes no BEGIN ATOMIC body, after one that does", () => {
+    const fn = 'CREATE FUNCTION "f"() RETURNS INT LANGUAGE SQL\nBEGIN ATOMIC\n  SELECT 1;\n  SELECT 2;\nEND;\n';
+    const empty = 'CREATE PROCEDURE "p"() LANGUAGE SQL BEGIN ATOMIC END;\n';
+    const between = 'CREATE TABLE "a" ("id" INT);\nEND;\nCREATE TABLE "b" ("id" INT);';
+    for (const sql of [`${fn}END;\n`, `${empty}END;\n`, between]) {
+      expect([sql, sqlFindings({ name: NEXT, sql })]).toEqual([sql, [{ name: NEXT, rule: RULES.transaction }]]);
+    }
+    expect(sqlFindings({ name: NEXT, sql: `${fn}${empty}` })).toEqual([]);
+  });
+
+  it("reads a dollar-quote tag with a non-ASCII letter as a tag", () => {
+    expect(sqlFindings({ name: NEXT, sql: "SELECT $é$ it's $é$;\nCOMMIT;\nSELECT 'x';" })).toEqual([
+      { name: NEXT, rule: RULES.transaction },
+    ]);
   });
 });
 
@@ -132,7 +169,16 @@ describe('"Safe with the previous build:" beside the migration', () => {
   it("finds a missing line, a line with no yes or no, and a line in a section not naming it", () => {
     const missing = [{ name: NEXT, rule: RULES.safe }];
     expect(notesFindings(NEXT, notesFor(NEXT, "Rolling back is a new migration."))).toEqual(missing);
-    expect(notesFindings(NEXT, notesFor(NEXT, "Safe with the previous build: probably."))).toEqual(missing);
+    for (const line of [
+      "Safe with the previous build: probably.",
+      "Safe with the previous build: yes or no",
+      "`Safe with the previous build: yes` or `no`",
+      "Safe with the previous build: yes, or no.",
+      "Safe with the previous build: no idea",
+      "Safe with the previous build: yes?",
+    ]) {
+      expect([line, notesFindings(NEXT, notesFor(NEXT, line))]).toEqual([line, missing]);
+    }
     expect(notesFindings(NEXT, notesFor("00000000000037_other", "Safe with the previous build: yes."))).toEqual(
       missing,
     );
@@ -140,10 +186,23 @@ describe('"Safe with the previous build:" beside the migration', () => {
     expect(notesFindings(NEXT, elsewhere)).toEqual(missing);
   });
 
+  it("matches the name as a whole token, not inside a longer name", () => {
+    const short = "00000000000036_a";
+    expect(notesFindings(short, notesFor("00000000000036_ab", "Safe with the previous build: yes."))).toEqual([
+      { name: short, rule: RULES.safe },
+    ]);
+    expect(notesFindings(short, notesFor(short, "Safe with the previous build: yes."))).toEqual([]);
+  });
+
   it("starts no section at a heading inside a code fence", () => {
     const fenced = `### \`${NEXT}\`\n\n\`\`\`sql\n# not a heading\n\`\`\`\n\nSafe with the previous build: no.\n`;
     expect(sectionsOf(fenced)).toHaveLength(2);
     expect(notesFindings(NEXT, fenced)).toEqual([]);
+    const tilde = `### \`${NEXT}\`\n\n~~~sh\n# a shell comment\n~~~\n\nSafe with the previous build: no.\n`;
+    expect(sectionsOf(tilde)).toHaveLength(2);
+    expect(notesFindings(NEXT, tilde)).toEqual([]);
+    const mixed = `## x\n\n~~~\n\`\`\`\n# not a heading\n~~~\n`;
+    expect(sectionsOf(mixed)).toHaveLength(2);
   });
 });
 

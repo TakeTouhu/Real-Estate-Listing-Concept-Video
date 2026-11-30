@@ -2520,7 +2520,8 @@ into on 2026-11-17.
       check of `_prisma_migrations` against the build's newest migration
       and the migration job's gate alone (ADR-0193, "Not decided here").
 - [ ] **Decide how a production `resolve` or manual SQL statement is
-      audited.** The procedure makes each one a privileged action under
+      audited.** The procedure makes each one, and each
+      `pg_terminate_backend`, a privileged action under
       `SaaSOperations.md`'s break-glass rule (explicit reason, highly
       restricted, fully audited, post-event review; ADR-0193 Decision 5);
       what records it, and where, is not decided.
