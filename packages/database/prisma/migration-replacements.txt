@@ -1,0 +1,13 @@
+# Merged migrations that may be replaced (ADR-0193 Decision 6). Read by tests/migrations/append-only.sh only: Prisma
+# reads migrations/ beside this file, and the migration image copies schema.prisma and migrations/ alone.
+#
+# A merged migration may be replaced only when it has never finished on any shared or production database. The guard
+# cannot see a database, nor judge what an ADR says: both are for the new ADR's reviewers to establish.
+#
+# One entry per line, nothing else on it:
+#   <migration folder name> <ADR file name under docs/decisions/>
+# for example "00000000000036_example 0200-replace-migration-36.md". append-only.sh honours an entry only in the pull
+# request that adds it, when the parent holds the folder, and when the ADR is new in that pull request too; it then
+# lets that folder's migration.sql differ and nothing else. A malformed line, a folder named on two new entries
+# (neither is honoured), an unknown folder, or an ADR that is missing, a link or empty fails it. An entry the parent
+# already held permits nothing, so it may be left here as history.

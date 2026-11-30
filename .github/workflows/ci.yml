@@ -181,7 +181,8 @@ jobs:
     # it holds each one with its committed file's checksum, that no migration
     # the first parent held changed (ADR-0191), that the committed schema has
     # no drift, that a seeded database keeps its rows through the head's
-    # migrations (PT-8b), and that the Prisma repositories obey their
+    # migrations (PT-8b), that the forward-fix procedure's commands behave as
+    # it says (PT-8f), and that the Prisma repositories obey their
     # tenant-scoping contract. Throwaway credentials only. The development
     # pipeline's suite also runs FFmpeg (ADR-0107), so this job installs it on
     # the same Ubuntu 24.04 as the media job. That suite runs on the Cloud
@@ -218,6 +219,7 @@ jobs:
       DATABASE_URL: postgresql://revt:revt-ci-local@localhost:5432/revt?schema=public
       SHADOW_DATABASE_URL: postgresql://revt:revt-ci-local@localhost:5432/revt_shadow?schema=public
       UPGRADE_DATABASE_URL: postgresql://revt:revt-ci-local@localhost:5432/revt_upgrade?schema=public
+      REHEARSAL_DATABASE_URL: postgresql://revt:revt-ci-local@localhost:5432/revt_rehearsal?schema=public
       GOOGLE_CLOUD_STORAGE_TEST_ENDPOINT: http://127.0.0.1:4443
     steps:
       - uses: actions/checkout@v4
@@ -269,6 +271,7 @@ jobs:
 
       - name: Check that no applied migration changed
         # The first parent stands for the previous release until production records its own (ADR-0191 Decision 1).
+        # Both ADR folders let it honour a new allow-list entry whose ADR is new too (ADR-0193 Decision 6).
         # "shell: bash" runs it with pipefail, so a failed git archive fails the step whatever tar reads.
         timeout-minutes: 2
         shell: bash
@@ -278,8 +281,10 @@ jobs:
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP/parent"
-          git archive "$(git rev-parse HEAD^1)" packages/database/prisma | tar -x -C "$RUNNER_TEMP/parent"
-          bash tests/migrations/append-only.sh "$RUNNER_TEMP/parent/packages/database/prisma" packages/database/prisma
+          git archive "$(git rev-parse HEAD^1)" packages/database/prisma docs/decisions \
+            | tar -x -C "$RUNNER_TEMP/parent"
+          bash tests/migrations/append-only.sh "$RUNNER_TEMP/parent/packages/database/prisma" packages/database/prisma \
+            "$RUNNER_TEMP/parent/docs/decisions" docs/decisions
 
       - name: Upgrade a seeded database to the head's migrations
         # Each seed at its own level, then the head's set: rows, values and schema must survive (ADR-0191 Decision 4).
@@ -287,6 +292,14 @@ jobs:
         run: >-
           PGPASSWORD=revt-ci-local PGHOST=localhost PGUSER=revt PGDATABASE=revt
           bash tests/migrations/upgrade.sh packages/database/prisma tests/migrations/seed revt_upgrade
+
+      - name: Rehearse fixing a failed migration forward
+        # The procedure's commands on a throwaway database: a failed file, its fix through the allow-list, a file with
+        # a COMMIT (ADR-0193 Decisions 6 and 7). A Prisma upgrade that changes these codes fails here.
+        timeout-minutes: 5
+        run: >-
+          PGPASSWORD=revt-ci-local PGHOST=localhost PGUSER=revt PGDATABASE=revt
+          bash tests/migrations/rehearse.sh packages/database/prisma revt_rehearsal
 
       - name: Database integration tests
         run: pnpm run test:db

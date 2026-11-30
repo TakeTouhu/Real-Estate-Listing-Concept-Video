@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { RULES, sqlFindings } from "./rules";
 
 /**
  * The `database` job runs the migration checks of ADR-0191, read as text. A line that may hold a credential or an
@@ -8,7 +9,12 @@ import { describe, expect, it } from "vitest";
  */
 const REPO = join(__dirname, "..", "..");
 const LINES = readFileSync(join(REPO, ".github", "workflows", "ci.yml"), "utf8").split(/\r?\n/);
-const SCRIPTS = ["tests/migrations/append-only.sh", "tests/migrations/checksums.sh", "tests/migrations/upgrade.sh"];
+const SCRIPTS = [
+  "tests/migrations/append-only.sh",
+  "tests/migrations/checksums.sh",
+  "tests/migrations/upgrade.sh",
+  "tests/migrations/rehearse.sh",
+];
 const SECRET = /password|database_url|postgres(ql)?:\/\//i;
 /** What would skip Prisma's lock, reset or push a schema, drop data, or put an address on a command line. */
 const BANNED = new RegExp(
@@ -53,7 +59,7 @@ describe("the database job's migration checks", () => {
     ]);
   });
 
-  it("checks the checksums after the fresh apply, append-only after the drift check, then the seeded upgrade", () => {
+  it("checks the checksums after the fresh apply, append-only after the drift check, then upgrade, rehearsal", () => {
     const names = steps(databaseJob()).map(nameOf);
     const at = (name: string): number => names.indexOf(name);
     const apply = at("Apply migrations to an empty database");
@@ -61,6 +67,7 @@ describe("the database job's migration checks", () => {
     const drift = at("Verify committed migrations match the schema");
     const append = at("Check that no applied migration changed");
     const upgrade = at("Upgrade a seeded database to the head's migrations");
+    const rehearse = at("Rehearse fixing a failed migration forward");
     const tests = at("Database integration tests");
     expect([apply > 0, sums === apply + 1, drift > sums, append === drift + 1, upgrade === append + 1]).toEqual([
       true,
@@ -69,7 +76,7 @@ describe("the database job's migration checks", () => {
       true,
       true,
     ]);
-    expect(tests === upgrade + 1).toBe(true);
+    expect([rehearse === upgrade + 1, tests === rehearse + 1]).toEqual([true, true]);
   });
 
   it("runs checksums.sh on the committed migrations through libpq's environment, bounded", () => {
@@ -82,7 +89,7 @@ describe("the database job's migration checks", () => {
     expect(run[1] === "bash tests/migrations/checksums.sh packages/database/prisma/migrations").toBe(true);
   });
 
-  it("runs append-only.sh on the first parent's tree with pipefail, failing when the first parent is missing", () => {
+  it("runs append-only.sh on the first parent's tree and ADRs with pipefail, failing without the first parent", () => {
     expect(safe(named("Check that no applied migration changed")).slice(1)).toEqual([
       "timeout-minutes: 2",
       "shell: bash",
@@ -92,12 +99,15 @@ describe("the database job's migration checks", () => {
       "exit 1",
       "fi",
       'mkdir -p "$RUNNER_TEMP/parent"',
-      'git archive "$(git rev-parse HEAD^1)" packages/database/prisma | tar -x -C "$RUNNER_TEMP/parent"',
+      'git archive "$(git rev-parse HEAD^1)" packages/database/prisma docs/decisions \\',
+      '| tar -x -C "$RUNNER_TEMP/parent"',
       [
         "bash tests/migrations/append-only.sh",
         '"$RUNNER_TEMP/parent/packages/database/prisma"',
         "packages/database/prisma",
+        "\\",
       ].join(" "),
+      '"$RUNNER_TEMP/parent/docs/decisions" docs/decisions',
     ]);
   });
 
@@ -115,6 +125,54 @@ describe("the database job's migration checks", () => {
       1,
       true,
     ]);
+  });
+
+  it("rehearses the procedure on a throwaway database through libpq's environment, bounded", () => {
+    const step = named("Rehearse fixing a failed migration forward");
+    expect(safe(step).slice(1, 3)).toEqual(["timeout-minutes: 5", "run: >-"]);
+    const run = step.slice(3);
+    expect(run.length).toBe(2);
+    expect(/^PGPASSWORD=\S+ PGHOST=localhost PGUSER=revt PGDATABASE=revt$/.test(run[0] ?? "")).toBe(true);
+    expect(run[1] === "bash tests/migrations/rehearse.sh packages/database/prisma revt_rehearsal").toBe(true);
+    // Booleans only: the line holds a password.
+    const url = databaseJob().filter((line) => line.startsWith("      REHEARSAL_DATABASE_URL: "));
+    expect([url.length, url.every((line) => line.endsWith("@localhost:5432/revt_rehearsal?schema=public"))]).toEqual([
+      1,
+      true,
+    ]);
+  });
+
+  it("gives Prisma the rehearsal's URL alone, as DATABASE_URL for its own commands, and never reads the job's", () => {
+    const lines = readFileSync(join(REPO, "tests/migrations/rehearse.sh"), "utf8").split("\n");
+    const code = lines.map((line) => line.trim()).filter((line) => !line.startsWith("#"));
+    const named = (pattern: RegExp): string[] => code.filter((line) => pattern.test(line));
+    expect(named(/(?<![A-Z_])DATABASE_URL\b/)).toEqual([
+      'prisma() { DATABASE_URL="$REHEARSAL_DATABASE_URL" pnpm --filter @app/database exec prisma "$@"; }',
+    ]);
+    expect(named(/\$\{?REHEARSAL_DATABASE_URL\b/)).toEqual([
+      'if [ -z "${REHEARSAL_DATABASE_URL:-}" ] || [[ ! "$REHEARSAL_DATABASE_URL" =~ $names_target ]]; then',
+      'prisma() { DATABASE_URL="$REHEARSAL_DATABASE_URL" pnpm --filter @app/database exec prisma "$@"; }',
+    ]);
+    // Every set it deploys is built in its own temporary folder.
+    expect(named(/^release /).every((line) => line.startsWith('release "$work/'))).toBe(true);
+    expect(named(/^release /).length).toBe(4);
+  });
+
+  it("keeps the rehearsal's fixtures outside the migrations, named unlike a migration, the COMMIT one refused", () => {
+    const fixtures = join(REPO, "tests", "migrations", "fixtures");
+    expect(readdirSync(fixtures).sort()).toEqual(["commits-then-fails.sql", "fails.sql", "fixed.sql"]);
+    const migrations = readdirSync(join(REPO, "packages", "database", "prisma", "migrations"));
+    expect(migrations.filter((name) => name.startsWith("99999999999999_") || name.endsWith(".sql"))).toEqual([]);
+    const sql = (file: string): string => readFileSync(join(fixtures, file), "utf8");
+    const rules = (file: string): string[] => sqlFindings({ name: file, sql: sql(file) }).map(({ rule }) => rule);
+    expect([rules("fails.sql"), rules("fixed.sql"), rules("commits-then-fails.sql")]).toEqual([
+      [],
+      [],
+      [RULES.transaction],
+    ]);
+    expect(sql("fails.sql").replace(/^SELECT 1\/0;\n/m, "").split("\n").slice(2)).toEqual(
+      sql("fixed.sql").split("\n").slice(2),
+    );
   });
 
   it("runs each seed with ON_ERROR_STOP in one transaction, before the head's full deploy and the check", () => {
