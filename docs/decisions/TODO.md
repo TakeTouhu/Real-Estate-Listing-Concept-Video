@@ -2490,6 +2490,8 @@ into on 2026-11-17.
       *Decided in PT-8c (ADR-0192): the migration image, run as one job
       before each deploy; the job resource is PT-10's, its first run
       G1's.*
+      *Amended in PT-8d (ADR-0192 Decision 6): `production-mode` migrates
+      with the image since PT-8d; the runner no longer migrates there.*
 - [ ] **Record the migration production holds, so CI upgrades from it**
       (G1/G3; ADR-0191 Decision 1). Until then CI takes the checked-out
       commit's first parent as the previous release. Part 2, with G1.

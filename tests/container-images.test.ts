@@ -445,6 +445,16 @@ const BASE_NPM = /^ {6}location: "(\/usr\/local\/lib\/node_modules\/(?:[\w@+-][\
 const BROWSER_FAILED = "failure() && steps.browser.outcome == 'failure'";
 
 /**
+ * The migration image's only runs in a stand-in job, each in the foreground with its log to a file: by default twice,
+ * then its status (PT-8d, ADR-0192 Decision 6). Each is spelled whole, redirect included.
+ */
+const MIGRATE_RESTS = [
+  '> "$dir/migrate.log" 2>&1',
+  '> "$dir/migrate-again.log" 2>&1',
+  'migrate status --schema /app/prisma/schema.prisma > "$dir/migrate-status.log" 2>&1',
+];
+
+/**
  * Each job that runs an image against stand-ins (ADR-0178, amending ADR-0175
  * Decision 1): what it builds, the actions it uses in order, its steps run
  * whatever happened before them, and each container and network word for word.
@@ -452,7 +462,10 @@ const BROWSER_FAILED = "failure() && steps.browser.outcome == 'failure'";
 const STAND_IN_JOBS = [
   {
     name: "production-mode",
-    builds: [["apps/web/Dockerfile", ""]],
+    builds: [
+      ["apps/web/Dockerfile", ""],
+      ["packages/database/Dockerfile", ""],
+    ],
     actions: ["actions/checkout@v4", "pnpm/action-setup@v4", "actions/setup-node@v4", "actions/upload-artifact@v4"],
     guarded: [
       ["Keep the browser's report of a failed run", BROWSER_FAILED],
@@ -467,39 +480,48 @@ const STAND_IN_JOBS = [
     // The database's outage: the one container ever stopped or started again (RD-11b).
     outage: ["docker stop db", "docker start db"],
     runs: [
-      ["--name db --network rd11-edge -p 127.0.0.1:5432:5432", '--env-file "$dir/pg.env" "$PG_IMAGE"'],
+      ["docker run -d --name db --network rd11-edge -p 127.0.0.1:5432:5432", '--env-file "$dir/pg.env" "$PG_IMAGE"'],
       [
+        "docker run -d",
         '--name gcs --network rd11-edge -p 127.0.0.1:4480:8000 -v "$dir/gcs:/run/rd11/tls:ro" -e FAKE_GCS_SCHEME=both',
         "-e FAKE_GCS_PORT=443 -e FAKE_GCS_PORT_HTTP=8000 -e FAKE_GCS_BACKEND=memory -e FAKE_GCS_LOG_LEVEL=warn",
         "-e FAKE_GCS_CERT_LOCATION=/run/rd11/tls/cert.pem",
         '-e FAKE_GCS_PRIVATE_KEY_LOCATION=/run/rd11/tls/key.pem "$GCS_IMAGE"',
       ],
       [
+        "docker run -d",
         '--name mailpit --network rd11-edge -p 127.0.0.1:8025:8025 -v "$dir/mail:/run/rd11/tls:ro"',
         "-e MP_SMTP_TLS_CERT=/run/rd11/tls/cert.pem -e MP_SMTP_TLS_KEY=/run/rd11/tls/key.pem",
         "-e MP_SMTP_REQUIRE_STARTTLS=true -e MP_SMTP_AUTH_ACCEPT_ANY=true",
         '-e MP_DISABLE_VERSION_CHECK=true "$MAILPIT_IMAGE"',
       ],
       [
+        "docker run -d",
         "--name clamav --network rd11-int --ip 172.30.11.13 --network-alias clamav.rd11.test",
         '-e CLAMAV_NO_FRESHCLAMD=true -e CLAMAV_NO_MILTERD=true "$CLAMAV_IMAGE"',
       ],
       [
+        "docker run -d",
         "--name metadata --network rd11-int --ip 172.30.11.11 --network-alias metadata.google.internal",
         '--user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges --env-file "$dir/metadata.env"',
         '-v "$GITHUB_WORKSPACE/tests/production:/srv/rd11:ro" "$NODE_IMAGE" node /srv/rd11/metadata-server.mjs',
       ],
+      ...MIGRATE_RESTS.map((rest) => [
+        "docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges",
+        `--env-file "$dir/migrate.env" vtavision-migrate:ci ${rest}`,
+      ]),
       [
-        "--name web --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges",
+        "docker run -d --name web --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges",
         '--env-file "$dir/web.env" -v "$dir/ca.pem:/run/rd11/ca.pem:ro" -e NODE_EXTRA_CA_CERTS=/run/rd11/ca.pem',
         "vtavision-web:ci",
       ],
       [
+        "docker run -d",
         "--name front --network rd11-edge -p 127.0.0.1:8443:8443 --user 1000:1000 --read-only --cap-drop ALL",
         '--security-opt no-new-privileges -v "$dir/app:/run/rd11/tls:ro"',
         '-v "$GITHUB_WORKSPACE/tests/production:/srv/rd11:ro" "$NODE_IMAGE" node /srv/rd11/tls-front.mjs',
       ],
-    ].map((words) => ["docker run -d", ...words].join(" ")),
+    ].map((words) => words.join(" ")),
     networks: [
       "create --internal --subnet 172.30.11.0/24 rd11-int",
       "create rd11-edge",
@@ -733,8 +755,12 @@ describe("the images together", () => {
     for (const command of runs) {
       const ran = ranImage(command) ?? { image: "", rest: "" };
       const pinned = /^"\$([A-Z]+_IMAGE)"$/.exec(ran.image)?.[1];
-      const image = ran.image === "vtavision-web:ci" || (pinned !== undefined && job.env.has(pinned));
-      const rest = ran.rest === "" || (pinned === "NODE_IMAGE" && /^node \/srv\/rd11\/[\w-]+\.mjs$/.test(ran.rest));
+      const migrate = ran.image === "vtavision-migrate:ci";
+      const image = ran.image === "vtavision-web:ci" || migrate || (pinned !== undefined && job.env.has(pinned));
+      // The migration image alone runs in the foreground, its rest one of its three spelled whole; the rest detached.
+      const detached = command.startsWith("docker run -d ");
+      const node = pinned === "NODE_IMAGE" && /^node \/srv\/rd11\/[\w-]+\.mjs$/.test(ran.rest);
+      const rest = migrate ? !detached && MIGRATE_RESTS.includes(ran.rest) : detached && (ran.rest === "" || node);
       expect(`${command}: ${image && rest}`).toBe(`${command}: true`);
     }
     expect(runs).toEqual(stand.runs);
@@ -958,6 +984,86 @@ describe("the production-mode browser", () => {
       "post application/reports+json to.json 204",
       "post application/csp-report elsewhere.json 204",
       "post application/csp-report large.json 413",
+    ]);
+  });
+});
+
+/**
+ * production-mode migrates its database with the migration image, never from the runner (PT-8d, ADR-0192 Decision 6):
+ * the image gets the web app's database address in a file of its own, its first run must apply as many migrations as
+ * this checkout holds, the second none, and its status exits 0; each log is printed only once no listed value is in it.
+ */
+describe("production-mode's migrations", () => {
+  const job = readJob(raw(WORKFLOW), "production-mode");
+  const step = (name: string): Step | undefined => job.steps.find((s) => s.fields.get("name") === name);
+  const run = (name: string): string[] => commands(step(name)?.fields.get("run") ?? "");
+  const all = job.steps.flatMap((s) => commands(s.fields.get("run") ?? ""));
+  const APPLY = "Apply the migrations from their image";
+
+  it("are applied by the image after the stand-ins start, before the bucket and the web app, by nothing else", () => {
+    const names = job.steps.map((s) => s.fields.get("name"));
+    const at = names.indexOf(APPLY);
+    expect(names.slice(at - 1, at + 3)).toEqual([
+      "Start the stand-ins",
+      APPLY,
+      "Make the bucket",
+      "Start the web app behind the front",
+    ]);
+    // Each image run here is built here, by the tag it runs.
+    const tags = all.filter((c) => c.startsWith("docker buildx build ")).map((c) => / --tag (\S+) \.$/.exec(c)?.[1]);
+    expect(tags).toEqual(["vtavision-web:ci", "vtavision-migrate:ci"]);
+    // The runner keeps its DATABASE_URL for the browser spec's own reads; nothing on it migrates.
+    expect(all.filter((c) => c.includes("@app/database"))).toEqual(["pnpm --filter @app/database run db:generate"]);
+    expect(all.filter((c) => /db:migrate|\bprisma (?:migrate|db)\b|\bmigrate (?:deploy|resolve|reset|dev)\b/.test(c)))
+      .toEqual([]);
+    const bucket = /^curl -sS --fail -o \/dev\/null .* 'http:\/\/127\.0\.0\.1:4480\/storage\/v1\/b\?project=rd11'$/;
+    expect([step("Make the bucket")?.fields.get("timeout-minutes"), ...run("Make the bucket")]).toEqual([
+      "2",
+      'set -a; . "$RUNNER_TEMP/rd11/runner.env"; set +a',
+      expect.stringMatching(bucket),
+    ]);
+    expect(run("Stop the stand-ins")).toContain(
+      "docker rm -f web front metadata clamav mailpit gcs db migrate || true",
+    );
+  });
+
+  it("give the image the web app's address alone, and print each log only once no listed value is in it", () => {
+    // Booleans and counts alone: a line holding an address is never compared or printed.
+    const settings = run("Make this run's authority, leaves and settings");
+    const urls = settings.filter((c) => c.startsWith('echo "DATABASE_URL='));
+    const [web = "", migrate = ""] = urls;
+    expect([urls.length, migrate === `${web} > "$dir/migrate.env"`, web.endsWith('@db.rd11.test:5432/rd11"')]).toEqual([
+      2,
+      true,
+      true,
+    ]);
+    expect(all.filter((c) => c.includes("migrate.env")).length).toBe(1 + MIGRATE_RESTS.length);
+    const ran = (rest: string, log: string): string[] => [
+      "set +e",
+      "docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges " +
+        `--env-file "$dir/migrate.env" vtavision-migrate:ci ${rest}`,
+      "code=$?",
+      "set -e",
+      "docker rm migrate",
+      `shown ${log}`,
+      'test "$code" -eq 0',
+    ];
+    const [first = "", again = "", status = ""] = MIGRATE_RESTS;
+    expect([step(APPLY)?.fields.get("timeout-minutes"), ...run(APPLY)]).toEqual([
+      "5",
+      'dir="$RUNNER_TEMP/rd11"',
+      'test -s "$dir/all-values"',
+      "shown() {",
+      'if grep -qFf "$dir/all-values" "$dir/$1"; then echo "$1 holds a listed value: withheld" >&2; return 1; fi',
+      'cat "$dir/$1"',
+      "}",
+      'count="$(find packages/database/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l)"',
+      ...ran(first, "migrate.log"),
+      'grep -qxF "$count migrations found in prisma/migrations" "$dir/migrate.log"',
+      "grep -qxF 'All migrations have been successfully applied.' \"$dir/migrate.log\"",
+      ...ran(again, "migrate-again.log"),
+      "grep -qxF 'No pending migrations to apply.' \"$dir/migrate-again.log\"",
+      ...ran(status, "migrate-status.log"),
     ]);
   });
 });

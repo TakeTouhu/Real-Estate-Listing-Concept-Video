@@ -1805,6 +1805,22 @@ all 36 migrations to a throwaway PostgreSQL. It is never pushed; PT-8d
 runs it in `production-mode`, and the production job is PT-10's. Now
 9 checks.
 
+**PT-8d — `production-mode` migrates with the image** (no ADR:
+ADR-0192 Decision 6's "Built in PT-8d"; no migration). The job builds
+the migration image beside the web one and runs it on its internal
+network, read-only, with no capability, against its PostgreSQL 16,
+given only the web app's database address in a file of its own
+(`docs/api-changes-pt-8d.md`). The first run must print "`<N>`
+migrations found in prisma/migrations", N counted from the checkout,
+and "All migrations have been successfully applied."; the second "No
+pending migrations to apply."; `migrate status` must exit 0. Each log
+is printed only after it is checked for every value of the run. The
+runner keeps its database address for the browser's own reads and no
+longer migrates. Measured locally against the job's pinned
+PostgreSQL: the step passed, and failed on a flattened image, an image
+missing the newest migration, a listed host name and a stopped
+database. Still 9 checks.
+
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
 stale-`SUBMITTING` threshold, signed-URL TTL, cadence, batch size, worker

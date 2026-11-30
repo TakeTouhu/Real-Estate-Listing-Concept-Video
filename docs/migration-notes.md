@@ -3912,3 +3912,22 @@ go, the job goes from `ci.yml`, and `container-images.test.ts` returns
 to PT-8b2's text; ADR-0192, `api-changes-pt-8c.md` and the PT-8c lines
 of this file, the Roadmap, `infra/README.md`, `architecture.md`,
 `local-setup.md`, the part 2 gap analysis and `TODO.md` go.
+
+## PT-8d — `production-mode` migrates with the image
+
+**No migration** (ADR-0192 Decision 6, "Built in PT-8d"); nothing
+deployed or pushed; no setting, route, image or dependency changes;
+still 9 checks. `production-mode` builds the migration image and runs
+it on its internal network against its PostgreSQL: the first run must
+apply as many migrations as the checkout holds, the second must find
+none pending, and `migrate status` must exit 0; each log is printed
+only once no value of the run is in it (`docs/api-changes-pt-8d.md`).
+The runner no longer migrates. A pull request whose image cannot
+migrate an empty PostgreSQL 16, or ships fewer or other migrations
+than the checkout, now fails `production-mode` too. **Rolling back** is
+a revert, allowed because this PR adds no migration: it restores the
+runner step "Apply the migrations and make the bucket from the
+runner", the build step and `migrate.env` go from `ci.yml`, and
+`container-images.test.ts` returns to PT-8c's text;
+`api-changes-pt-8d.md` and the PT-8d lines of this file, the Roadmap,
+`architecture.md`, the part 2 gap analysis and `TODO.md` go.
