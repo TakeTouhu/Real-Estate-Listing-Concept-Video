@@ -1069,6 +1069,15 @@ jobs:
           --label "org.opencontainers.image.revision=$REVISION"
           --tag vtavision-web:ci .
 
+      - name: Build the migration image
+        # The migrate-image job's image, built here too: it migrates this job's database (ADR-0192 Decision 6).
+        timeout-minutes: 15
+        run: >-
+          docker buildx build --provenance=false --load --platform linux/amd64
+          -f packages/database/Dockerfile
+          --label "org.opencontainers.image.revision=$REVISION"
+          --tag vtavision-migrate:ci .
+
       - name: Make this run's authority, leaves and settings
         # Files only this user reads, each value masked too. The authority's key is deleted once it has signed the
         # three leaves; each leaf is readable by the one stand-in that mounts it.
@@ -1111,6 +1120,7 @@ jobs:
             echo "SMTP_EHLO_NAME=app.rd11.test"
             echo "EMAIL_FROM=noreply@rd11.test"
           } > "$dir/web.env"
+          echo "DATABASE_URL=postgresql://rd11:$db@db.rd11.test:5432/rd11" > "$dir/migrate.env"
           printf 'POSTGRES_USER=rd11\nPOSTGRES_PASSWORD=%s\nPOSTGRES_DB=rd11\n' "$db" > "$dir/pg.env"
           printf 'DATABASE_URL=postgresql://rd11:%s@127.0.0.1:5432/rd11\nBUCKET=%s\n' "$db" "$bucket" \
             > "$dir/runner.env"
@@ -1171,11 +1181,54 @@ jobs:
           ready metadata 30 node -e "require('node:http').get('http://127.0.0.1/',
             (r) => process.exit(r.statusCode === 404 ? 0 : 1)).on('error', () => process.exit(1))"
 
-      - name: Apply the migrations and make the bucket from the runner
+      - name: Apply the migrations from their image
+        # As built, on the internal network alone, confined, with the one setting it reads (ADR-0192 Decision 6). Its
+        # log names the database's host and name, never the password, and each log is printed only once no listed
+        # value is found in it. The first run applies every migration of this checkout; the second finds none pending.
         timeout-minutes: 5
         run: |
+          dir="$RUNNER_TEMP/rd11"
+          test -s "$dir/all-values"
+          shown() {
+            found=0; grep -qFf "$dir/all-values" "$dir/$1" || found=$?
+            if [ "$found" -ne 1 ]; then echo "$1 holds a listed value or cannot be read: withheld" >&2; return 1; fi
+            cat "$dir/$1"
+          }
+          count="$(find packages/database/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l)"
+          set +e
+          docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --env-file "$dir/migrate.env" vtavision-migrate:ci > "$dir/migrate.log" 2>&1
+          code=$?
+          set -e
+          shown migrate.log
+          docker rm migrate
+          test "$code" -eq 0
+          grep -qxF "$count migrations found in prisma/migrations" "$dir/migrate.log"
+          test "$(grep -c '^Applying migration ' "$dir/migrate.log")" -eq "$count"
+          grep -qxF 'All migrations have been successfully applied.' "$dir/migrate.log"
+          set +e
+          docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --env-file "$dir/migrate.env" vtavision-migrate:ci > "$dir/migrate-again.log" 2>&1
+          code=$?
+          set -e
+          shown migrate-again.log
+          docker rm migrate
+          test "$code" -eq 0
+          grep -qxF 'No pending migrations to apply.' "$dir/migrate-again.log"
+          set +e
+          docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --env-file "$dir/migrate.env" vtavision-migrate:ci migrate status --schema /app/prisma/schema.prisma \
+            > "$dir/migrate-status.log" 2>&1
+          code=$?
+          set -e
+          shown migrate-status.log
+          docker rm migrate
+          test "$code" -eq 0
+
+      - name: Make the bucket
+        timeout-minutes: 2
+        run: |
           set -a; . "$RUNNER_TEMP/rd11/runner.env"; set +a
-          pnpm --filter @app/database run db:migrate
           curl -sS --fail -o /dev/null -X POST -H 'content-type: application/json' \
             --data "{\"name\":\"$BUCKET\"}" 'http://127.0.0.1:4480/storage/v1/b?project=rd11'
 
@@ -1395,6 +1448,6 @@ jobs:
               cat "$dir/web.log"
             fi
           fi
-          docker rm -f web front metadata clamav mailpit gcs db || true
+          docker rm -f web front metadata clamav mailpit gcs db migrate || true
           docker network rm rd11-int rd11-edge || true
           rm -rf "$RUNNER_TEMP/rd11"
