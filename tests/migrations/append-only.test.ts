@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -42,8 +51,15 @@ function add(prisma: string, name: string): void {
   writeFileSync(join(prisma, "migrations", name, "migration.sql"), "SELECT 2;\n");
 }
 
-function run(t: Trees, env: NodeJS.ProcessEnv = {}): { status: number | null; stdout: string } {
-  const result = spawnSync("bash", [SCRIPT, t.parent, t.head], { encoding: "utf8", env: { ...process.env, ...env } });
+interface Run {
+  readonly status: number | null;
+  readonly stdout: string;
+}
+
+/** The script on a parent and a head, and, when given, the parent's and the head's ADR folders. */
+function run(t: Trees, env: NodeJS.ProcessEnv = {}, adrs: readonly string[] = []): Run {
+  const args = [SCRIPT, t.parent, t.head, ...adrs];
+  const result = spawnSync("bash", args, { encoding: "utf8", env: { ...process.env, ...env } });
   return { status: result.status, stdout: result.stdout };
 }
 
@@ -174,5 +190,145 @@ describe("append-only.sh", () => {
 
   describe.skipIf(!collates)("orders names by byte under en_US.UTF-8 (skipped where it is not installed)", () => {
     byteOrder(locale);
+  });
+
+  describe("the allow-list (ADR-0193 Decision 6)", () => {
+    const NAME = OLD[1] ?? "";
+    const ADR = "0200-replace-properties.md";
+    const ENTRY = `${NAME} ${ADR}`;
+
+    /** OLD's trees, the ADR folders beside them: the parent's empty, the head's holding `ADR`. */
+    function permit(): { t: Trees; adrs: string[] } {
+      const t = trees(OLD);
+      const adrs = [join(t.parent, "..", "parent-adrs"), join(t.head, "..", "head-adrs")];
+      for (const dir of adrs) mkdirSync(dir);
+      writeFileSync(join(adrs[1] ?? "", ADR), "# ADR-0200\n");
+      return { t, adrs };
+    }
+    const list = (prisma: string, ...lines: string[]): void =>
+      writeFileSync(join(prisma, "migration-replacements.txt"), `# a header\n\n${lines.join("\n")}\n`);
+    const replace = (prisma: string, name = NAME): void =>
+      writeFileSync(join(prisma, "migrations", name, "migration.sql"), "SELECT 3;\n");
+
+    it("honours a new entry whose ADR is new: only that migration.sql differs, and it is named", () => {
+      const { t, adrs } = permit();
+      list(t.head, ENTRY);
+      replace(t.head);
+      expect(run(t, {}, adrs)).toEqual({
+        status: 0,
+        stdout:
+          `${NAME}: migration.sql replaced, as the allow-list's new entry and docs/decisions/${ADR} permit\n` +
+          "Append-only: the parent's 3 migration(s) are unchanged but for 1 the allow-list replaces.\n",
+      });
+    });
+
+    it("reads a last entry with no line break after it", () => {
+      const { t, adrs } = permit();
+      writeFileSync(join(t.head, "migration-replacements.txt"), ENTRY);
+      replace(t.head);
+      expect(run(t, {}, adrs).status).toBe(0);
+    });
+
+    it("refuses the same edit with no entry, or with no ADR folders given", () => {
+      const { t, adrs } = permit();
+      replace(t.head);
+      expect(run(t, {}, adrs).stdout).toContain(`${NAME}: changed migration.sql after the parent held it`);
+      list(t.head, ENTRY);
+      const bare = run(t);
+      expect(bare.status).toBe(1);
+      expect(bare.stdout).toContain(`${NAME}: is on the allow-list, but no ADR folders were given to check ${ADR}`);
+      expect(bare.stdout).toContain(`${NAME}: changed migration.sql after the parent held it`);
+    });
+
+    it("honours nothing for an entry the parent's list already held", () => {
+      const { t, adrs } = permit();
+      list(t.parent, ENTRY);
+      list(t.head, ENTRY);
+      replace(t.head);
+      const result = run(t, {}, adrs);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(`${NAME}: changed migration.sql after the parent held it`);
+      expect(result.stdout).not.toContain("replaced");
+    });
+
+    it("refuses an entry whose ADR the head lacks, or the parent already held", () => {
+      const { t, adrs } = permit();
+      list(t.head, `${NAME} 0201-missing.md`);
+      replace(t.head);
+      const missing = run(t, {}, adrs);
+      expect(missing.status).toBe(1);
+      expect(missing.stdout).toContain(`${NAME}: is on the allow-list, but the head's ADR folder does not hold 0201`);
+      list(t.head, ENTRY);
+      writeFileSync(join(adrs[0] ?? "", ADR), "# ADR-0200\n");
+      const old = run(t, {}, adrs);
+      expect(old.status).toBe(1);
+      expect(old.stdout).toContain(`${NAME}: is on the allow-list, but ${ADR} is not new: the parent already held it`);
+    });
+
+    it("still refuses deleting, renaming or adding a file to an honoured migration", () => {
+      for (const change of ["delete", "rename", "add"] as const) {
+        const { t, adrs } = permit();
+        list(t.head, ENTRY);
+        const folder = join(t.head, "migrations", NAME);
+        if (change === "delete") rmSync(folder, { recursive: true });
+        if (change === "rename") renameSync(folder, join(t.head, "migrations", "00000000000003_properties"));
+        if (change === "add") writeFileSync(join(folder, "notes.txt"), "x\n");
+        const result = run(t, {}, adrs);
+        expect([change, result.status]).toEqual([change, 1]);
+        const rule = change === "add" ? "holds different files in the head" : "is in the parent but not in the head";
+        expect(result.stdout).toContain(`${NAME}: ${rule}`);
+      }
+    });
+
+    it("refuses an entry whose migration.sql is unchanged, a duplicate entry and an unknown folder", () => {
+      const { t, adrs } = permit();
+      list(t.head, ENTRY);
+      expect(run(t, {}, adrs).stdout).toContain(`${NAME}: is on the allow-list, but its migration.sql is unchanged`);
+      replace(t.head);
+      list(t.head, ENTRY, ENTRY, `00000000000009_nothing ${ADR}`);
+      const result = run(t, {}, adrs);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(`${NAME}: is on the allow-list twice`);
+      expect(result.stdout).toContain("00000000000009_nothing: is on the allow-list, but the parent holds no such");
+    });
+
+    it.each([
+      NAME,
+      `${ENTRY} extra`,
+      ` ${ENTRY}`,
+      `${NAME}  ${ADR}`,
+      `${NAME}\t${ADR}`,
+      `${ENTRY}\r`,
+      `${NAME} ../${ADR}`,
+      `${NAME} docs/decisions/${ADR}`,
+      `${NAME} 200-replace.md`,
+      `00000000000001_Properties ${ADR}`,
+    ])("refuses the malformed line %j", (line) => {
+      const { t, adrs } = permit();
+      list(t.head, line);
+      replace(t.head);
+      const result = run(t, {}, adrs);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('migration-replacements.txt: line 3 is not "<migration folder> <ADR file name>"');
+      expect(result.stdout).toContain(`${NAME}: changed migration.sql after the parent held it`);
+    });
+
+    it("judges every other name as before", () => {
+      const { t, adrs } = permit();
+      list(t.head, ENTRY);
+      replace(t.head);
+      replace(t.head, OLD[2]);
+      add(t.head, "00000000000001b_x");
+      const result = run(t, {}, adrs);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(`${OLD[2]}: changed migration.sql after the parent held it`);
+      expect(result.stdout).toContain("00000000000001b_x: is new but sorts before the parent's last");
+      expect(result.stdout).not.toContain(`${NAME}: changed`);
+    });
+
+    it("ships the repository's list with comments only", () => {
+      const text = readFileSync(join(REPO, "packages", "database", "prisma", "migration-replacements.txt"), "utf8");
+      expect(text.split("\n").filter((line) => line !== "" && !line.startsWith("#"))).toEqual([]);
+    });
   });
 });

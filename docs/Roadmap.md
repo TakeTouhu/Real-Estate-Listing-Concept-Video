@@ -1838,6 +1838,19 @@ a wrong `resolve --applied` (measured). `tests/migrations/rules.ts`
 checks every migration after 35 offline: no transaction statement,
 `CONCURRENTLY` alone, a "Safe with the previous build" line; none is
 after 35 yet. Still 9 checks.*
+*Amended in PT-8f — CI rehearses fixing a failed migration forward (no
+ADR: ADR-0193 Decisions 6 and 7; no migration;
+`docs/api-changes-pt-8f.md`). The exception path is built: a reviewed
+allow-list, `packages/database/prisma/migration-replacements.txt`,
+shipped empty, which `append-only.sh` honours only for an entry and an
+ADR both new in the pull request, letting only that `migration.sql`
+differ. A new `database` step, on a throwaway database, makes a fixture
+fail (`P3018`, then `P3009`), fixes it forward through the allow-list
+and checks status, checksums and the catalog, then shows a fixture with
+a `COMMIT` keeping what preceded it, and resolves nothing. The killed
+run stays documented from the lab only. Row PT-8 is done in code;
+production's migration job, its first run and the rollout remain
+PT-10's, G1's and G2's. Still 9 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

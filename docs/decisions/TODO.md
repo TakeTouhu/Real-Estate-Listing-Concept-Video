@@ -2496,6 +2496,12 @@ into on 2026-11-17.
       since PT-8e, in `migration-notes.md`, "Running migrations in
       production, and fixing forward"; it is a target, not in force
       until PT-10/G1 provide the job and G2 the rollout.*
+      *Amended in PT-8f (ADR-0193 Decisions 6 and 7): CI rehearses the
+      procedure's commands for a failed file, its fix through the
+      allow-list (`packages/database/prisma/migration-replacements.txt`,
+      honoured by `append-only.sh`) and a file with a `COMMIT`, on a
+      throwaway database; the killed run is documented from the lab
+      only. PT-8 is done in code.*
 - [ ] **Record the migration production holds, so CI upgrades from it**
       (G1/G3; ADR-0191 Decision 1). Until then CI takes the checked-out
       commit's first parent as the previous release. Part 2, with G1.

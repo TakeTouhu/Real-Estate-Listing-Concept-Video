@@ -4096,9 +4096,9 @@ PT-8e), so the `indisvalid` query runs beside it.
 | --- | --- | --- |
 | `P1001` | The server was not reached; nothing changed (`x5-p1001.txt`) | Fix the connection; run again |
 | `P1002`, advisory lock | Another run holds Prisma's lock; after 10 s this one stopped, having changed nothing (`e3-locked.txt`, `e3s-b.txt`) | Find the other run and let it end; run again. Never turn the lock off |
-| `P3018`, `logs` set, a file with no `COMMIT`, `END` or `CONCURRENTLY` | The file failed and rolled back whole (`e4-fail.txt`) | A data refusal (a `RAISE` as in 9, a constraint as in 34) **stops the release**: the data question goes to `TODO.md` and the owner. This procedure never says how to rewrite customer rows. Until the row is resolved every later run stops with `P3009`; that `resolve --rolled-back` is a break-glass action (Records), taken once the owner has answered. An SQL bug takes ADR-0193's exception path, only if the file never finished on any shared or production database; otherwise the release stops and the case goes to the CTO and the owner. The file is never edited in place |
+| `P3018`, `logs` set, a file with no `COMMIT`, `END` or `CONCURRENTLY` | The file failed and rolled back whole (`e4-fail.txt`) | A data refusal (a `RAISE` as in 9, a constraint as in 34) **stops the release**: the data question goes to `TODO.md` and the owner. This procedure never says how to rewrite customer rows. Until the row is resolved every later run stops with `P3009`; that `resolve --rolled-back` is a break-glass action (Records), taken once the owner has answered. An SQL bug takes ADR-0193's exception path, only if the file never finished on any shared or production database; otherwise the release stops and the case goes to the CTO and the owner. The file is never edited in place *(rehearsed in CI since PT-8f: the codes, the history row, and the exception path to a passing deploy)* |
 | No `P3018`: "current transaction is aborted", the row's `logs` NULL | A failure inside an explicit `BEGIN … COMMIT` block, as in migration 19, whose `COMMIT` is its last statement: nothing stayed, and the cause is in neither the output nor the history; the server's log held it (all measured in PT-8e) | Read the cause from the server's log, then as the row above: 19's cast refusing an unknown role value is a data refusal and stops the release |
-| `P3018` in a file with a `COMMIT` or `END` before later statements | Everything up to it stayed, the rest rolled back (`e4b-fail.txt`; tables checked, and `END` measured, in PT-8e). No merged migration has this shape, and the rules refuse it in a later one | The release stops. The catalog comparison shows what stayed; the case goes to the CTO and the owner, as the first row splits it. It is never finished by hand into a `resolve --applied` |
+| `P3018` in a file with a `COMMIT` or `END` before later statements | Everything up to it stayed, the rest rolled back (`e4b-fail.txt`; tables checked, and `END` measured, in PT-8e). No merged migration has this shape, and the rules refuse it in a later one | The release stops. The catalog comparison shows what stayed; the case goes to the CTO and the owner, as the first row splits it. It is never finished by hand into a `resolve --applied` *(rehearsed in CI since PT-8f, up to the comparison; nothing is resolved)* |
 | `P3018`, `25001` | `CONCURRENTLY` beside another statement (`x8-conc-two.txt`); the file rolled back whole (measured in PT-8e) | The rules forbid this file: ADR-0193's exception path, on the first row's condition |
 | `P3018` in a file holding one `CONCURRENTLY` statement | The build failed and left an INVALID index; after `resolve --rolled-back` the rerun failed with `42P07` "already exists" (measured in PT-8e, a unique index over duplicates, `23505`) | Find it read-only: `pg_index.indisvalid` false. `DROP INDEX CONCURRENTLY` on it is a manual production write (Records), done in either case. For a data refusal, the release then stops, as the first row says. For an SQL bug, once the replacing migration has merged through the exception path, `resolve --rolled-back` and run again |
 | `P3009` on the next run; the cut-off run printed no code (killed or timed out) or `P1017` (ended on the server), not the "current transaction is aborted" error of the row above; the row's `logs` NULL | Cut off mid-file. The server may have committed the file (`e9-*`, `x9-*`) or rolled it back (the `P1017` case, measured in PT-8e), and may still be running it | The killed-run check below, then `resolve`; never by `migrate diff` |
@@ -4174,6 +4174,9 @@ migration. If it finished on one shared database and fails on
 another, neither works: the exception path is closed, and the failed
 file sorts before any correction, so every run there meets `P3009`.
 The release stops, and the case goes to the CTO and the owner.
+*Built in PT-8f: the list is
+`packages/database/prisma/migration-replacements.txt`, and CI's
+append-only step gives the guard both ADR folders; see "PT-8f" below.*
 
 ### Records
 
@@ -4206,4 +4209,38 @@ after 35, so only its synthetic cases bite today. **Rolling back** is
 a revert, allowed because this PR adds no migration: the checker and
 its test go; ADR-0193, `api-changes-pt-8e.md` and the PT-8e lines of
 this file, `SaaSOperations.md`, the Roadmap, the part 2 gap analysis
+and `TODO.md` go.
+
+## PT-8f — CI rehearses fixing a failed migration forward
+
+**No migration** (ADR-0193 Decisions 6 and 7); nothing deployed or
+pushed; no setting, route, image or dependency changes; still 9
+checks. The exception path is built: the allow-list
+`packages/database/prisma/migration-replacements.txt`, empty but for
+its header, and `append-only.sh`, which honours an entry only in the
+pull request that adds it, for a folder the parent holds and an ADR new
+in that pull request, and then lets only that `migration.sql` differ
+(`docs/api-changes-pt-8f.md`). The guard sees no database: that the
+migration never finished on any shared or production database is the
+ADR's and its reviewers' to establish.
+
+The `database` job gains "Rehearse fixing a failed migration forward",
+`tests/migrations/rehearse.sh` on a throwaway `revt_rehearsal`
+(`REHEARSAL_DATABASE_URL`). Of the procedure above, CI now rehearses
+the triage rows "`P3018`, `logs` set, a file with no `COMMIT`…" (an
+SQL bug, through the exception path, to a deploy, status, checksums,
+`indisvalid` and catalog comparison that pass) and "`P3018` in a file
+with a `COMMIT` or `END`…" (up to the comparison that shows what
+stayed; nothing is resolved, as the row says), and the `P3009` row's
+code. It does not rehearse the killed run, documented from the lab
+only, a data refusal, `CONCURRENTLY`, or `migrate diff --exit-code`,
+since the fixture's table is not in `schema.prisma`. A Prisma upgrade
+that changes these codes or behaviours now fails the job.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the step, its variable and the append-only step's second
+folder go from `ci.yml`; `append-only.sh` and `append-only.test.ts`
+return to PT-8e's text, and the allow-list, `rehearse.sh`, its fixtures
+and the workflow tests go; `api-changes-pt-8f.md` and the PT-8f lines
+of this file, `local-setup.md`, the Roadmap, the part 2 gap analysis
 and `TODO.md` go.
