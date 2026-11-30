@@ -1825,6 +1825,19 @@ flattened image, an image missing the newest migration, a database
 not empty, a listed host name, a missing image (Docker's reason
 printed) and a stopped database. The committed Dockerfile's first run
 in this job is the pull request's CI. Still 9 checks.
+*Amended in PT-8e — the forward-fix procedure, a target not in force
+(ADR-0193, no migration): `migration-notes.md` gains "Running
+migrations in production, and fixing forward", not in force until
+PT-10/G1 provide the job and G2 the rollout (`docs/api-changes-pt-8e.md`).
+It supersedes, for any shared or production database, the earlier
+"Rolling back" notes that drop objects, delete history rows or revert.
+Triage reads the history table; a cut-off run is resolved only after
+its catalog is compared with scratch databases built up to the file and
+up to the one before, since `migrate diff` and `migrate status` passed
+a wrong `resolve --applied` (measured). `tests/migrations/rules.ts`
+checks every migration after 35 offline: no transaction statement,
+`CONCURRENTLY` alone, a "Safe with the previous build" line; none is
+after 35 yet. Still 9 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

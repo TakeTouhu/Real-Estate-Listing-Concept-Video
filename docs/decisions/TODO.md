@@ -2492,6 +2492,10 @@ into on 2026-11-17.
       G1's.*
       *Amended in PT-8d (ADR-0192 Decision 6): `production-mode` migrates
       with the image since PT-8d; the runner no longer migrates there.*
+      *Amended in PT-8e (ADR-0193): the forward-fix procedure is written
+      since PT-8e, in `migration-notes.md`, "Running migrations in
+      production, and fixing forward"; it is a target, not in force
+      until PT-10/G1 provide the job and G2 the rollout.*
 - [ ] **Record the migration production holds, so CI upgrades from it**
       (G1/G3; ADR-0191 Decision 1). Until then CI takes the checked-out
       commit's first parent as the previous release. Part 2, with G1.
@@ -2503,6 +2507,28 @@ into on 2026-11-17.
       name, and whether branches must be up to date (T14).** A pull
       request shows 9 checks since PT-8c (ADR-0192 Decision 4); the
       job's Actions minutes are the owner's.
+- [ ] **Decide production migrations' `lock_timeout` and
+      `statement_timeout` (T8(g)).** None is set, and no ADR fixes one
+      (ADR-0193, "Not decided here"). The owner sets the values.
+- [ ] **Run the previous build's database tests against the new
+      schema.** Each migration's "Safe with the previous build" line
+      (ADR-0193 Decision 3) is a reviewer's judgment; nothing runs the
+      previous build against the head's schema to enforce it.
+- [ ] **Readiness does not see schema skew.** Readiness runs `SELECT 1`
+      (`apps/web/src/lib/readiness.ts:59-60`), so it answers ready for a
+      revision whose schema the database does not hold. Decide between a
+      check of `_prisma_migrations` against the build's newest migration
+      and the migration job's gate alone (ADR-0193, "Not decided here").
+- [ ] **Decide how a production `resolve` or manual SQL statement is
+      audited.** The procedure makes each one, and each
+      `pg_terminate_backend`, a privileged action under
+      `SaaSOperations.md`'s break-glass rule (explicit reason, highly
+      restricted, fully audited, post-event review; ADR-0193 Decision 5);
+      what records it, and where, is not decided.
+- [ ] **The migration history table of `migration-notes.md` lists 7 of
+      36 migrations** (`00000000000000_init` to
+      `00000000000006_phase4a2a_scene_generations`). The later ones have
+      notes of their own but no row.
 - [ ] **Set the server's keep-alive against the load balancer's.**
       `server.js` reads `KEEP_ALIVE_TIMEOUT`; the image sets none.
       Part 2, with the deployment.

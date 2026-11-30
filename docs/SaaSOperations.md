@@ -291,6 +291,10 @@ automatic deletion and no automatic storage-overage charge.**
 - infrastructure as code
 - immutable container builds
 - automated migrations with rollback/forward-fix procedure
+  *Amended in PT-8e (ADR-0193): the forward-fix procedure is written in
+  `migration-notes.md`, "Running migrations in production, and fixing
+  forward", as a target not in force until PT-10/G1 provide the job and
+  G2 the rollout.*
 - CI gates: typecheck, lint, unit, integration, security scan, build
 - staging smoke/E2E before production
 - canary or controlled rollout for worker/provider changes
