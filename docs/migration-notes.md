@@ -4365,3 +4365,16 @@ not touched.
 the multi-write link (ADR-0197, Risks), so production must not roll
 back past PT-2c2 (`TODO.md`, "Name the releases production must not
 roll back past").
+
+## PT-3a — Caps and the usage figure
+
+**No migration** (ADR-0198); no setting, image, route or dependency
+changes. The usage read is one `SELECT` over existing columns and
+indexes. No "Safe with the previous build" line is due, since no
+migration is added. Whether the read needs an index is measured in
+PT-3a2, which would add migration 37 only if it does.
+
+**What changes at deploy.** Nothing a request reaches: no web or worker
+path builds the reader yet.
+
+**Rolling back.** To PT-2c2's build: safe, and nothing to undo.

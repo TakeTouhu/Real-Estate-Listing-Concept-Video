@@ -154,6 +154,11 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
     for (const [id, row] of state) this.byId.set(id, row);
   }
 
+  /** Test-only: every row of one organization, for the storage usage reader (ADR-0198). */
+  rowsOf(organizationId: string): MediaAsset[] {
+    return [...this.byId.values()].filter((a) => a.organizationId === organizationId);
+  }
+
   create(input: Omit<MediaAsset, "createdAt" | "updatedAt">): Promise<MediaAsset> {
     const violation = sizeCheckViolation(input);
     if (violation) return Promise.reject(violation);

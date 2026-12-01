@@ -45,3 +45,4 @@ export * from "./attempt-submission/index";
 export * from "./disclosure/index";
 export * from "./clean-master/index";
 export * from "./rate-limit/index";
+export * from "./storage-quota/index";
