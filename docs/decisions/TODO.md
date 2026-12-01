@@ -3123,9 +3123,11 @@ into on 2026-11-17.
       granted per run with an expiry, and whether the residual risk is
       accepted if the platform cannot limit a run to its arguments
       (ADR-0206 Decision 4). Open; it blocks G3, not PT-9.
-- [ ] **The ops job's retry count and timeout: the owner's Q10** (sent
-      as Q9, T8(k)). The CTO's default is no retry and 300 seconds,
-      confirmed by G1's measurement. Open; PT-10 encodes the answer.
+- [ ] **The ops job's retry count and timeout: the owner's Q9** (the
+      Q10 of ADR-0206 Decision 4's quoted line, numbered Q9 in the
+      decisions' question table and as sent; T8(k)). The CTO's
+      default is no retry and 300 seconds, confirmed by G1's
+      measurement. Open; PT-10 encodes the answer.
 - [ ] **PT-10 and G1 prove the run model before G3** (the CTO's call
       C-10): a policy test for each line of ADR-0206 Decision 4, the
       arguments-only one included; the platform's execution record of
@@ -3134,8 +3136,10 @@ into on 2026-11-17.
       break-glass SQL.
 - [ ] **The bundle's inputs are not checked** (ADR-0206, Risks). A new
       dependency of `apps/ops` grows the bundle without a guard
-      failing; Grype scans the image. Whether to pin the bundle's
-      packages is the CTO's call.
+      failing, and third-party code inlined into it (`zod` today)
+      leaves no manifest in the image, so it is outside the SBOM and
+      Grype's scan. How to close that gap (a check of esbuild's
+      metafile, or a list of bundled packages) is the CTO's call.
 
 ## Open in RD-8 — what the work limits leave open
 

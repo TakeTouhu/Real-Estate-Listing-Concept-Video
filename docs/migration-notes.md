@@ -4677,6 +4677,6 @@ PT-10, which encodes ADR-0206 Decision 4.
 migration: the Dockerfile and its ignore file go, the job goes from
 `ci.yml`, `esbuild` leaves `apps/ops/package.json` and its importer
 entry `pnpm-lock.yaml`, and `container-images.test.ts` returns to
-PT-9a2's text; ADR-0206, `api-changes-pt-9b.md` and the PT-9b lines of
+its text before PT-9b; ADR-0206, `api-changes-pt-9b.md` and the PT-9b lines of
 this file, the Roadmap, `infra/README.md`, `tests/README.md`,
 `architecture.md`, the part 2 gap analysis and `TODO.md` go.

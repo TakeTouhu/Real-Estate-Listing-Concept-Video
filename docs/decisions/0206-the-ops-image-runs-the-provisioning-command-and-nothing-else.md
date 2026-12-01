@@ -49,8 +49,9 @@ required lines, builds `vtavision-ops:ci` on ADR-0175's pinned base:
 with no `CMD`, so a run with no arguments prints the usage and exits 2.
 The image holds no Prisma CLI, schema engine, migrations, TypeScript,
 `tsx`, app or setting. Other commands remain: the base image keeps
-`sh`, `npm`, `corepack` and `dpkg`, which CI's own checks use. What
-keeps a run to provisioning is Decision 4, not the image.
+`sh` (the runtime stage's own `RUN` uses it), `npm`, `corepack` and
+`dpkg`; CI's checks run `dpkg-query`, `find`, `id` and `node` in it.
+What keeps a run to provisioning is Decision 4, not the image.
 
 ## Decision 2 — A bundle, not tsx
 
@@ -91,9 +92,11 @@ arguments, 2; a positional `x://u:p@h` and an option `--x://u:p@h`,
 `NODE_OPTIONS=--no-warnings`, 4; and an env file naming
 `127.0.0.1:1`, with no password, 3 with `Not completed (P1001)`, the
 log holding no `    at `, no `binaries.prisma.sh` and none of the
-run's own values. That last run loads the client and its engine from
-the image's own layout. It prints what the image holds, then runs
-ADR-0180's three scan steps word for word. Every step has a time limit.
+run's distinctive stand-in values (the address, the database user and
+name, the organization id, the contract). That last run loads the
+client and its engine from the image's own layout. It prints what
+the image holds, then runs ADR-0180's three scan steps word for word.
+Every step has a time limit, the checkout's included.
 
 It is a job of its own for ADR-0192 Decision 4's reason: one tag per
 image job, the scan last. A pull request now shows 10 checks. As for
@@ -116,8 +119,9 @@ The CTO's lines (decisions, PT-9b item 4), verbatim:
 - retries and timeout are taken from Q10.
 
 "Section 5" is the table below. Q1 is the owner's question on who may
-run the job and on what terms; Q10 is the job's retry count and
-timeout, sent to the owner as Q9. Both are open, and nothing here
+run the job and on what terms. The quoted line's Q10 is the retry
+and timeout question, numbered Q9 in the decisions' question table and
+in the questions sent to the owner. Both are open, and nothing here
 answers them.
 
 | Object | Grant |
@@ -129,9 +133,11 @@ answers them.
 | anything else | nothing: no `UPDATE`, `DELETE`, DDL, sequence or other table |
 
 So the privilege moves from "the database credentials of whoever runs
-it" to "executing this one job with arguments". The credential reaches
-the job only through its own service account. The permission is
-standing, the same posture as ADR-0066 Decision 2, narrowed to one job.
+it" to "executing this one job with arguments". No ops-job runner
+receives the credential through this job (the CTO's S15); how the job
+receives it is PT-10's. The permission is standing, the same posture
+as ADR-0066 Decision 2, narrowed to one job, unless the owner's Q1
+chooses a per-run expiry.
 ADR-0054 Decision 6's time limit is not cited for it: that limit
 governs inspecting customer content. PT-10 encodes each line and gets
 a policy test for it; until then nothing runs the image outside CI.
@@ -184,8 +190,8 @@ Planned, not built:
 
 - Who may run the job and on what terms, including per-run expiry and
   the residual risk: the owner's Q1.
-- The job's retry count and timeout: the owner's Q10 (sent as Q9,
-  T8(k)).
+- The job's retry count and timeout: the quoted line's Q10, numbered
+  Q9 in the decisions' question table and as sent to the owner (T8(k)).
 - The database's TLS path: PT-10's and G1's.
 - That the platform's execution record of a refused run holds the
   principal, the arguments and the exit code, and an audit mechanism
@@ -200,7 +206,7 @@ Planned, not built:
 - A pull request shows 10 checks. A change that ships the CLI, a
   `.ts` file, a second engine, a dead link or another entrypoint into
   the image fails, as does one whose command prints an address it
-  refused, a stack or its own values.
+  refused, a stack or one of its distinctive stand-in values.
 - The development path is unchanged: `pnpm --filter @app/ops
   provision-subscription`.
 
@@ -210,6 +216,9 @@ Planned, not built:
   bundle loads the client and its engine and reaches `P1001`; the write
   path through the image is PT-9c1's.
 - **A new dependency of `apps/ops` grows the bundle silently.** The
-  bundle's inputs are not checked; Grype scans the image.
+  bundle's inputs are not checked, and third-party code inlined into
+  the bundle (`zod` today) leaves no package manifest in the image, so
+  it is outside the SBOM: Grype's scan covers the base image and
+  `@prisma/client` only. How to close that gap is the CTO's call.
 - **An entrypoint override yields a shell**, because the base image
   holds one. Decision 4 forbids the override; the image cannot.

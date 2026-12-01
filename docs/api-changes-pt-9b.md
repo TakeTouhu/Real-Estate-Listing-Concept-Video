@@ -41,18 +41,18 @@ docker run --rm --env-file ops.env vtavision-ops:local \
 
 Its exit codes are ADR-0205's: 0 done, 1 refused, 2 unusable
 arguments, 3 not completed, 4 not started. Because the image sets
-`NODE_ENV=production`, the start check refuses the five settings
-ADR-0184 names. How production is to run it (arguments only, run
-permission on the one job, the database grants) is ADR-0206
-Decision 4, a recommendation for PT-10; the operator procedure is
-PT-9c2's.
+`NODE_ENV=production`, the start check refuses the five settings the
+web app refuses (ADR-0205 Decision 4). How production is to run it
+(arguments only, run permission on the one job, the database grants)
+is ADR-0206 Decision 4, a recommendation for PT-10; the operator
+procedure is PT-9c2's.
 
 ## What runs it
 
 Only CI's new `ops-image` job, which builds it, checks its files,
 runs it six times with no network (exits 2, 2, 2, 4, 4 and 3, the
 last reaching `P1001`) and scans it. Nothing deploys or pushes it;
-`production-mode` provisions through it from PT-9c1. A pull request
+PT-9c1 is to provision through it in `production-mode`. A pull request
 now shows 10 checks.
 
 ## Code and dependencies
@@ -67,5 +67,7 @@ now shows 10 checks.
   equal to the migration image's through the install, the bundle
   command unminified, the client's one-folder copy, its link, the
   `*.ts` deletion and the engine check, the ignore file, and the job's
-  key lines: every step bounded, every run of the image offline and
-  read-only, the files check and the six runs.
+  steps: every step bounded, the checkout's included, every run of
+  the image offline, read-only, with no capability and
+  `no-new-privileges`, and the files check, the six runs and the print
+  step each pinned whole.

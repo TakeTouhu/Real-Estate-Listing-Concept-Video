@@ -34,7 +34,8 @@ RUN pnpm --filter @app/ops exec esbuild src/bin/provision-subscription.ts \
 # the generated .prisma/client beside it resolves.
 RUN mkdir -p /out/node_modules/.pnpm /out/node_modules/@prisma \
  && set -- node_modules/.pnpm/@prisma+client@* \
- && if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then echo "refusing to build: @prisma+client@* is not one folder" >&2; exit 1; fi \
+ && if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then \
+      echo "refusing to build: @prisma+client@* is not one folder" >&2; exit 1; fi \
  && cp -a "$1" /out/node_modules/.pnpm/ \
  && test -L "/out/node_modules/.pnpm/${1##*/}/node_modules/prisma" \
  && rm "/out/node_modules/.pnpm/${1##*/}/node_modules/prisma" \

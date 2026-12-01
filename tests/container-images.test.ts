@@ -1734,57 +1734,114 @@ describe("the ops image", () => {
 
   it("is checked in the ops-image job, every step bounded and every run confined, and run offline", () => {
     const limit = (s: Step): string => s.fields.get("timeout-minutes") ?? "";
-    const unbounded = job().steps.filter((s) => s.fields.has("run") && !/^[1-9]\d*$/.test(limit(s)));
-    expect(unbounded.map((s) => s.fields.get("name"))).toEqual([]);
-    // Every run but the scanners': offline and read-only, with another entrypoint only to inspect the image.
+    const unbounded = job().steps.filter((s) => !/^[1-9]\d*$/.test(limit(s)));
+    expect(unbounded.map((s) => s.fields.get("name") ?? s.fields.get("uses"))).toEqual([]);
+    // Every run but the scanners': confined, with another entrypoint only to inspect the image.
     const runs = dockerCommands(job())
       .filter(({ sub, command }) => sub === "run" && !/"\$(?:SYFT|GRYPE)_PIN"/.test(command))
       .map(({ command }) => command.slice(command.indexOf("docker run ")));
     expect(runs).toHaveLength(5);
     for (const command of runs) {
       const entry = / --entrypoint (\S+) /.exec(command)?.[1] ?? "";
-      const offline = command.startsWith("docker run --rm --network none --read-only ");
+      const offline = command.startsWith(`${confined} `);
       const widened = /--privileged|--cap-add|--user|\s-v\s|--volume|--mount|--network(?! none)|--net\b/.test(command);
       const ok = offline && ["", "id", "find", "dpkg-query", "node"].includes(entry) && !widened;
       expect(`${command}: ${ok}`).toBe(`${command}: true`);
     }
-    expect(step("Check the image's user, files, entrypoint and environment")).toEqual(
-      expect.arrayContaining([
-        `test "$(${confined} --entrypoint id vtavision-ops:ci -u)" = "1000"`,
-        `test "$(docker image inspect -f '{{json .Config.Entrypoint}}' vtavision-ops:ci)" = ` +
-          `'["node","/app/provision-subscription.mjs"]'`,
-        `test "$(docker image inspect -f '{{json .Config.Cmd}}' vtavision-ops:ci)" = "null"`,
-        `${confined} --entrypoint find vtavision-ops:ci /app "$@"`,
-        `test "$(printf '%s\\n' "$top" | LC_ALL=C sort)" = "$(printf 'd node_modules\\nf provision-subscription.mjs')"`,
-        `test "$(printf '%s\\n' "$nm" | LC_ALL=C sort)" = ` +
-          `"$(printf 'd node_modules/.pnpm\\nd node_modules/@prisma\\nl node_modules/@prisma/client')"`,
-        `test "$(printf '%s\\n' "$pkgs" | sed -E 's/@[0-9].*$//')" = "d @prisma+client"`,
-        `test "$(printf '%s\\n' "$peers" | LC_ALL=C sort)" = "$(printf 'd .prisma\\nd @prisma')"`,
-        `test "$(find_app -name 'libquery_engine*' -printf '%f\\n')" = "libquery_engine-debian-openssl-3.0.x.so.node"`,
-        `extra="$(find_app -name '*.ts' -o -path '*/node_modules/prisma' -o -path '*/.pnpm/prisma@*' ` +
-          `-o -name 'schema-engine*' -o -name migrations -o -name tsx -o -name 'tsx@*' -o -name apps)"`,
-        'if [ -n "$loose$extra$dead" ]; then',
-      ]),
-    );
-    expect(step("Run the command offline")).toEqual(
-      expect.arrayContaining([
-        `${confined} "$@" > "$log" 2>&1`,
+    // Each step whole, so no check and no run's arguments change unseen. Spaces collapsed, as `commands` reads
+    // them: the last grep of the offline runs looks for four before "at".
+    expect(step("Check the image's user, files, entrypoint and environment")).toEqual([
+        "test \"$(docker image inspect -f '{{.Config.User}}' vtavision-ops:ci)\" = \"1000:1000\"",
+        "test \"$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges" +
+          " --entrypoint id vtavision-ops:ci -u)\" = \"1000\"",
+        "test \"$(docker image inspect -f '{{json .Config.Entrypoint}}' vtavision-ops:ci)\" =" +
+          " '[\"node\",\"/app/provision-subscription.mjs\"]'",
+        "test \"$(docker image inspect -f '{{json .Config.Cmd}}' vtavision-ops:ci)\" = \"null\"",
+        "names=\"$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' vtavision-ops:ci)\"",
+        "test \"$(printf '%s\\n' \"$names\" | sed 's/=.*//' | LC_ALL=C sort | paste -sd ' ')\" = \"NODE_ENV" +
+          " NODE_VERSION PATH SSL_CERT_DIR SSL_CERT_FILE YARN_VERSION\"",
+        "find_app() {",
+        "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges" +
+          " --entrypoint find vtavision-ops:ci /app \"$@\"",
+        "}",
+        "find_app -maxdepth 5 -printf '%u:%g %m %y %p\\n'",
+        "top=\"$(find_app -mindepth 1 -maxdepth 1 -printf '%y %P\\n')\"",
+        "test \"$(printf '%s\\n' \"$top\" | LC_ALL=C sort)\" = \"$(printf 'd node_modules\\nf" +
+          " provision-subscription.mjs')\"",
+        "nm=\"$(find_app -mindepth 2 -maxdepth 3 -path '/app/node_modules/*' ! -path '*/.pnpm/*' -printf '%y" +
+          " %P\\n')\"",
+        "test \"$(printf '%s\\n' \"$nm\" | LC_ALL=C sort)\" = \"$(printf 'd node_modules/.pnpm\\nd" +
+          " node_modules/@prisma\\nl node_modules/@prisma/client')\"",
+        "pkgs=\"$(find_app -mindepth 3 -maxdepth 3 -path '/app/node_modules/.pnpm/*' -printf '%y %f\\n')\"",
+        "test \"$(printf '%s\\n' \"$pkgs\" | sed -E 's/@[0-9].*$//')\" = \"d @prisma+client\"",
+        "peers=\"$(find_app -mindepth 5 -maxdepth 5 -path '/app/node_modules/.pnpm/*/node_modules/*' -printf" +
+          " '%y %f\\n')\"",
+        "test \"$(printf '%s\\n' \"$peers\" | LC_ALL=C sort)\" = \"$(printf 'd .prisma\\nd @prisma')\"",
+        "test \"$(find_app -name 'libquery_engine*' -printf '%f\\n')\" =" +
+          " \"libquery_engine-debian-openssl-3.0.x.so.node\"",
+        "loose=\"$(find_app ! -user 0 -o ! -group 0 -o ! -type l -perm /o=w)\"",
+        "extra=\"$(find_app -name '*.ts' -o -path '*/node_modules/prisma' -o -path '*/.pnpm/prisma@*' -o" +
+          " -name 'schema-engine*' -o -name migrations -o -name tsx -o -name 'tsx@*' -o -name apps)\"",
+        "dead=\"$(find_app -xtype l)\"",
+        "if [ -n \"$loose$extra$dead\" ]; then",
+        "printf 'Not root-owned, or writable by others:\\n%s\\n' \"$loose\" >&2",
+        "printf 'TypeScript, CLI, migrations, tsx or app:\\n%s\\nDead link:\\n%s\\n' \"$extra\" \"$dead\" >&2",
+        "exit 1",
+        "fi",
+    ]);
+    expect(step("Run the command offline")).toEqual([
+        "args='--organization org_ci --plan premium --starts 2026-11-01T00:00:00+09:00",
+        "--contract CI-PT9B --operator ci --reason ops-image'",
+        "hidden='An argument holds an address with a user or password; it is not shown.'",
+        "unset_url=\"Not started: DATABASE_URL is not set. Nothing was written; the job's configuration\"",
+        "unset_url=\"$unset_url must change before it is run again.\"",
+        "unreachable='Not completed (P1001): whether anything was written is not known.'",
+        "unreachable=\"$unreachable Run it again with the same arguments: a replay writes nothing.\"",
+        "ops() {",
+        "log=\"$RUNNER_TEMP/ops-$1.log\"",
+        "shift",
+        "set +e",
+        "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \"$@\" >" +
+          " \"$log\" 2>&1",
+        "code=$?",
+        "set -e",
+        "cat \"$log\"",
+        "}",
         "ops none vtavision-ops:ci",
-        'test "$code" -eq 2',
+        "test \"$code\" -eq 2",
+        "grep -qxF -- '--organization is required' \"$log\"",
+        "grep -qxF 'Usage: provision-subscription \\' \"$log\"",
         "for given in x://u:p@h --x://u:p@h; do",
-        'grep -qxF "$hidden" "$log"',
+        "ops given vtavision-ops:ci \"$given\"",
+        "test \"$code\" -eq 2",
+        "grep -qxF \"$hidden\" \"$log\"",
         "if grep -qF 'u:p@h' \"$log\"; then",
+        "echo \"The run printed the address it refused.\" >&2",
+        "exit 1",
+        "fi",
+        "done",
         "ops unset vtavision-ops:ci $args",
-        'test "$code" -eq 4',
-        'grep -qxF "$unset_url" "$log"',
-        'ops options --env-file "$RUNNER_TEMP/ops.env" -e NODE_OPTIONS=--no-warnings vtavision-ops:ci $args',
+        "test \"$code\" -eq 4",
+        "grep -qxF \"$unset_url\" \"$log\"",
+        "echo 'DATABASE_URL=postgresql://pt9b@127.0.0.1:1/pt9b' > \"$RUNNER_TEMP/ops.env\"",
+        "ops options --env-file \"$RUNNER_TEMP/ops.env\" -e NODE_OPTIONS=--no-warnings vtavision-ops:ci $args",
+        "test \"$code\" -eq 4",
         "grep -qF 'Not started: NODE_OPTIONS must not be set in production: ' \"$log\"",
-        'ops unreachable --env-file "$RUNNER_TEMP/ops.env" vtavision-ops:ci $args',
-        'test "$code" -eq 3',
-        'grep -qxF "$unreachable" "$log"',
-        // Spaces collapsed, as `commands` reads them: the job looks for four before "at".
+        "ops unreachable --env-file \"$RUNNER_TEMP/ops.env\" vtavision-ops:ci $args",
+        "test \"$code\" -eq 3",
+        "grep -qxF \"$unreachable\" \"$log\"",
         "if grep -qE ' at |binaries\\.prisma\\.sh|127\\.0\\.0\\.1|pt9b|org_ci|CI-PT9B' \"$log\"; then",
-      ]),
-    );
+        "echo \"The run printed a stack, fetched an engine or printed one of its own values.\" >&2",
+        "exit 1",
+        "fi",
+    ]);
+    expect(step("Print what the image holds")).toEqual([
+        "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges" +
+          " --entrypoint dpkg-query vtavision-ops:ci -W -f '${Package}\\t${Version}\\n'",
+        "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges" +
+          " --entrypoint node vtavision-ops:ci --version",
+        "docker image inspect -f '{{.Size}} bytes' vtavision-ops:ci",
+        "docker image inspect -f '{{json .Config.Labels}}' vtavision-ops:ci",
+    ]);
   });
 });

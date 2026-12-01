@@ -2020,13 +2020,12 @@ whose entrypoint is `provision-subscription`, bundled by esbuild 0.28.1
 client and the OpenSSL 3 engine; no CLI, migrations, TypeScript,
 `tsx` or app. A new `ops-image` job checks its files, runs it with no
 network to exits 2, 2, 2, 4, 4 and 3, the last reaching `P1001` with
-no stack or value printed, and scans it. Never pushed. ADR-0206
+no stack or stand-in value printed, and scans it. Never pushed. ADR-0206
 Decision 4 records the run model PT-10 is to encode: arguments only,
 run permission on the one job, column grants; who may run it (Q1) and
-its retries and timeout (Q10) are the owner's and open. Measured
-locally on a copy whose only changes were the local proxy's
-certificate in the build stage and no `ca-certificates` install (no
-Debian mirror is reachable here): the files check and the six runs
+its retries and timeout (sent to the owner as Q9) are the owner's
+and open. Measured locally on a near-identical build (the committed
+Dockerfile is first built in CI): the files check and the six runs
 pass, and against a local PostgreSQL 16, as its superuser, a first
 run, a replay and a conflict exit 0, 0 and 1 (the CI proof, as a
 narrowed role, is PT-9c1's). Now 10 checks.*

@@ -1048,6 +1048,7 @@ jobs:
       GRYPE_PIN: ghcr.io/anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           persist-credentials: false
 
@@ -1156,9 +1157,10 @@ jobs:
       - name: Print what the image holds
         timeout-minutes: 2
         run: |
-          docker run --rm --network none --read-only --entrypoint dpkg-query vtavision-ops:ci \
-            -W -f '${Package}\t${Version}\n'
-          docker run --rm --network none --read-only --entrypoint node vtavision-ops:ci --version
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --entrypoint dpkg-query vtavision-ops:ci -W -f '${Package}\t${Version}\n'
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --entrypoint node vtavision-ops:ci --version
           docker image inspect -f '{{.Size}} bytes' vtavision-ops:ci
           docker image inspect -f '{{json .Config.Labels}}' vtavision-ops:ci
 
