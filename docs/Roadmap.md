@@ -1984,11 +1984,12 @@ control (ADR-0204 Decision 5, no ADR of its own, no migration;
 the Property page show the 80% notice to an `OWNER` or `ADMIN`, by
 role, and the 90% and Full notices to them and every member holding
 `asset.upload`, read on each render with no figure. The upload panel
-is disabled with the server's own refusal when there is no plan or
-storage is full; the server refuses on its own. Both launch gates are
-complete in code (`docs/launch-gates-completion.md`); Owner calls 1
-and 2 are due before G3. Run locally on PostgreSQL 16: the browser
-tests, with the machine's Chrome for Testing 153.*
+is disabled, for a member holding `asset.upload`, with the server's
+own refusal when there is no plan or storage is full; the server
+refuses on its own. Both launch gates are complete in code
+(`docs/launch-gates-completion.md`); Owner calls 1 and 2 are due
+before G3. Run locally on PostgreSQL 16: the browser tests, with the
+machine's Chrome for Testing 153.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

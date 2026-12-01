@@ -4611,7 +4611,8 @@ previous build" line is due, since no migration is added.
 **What changes at deploy.** Members see the 80%, 90% and Full notices
 by role and `asset.upload`, at one usage read per organization card
 and per Property page render for a member a notice can reach. The
-upload panel is disabled with no plan or at 100%.
+upload panel is disabled with no plan or at 100%, for a member
+holding `asset.upload`.
 
 **Rolling back.** To PT-5a's build: nothing to undo in the database.
 The notices go, the panel is no longer blocked, and the server still

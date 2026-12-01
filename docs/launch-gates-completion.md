@@ -4,7 +4,8 @@ Plan: `/mnt/project-files/cto/part2/pt1-5/plan.md`, with the CTO's
 decisions (`decisions.md`, which win over the plan) and the critique
 (`critique.md`)
 Owner's answers: Q1 to Q17 of 2026-11-27, recorded in ADR-0194
-ADRs: ADR-0194 to ADR-0204; PT-3c2 and PT-5c took none of their own
+ADRs: ADR-0194 to ADR-0204; PT-2c1, PT-3c2 and PT-5c took none of
+their own
 
 The product owner made two launch gates of part 2: no upload without a
 plan, and the storage quota of ADR-0053 Decision 4, each before
@@ -21,7 +22,7 @@ so no `phase-N-complete` tag is due.
 | PT-1 | #242 | `4dbf32cc` | 0194 | - |
 | PT-2a | #243 | `9034d9fe` | 0195 | 36 |
 | PT-2b | #244 | `d8ba1747` | 0196 | - |
-| PT-2c1 | #245 | `eaecb0c7` | 0197 | - |
+| PT-2c1 | #245 | `eaecb0c7` | - (in 0197) | - |
 | PT-2c2 | #246 | `7b2bc314` | 0197 | - |
 | PT-3a | #247 | `d05b009c` | 0198 | - |
 | PT-3a2 | #248 | `50ae4c8c` | 0199 | 37 |

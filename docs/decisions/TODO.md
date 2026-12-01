@@ -2980,6 +2980,8 @@ into on 2026-11-17.
 - [ ] **"Delete photos to free space."** The `STORAGE_FULL` refusal
       keeps its PT-3b1 text (ADR-0200 left the sentence until deletion
       existed). Whether to add it is decided with PT-5c's notices.
+      *Amended in PT-5c: not decided there; it goes with "The blocked
+      panel's sentence" (Open in PT-5c).*
 - [ ] **A photo under a deleted Property is still deleted again.** A
       direct `POST /api/assets/{id}/delete` for one answers
       `photo-deleted` and writes another `asset.deletion_requested`
@@ -3049,7 +3051,8 @@ into on 2026-11-17.
       to show no notice instead is open.
 - [ ] **The blocked panel's sentence.** It reuses the server's refusal
       word for word, so at 100% it speaks of "this photo" before any
-      is chosen; whether it takes a sentence of its own is a copy call.
+      is chosen; whether it takes a sentence of its own is a copy call,
+      together with "Delete photos to free space." (Open in PT-3c).
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -3633,8 +3636,9 @@ them is **built**. Each item below records the settled decision and what remains
       *Amended in PT-5c (ADR-0204 Decision 5): built. The dashboard and
       the Property page show the 80% notice to an `OWNER` or `ADMIN` and
       the 90% and Full notices to them and every holder of
-      `asset.upload`, on each render; the upload panel is blocked with
-      no plan or at 100%. Still open, each in its own item: the +50 GB
+      `asset.upload`, on each render; for a member holding
+      `asset.upload`, the upload panel is blocked with no plan or at
+      100%. Still open, each in its own item: the +50 GB
       blocks (Q11) and the contract's end and lapse (Q2) ("Open in
       PT-1"), email notices (Q9) and Enterprise per-contract caps (Q15)
       ("Open in PT-5c"), Owner calls 1 and 2 (before G3), and a bound
