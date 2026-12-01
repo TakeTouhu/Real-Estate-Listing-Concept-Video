@@ -166,7 +166,8 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
    * The durable row decides — not the caller's snapshot. `deletionRequestedAt`
    * is carried over from the stored row rather than the argument, which is the
    * in-memory equivalent of leaving that column out of the SQL `data`: a stale
-   * caller cannot clear deletion intent even by passing `null`.
+   * caller cannot clear deletion intent even by passing `null`. The declared
+   * size is carried over the same way: it is written once (ADR-0195).
    */
   updateIfCurrent(asset: MediaAsset, expectedStatus: MediaAssetStatus): Promise<MediaAsset | null> {
     const current = this.byId.get(asset.id);
@@ -178,6 +179,7 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
     const updated: MediaAsset = {
       ...asset,
       deletionRequestedAt: current.deletionRequestedAt,
+      declaredSizeBytes: current.declaredSizeBytes,
       updatedAt: this.clock.now(),
     };
     this.byId.set(updated.id, updated);

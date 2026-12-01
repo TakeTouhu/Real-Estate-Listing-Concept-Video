@@ -253,6 +253,35 @@ describe("the upload routes for an organization with no plan (ADR-0194)", () => 
   });
 });
 
+describe("the upload link's declared size (ADR-0195)", () => {
+  const link = (sizeBytes: unknown) =>
+    requestUpload(json({ organizationId: ctx.orgId, filename: "x.jpg", sizeBytes }), property(ctx.mine.propertyId));
+  const photos = () =>
+    (propertyServices.value as { assets: AssetService }).assets.list(ctx.ownerId, ctx.orgId, ctx.mine.propertyId);
+
+  it.each([1.5, 0, -1, 2 ** 53, "10", null])("refuses %s with the body's own answer, signing nothing", async (size) => {
+    const [signed, before] = [ctx.storage.signed, (await photos()).length];
+    expect(await seen(await link(size))).toEqual({
+      status: 422,
+      body: {
+        error: {
+          code: "VALIDATION_FAILED",
+          message: "organizationId, filename, and sizeBytes are required",
+          details: {},
+        },
+      },
+    });
+    expect([ctx.storage.signed, (await photos()).length]).toEqual([signed, before]);
+  });
+
+  it("stores a whole number of bytes as the photo's declared size", async () => {
+    const res = await link(2 ** 20);
+    expect(res.status).toBe(200);
+    const { assetId } = (await res.json()) as { assetId: string };
+    expect((await photos()).find((p) => p.id === assetId)?.declaredSizeBytes).toBe(2 ** 20);
+  });
+});
+
 describe("the upload routes' limit per account (ADR-0173)", () => {
   const services = () => (propertyServices.value as { assets: AssetService }).assets;
   const mine = () => ({

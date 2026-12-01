@@ -57,7 +57,14 @@ export interface MediaAsset {
   readonly storageKey: string;
   readonly originalFilename: string;
   readonly mimeType: string | null;
+  /** The original's size at `UPLOADED`, the normalized copy's from `READY` on. */
   readonly sizeBytes: number | null;
+  /** The size the upload link was asked for; written when the row is made, never after (ADR-0195). */
+  readonly declaredSizeBytes: number | null;
+  /** The uploaded original's size, from the completion's first step on; NULL on rows from before PT-2a. */
+  readonly originalSizeBytes: number | null;
+  /** The thumbnail's size, from `READY` on; NULL on rows from before PT-2a. */
+  readonly thumbnailSizeBytes: number | null;
   readonly width: number | null;
   readonly height: number | null;
   readonly sha256: string | null;

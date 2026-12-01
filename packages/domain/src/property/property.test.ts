@@ -12,6 +12,7 @@ import { PropertyService } from "./property-service";
 import { AssetService, NO_PLAN_UPLOAD_MESSAGE } from "./asset-service";
 import { buildAssetStorageKey } from "./media";
 import type { ImageProcessor, MalwareScanner, ObjectStorage, ProcessedImage, PropertyRepository } from "./ports";
+import type { MediaAsset } from "./types";
 import type { ScanVerdict } from "./ports";
 
 const PASSWORD = "password-123456";
@@ -661,6 +662,93 @@ describe("upload security", () => {
       ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
   });
+});
+
+describe("the sizes a photo keeps (ADR-0195)", () => {
+  let ctx: Ctx;
+  let propertyId: string;
+  beforeEach(async () => {
+    ctx = await setup();
+    propertyId = (
+      await ctx.properties.create(ctx.ownerId, {
+        organizationId: ctx.orgId,
+        name: "Listing",
+        propertyType: "APARTMENT",
+        rightsConfirmed: true,
+      })
+    ).id;
+  });
+
+  const request = (declaredSizeBytes: number) =>
+    ctx.assets.requestUpload(ctx.ownerId, {
+      organizationId: ctx.orgId,
+      propertyId,
+      originalFilename: "photo.jpg",
+      declaredSizeBytes,
+    });
+  /** Declared, original, `sizeBytes` and thumbnail, in that order. */
+  const sizes = (asset: MediaAsset | null) => [
+    asset?.declaredSizeBytes,
+    asset?.originalSizeBytes,
+    asset?.sizeBytes,
+    asset?.thumbnailSizeBytes,
+  ];
+  const stored = (id: string) => ctx.assetRepo.findById(ctx.orgId, id);
+
+  it("stores the declared size at the link, and nothing else yet", async () => {
+    const { asset } = await request(3000);
+    expect(sizes(asset)).toEqual([3000, null, null, null]);
+    expect(sizes(await stored(asset.id))).toEqual([3000, null, null, null]);
+  });
+
+  it("keeps the original's and the thumbnail's sizes at READY; sizeBytes is still the normalized copy's", async () => {
+    const { asset } = await request(3000);
+    await ctx.storage.putObject(asset.storageKey, jpegBytes(2048));
+    const { asset: ready } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id);
+    // The fake processor writes a 4-byte normalized copy and a 2-byte thumbnail.
+    expect([ready.status, ...sizes(ready)]).toEqual(["READY", 3000, 2048, 4, 2]);
+    expect(sizes(await stored(asset.id))).toEqual([3000, 2048, 4, 2]);
+  });
+
+  it("keeps the original's size on a photo rejected after upload, with no thumbnail", async () => {
+    const { asset } = await request(10);
+    await ctx.storage.putObject(asset.storageKey, jpegBytes(26 * 1024 * 1024));
+    const { asset: rejected } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id);
+    const actual = 26 * 1024 * 1024;
+    expect([rejected.status, ...sizes(rejected)]).toEqual(["REJECTED", 10, actual, actual, null]);
+  });
+
+  it("keeps NULL for an empty object's original, which the storage PUT refuses anyway", async () => {
+    const { asset } = await request(10);
+    await ctx.storage.putObject(asset.storageKey, new Uint8Array(0));
+    const { asset: rejected } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id);
+    expect([rejected.status, ...sizes(rejected)]).toEqual(["REJECTED", 10, null, 0, null]);
+  });
+
+  it("never changes the declared size: not by a retry, a new file, or a write that names another", async () => {
+    const { asset } = await request(3000);
+    await ctx.storage.putObject(asset.storageKey, jpegBytes(2048));
+    ctx.images.shouldThrow = true;
+    expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id)).asset.status).toBe("FAILED");
+    ctx.images.shouldThrow = false;
+    const { asset: retried } = await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, asset.id);
+    expect(sizes(retried)).toEqual([3000, 2048, 2048, null]);
+    await ctx.storage.putObject(retried.storageKey, jpegBytes(4096));
+    const { asset: ready } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id);
+    expect(sizes(ready)).toEqual([3000, 4096, 4, 2]);
+
+    const rewritten = await ctx.assetRepo.updateIfCurrent({ ...ready, declaredSizeBytes: 1 }, "READY");
+    expect(rewritten?.declaredSizeBytes).toBe(3000);
+  });
+
+  it.each([1.5, 0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
+    "refuses a declared size of %s, making no row and signing nothing",
+    async (declared) => {
+      await expect(request(declared)).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+      expect(await ctx.assets.list(ctx.ownerId, ctx.orgId, propertyId)).toEqual([]);
+      expect(ctx.storage.signed).toEqual([]);
+    },
+  );
 });
 
 describe("no plan, no upload (ADR-0194)", () => {

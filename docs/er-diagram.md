@@ -852,3 +852,19 @@ erDiagram
 Migration 35. One row per abuse limit and subject (ADR-0169). It relates to
 no other table: a subject is a keyed hash of what is limited, so the row
 names no user, organization or address.
+
+## PT-2a — the sizes a photo keeps
+
+```mermaid
+erDiagram
+    MediaAsset {
+        int sizeBytes "nullable; the original's at UPLOADED, the normalized copy's from READY"
+        int declaredSizeBytes "nullable; above 0 by CHECK; written once, at the link"
+        int originalSizeBytes "nullable; above 0 by CHECK; from the completion's first step"
+        int thumbnailSizeBytes "nullable; above 0 by CHECK; from READY"
+    }
+```
+
+Migration 36 adds the last three columns to `media_assets` (ADR-0195); only
+the size columns are shown. No entity or relationship changes. Rows from
+before keep NULL in all three.

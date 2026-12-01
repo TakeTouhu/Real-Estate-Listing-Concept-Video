@@ -4261,3 +4261,47 @@ added.
 lets an organization with no plan upload again. It drops nothing and
 needs no data change, but PT-10 and G2 must name PT-1 as a release not
 to roll production back past (ADR-0194, "Consequences").
+
+## PT-2a — The sizes a photo keeps
+
+**Migration 36** (`00000000000036_media_asset_byte_facts`, ADR-0195):
+`media_assets` gains three nullable `INTEGER` columns,
+`declaredSizeBytes`, `originalSizeBytes` and `thumbnailSizeBytes`, and
+one CHECK each that a value is above 0
+(`media_assets_declared_size_check`, `media_assets_original_size_check`,
+`media_assets_thumbnail_size_check`). The CHECKs are added by raw SQL:
+Prisma cannot express them, so the schema drift check does not see
+them. No explicit transaction and no `CONCURRENTLY` (ADR-0193).
+
+Safe with the previous build: yes. That build neither reads nor writes
+the new columns: Prisma names the columns it selects and inserts, so
+its rows get NULL, which each CHECK accepts. A photo whose link that
+build signed during the rollout has no declared size, and counts
+nothing until it completes once PT-3a counts (`TODO.md`).
+
+**What changes at deploy.** Adding the columns rewrites no row. Adding
+the three CHECKs in one `ALTER TABLE` reads `media_assets` once under
+its `ACCESS EXCLUSIVE` lock; every value is NULL at that moment. No
+existing row is updated: a photo from before keeps NULL in all three
+and counts its normalized size only (Q12). The PT-8b seed's rows carry
+NULL there too, and `check.sql` reads only the columns it seeded, so
+the upgrade check needs no change.
+
+To see the new columns on any database, read-only:
+
+```sql
+SELECT status, count(*) AS photos,
+       count("declaredSizeBytes") AS declared,
+       count("originalSizeBytes") AS original,
+       count("thumbnailSizeBytes") AS thumbnail
+FROM media_assets GROUP BY status ORDER BY status;
+```
+
+**On a development machine.** `pnpm --filter @app/database run
+db:migrate` applies it. The database suite gains
+`tests/integration/media-asset-byte-facts.db.test.ts`.
+
+**Rolling back.** To PT-1's build: safe; leave the columns, which it
+never reads. Removing them would lose the only record of the
+original's and thumbnail's sizes, so it is fixed forward instead
+(ADR-0193): a later migration, never an edit of this one.
