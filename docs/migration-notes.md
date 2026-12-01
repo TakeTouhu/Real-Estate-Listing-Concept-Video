@@ -4445,7 +4445,7 @@ whole table (30,000 pages, 29,808 of them read from outside shared
 buffers, warm), or, on the generic plan, a nested loop probing
 `media_assets_organizationId_propertyId_status_idx` once per Property
 and fetching 198,000 table rows. With it, the custom plan is a
-parallel index-only scan of 6,692 index pages (7,190 buffers with the
+parallel index-only scan of 6,692 index pages (7,190 pages with the
 Properties), and the generic plan one index-only scan of the same
 range hash-joined to the Properties; `Heap Fetches: 0` on both. The
 video part is unchanged by the index. On the custom plan it scans
