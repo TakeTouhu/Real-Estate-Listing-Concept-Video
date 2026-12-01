@@ -61,9 +61,12 @@ its normalized size only (Q12), and an in-progress one counts nothing
 until it completes. A row the previous build makes during a rolling
 deploy has no declared size either. A completion the previous build
 handles during that deploy, whichever build made the row, writes
-neither the original's nor the thumbnail's size, so that photo keeps
-NULL in both for good and counts its normalized size only, an
-undercount like Q12's. There is no production data yet
+neither the original's nor the thumbnail's size. If it takes the photo
+to `READY`, that photo keeps NULL in both for good and counts its
+normalized size only, an undercount like Q12's. If it leaves the photo
+`FAILED`, a later completion by the new build writes both sizes
+(Decision 1); until then the photo counts as a `FAILED` row does,
+which PT-3a decides. There is no production data yet
 (the CTO's Q12 note), so this is development data and the length of a
 rollout; `TODO.md` holds the item.
 

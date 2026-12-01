@@ -4277,9 +4277,10 @@ Safe with the previous build: yes. That build neither reads nor writes
 the new columns: Prisma names the columns it selects and inserts, so
 its rows get NULL, which each CHECK accepts. A photo whose link that
 build signed during the rollout has no declared size, and counts
-nothing until it completes once PT-3a counts. A photo whose completion
-that build handles keeps NULL original and thumbnail sizes for good,
-and counts its normalized size only (`TODO.md`).
+nothing until it completes once PT-3a counts. A photo that build
+completes to `READY` keeps NULL original and thumbnail sizes for good,
+and counts its normalized size only. One it leaves `FAILED` gets both
+sizes if the new build completes it again (`TODO.md`).
 
 **What changes at deploy.** Adding the columns rewrites no row. Adding
 the three CHECKs in one `ALTER TABLE` reads `media_assets` once under

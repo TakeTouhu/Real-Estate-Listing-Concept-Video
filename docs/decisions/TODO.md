@@ -2707,11 +2707,13 @@ into on 2026-11-17.
 
 - [ ] **A photo the previous build handles during a rollout misses
       sizes.** One whose link that build signed has no declared size, so
-      once PT-3a counts it counts nothing while in progress. One whose
-      completion that build handles, whichever build signed its link,
-      reaches `READY` or a failure with NULL original and thumbnail
-      sizes and keeps them for good: it counts its normalized size only,
-      an undercount like Q12's (ADR-0195 Decision 3). There is no
+      once PT-3a counts it counts nothing while in progress. One that
+      build completes to `READY`, whichever build signed its link,
+      keeps NULL original and thumbnail sizes for good: it counts its
+      normalized size only, an undercount like Q12's (ADR-0195
+      Decision 3). One that build leaves `FAILED` gets both sizes if
+      the new build completes it again; until then it counts as a
+      `FAILED` row does, which PT-3a decides. There is no
       production data yet, so this matters only if a rollout of PT-2a
       overlaps open uploads; PT-10's release procedure and G2's rollout
       are to say how they handle both cases.
