@@ -4570,3 +4570,19 @@ the three writes leaves none of them.
 
 **Rolling back.** To PT-3c's build: nothing to undo in the database.
 Deletions go back to three separate writes.
+
+## PT-4 — The 100% storage block on video start
+
+**No migration** (ADR-0203); no setting, image or dependency changes.
+The start reads the existing usage statement outside a transaction and
+writes one `audit_logs` row per refused start, whose action is a free
+string. No "Safe with the previous build" line is due, since no
+migration is added.
+
+**What changes at deploy.** Nothing in production, which builds no
+start (ADR-0111). Where the start is built, an organization at or
+above its cap is refused new starts.
+
+**Rolling back.** To PT-3c2's build: nothing to undo in the database.
+Starts are no longer refused for space; `generation.start_refused`
+rows stay.

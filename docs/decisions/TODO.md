@@ -2756,6 +2756,10 @@ into on 2026-11-17.
       *Amended in PT-3c: add PT-3c once it merges (the CTO confirmed).
       An earlier build has no customer deletion, so an organization at
       100% cannot free space (ADR-0202, Risks).*
+      *Amended in PT-4: PT-4 is not added for now. Production builds no
+      start (ADR-0111), so no production build has a start to lose the
+      block. The production start (G5) is to name PT-4 when it is
+      built: an earlier build starts videos past the cap (ADR-0203).*
 
 ## Open in PT-2a — what the stored sizes leave open
 
@@ -2992,6 +2996,17 @@ into on 2026-11-17.
       not reproduced on `main`. The signature matches the known
       development-server reload flake already recorded here. If CI
       shows it, investigate there; retries stay 0.
+
+## Open in PT-4 — what the start's storage block leaves open
+
+- [ ] **Whether ADR-0053 Decision 4's 100% block applies to a paid
+      regeneration and to a charged disclosure or logo recomposition**
+      (the critique's T10 and K3; ADR-0194 Decision 7). The owner's Q16
+      covers only videos already admitted. `admitUserRegeneration`
+      (`orchestration-repositories.ts`) has no caller outside its
+      repository, and no charged recomposition is built. Each takes a
+      position when it is built; ADR-0203 blocks only
+      `GenerationStartService`.
 
 ## Open in PT-3c2 — what one-commit deletion leaves open
 
@@ -3577,6 +3592,9 @@ them is **built**. Each item below records the settled decision and what remains
       the `READY` write are admitted under the same lock, the latter at
       the photo's final size; photos no longer take usage past the cap.
       The video start's block (PT-4) and the notices (PT-5c) remain.*
+      *Amended in PT-4 (ADR-0203): a video start is refused at or above
+      the plan's cap, before its Unit period is opened. The figure and
+      the notices (PT-5a, PT-5c) remain.*
 - [ ] **Produce and store a durable overlay-free Clean Master** at final
       composition (ADR-0052 Decision 17) and produce every customer deliverable
       from it by applying the disclosure/logo layer. Retain and delete it with

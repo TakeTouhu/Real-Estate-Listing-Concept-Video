@@ -1,4 +1,5 @@
 import { AppError } from "@app/shared";
+import { createCustomerPlanCatalog, type CustomerPlanKey } from "../pricing/customer-plan-catalog";
 import type { MediaAsset, PropertyStatus } from "../property/types";
 
 /**
@@ -17,6 +18,16 @@ import type { MediaAsset, PropertyStatus } from "../property/types";
  * declared size stays at or below the cap (Q3). Nothing enforces either yet:
  * PT-3b1, PT-3b2 and PT-4 refuse, PT-5a and PT-5c show.
  */
+
+/**
+ * The plan's storage cap in bytes (ADR-0198 Decision 2): the uploads' cap and the video start's (ADR-0203). A plan
+ * the catalog does not hold is a defect.
+ */
+export function planStorageCapBytes(planKey: CustomerPlanKey): number {
+  const plan = createCustomerPlanCatalog().find(planKey);
+  if (plan === undefined) throw new AppError("INTERNAL_ERROR", "The organization's plan is not in the catalog");
+  return plan.includedStorageBytes;
+}
 
 export type StorageStanding = "UNDER" | "WARN_80" | "WARN_90" | "FULL";
 

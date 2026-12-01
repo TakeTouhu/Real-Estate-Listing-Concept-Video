@@ -1,7 +1,7 @@
 import { AppError } from "@app/shared";
 import { describe, expect, it } from "vitest";
 import type { MediaAsset } from "../property/types";
-import { admitsUpload, countedPhotoBytes, storageStanding, storageUsageFromSum } from "./quota";
+import { admitsUpload, countedPhotoBytes, planStorageCapBytes, storageStanding, storageUsageFromSum } from "./quota";
 
 /** ADR-0198 against Standard's cap: 50 GB, 1 GB = 10^9 bytes (Q14). */
 const CAP = 50_000_000_000;
@@ -38,6 +38,14 @@ describe("an organization's storage standing", () => {
     [0, 2.5],
   ])("fails closed on usage %s or cap %s", (usage, cap) => {
     expect(() => storageStanding(usage, cap)).toThrow(AppError);
+  });
+});
+
+describe("a plan's cap", () => {
+  it("is the catalog's, which the uploads and the video start share (ADR-0203)", () => {
+    expect(planStorageCapBytes("standard")).toBe(CAP);
+    expect(planStorageCapBytes("premium")).toBe(200_000_000_000);
+    expect(planStorageCapBytes("enterprise")).toBe(500_000_000_000);
   });
 });
 

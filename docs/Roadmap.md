@@ -1962,6 +1962,15 @@ Property's status, its photos' deletion requests and its audit entry
 commit together, so a failure writes none of them and a retry finishes
 the deletion; members see the same outcome. Run locally on PostgreSQL
 16: the database suite.*
+*Amended in PT-4 — the 100% storage block on video start (ADR-0203, no
+migration; `docs/api-changes-pt-4.md`). The start reads the plan, then
+usage without a lock, and refuses at or above the plan's cap before
+the Unit period is opened, so a refusal opens no period and reserves
+nothing; it is audited once as `generation.start_refused`. The start
+page says the storage is full; the offer is not audited. Admitted
+videos continue (Q16). The start is still built with the test
+provider's kit only. Run locally on PostgreSQL 16: the database
+suite.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

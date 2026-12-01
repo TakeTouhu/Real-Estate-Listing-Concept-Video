@@ -324,6 +324,52 @@ describe.skipIf(!HAS_DB)("the start route through the web app's composition, in 
     await nothingReserved();
   });
 
+  it("refuses a start once the storage is full, opening no period, audited once (ADR-0203)", async () => {
+    const form = await confirmation("route-key-full");
+    // Standard's 50 GB, filled by photos of another Property: 8 x 3 x 2.1 GB = 50.4 GB.
+    const FULL = "prp_itest_start_route_full";
+    await prisma.property.create({
+      data: { id: FULL, organizationId: ORG, name: "Full", propertyType: "APARTMENT", createdBy: OWNER },
+    });
+    const size = 2_100_000_000;
+    await prisma.mediaAsset.createMany({
+      data: Array.from({ length: 8 }, (_, index) => ({
+        id: `ast_itest_start_route_full_${index}`,
+        organizationId: ORG,
+        propertyId: FULL,
+        storageKey: `org/${ORG}/full_${index}.jpg`,
+        originalFilename: `full_${index}.jpg`,
+        mimeType: "image/jpeg",
+        status: "READY" as const,
+        originalSizeBytes: size,
+        sizeBytes: size,
+        thumbnailSizeBytes: size,
+        createdBy: OWNER,
+      })),
+    });
+
+    expect(await getGenerationStartService()?.offer(OWNER, ORG, projectId)).toEqual({ kind: "STORAGE_FULL" });
+    expect(await post(form)).toEqual({
+      path: `/properties/${PROPERTY}/video-projects/${projectId}/start`,
+      error: "This organization's storage is full. Nothing was started.",
+      started: null,
+    });
+    await nothingReserved();
+    const refused = await prisma.auditLog.findMany({
+      where: { organizationId: { in: [ORG, OTHER_ORG] }, action: "generation.start_refused" },
+      select: { organizationId: true, actorUserId: true, resourceType: true, resourceId: true, metadata: true },
+    });
+    expect(refused).toEqual([
+      {
+        organizationId: ORG,
+        actorUserId: OWNER,
+        resourceType: "video_project",
+        resourceId: projectId,
+        metadata: { reason: "STORAGE_FULL", videoProjectId: projectId },
+      },
+    ]);
+  });
+
   it("fails closed when the limiter cannot answer, with the page's own text, reserving nothing", async () => {
     const broken = new InMemoryRateLimitStore();
     broken.hit = () => Promise.reject(new Error("The rate-limit store is gone"));

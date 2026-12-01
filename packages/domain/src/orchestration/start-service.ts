@@ -8,17 +8,21 @@ import {
   isRenewalPeriod,
   renewalPeriodAt,
   renewEntitlementPeriod,
+  type OrganizationSubscription,
   type SubscriptionRepository,
 } from "../entitlement/subscription";
 import { MAX_IDEMPOTENCY_KEY_LENGTH } from "../entitlement/unit-purchase";
 import type { DurationPolicy } from "../generation/capability";
 import type { VideoModelCatalog } from "../generation/model-catalog";
 import type { StoryboardReader } from "../generation/ports";
+import { recordAudit } from "../identity/audit";
 import { authorizeOrganization } from "../identity/authorization";
 import type { IdentityServiceDeps } from "../identity/ports";
 import { judgeStartRoute, type StartRouteVerdict } from "../job-launch/route-qualification";
-import type { PropertyRepository } from "../property/ports";
+import { STORAGE_FULL, type PropertyRepository } from "../property/ports";
 import { findReachableProperty } from "../property/reach";
+import type { StorageUsageReader } from "../storage-quota/ports";
+import { planStorageCapBytes, storageStanding } from "../storage-quota/quota";
 import { assertApprovedCameraMotion, isCameraMotion } from "../storyboard/camera-motion";
 import type { StoryboardView } from "../storyboard/storyboard-service";
 import type { StoryboardScene, VideoProject } from "../storyboard/types";
@@ -38,8 +42,14 @@ import type { GenerationQualityTier } from "./types";
  * development with `VIDEO_PROVIDER=fake` (GS-10c, ADR-0111).
  */
 
-/** Audit vocabulary for the start. One entry per started job, written in its commit. */
-export const GENERATION_START_AUDIT_ACTION = { Started: "generation.started" } as const;
+/**
+ * Audit vocabulary for the start. One entry per started job, written in its commit; one per start refused because
+ * the organization's storage is full (ADR-0203), on the video project.
+ */
+export const GENERATION_START_AUDIT_ACTION = {
+  Started: "generation.started",
+  StartRefused: "generation.start_refused",
+} as const;
 
 /** The `resourceType` the start's audit entry carries. Table-name form. */
 export const GENERATION_JOB_AUDIT_RESOURCE_TYPE = "generation_job";
@@ -96,6 +106,8 @@ export interface GenerationStartServiceDeps {
   /** Built from the policy and catalog the launch planner is handed. */
   readonly routes: StartRouteCheck;
   readonly subscriptions: Pick<SubscriptionRepository, "findByOrganization">;
+  /** The organization's storage usage, read without its lock (ADR-0203, CTO call C3). */
+  readonly usage: StorageUsageReader;
   readonly ledger: Pick<UnitEntitlementRepository, "openPeriod" | "findPeriodAt" | "balance">;
   readonly starts: GenerationStartRepository;
 }
@@ -139,6 +151,8 @@ export type StartGenerationOutcome =
   | { readonly kind: "LENGTH_NOT_SUPPORTED" }
   /** The organization has no plan, or its plan has not started. */
   | { readonly kind: "NO_PLAN" }
+  /** The organization's storage is at or above its plan's cap (ADR-0203): nothing was written but the audit entry. */
+  | { readonly kind: "STORAGE_FULL" }
   | { readonly kind: "INSUFFICIENT_UNITS"; readonly eligibleUnits: number };
 
 /**
@@ -197,6 +211,8 @@ export type StartOffer =
   | { readonly kind: "LENGTH_NOT_SUPPORTED"; readonly durationSeconds: number }
   /** The organization has no plan, or its plan has not started. */
   | { readonly kind: "NO_PLAN" }
+  /** The organization's storage is at or above its plan's cap (ADR-0203). */
+  | { readonly kind: "STORAGE_FULL" }
   | {
       readonly kind: "INSUFFICIENT_UNITS";
       readonly qualityTier: GenerationQualityTier;
@@ -257,8 +273,11 @@ export class GenerationStartService {
     const required = requiredUnitsFor(qualityTier, seconds);
     if (!required.ok) return { kind: "LENGTH_NOT_SUPPORTED", durationSeconds: seconds };
 
-    const balance = await this.balanceAt(organizationId, this.deps.identity.clock.now());
-    if (balance === null) return { kind: "NO_PLAN" };
+    const now = this.deps.identity.clock.now();
+    const subscription = await this.startedPlan(organizationId, now);
+    if (subscription === null) return { kind: "NO_PLAN" };
+    if (await this.storageFull(organizationId, subscription)) return { kind: "STORAGE_FULL" };
+    const balance = await this.balanceAt(organizationId, subscription, now);
     const requiredUnits = required.value.totalVideoUnits;
     const plan = planUnitAllocation({ quality: qualityTier, units: requiredUnits, balance });
     if (!plan.ok) {
@@ -283,7 +302,9 @@ export class GenerationStartService {
    * Every check before the Unit period is opened only reads, and opening it
    * writes only the period this month's first Unit action would open, with
    * that period's own audit entry. So a refusal writes no job, no reservation
-   * and no `generation.started` entry.
+   * and no `generation.started` entry. The one refusal that writes is a full
+   * storage, judged before the period is opened: its `generation.start_refused`
+   * entry and nothing else (ADR-0203).
    *
    * @throws AppError VALIDATION_FAILED for an unusable start key, a project
    *   with no composed storyboard or a stale one, or a scene composed before
@@ -354,11 +375,29 @@ export class GenerationStartService {
     const seconds = view.scenes.reduce((total, scene) => total + scene.durationSeconds, 0);
     if (!requiredUnitsFor(qualityTier, seconds).ok) return { kind: "LENGTH_NOT_SUPPORTED" };
 
+    // A start needs a plan that has started, and storage below its cap
+    // (ADR-0053 Decision 4, Q3). Both are judged before the period is opened,
+    // so a full storage's refusal opens none (ADR-0203).
+    const now = this.deps.identity.clock.now();
+    const subscription = await this.startedPlan(organizationId, now);
+    if (subscription === null) return { kind: "NO_PLAN" };
+    if (await this.storageFull(organizationId, subscription)) {
+      await recordAudit(this.deps.identity, {
+        organizationId,
+        actorUserId,
+        action: GENERATION_START_AUDIT_ACTION.StartRefused,
+        resourceType: "video_project",
+        resourceId: project.id,
+        // No usage or cap figure: `audit.view` is grantable (CTO call C5, the CTO's NIT T11).
+        metadata: { reason: STORAGE_FULL, videoProjectId: project.id },
+      });
+      return { kind: "STORAGE_FULL" };
+    }
+
     // The commit reserves from the period containing `now`; it is opened here
     // if nothing has opened it yet. Anything but an open period with a plan
     // behind it is the ledger disagreeing with the subscription: surfaced,
     // never started around.
-    const now = this.deps.identity.clock.now();
     const renewed = await renewEntitlementPeriod(this.deps, organizationId, now);
     if (renewed.kind === "NO_SUBSCRIPTION" || renewed.kind === "NOT_STARTED") return { kind: "NO_PLAN" };
     if (renewed.kind === "PERIOD_CONFLICT") {
@@ -450,16 +489,34 @@ export class GenerationStartService {
     return view;
   }
 
-  /**
-   * What remains of the Unit period the start would reserve from at `at`, or
-   * `null` when there is no plan or it has not started. Reads only: a period
-   * nobody has opened holds the plan's whole allowance and no block.
-   */
-  private async balanceAt(organizationId: string, at: Date): Promise<PeriodEntitlementBalance | null> {
+  /** The organization's plan, or `null` when it has none or its plan has not started at `at`. */
+  private async startedPlan(organizationId: string, at: Date): Promise<OrganizationSubscription | null> {
     const subscription = await this.deps.subscriptions.findByOrganization(organizationId);
-    if (subscription === null) return null;
+    if (subscription === null || renewalPeriodAt(subscription.anchorAt, at) === null) return null;
+    return subscription;
+  }
+
+  /**
+   * Whether the organization's storage is full: its usage at or above its plan's cap, as the uploads' cap is the
+   * plan's (ADR-0198) and an upload at the cap is refused (Q3). Read without the organization's lock (CTO call C3).
+   */
+  private async storageFull(organizationId: string, subscription: OrganizationSubscription): Promise<boolean> {
+    const usage = await this.deps.usage.usageOf(organizationId);
+    return storageStanding(usage, planStorageCapBytes(subscription.planKey)) === "FULL";
+  }
+
+  /**
+   * What remains of the Unit period the start would reserve from at `at`,
+   * under a plan that has started then. Reads only: a period nobody has
+   * opened holds the plan's whole allowance and no block.
+   */
+  private async balanceAt(
+    organizationId: string,
+    subscription: OrganizationSubscription,
+    at: Date,
+  ): Promise<PeriodEntitlementBalance> {
     const bounds = renewalPeriodAt(subscription.anchorAt, at);
-    if (bounds === null) return null;
+    if (bounds === null) throw new AppError("INTERNAL_ERROR", "The organization's plan has not started");
     const period = await this.deps.ledger.findPeriodAt(organizationId, at);
     if (period === null) {
       const snapshot = entitlementSnapshotForPlan(subscription.planKey);
