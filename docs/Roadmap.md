@@ -2001,6 +2001,17 @@ and an organization id outside `[A-Za-z0-9_-]`. Node.js's own
 argument messages, which quoted the input, are no longer printed.
 Exit codes 3 and 4, the error codes and the start check are PT-9a2's;
 the image is PT-9b's. No database code changed.*
+*Amended in PT-9a2 — how the ops command's run ends (ADR-0205
+Decisions 2 to 4, its "Built in PT-9a2"; no ADR of its own, no
+migration; `docs/api-changes-pt-9a2.md`). A run that throws exits 3,
+"not completed", naming only a code (`errorCode`, `.code`, a
+letters-only class name or `UNKNOWN`), never a message, stack or host;
+a refused environment exits 4, "not started", before any database
+client is made: in production the five settings the web app refuses,
+moved verbatim into `trustWideningProblems`, and always a missing
+`DATABASE_URL`. A failed disconnect keeps the printed result's code
+and adds one fixed line. The audit insert selects only `id`. The
+image is PT-9b's.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

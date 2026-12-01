@@ -4632,3 +4632,22 @@ an organization id outside `[A-Za-z0-9_-]` is refused with exit 2.
 
 **Rolling back.** To PT-5c's build: nothing to undo in the database.
 The command prints Node.js's own argument messages again.
+
+## PT-9a2 — How the ops command's run ends
+
+**No migration** (ADR-0205); no setting or image changes. One
+workspace dependency is added (`@app/shared` to `@app/ops`). No "Safe
+with the previous build" line is due, since no migration is added.
+
+**Database code.** The `subscription.provisioned` audit insert selects
+only the new row's `id`. The statement still inserts the same row; it
+returns one column instead of all of them, and nothing read the rest.
+
+**What changes at deploy.** Nothing in production, which runs no ops
+command yet (PT-9b to PT-10). Where `provision-subscription` is run, a
+run that throws exits 3 with a fixed line and a code, never a stack or
+the host, and a refused environment, a missing `DATABASE_URL`
+included, exits 4 before any database client is made.
+
+**Rolling back.** To PT-9a1's build: nothing to undo in the database.
+A run that throws exits 1 again, with Node.js's own stack.

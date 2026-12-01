@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@app/database": "workspace:*",
-    "@app/domain": "workspace:*"
+    "@app/domain": "workspace:*",
+    "@app/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "22.20.1",

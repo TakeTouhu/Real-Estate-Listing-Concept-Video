@@ -15,6 +15,7 @@ import {
   resetServerEnvCache,
   serverEnvSchema,
   SMTP_SETTINGS,
+  trustWideningProblems,
 } from "./env";
 
 const base = {
@@ -510,6 +511,18 @@ describe("serverEnvSchema", () => {
       NODE_USE_ENV_PROXY: "1",
     };
     expect(serverEnvSchema.safeParse({ ...base, NODE_ENV: "production", ...kept }).success).toBe(true);
+  });
+
+  it("refuses them by trustWideningProblems, which the ops command reuses (ADR-0205 Decision 4)", () => {
+    const names = ["NODE_DEBUG", "NODE_TLS_REJECT_UNAUTHORIZED", "NODE_OPTIONS", "NODE_USE_SYSTEM_CA", "OPENSSL_CONF"];
+    const all = Object.fromEntries(names.map((name) => [name, "x"]));
+    const result = serverEnvSchema.safeParse({ ...base, NODE_ENV: "production", ...all });
+    const issues = result.success ? [] : result.error.issues;
+    expect(trustWideningProblems({ NODE_ENV: "production", ...all })).toEqual(
+      issues.map((issue) => ({ name: issue.path.join("."), message: issue.message })),
+    );
+    expect(issues.map((issue) => issue.path.join("."))).toEqual(names);
+    expect(trustWideningProblems({ ...all })).toEqual([]);
   });
 
   it("coerces numeric poll settings", () => {

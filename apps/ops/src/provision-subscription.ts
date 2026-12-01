@@ -5,6 +5,7 @@ import {
   type SalesContractProvisioning,
   type SubscriptionRepository,
 } from "@app/domain";
+import { trustWideningProblems } from "@app/shared";
 import { parseInstant } from "./instant";
 
 /**
@@ -153,6 +154,88 @@ export function parseProvisionArguments(argv: readonly string[]): ParsedArgument
     ok: true,
     value: { organizationId, planKey, startsAt, contractReference, operator: { name: operatorName, reason } },
   };
+}
+
+/**
+ * A code taken from an error is letters, digits and "_" (Prisma's `P1001`, Node.js's `ECONNREFUSED`), so it
+ * cannot carry an address or a sentence; anything else is passed over.
+ */
+const ERROR_CODE = /^[A-Za-z0-9_]{1,64}$/;
+
+/**
+ * What a thrown value is reduced to before anything is printed (ADR-0205 Decision 3): never its message or
+ * stack, which can name the database's host. The first of its `errorCode` (Prisma's initialization errors),
+ * its `.code` (Prisma's known request errors), its class name if that is letters only, or `UNKNOWN`.
+ */
+function reducedCode(error: unknown): string {
+  try {
+    if (typeof error !== "object" || error === null) return "UNKNOWN";
+    const candidates = ["errorCode" in error ? error.errorCode : undefined, "code" in error ? error.code : undefined];
+    const code = candidates.find((value) => typeof value === "string" && ERROR_CODE.test(value));
+    if (typeof code === "string") return code;
+    const className = error instanceof Error ? error.constructor.name : "";
+    return /^[A-Za-z]+$/.test(className) ? className : "UNKNOWN";
+  } catch {
+    return "UNKNOWN";
+  }
+}
+
+/** The line for a run that threw: exit 3 (ADR-0205 Decision 2). */
+export function notCompleted(error: unknown): string {
+  return (
+    `Not completed (${reducedCode(error)}): whether anything was written is not known. ` +
+    "Run it again with the same arguments: a replay writes nothing."
+  );
+}
+
+/** The line added when the client cannot be let go after a printed result (ADR-0205 Decision 3). */
+export function disconnectFailed(error: unknown): string {
+  return `Disconnect failed (${reducedCode(error)}); the result above stands.`;
+}
+
+/**
+ * Why this environment must not start the command, one line each, or none (ADR-0205 Decision 4): in
+ * production a setting that widens what Node.js trusts, as the web app refuses it, and whatever the
+ * environment, no database address. A misconfiguration check, not a control; no value is repeated.
+ */
+export function startProblems(env: Readonly<Record<string, string | undefined>>): string[] {
+  const problems = trustWideningProblems(env).map((problem) => problem.message);
+  if ((env.DATABASE_URL ?? "").trim() === "") problems.push("DATABASE_URL is not set");
+  return problems.map(
+    (problem) =>
+      `Not started: ${problem}. Nothing was written; the job's configuration must change before it is run again.`,
+  );
+}
+
+export interface RunOutput {
+  readonly out: (line: string) => void;
+  readonly err: (line: string) => void;
+}
+
+/**
+ * Run it, print how it ended, then let the database client go, and return the exit code (ADR-0205
+ * Decisions 2 and 3): the result's 0 or 1, or 3 when the run threw. The result is printed first, so a
+ * failure to disconnect only adds a line; when the run threw, its "Not completed" line is the result.
+ */
+export async function provisionAndReport(
+  run: () => Promise<ProvisionResult>,
+  disconnect: () => Promise<void>,
+  output: RunOutput,
+): Promise<0 | 1 | 3> {
+  let result: { readonly exitCode: 0 | 1 | 3; readonly message: string };
+  try {
+    result = await run();
+  } catch (error) {
+    result = { exitCode: 3, message: notCompleted(error) };
+  }
+  if (result.exitCode === 0) output.out(result.message);
+  else output.err(result.message);
+  try {
+    await disconnect();
+  } catch (error) {
+    output.err(disconnectFailed(error));
+  }
+  return result.exitCode;
 }
 
 export interface ProvisionResult {

@@ -1,8 +1,14 @@
 import { createSubscriptionRepository, getPrismaClient } from "@app/database";
-import { USAGE, parseProvisionArguments, runProvisionSubscription } from "../provision-subscription";
+import {
+  USAGE,
+  parseProvisionArguments,
+  provisionAndReport,
+  runProvisionSubscription,
+  startProblems,
+} from "../provision-subscription";
 
-// Entry point only: everything it does is in `../provision-subscription.ts`,
-// where it is tested. Exit codes: 0 done, 1 refused, 2 unusable arguments.
+// Entry point only: everything it does is in `../provision-subscription.ts`, where it is tested.
+// Exit codes (ADR-0205 Decision 2): 0 done, 1 refused, 2 unusable arguments, 3 not completed, 4 not started.
 const parsed = parseProvisionArguments(process.argv.slice(2));
 if (!parsed.ok) {
   console.error(parsed.error);
@@ -10,12 +16,21 @@ if (!parsed.ok) {
   process.exit(2);
 }
 
-const prisma = getPrismaClient();
-try {
-  const result = await runProvisionSubscription(createSubscriptionRepository(prisma), parsed.value);
-  if (result.exitCode === 0) console.log(result.message);
-  else console.error(result.message);
-  process.exitCode = result.exitCode;
-} finally {
-  await prisma.$disconnect();
+// Before any database client exists (ADR-0205 Decision 4).
+const problems = startProblems(process.env);
+if (problems.length > 0) {
+  for (const line of problems) console.error(line);
+  process.exit(4);
 }
+
+let prisma: ReturnType<typeof getPrismaClient> | undefined;
+process.exitCode = await provisionAndReport(
+  () => {
+    prisma = getPrismaClient();
+    return runProvisionSubscription(createSubscriptionRepository(prisma), parsed.value);
+  },
+  async () => {
+    await prisma?.$disconnect();
+  },
+  { out: (line) => console.log(line), err: (line) => console.error(line) },
+);
