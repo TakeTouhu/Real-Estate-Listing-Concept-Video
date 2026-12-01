@@ -87,6 +87,8 @@ export interface PropertyRepository {
 export interface MediaAssetRepository {
   create(input: Omit<MediaAsset, "createdAt" | "updatedAt">): Promise<MediaAsset>;
   findById(organizationId: string, id: string): Promise<MediaAsset | null>;
+  /** The row whose `storageKey` is `storageKey` (unique), WITHIN an organization scope (ADR-0197). */
+  findByStorageKey(organizationId: string, storageKey: string): Promise<MediaAsset | null>;
   listByProperty(organizationId: string, propertyId: string): Promise<MediaAsset[]>;
 
   /**

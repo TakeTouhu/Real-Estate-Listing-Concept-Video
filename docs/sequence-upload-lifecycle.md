@@ -150,3 +150,43 @@ the status is written and before the audit, which records
 `originalDeleted`. A failed delete still returns the photo and logs the
 code `ORIGINAL_NOT_DELETED` with the asset's id. The `FAILED` branches
 keep the original.*
+
+## Amended in PT-2c2 — one upload link, one write
+
+*Since PT-2c2 (ADR-0197), the `PUT` step of the happy path reads the
+photo's row before it writes, and writes create-only. A retry deletes
+the stored original before it signs its link.*
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Creator (browser)
+  participant W as PUT /api/storage/upload
+  participant AS as AssetService.receiveUpload
+  participant R as Asset and Property repositories
+  participant S as ObjectStorage
+
+  U->>W: PUT ?token=... (raw bytes)
+  W->>W: verifyStorageToken; empty 422; over 32 MiB 413
+  W->>AS: receiveUpload(token.key, bytes)
+  AS->>R: row by storageKey, in the key's organization
+  AS->>R: its Property
+  alt no row, not PENDING_UPLOAD, deletion requested, Property deleted
+    AS-->>W: NOT_WAITING
+    W-->>U: 401, as an expired link
+  else larger than declaredSizeBytes
+    AS-->>W: LARGER_THAN_DECLARED
+    W-->>U: 413
+  else
+    AS->>S: putObjectIfAbsent(key, bytes)
+    alt an object is stored at the key
+      S-->>AS: ALREADY_EXISTS (kept unchanged)
+      AS-->>W: ALREADY_STORED
+      W-->>U: 409
+    else
+      S-->>AS: CREATED
+      AS-->>W: STORED
+      W-->>U: 200 {bytes}
+    end
+  end
+```

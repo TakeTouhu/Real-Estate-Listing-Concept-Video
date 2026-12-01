@@ -9,6 +9,7 @@ import {
   DUPLICATE_HAMMING_THRESHOLD,
   extensionFor,
   hammingDistanceHex,
+  organizationIdFromStorageKey,
   sniffMimeType,
 } from "./media";
 import type {
@@ -74,6 +75,16 @@ export interface CompleteUploadResult {
  */
 export const NO_PLAN_UPLOAD_MESSAGE =
   "This organization has no plan yet, so photos cannot be uploaded. VTaVision sets it up when your contract starts.";
+
+/**
+ * What the signed storage `PUT` did with a body (ADR-0197). `STORED`: the bytes are the photo's original.
+ * `NOT_WAITING`: no photo waits for this key, so the `PUT` answers as for an expired link. `LARGER_THAN_DECLARED`:
+ * the body is larger than the size the link was asked for. `ALREADY_STORED`: an object is stored at the key, and it
+ * is kept unchanged. Nothing is stored in the last three.
+ */
+export interface UploadReceipt {
+  readonly kind: "STORED" | "NOT_WAITING" | "LARGER_THAN_DECLARED" | "ALREADY_STORED";
+}
 
 /** TTLs for single-purpose signed URLs (short-lived by policy). */
 export const UPLOAD_URL_TTL_SECONDS = 600;
@@ -173,6 +184,28 @@ export class AssetService {
       metadata: { propertyId: input.propertyId },
     });
     return { asset, upload };
+  }
+
+  /**
+   * Step 1b — the signed storage `PUT` (the CTO's decision 1, ADR-0197): one link, one write. The verified link's
+   * key is the only authority, as no session comes with the `PUT`. The body is stored only for a photo that waits
+   * for it: its row has this key, is `PENDING_UPLOAD` with no deletion requested, and its Property is not deleted.
+   * It is never larger than the size the link was asked for (a row from before PT-2a has none; the route's cap
+   * stays), and never replaces an object stored at the key. Not audited: the link and the completion are.
+   */
+  async receiveUpload(storageKey: string, data: Uint8Array): Promise<UploadReceipt> {
+    const organizationId = organizationIdFromStorageKey(storageKey);
+    const asset = organizationId === null ? null : await this.deps.assets.findByStorageKey(organizationId, storageKey);
+    if (asset === null || asset.status !== "PENDING_UPLOAD" || asset.deletionRequestedAt !== null) {
+      return { kind: "NOT_WAITING" };
+    }
+    const property = await this.deps.properties.findById(asset.organizationId, asset.propertyId);
+    if (property === null || property.status === "DELETED") return { kind: "NOT_WAITING" };
+    if (asset.declaredSizeBytes !== null && data.byteLength > asset.declaredSizeBytes) {
+      return { kind: "LARGER_THAN_DECLARED" };
+    }
+    const written = await this.deps.storage.putObjectIfAbsent(storageKey, data);
+    return { kind: written.kind === "CREATED" ? "STORED" : "ALREADY_STORED" };
   }
 
   /**
@@ -452,6 +485,9 @@ export class AssetService {
         asset.status,
       ),
     );
+    // A retried link can write (the CTO's decision 1(d), ADR-0197): the storage `PUT` never replaces an object, so
+    // an original an earlier link stored goes first. A delete that fails fails the retry, and nothing is signed.
+    await this.deps.storage.deleteObject(originalKey);
     const upload = await this.deps.storage.createSignedUploadUrl(originalKey, UPLOAD_URL_TTL_SECONDS);
     await recordAudit(this.deps.identity, {
       organizationId,

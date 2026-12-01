@@ -168,6 +168,11 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
     return Promise.resolve(row && row.organizationId === organizationId ? row : null);
   }
 
+  findByStorageKey(organizationId: string, storageKey: string): Promise<MediaAsset | null> {
+    const row = [...this.byId.values()].find((a) => a.storageKey === storageKey);
+    return Promise.resolve(row && row.organizationId === organizationId ? row : null);
+  }
+
   listByProperty(organizationId: string, propertyId: string): Promise<MediaAsset[]> {
     return Promise.resolve(
       [...this.byId.values()].filter(

@@ -112,3 +112,14 @@ describe.skipIf(!HAS_DB)("the sizes a photo keeps, in PostgreSQL", () => {
     expect((await prisma.mediaAsset.findUnique({ where: { id: ASSET } }))?.[column]).toBe(1);
   });
 });
+
+/** The storage `PUT` finds the photo its link names, and its declared size, by the key alone (ADR-0197). */
+describe.skipIf(!HAS_DB)("a photo found by its storage key, in PostgreSQL", () => {
+  it("is found with its declared size within its organization, and never from another", async () => {
+    const created = await assets.create(pending(3000));
+    const found = await assets.findByStorageKey(ORG, created.storageKey);
+    expect([found?.id, found?.status, found?.declaredSizeBytes]).toEqual([ASSET, "PENDING_UPLOAD", 3000]);
+    expect(await assets.findByStorageKey("org_itest_elsewhere", created.storageKey)).toBeNull();
+    expect(await assets.findByStorageKey(ORG, `${created.storageKey}.x`)).toBeNull();
+  });
+});

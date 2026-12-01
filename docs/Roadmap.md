@@ -1890,6 +1890,15 @@ in-memory store by one map check. An object already stored is kept and
 answered `ALREADY_EXISTS`. Nothing calls it yet; PT-2c2 routes the
 storage `PUT` through it, with ADR-0197. Not run locally: the emulator
 suite, which needs Docker (CI's `test:gcs` runs it).*
+*Amended in PT-2c2 — one upload link, one write (ADR-0197, no
+migration; `docs/api-changes-pt-2c2.md`). The storage `PUT` writes only
+for a waiting photo (`PENDING_UPLOAD`, no deletion requested, its
+Property not deleted), answering any other case as an expired link; no
+more than the declared size (`413`); and only where nothing is stored
+(`409`, nothing replaced). A retry deletes the stored original before
+it signs. One residue, an original re-created after a refusal, goes to
+the data-lifecycle reconciliation. Run locally on PostgreSQL 16: the
+database suite and the upload browser test.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

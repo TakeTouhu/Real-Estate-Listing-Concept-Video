@@ -1267,6 +1267,75 @@ describe("deletion-intent monotonicity", () => {
 
     // An upload credential for an asset being deleted is worse than a refusal.
     expect(ctx.storage.signed.length).toBe(signedBefore);
+    // Nor is its original touched: only a retry that owns the row removes it (ADR-0197).
+    expect(ctx.storage.deleted).toEqual([]);
+  });
+
+  it("removes a kept original once its retry's write has won, and before it signs (ADR-0197)", async () => {
+    const asset = await pendingAsset();
+    ctx.scanner.failure = new Error("scanner down");
+    expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id)).asset.status).toBe("FAILED");
+    const signedBefore = ctx.storage.signed.length;
+    const seen: { status: string | undefined; signed: number }[] = [];
+    ctx.storage.failDeleteFor = () => {
+      seen.push({ status: ctx.assetRepo.snapshot().get(asset.id)?.status, signed: ctx.storage.signed.length });
+      return false;
+    };
+    await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, asset.id);
+    expect(seen).toEqual([{ status: "PENDING_UPLOAD", signed: signedBefore }]);
+    expect(await ctx.storage.getObject(asset.storageKey)).toBeNull();
+    expect(ctx.storage.signed.length).toBe(signedBefore + 1);
+  });
+
+  it("deletes nothing and signs nothing when retryUpload passes its status check and loses its write", async () => {
+    const asset = await pendingAsset();
+    const signedBefore = ctx.storage.signed.length;
+    const write = ctx.assetRepo.updateIfCurrent.bind(ctx.assetRepo);
+    vi.spyOn(ctx.assetRepo, "updateIfCurrent").mockImplementationOnce(async (row, expected) => {
+      // Another lifecycle winner moves the row between the retry's read and its write.
+      await write({ ...row, status: "FAILED", failureReason: "beaten to it" }, expected);
+      return write(row, expected);
+    });
+    await expect(ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, asset.id)).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+    });
+    expect(ctx.storage.deleted).toEqual([]);
+    expect(ctx.storage.signed.length).toBe(signedBefore);
+    expect(await ctx.storage.getObject(asset.storageKey)).toEqual(jpegBytes());
+  });
+
+  it("stores no bytes for a waiting photo whose deletion was requested (ADR-0197)", async () => {
+    const { asset } = await ctx.assets.requestUpload(ctx.ownerId, {
+      organizationId: ctx.orgId,
+      propertyId,
+      originalFilename: "photo.jpg",
+      declaredSizeBytes: 2048,
+    });
+    // Both writers set the status with the intent; this row isolates the intent alone.
+    await ctx.assetRepo.create({ ...asset, deletionRequestedAt: ctx.deps.clock.now() });
+    expect(await ctx.assets.receiveUpload(asset.storageKey, jpegBytes())).toEqual({ kind: "NOT_WAITING" });
+    expect(await ctx.storage.getObject(asset.storageKey)).toBeNull();
+  });
+
+  it("keeps only the route's cap for a waiting photo with no declared size, from before PT-2a (ADR-0197)", async () => {
+    const { asset } = await ctx.assets.requestUpload(ctx.ownerId, {
+      organizationId: ctx.orgId,
+      propertyId,
+      originalFilename: "photo.jpg",
+      declaredSizeBytes: 1,
+    });
+    await ctx.assetRepo.create({ ...asset, declaredSizeBytes: null });
+    expect(await ctx.assets.receiveUpload(asset.storageKey, jpegBytes())).toEqual({ kind: "STORED" });
+    expect(await ctx.storage.getObject(asset.storageKey)).toEqual(jpegBytes());
+  });
+
+  it("signs no link when the kept original cannot be removed", async () => {
+    const asset = await pendingAsset();
+    const signedBefore = ctx.storage.signed.length;
+    ctx.storage.failDeleteFor = () => true;
+    await expect(ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, asset.id)).rejects.toThrow();
+    expect(ctx.storage.signed.length).toBe(signedBefore);
+    expect(await ctx.storage.getObject(asset.storageKey)).toEqual(jpegBytes());
   });
 
   it("audits every successful deletion request, including a convergent one", async () => {
