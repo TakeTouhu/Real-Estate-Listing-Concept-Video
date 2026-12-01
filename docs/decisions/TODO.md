@@ -2745,8 +2745,11 @@ into on 2026-11-17.
       `ORIGINAL_NOT_DELETED` and the asset's id, and the audit entry says
       `originalDeleted: false` (ADR-0196 Decision 2). An operator
       reconciliation command in the data-lifecycle plan is to find these
-      by walking the rows (`REJECTED` or `QUARANTINED`, audited
-      `originalDeleted: false`) and delete each; none exists yet.
+      by walking the `REJECTED` and `QUARANTINED` rows and deleting each
+      whose `storageKey` object is still stored; none exists yet. The
+      audit filter `originalDeleted: false` alone misses a refusal that a
+      crash stopped after its status write and before the delete, which
+      leaves no audit entry and no log line (ADR-0196 Decision 3).
 - [ ] **A `FAILED` photo's original stays, not counted** (Q7), until
       Owner call 2(b) is answered. One photo's retries overwrite its own
       `original.bin`, while each new `FAILED` photo adds one of up to
