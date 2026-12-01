@@ -3077,13 +3077,13 @@ into on 2026-11-17.
 - [ ] **An unknown option made of lower-case words and `-` is named**
       in the refusal (ADR-0205, Risks), so a secret of that shape given
       as an option would be printed.
-- [ ] **Some pasted credentials pass the decided patterns** (ADR-0205,
-      Risks): a user part's password with an unencoded `/` or a space,
-      and a password key at the start of a value or after a space, as
-      in libpq's `host=db password=x`. Such a value is accepted, printed
-      in the receipt from `--contract`, and stored in the audit entry
-      from `--contract`, `--operator` or `--reason`. Widening the
-      patterns, or accepting the gap, is the CTO's call.
+- [ ] **Some pasted credentials pass the patterns** (ADR-0205, Risks):
+      a user part's password with an unencoded `/` or a space, and a
+      password under a key the list does not name. Such a value is
+      accepted, printed in the receipt from `--contract` or
+      `--operator`, and stored in the audit entry from `--contract`,
+      `--operator` or `--reason`. Widening the patterns further, or
+      accepting the gap, is the CTO's call.
 
 ## Open in RD-8 — what the work limits leave open
 

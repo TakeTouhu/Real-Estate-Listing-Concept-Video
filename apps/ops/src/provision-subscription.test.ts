@@ -163,6 +163,8 @@ describe("refusing input without showing it (ADR-0205 Decision 1)", () => {
     ["a pwd key", replacing("--operator", "host=db.internal;PWD=s3cr3t")],
     ["a passwd key", replacing("--organization", "x?passwd=s3cr3t")],
     ["an sslpassword key", replacing("--reason", "x&sslpassword=s3cr3t")],
+    ["a password key at the start", replacing("--contract", "password=s3cr3t")],
+    ["a keyword/value string", replacing("--reason", "host=db.internal password=s3cr3t")],
   ])("refuses an address with a user or password in %s, before reading anything", (_, argv) => {
     expect(refusalWithout(argv, "s3cr3t")).toBe(CREDENTIAL_REFUSAL);
     expect(errorOf(argv).toLowerCase()).not.toContain("db.internal");

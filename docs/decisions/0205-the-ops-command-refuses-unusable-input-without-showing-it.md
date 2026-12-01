@@ -43,7 +43,10 @@ so nothing is written or audited, as before.
    `parseArgs` reads anything, every raw argument, option names and
    inline values included, is matched against two patterns, ignoring
    case: `[a-z][a-z0-9+.-]*://[^/\s]*@` (an address with a user part)
-   and `[?&;](password|passwd|pwd|sslpassword)=` (a password key). A
+   and `(^|[?&;\s])(password|passwd|pwd|sslpassword)=` (a password
+   key at the start, after `?`, `&` or `;`, or after a space, as in
+   libpq's `host=db password=x`; the CTO widened decisions.md's
+   `[?&;]` after review). A
    match prints `An argument holds an address with a user or password;
    it is not shown.` An address with no user or password is accepted,
    because a reason may cite an order link (the CTO's call C-12).
@@ -55,7 +58,8 @@ so nothing is written or audited, as before.
      The option is named, as `An unknown option was given: --channel.`,
      only if it matches `^--[a-z-]+$`.
    - `ERR_PARSE_ARGS_INVALID_OPTION_VALUE`: `--<name> needs a value.`,
-     where the name is always one of the command's own six options.
+     where the name is always one of the command's own six options,
+     or `Unreadable arguments.` when no such option is found.
    - Anything else: `Unreadable arguments.`
 
    The option is found by reading the arguments again without
@@ -184,10 +188,11 @@ Planned, not built:
 
 ## Consequences
 
-- A connection string pasted into any argument is refused and never
-  printed, whatever its scheme's case.
-- A printed receipt or audit entry cannot hold a line break or a
-  bidirectional control from the command line.
+- An argument holding an address with a user part, or a password key
+  in one of the shapes Decision 1 names, is refused and never printed,
+  whatever its case. The shapes that pass are under Risks.
+- A printed receipt or audit entry cannot hold a line break or one of
+  the bidirectional controls Decision 1 names. U+061C passes (Risks).
 - An organization id outside `[A-Za-z0-9_-]` is refused before the
   database is read. The product's own ids are all within it: `org_`
   and base64url (`randomId` in `packages/shared/src/crypto.ts`).
@@ -198,13 +203,13 @@ Planned, not built:
   for example `--hunter-two`, because the decided rule names an option
   matching `^--[a-z-]+$`. The user and password patterns do not see a
   bare word.
-- **Some pasted credentials pass the two decided patterns**: a user
-  part's password holding an unencoded `/` or a space
-  (`postgresql://u:pa/ss@h/d`), a password key at the start of the
-  value or after a space (`password=x`, `host=db password=x`). Such a
-  value is accepted, so `--contract` would print it, and `--contract`,
+- **Some pasted credentials pass the two patterns**: a user part's
+  password holding an unencoded `/` or a space
+  (`postgresql://u:pa/ss@h/d`), and a password under a key the list
+  does not name. Such a value is accepted, so `--contract` or
+  `--operator` would print it in the receipt, and `--contract`,
   `--operator` or `--reason` would store it in the audit entry.
-  Widening the patterns is open (`TODO.md`).
+  Widening the patterns further is open (`TODO.md`).
 - **Other invisible characters pass**, such as U+200B (zero width
   space) and U+061C (the Arabic letter mark, a bidirectional mark the
   decided list does not name). They cannot start a new log line.
