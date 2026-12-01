@@ -456,4 +456,15 @@ describe("one link, one write", () => {
     expect(await local.getObject(asset.storageKey)).toEqual(JPEG);
     expect((await f.assets.completeUpload(f.ownerId, f.orgId, asset.id)).asset.status).toBe("READY");
   });
+
+  it("answers a failure to read the row or store the bytes with the error envelope's 500", async () => {
+    const { asset, upload: signed } = await link();
+    vi.spyOn(f.assets, "receiveUpload").mockRejectedValueOnce(new Error("database down"));
+    const response = await put(signed.url, JPEG);
+    expect(response.status).toBe(500);
+    const { error } = (await response.json()) as { error: Record<string, unknown> };
+    expect(error).toMatchObject({ code: "INTERNAL_ERROR", message: "Unexpected error", details: {} });
+    expect(typeof error.requestId).toBe("string");
+    expect(await local.getObject(asset.storageKey)).toBeNull();
+  });
 });

@@ -2759,6 +2759,9 @@ into on 2026-11-17.
       `original.bin`, while each new `FAILED` photo adds one of up to
       25 MiB, bounded only by the per-account `UPLOAD` limit
       (ADR-0196 Decision 4).
+      *Amended in PT-2c2: a retry deletes the original before it signs,
+      and the new link writes it create-only (ADR-0197 Decision 4); still
+      one original per photo.*
 - [ ] **A photo rejected in analysis review keeps every file**, until
       Owner call 2(a) is answered (the CTO's decision 4). If the owner
       says Q17 covers it, deleting its files is a PR of its own.
@@ -2799,6 +2802,13 @@ into on 2026-11-17.
       yet. The same gap can store an original under a photo whose
       deletion was requested (inferred); that one goes with the photo's
       other files when physical deletion is built.
+- [ ] **A different original kept under a `READY` row** (inferred). A
+      completion that read one original can win its CAS after a retry
+      deleted it and the retry's new link stored another. The row is
+      processed from, and counts, the first; `original.bin` holds the
+      second, no larger than the declared size (ADR-0197 Decision 4).
+      It needs the customer's own retry and completion at once. The same
+      reconciliation is to cover it, or to record why it may stay.
 
 ## Open in RD-8 — what the work limits leave open
 

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import type { UploadReceipt } from "@app/domain";
 import { verifyStorageToken } from "@app/storage";
 import { getServerEnv } from "@/lib/env";
+import { appErrorToResponse } from "@/lib/http";
 import { getPropertyServices } from "@/lib/property";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +40,13 @@ export async function PUT(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: { code: "VALIDATION_FAILED" } }, { status: 413 });
   }
 
-  const receipt = await getPropertyServices().assets.receiveUpload(verified.key, body);
+  let receipt: UploadReceipt;
+  try {
+    receipt = await getPropertyServices().assets.receiveUpload(verified.key, body);
+  } catch (error) {
+    // A database or storage failure is logged with a request id, as the other upload routes do (ADR-0177).
+    return appErrorToResponse(error, "PUT /api/storage/upload");
+  }
   switch (receipt.kind) {
     case "NOT_WAITING":
       return expired();

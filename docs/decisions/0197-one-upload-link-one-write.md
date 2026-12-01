@@ -40,7 +40,15 @@ This ADR records how they are built, and CTO call C6.
 Any other case is answered exactly as an expired link: `401`, the same
 body. The route keeps its order: the token, then the body, empty
 (`422`) or over 32 MiB (`413`), then the row. The first two answers
-are the same for every valid token, so no answer tells a row's state.
+are the same for every valid token, so no refusal tells a row's state
+(`200`, `409` and a declared-size `413` do tell that the photo waits).
+Reading "any other case" as coming after these two checks is this
+ADR's reading of the CTO's decision 1(a), for the CTO to confirm.
+
+A failure to read the row or to store the bytes answers the error
+envelope's `500`, "Unexpected error", with a request id, logged by the
+route as the retry route logs it (ADR-0177). Before, it was the
+framework's own `500`.
 
 The verified token stays the only authority, as the `PUT` carries no
 session. The refusal is not audited: CTO call C5 names the refusals
@@ -80,15 +88,28 @@ with nothing stored is not an error on any store.
 
 - **A delete that fails fails the retry**, and no link is signed. The
   row is already `PENDING_UPLOAD`, so a later retry is allowed. The
-  error reaches the route as any storage error does: `500`, "Unexpected
-  error", logged by the route. A new message would be new copy, and the
-  panel already offers Retry (decided here; the plan is silent).
+  error reaches the route as any storage error does, logged by the
+  route: on Cloud Storage `500`, "Unexpected error"; the development
+  shared-folder store answers `500` with its own internal-error
+  message. A new message would be new copy, and the panel already
+  offers Retry (decided here; the plan is silent).
 - **A completion that wins the race with the delete** counts an
   original that is gone. That is an over-count, the safe side (the
   CTO's decision 1(d)).
+- **The same race can also leave a different original** under a
+  `READY` row (inferred). The completion reads one original; the retry
+  then wins its CAS, deletes it and signs; the new link stores another
+  while the row still waits; the completion's CAS then wins. The row
+  is processed from the first original and counts its size, while
+  `original.bin` holds the second, no larger than the declared size.
+  It needs the customer's own retry and completion at once. It goes to
+  the same reconciliation as Decision 6 (`TODO.md`, "Open in PT-2c2").
 - **The link signed before the retry** stays valid until it expires,
-  for the same key. Either link's first write is the one kept; the
-  other answers `409` (inferred from Decisions 1 and 3).
+  for the same key. Whichever write lands first after the retry's
+  delete is kept; the other answers `409`. So the earlier link can
+  write again after a retry, even if it wrote before it. Every write
+  is still no larger than the declared size (inferred from Decisions
+  1 to 3).
 
 ## Decision 5 — What the customer sees
 
@@ -144,9 +165,11 @@ physical deletion is built (the same TODO item).
 ## Consequences
 
 - `PUT /api/storage/upload` calls `AssetService.receiveUpload` and no
-  longer `ObjectStorage.putObject`.
+  longer `ObjectStorage.putObject`; its unexpected failures answer the
+  error envelope's `500` with a request id.
 - `MediaAssetRepository` gains `findByStorageKey(organizationId, key)`,
   in Prisma and in memory.
 - Tests: `tests/api/storage-routes.test.ts` (each refusal leaves the
-  stored object as it was), `property.test.ts` (the retry's delete),
+  stored object as it was), `property.test.ts` (the retry's delete,
+  deletion intent alone, a row with no declared size),
   the panel test, and a database test of the lookup.
