@@ -237,6 +237,9 @@ the command takes no positional arguments. Every option is required. The plan is
 Running it again with the same plan, start and contract writes nothing; anything
 else is refused. Exit code 0 means the organization has this plan, 1 refused, 2
 unusable arguments.
+*Amended in PT-9a2: 3 means not completed, so run it again with the
+same arguments, and 4 not started, so change the environment first,
+for example by setting `DATABASE_URL` (ADR-0205 Decision 2).*
 
 ## 4c. List invoice-paid Unit purchases for invoicing (optional)
 

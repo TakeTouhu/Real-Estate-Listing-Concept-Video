@@ -228,6 +228,62 @@ function baseUrlProblem(value: string, production: boolean): string | null {
   return null;
 }
 
+/** The settings a production start refuses, each read by Node.js as it starts (ADR-0159, ADR-0167, ADR-0184). */
+export type TrustWideningSetting =
+  | "NODE_DEBUG"
+  | "NODE_TLS_REJECT_UNAUTHORIZED"
+  | "NODE_OPTIONS"
+  | "NODE_USE_SYSTEM_CA"
+  | "OPENSSL_CONF";
+
+export interface TrustWideningProblem {
+  readonly name: TrustWideningSetting;
+  /** Names the setting and why; never repeats its value. */
+  readonly message: string;
+}
+
+/**
+ * Each of those settings this environment sets in production, as the web app's
+ * start check refuses it and the ops command's too (ADR-0205 Decision 4). It
+ * is a misconfiguration check, not a control: Node.js has already read them.
+ */
+export function trustWideningProblems(
+  env: Readonly<Partial<Record<"NODE_ENV" | TrustWideningSetting, string>>>,
+): TrustWideningProblem[] {
+  const production = env.NODE_ENV === "production";
+  const problems: TrustWideningProblem[] = [];
+  // Any value: which names write what is Node.js's to change. An empty value names nothing.
+  if (production && (env.NODE_DEBUG ?? "") !== "") {
+    problems.push({
+      name: "NODE_DEBUG",
+      message:
+        "NODE_DEBUG must not be set in production: " +
+        "Node.js would write requests, their tokens included, to the error output",
+    });
+  }
+  // Any value, as NODE_DEBUG: how Node.js reads it is Node.js's to change. An empty value names nothing.
+  if (production && (env.NODE_TLS_REJECT_UNAUTHORIZED ?? "") !== "") {
+    problems.push({
+      name: "NODE_TLS_REJECT_UNAUTHORIZED",
+      message:
+        "NODE_TLS_REJECT_UNAUTHORIZED must not be set in production: " +
+        "Node.js would let a connection skip checking the server's certificate",
+    });
+  }
+  // Any value, as NODE_DEBUG: which flags or files widen trust is Node.js's to change. An empty value names nothing.
+  const widening = {
+    NODE_OPTIONS: "Node.js would take command-line options from it, some of which widen what it trusts",
+    NODE_USE_SYSTEM_CA: "Node.js would trust the system's certificate store as well as its own",
+    OPENSSL_CONF: "Node.js would load an OpenSSL configuration file at start",
+  } as const;
+  for (const name of Object.keys(widening) as (keyof typeof widening)[]) {
+    if (production && (env[name] ?? "") !== "") {
+      problems.push({ name, message: `${name} must not be set in production: ${widening[name]}` });
+    }
+  }
+  return problems;
+}
+
 export const serverEnvSchema = z
   .object({
     NODE_ENV: oneOf(["development", "test", "production"]).default("development"),
@@ -522,40 +578,8 @@ export const serverEnvSchema = z
       );
     }
 
-    // Any value: which names write what is Node.js's to change. An empty value names nothing.
-    if (production && (env.NODE_DEBUG ?? "") !== "") {
-      ctx.addIssue({
-        code: "custom",
-        path: ["NODE_DEBUG"],
-        message:
-          "NODE_DEBUG must not be set in production: " +
-          "Node.js would write requests, their tokens included, to the error output",
-      });
-    }
-    // Any value, as NODE_DEBUG: how Node.js reads it is Node.js's to change. An empty value names nothing.
-    if (production && (env.NODE_TLS_REJECT_UNAUTHORIZED ?? "") !== "") {
-      ctx.addIssue({
-        code: "custom",
-        path: ["NODE_TLS_REJECT_UNAUTHORIZED"],
-        message:
-          "NODE_TLS_REJECT_UNAUTHORIZED must not be set in production: " +
-          "Node.js would let a connection skip checking the server's certificate",
-      });
-    }
-    // Any value, as NODE_DEBUG: which flags or files widen trust is Node.js's to change. An empty value names nothing.
-    const widening = {
-      NODE_OPTIONS: "Node.js would take command-line options from it, some of which widen what it trusts",
-      NODE_USE_SYSTEM_CA: "Node.js would trust the system's certificate store as well as its own",
-      OPENSSL_CONF: "Node.js would load an OpenSSL configuration file at start",
-    } as const;
-    for (const name of Object.keys(widening) as (keyof typeof widening)[]) {
-      if (production && (env[name] ?? "") !== "") {
-        ctx.addIssue({
-          code: "custom",
-          path: [name],
-          message: `${name} must not be set in production: ${widening[name]}`,
-        });
-      }
+    for (const problem of trustWideningProblems(env)) {
+      ctx.addIssue({ code: "custom", path: [problem.name], message: problem.message });
     }
 
     if (env.APP_BASE_URL !== undefined) {

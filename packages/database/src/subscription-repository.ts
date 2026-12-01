@@ -107,6 +107,8 @@ export function createSubscriptionRepository(prisma: PrismaClient): Subscription
               : {}),
           },
         },
+        // Its id only, which nothing reads: the writer then needs to read no other audit column (ADR-0205).
+        select: { id: true },
       });
       return { kind: "PROVISIONED", subscription: toSubscription(row) };
     });

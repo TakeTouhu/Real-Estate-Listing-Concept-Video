@@ -1,3 +1,6 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type {
   OrganizationSubscription,
@@ -8,9 +11,14 @@ import type {
 import {
   CREDENTIAL_REFUSAL,
   USAGE,
+  disconnectFailed,
+  notCompleted,
   parseFailure,
   parseProvisionArguments,
+  provisionAndReport,
   runProvisionSubscription,
+  startProblems,
+  type ProvisionResult,
 } from "./provision-subscription";
 
 /**
@@ -351,5 +359,239 @@ describe("running it", () => {
       exitCode: 1,
       message: `Refused as invalid (${kind}). Nothing was written.`,
     });
+  });
+});
+
+/** A host and a password a real error's message can carry; no printed line may hold either. */
+const HOST = "db-7.internal.example:5432";
+const PASSWORD = "Hunter2-pass";
+const LEAKY = `Can't reach database server at ${HOST} (postgresql://ops:${PASSWORD}@${HOST}/vt)`;
+
+function holdsNothingOf(lines: readonly string[]): void {
+  for (const line of lines) {
+    expect(line).not.toContain("db-7");
+    expect(line).not.toContain(PASSWORD);
+  }
+}
+
+class PrismaClientInitializationError extends Error {
+  readonly errorCode = "P1001";
+}
+
+class PrismaClientKnownRequestError extends Error {
+  readonly code = "P2024";
+}
+
+const RETRY =
+  "whether anything was written is not known. Run it again with the same arguments: a replay writes nothing.";
+
+describe("saying a run did not complete, by a code alone (ADR-0205 Decisions 2 and 3)", () => {
+  it("names an initialization error by its errorCode", () => {
+    const line = notCompleted(new PrismaClientInitializationError(LEAKY));
+    expect(line).toBe(`Not completed (P1001): ${RETRY}`);
+    holdsNothingOf([line]);
+  });
+
+  it("names a known request error by its .code", () => {
+    const line = notCompleted(new PrismaClientKnownRequestError(LEAKY));
+    expect(line).toBe(`Not completed (P2024): ${RETRY}`);
+    holdsNothingOf([line]);
+  });
+
+  it("takes errorCode before .code, and passes over one that is not code-shaped", () => {
+    expect(notCompleted(Object.assign(new Error(LEAKY), { errorCode: "P1001", code: "P2024" }))).toContain("(P1001)");
+    const shaped = Object.assign(new TypeError(LEAKY), { errorCode: LEAKY, code: `postgresql://u:${PASSWORD}@h` });
+    expect(notCompleted(shaped)).toBe(`Not completed (TypeError): ${RETRY}`);
+    holdsNothingOf([notCompleted(shaped)]);
+  });
+
+  it("names any other error by its class, if that is letters only", () => {
+    expect(notCompleted(new RangeError(LEAKY))).toBe(`Not completed (RangeError): ${RETRY}`);
+    class Http2Failure extends Error {}
+    expect(notCompleted(new Http2Failure(LEAKY))).toBe(`Not completed (UNKNOWN): ${RETRY}`);
+  });
+
+  it("names a thrown object that is not an Error by its class too, as the ADR says", () => {
+    expect(notCompleted({ message: LEAKY })).toBe(`Not completed (Object): ${RETRY}`);
+    class Rejection {
+      constructor(readonly message: string) {}
+    }
+    expect(notCompleted(new Rejection(LEAKY))).toBe(`Not completed (Rejection): ${RETRY}`);
+    holdsNothingOf([notCompleted({ message: LEAKY }), notCompleted(new Rejection(LEAKY))]);
+  });
+
+  it("says UNKNOWN for a thrown string or anything else", () => {
+    const bare = Object.assign(Object.create(null) as object, { message: LEAKY });
+    const lines = [LEAKY, undefined, null, 42, bare].map(notCompleted);
+    expect(lines).toEqual(Array(5).fill(`Not completed (UNKNOWN): ${RETRY}`));
+    const hostile = Object.defineProperty(new Error(LEAKY), "errorCode", {
+      get: () => {
+        throw new Error(LEAKY);
+      },
+    });
+    expect(notCompleted(hostile)).toBe(`Not completed (UNKNOWN): ${RETRY}`);
+  });
+
+  it("says a failure to disconnect by its code alone", () => {
+    const line = disconnectFailed(new PrismaClientKnownRequestError(LEAKY));
+    expect(line).toBe("Disconnect failed (P2024); the result above stands.");
+    holdsNothingOf([line]);
+  });
+});
+
+describe("how a run ends (ADR-0205 Decisions 2 and 3)", () => {
+  async function ended(run: () => Promise<ProvisionResult>, disconnect: () => Promise<void> = async () => {}) {
+    const out: string[] = [];
+    const err: string[] = [];
+    const exitCode = await provisionAndReport(run, disconnect, {
+      out: (line) => out.push(line),
+      err: (line) => err.push(line),
+    });
+    holdsNothingOf([...out, ...err]);
+    return { exitCode, out, err };
+  }
+  const refused: ProvisionResult = { exitCode: 1, message: "Refused: there is no organization org_1." };
+
+  it("prints the result, then lets the client go", async () => {
+    const calls: string[] = [];
+    const end = await ended(
+      async () => {
+        calls.push("run");
+        return { exitCode: 0, message: "Provisioned." };
+      },
+      async () => {
+        calls.push("disconnect");
+      },
+    );
+    expect(end).toEqual({ exitCode: 0, out: ["Provisioned."], err: [] });
+    expect(calls).toEqual(["run", "disconnect"]);
+    expect(await ended(async () => refused)).toEqual({ exitCode: 1, out: [], err: [refused.message] });
+  });
+
+  it("exits 3 when the run throws, synchronously too, and still lets the client go", async () => {
+    let disconnected = 0;
+    const end = await ended(
+      () => Promise.reject(new PrismaClientInitializationError(LEAKY)),
+      async () => {
+        disconnected += 1;
+      },
+    );
+    expect(end).toEqual({ exitCode: 3, out: [], err: [`Not completed (P1001): ${RETRY}`] });
+    expect(disconnected).toBe(1);
+    const thrown = await ended(() => {
+      throw new TypeError(LEAKY);
+    });
+    expect(thrown).toEqual({ exitCode: 3, out: [], err: [`Not completed (TypeError): ${RETRY}`] });
+  });
+
+  it("keeps a printed result's exit code when the disconnect fails, adding one line", async () => {
+    const failing = () => Promise.reject(new PrismaClientKnownRequestError(LEAKY));
+    expect(await ended(async () => refused, failing)).toEqual({
+      exitCode: 1,
+      out: [],
+      err: [refused.message, "Disconnect failed (P2024); the result above stands."],
+    });
+    expect(await ended(async () => ({ exitCode: 0, message: "Provisioned." }), failing)).toEqual({
+      exitCode: 0,
+      out: ["Provisioned."],
+      err: ["Disconnect failed (P2024); the result above stands."],
+    });
+  });
+
+  it("exits 3 when the disconnect fails with no result, the run having thrown", async () => {
+    const end = await ended(
+      () => Promise.reject(LEAKY),
+      () => Promise.reject(new PrismaClientKnownRequestError(LEAKY)),
+    );
+    expect(end).toEqual({
+      exitCode: 3,
+      out: [],
+      err: [`Not completed (UNKNOWN): ${RETRY}`, "Disconnect failed (P2024); the result above stands."],
+    });
+  });
+});
+
+describe("refusing to start in a misconfigured job (ADR-0205 Decisions 2 and 4)", () => {
+  const ADDRESS = `postgresql://ops:${PASSWORD}@${HOST}/vt`;
+  const END = "Nothing was written; the job's configuration must change before it is run again.";
+  const REASONS = {
+    NODE_DEBUG: "Node.js would write requests, their tokens included, to the error output",
+    NODE_TLS_REJECT_UNAUTHORIZED: "Node.js would let a connection skip checking the server's certificate",
+    NODE_OPTIONS: "Node.js would take command-line options from it, some of which widen what it trusts",
+    NODE_USE_SYSTEM_CA: "Node.js would trust the system's certificate store as well as its own",
+    OPENSSL_CONF: "Node.js would load an OpenSSL configuration file at start",
+  };
+
+  it("starts with a database address and none of the five settings", () => {
+    expect(startProblems({ NODE_ENV: "production", DATABASE_URL: ADDRESS })).toEqual([]);
+    expect(startProblems({ DATABASE_URL: ADDRESS })).toEqual([]);
+  });
+
+  it("refuses each of the five in production, naming it and ADR-0184's reason, never its value", () => {
+    for (const [name, reason] of Object.entries(REASONS)) {
+      const lines = startProblems({ NODE_ENV: "production", DATABASE_URL: ADDRESS, [name]: ADDRESS });
+      expect(lines).toEqual([`Not started: ${name} must not be set in production: ${reason}. ${END}`]);
+      holdsNothingOf(lines);
+      for (const NODE_ENV of ["development", "test", undefined]) {
+        expect(startProblems({ NODE_ENV, DATABASE_URL: ADDRESS, [name]: "x" })).toEqual([]);
+      }
+      expect(startProblems({ NODE_ENV: "production", DATABASE_URL: ADDRESS, [name]: "" })).toEqual([]);
+    }
+  });
+
+  it("refuses a missing or empty DATABASE_URL whatever NODE_ENV is, and lists every problem", () => {
+    const missing = `Not started: DATABASE_URL is not set. ${END}`;
+    for (const DATABASE_URL of [undefined, "", "  "]) {
+      expect(startProblems({ DATABASE_URL })).toEqual([missing]);
+      expect(startProblems({ NODE_ENV: "production", DATABASE_URL })).toEqual([missing]);
+    }
+    const lines = startProblems({ NODE_ENV: "production", NODE_OPTIONS: ADDRESS, OPENSSL_CONF: ADDRESS });
+    expect(lines).toEqual([
+      `Not started: NODE_OPTIONS must not be set in production: ${REASONS.NODE_OPTIONS}. ${END}`,
+      `Not started: OPENSSL_CONF must not be set in production: ${REASONS.OPENSSL_CONF}. ${END}`,
+      missing,
+    ]);
+    holdsNothingOf(lines);
+  });
+});
+
+describe("the command itself (ADR-0205 Decisions 2 and 4)", () => {
+  const OPS = join(__dirname, "..");
+  const BIN = join(OPS, "src", "bin", "provision-subscription.ts");
+  const END = "Nothing was written; the job's configuration must change before it is run again.";
+
+  function command(env: Record<string, string>) {
+    const run = spawnSync(join(OPS, "node_modules", ".bin", "tsx"), [BIN, ...VALID], {
+      cwd: OPS,
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "", ...env },
+    });
+    holdsNothingOf([run.stdout, run.stderr]);
+    return { status: run.status, out: run.stdout, err: run.stderr };
+  }
+
+  it("checks the job's settings before it makes a database client", () => {
+    const source = readFileSync(BIN, "utf8").replace(/\/\/[^\n]*/g, " ");
+    const check = source.indexOf("startProblems(process.env)");
+    expect(check).toBeGreaterThan(0);
+    expect(source.indexOf("process.exit(4)")).toBeGreaterThan(check);
+    expect(source.indexOf("getPrismaClient()")).toBeGreaterThan(source.indexOf("process.exit(4)"));
+  });
+
+  it("exits 4 with no database address, and with a setting that widens trust in production", () => {
+    expect(command({ NODE_ENV: "production" })).toEqual({
+      status: 4,
+      out: "",
+      err: `Not started: DATABASE_URL is not set. ${END}\n`,
+    });
+    const widened = command({
+      NODE_ENV: "production",
+      NODE_OPTIONS: "--no-warnings",
+      DATABASE_URL: `postgresql://ops:${PASSWORD}@${HOST}/vt`,
+    });
+    expect(widened.status).toBe(4);
+    expect(widened.out).toBe("");
+    expect(widened.err).toMatch(/^Not started: NODE_OPTIONS must not be set in production: [^\n]+\n$/);
+    expect(widened.err.endsWith(` ${END}\n`)).toBe(true);
   });
 });
