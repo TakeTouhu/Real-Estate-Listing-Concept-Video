@@ -2882,11 +2882,11 @@ into on 2026-11-17.
 - [ ] **The Property's 20 places are still counted outside the lock**
       (ADR-0165): two links raced at 19 photos can both pass. The plan
       left closing it optional; PT-3b1 does not.
-- [ ] **A `FAILED` photo from before PT-2a is admitted by 25 MiB**, the
+- [x] **A `FAILED` photo from before PT-2a is admitted by 25 MiB**, the
       largest file accepted, as it has no declared size (ADR-0200
       Decision 3). The plan named no figure for it; there is no
       production data yet, so this is development data and a rollout's
-      length. The CTO confirms the bound or replaces it. The 25 MiB is
+      length. The CTO confirmed the bound when PT-3b1 merged. The 25 MiB is
       checked, not held: the retried row still counts 0 while in
       progress, its declared size NULL (ADR-0198 Decision 1), so the
       admission (25 MiB) and the count (0) differ until it is `READY`.

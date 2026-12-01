@@ -73,7 +73,8 @@ size, the Property's places, then the locked write.
 
 A `FAILED` photo with no declared size, from before PT-2a, is checked
 against 25 MiB (`maxFileSizeBytes`), the most its link can store and
-still complete; the plan names no figure for it. The 25 MiB is checked,
+still complete; the plan names no figure for it, and the CTO confirmed
+this one. The 25 MiB is checked,
 not held: the retried row still has no declared size, so it counts 0
 while in progress (ADR-0198 Decision 1) and is counted only once
 `READY`, when its normalized copy and thumbnail may take it past
