@@ -26,7 +26,9 @@
  * the photo rule for the in-memory reader: a change to one is a change to
  * both. It takes a transaction client, so PT-3b1 can read it under the
  * organization's lock. `storageUsageStatement` is the statement itself, so
- * PT-3a2's measurement explains the very text the reader runs.
+ * PT-3a2's measurement explains the very text the reader runs. It is for
+ * that measurement only and stays out of the package index: a caller runs
+ * the usage read through the reader and its fail-closed conversion.
  */
 
 import { Prisma } from "@prisma/client";

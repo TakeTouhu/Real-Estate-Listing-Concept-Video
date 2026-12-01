@@ -7,9 +7,11 @@ The storage usage read measured on a large organization, and its index
 ## What changes
 
 - **No HTTP change.** No route reads the usage figure yet (ADR-0198).
-- **`@app/database`.** `storageUsageStatement(organizationId)` returns
-  the usage read's statement as a `Prisma.Sql`;
-  `createStorageUsageReader` runs it. The statement is unchanged.
+- **`packages/database/src/storage-usage-reader.ts`.**
+  `storageUsageStatement(organizationId)` returns the usage read's
+  statement as a `Prisma.Sql`; `createStorageUsageReader` runs it. The
+  statement is unchanged. It is not exported from `@app/database`: only
+  the measurement imports it, from the module.
 - **Database.** `media_assets_usage_idx` on `media_assets`, built
   `CONCURRENTLY` by migration `00000000000037_media_asset_usage_index`
   (`docs/migration-notes.md`, "PT-3a2").

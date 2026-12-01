@@ -2838,14 +2838,22 @@ into on 2026-11-17.
 
 - [ ] **The video part of the usage read** costs as much as the photo
       part with the index, or more: on the PT-3a2 seed, 85 to 111 ms
-      warm and up to 355 ms cold, from sequential scans of
-      `generation_jobs` and `generation_deliverable_compositions` and
-      a sort that spills to disk at the default `work_mem`. PT-3b1 reads
-      it under the organization's lock. Whether to index it or reshape
-      it is open; ADR-0198's statement stays as it is until then
-      (ADR-0199, Not decided here).
+      warm and up to 355 ms cold. On the custom plan it scans
+      `generation_jobs` and `generation_deliverable_compositions`
+      sequentially; on the generic plan it probes
+      `generation_jobs_videoProjectId_idx` and the compositions'
+      `deliverableVersionId` key once per project (9,900 loops each).
+      Both sort 19,800 rows and spill 3,368 kB to disk at the default
+      `work_mem` of 4 MB. PT-3b1 reads it under the organization's
+      lock. Whether to index it or reshape it is open; ADR-0198's
+      statement stays as it is until then (ADR-0199, Not decided here).
 - [ ] **No bound on the read's time or on PT-3b1's lock wait** is set.
       A value would be the owner's, from measured production evidence.
+- [ ] **The older index `(organizationId, propertyId, status)`** on
+      `media_assets` is now a prefix of `media_assets_usage_idx` and
+      adds a cost to every photo write. Whether to drop it is open;
+      dropping it is a later, forward migration (ADR-0193; ADR-0199,
+      Not decided here).
 
 ## Open in RD-8 — what the work limits leave open
 

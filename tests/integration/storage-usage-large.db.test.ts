@@ -1,6 +1,8 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createStorageUsageReader, storageUsageStatement } from "@app/database";
+import { createStorageUsageReader } from "@app/database";
+// From the module, not the package index: no caller outside the reader runs the statement (ADR-0199 Decision 3).
+import { storageUsageStatement } from "../../packages/database/src/storage-usage-reader";
 
 /**
  * The storage usage read on a large organization (PT-3a2, ADR-0199): the measurement that decided the read's index
