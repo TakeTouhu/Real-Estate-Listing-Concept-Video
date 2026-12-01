@@ -4378,3 +4378,99 @@ PT-3a2, which would add migration 37 only if it does.
 path builds the reader yet.
 
 **Rolling back.** To PT-2c2's build: safe, and nothing to undo.
+
+## PT-3a2 — The storage usage read's index
+
+**Migration 37** (`00000000000037_media_asset_usage_index`, ADR-0199):
+`CREATE INDEX CONCURRENTLY "media_assets_usage_idx"` on `media_assets`
+(`organizationId`, `propertyId`, `status`, `deletionRequestedAt`,
+`thumbnailKey`, `declaredSizeBytes`, `originalSizeBytes`, `sizeBytes`,
+`thumbnailSizeBytes`), alone in its file, with no explicit transaction
+(ADR-0193). Prisma declares it as an `@@index`, so the schema drift
+check sees it; no `INCLUDE`, and no drift-check exception.
+
+Safe with the previous build: yes. An index only: that build neither
+names nor needs it, and its reads and writes go on while it builds.
+
+**What changes at deploy.** The build reads `media_assets` twice and
+waits for the transactions open on it, without blocking writes. If it
+fails, it leaves an INVALID index of the same name; drop it with
+`DROP INDEX CONCURRENTLY "media_assets_usage_idx";` before the
+migration runs again. To see it, read-only:
+
+```sql
+SELECT indexrelid::regclass, indisvalid,
+       pg_size_pretty(pg_relation_size(indexrelid))
+FROM pg_index WHERE indexrelid::regclass::text = 'media_assets_usage_idx';
+```
+
+**The measurement.** `tests/integration/storage-usage-large.db.test.ts`,
+opt-in: with `DATABASE_URL` set,
+`MEASURE_LARGE_ORGANIZATION=1 pnpm exec vitest run --config
+vitest.integration.config.ts tests/integration/storage-usage-large.db.test.ts`.
+CI's `pnpm run test:db` skips it. The test prints the plan of one
+first execution, a custom plan, on the cache the seed leaves, and the
+ten Prisma times below. One organization of 10,000
+Properties (100 deleted) with 20 photos each and two delivered jobs per
+Property's project, among twenty organizations of 1,000 Properties:
+600,000 photos, keys as long as the service makes them, then
+`VACUUM (ANALYZE)`. Local PostgreSQL 16.15, 4 vCPU, `shared_buffers`
+128 MB, `work_mem` 4 MB. The table below came from `psql` on that
+seed, not from the test: the reader's statement prepared with its
+organization as `$1`, each plan forced, then explained:
+
+```sql
+PREPARE u(text) AS SELECT ... ;  -- the statement, unchanged
+SET plan_cache_mode = force_custom_plan;  -- or force_generic_plan
+EXPLAIN (ANALYZE, BUFFERS) EXECUTE u('org_itest_large_0');
+```
+
+"Cold" is the first run after the server stopped, `sync; echo 3 >
+/proc/sys/vm/drop_caches` as root, and the server started; "warm" is
+the second of two runs straight after it. Milliseconds:
+
+| Plan | Index | Photos | Videos | Total |
+| --- | --- | --- | --- | --- |
+| custom, cold | none | 290 | 124 | 415 |
+| custom, warm | none | 54 | 85 | 139 |
+| generic, cold | none | 924 | 324 | 1,249 |
+| generic, warm | none | 169 | 96 | 265 |
+| custom, cold | usage | 533 | 137 | 671 |
+| custom, warm | usage | 62 | 102 | 165 |
+| generic, cold | usage | 553 | 355 | 910 |
+| generic, warm | usage | 90 | 111 | 202 |
+
+Without the index, the photo part is a parallel sequential scan of the
+whole table (30,000 pages, 29,808 of them read from outside shared
+buffers, warm), or, on the generic plan, a nested loop probing
+`media_assets_organizationId_propertyId_status_idx` once per Property
+and fetching 198,000 table rows. With it, the custom plan is a
+parallel index-only scan of 6,692 index pages (7,190 pages with the
+Properties), and the generic plan one index-only scan of the same
+range hash-joined to the Properties; `Heap Fetches: 0` on both. The
+video part is unchanged by the index. On the custom plan it scans
+`generation_jobs` and `generation_deliverable_compositions`
+sequentially; on the generic plan it probes
+`generation_jobs_videoProjectId_idx` and the compositions'
+`deliverableVersionId` key once per project (9,900 loops each). Both
+sort 19,800 rows and spill 3,368 kB to disk.
+
+Ten reads through Prisma, which prepares the statement, so PostgreSQL
+plans it generically from the sixth run on:
+
+- No index (two runs): 143, 136, 142, 137, 144, 288, 249, 246, 246,
+  260; and 122, 123, 125, 130, 122, 264, 239, 240, 245, 241.
+- With it (two runs): 175, 143, 130, 136, 144, 149, 146, 143, 144,
+  146; and 139, 103, 102, 118, 126, 162, 132, 132, 122, 147.
+
+Table reads dominate the photo part without the index, and the read a
+connection settles on halves with it, so the index is added (CTO call
+C11). The custom plan is slower with it, warm by about 25 ms in all
+and cold by 243 ms on the photo part (ADR-0199, Risks).
+
+**On a development machine.** `pnpm --filter @app/database run
+db:migrate` applies it.
+
+**Rolling back.** To PT-3a's build: safe; leave the index, which it
+never names. Dropping it is a later migration, never an edit of this
+one (ADR-0193).

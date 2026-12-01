@@ -868,3 +868,11 @@ erDiagram
 Migration 36 adds the last three columns to `media_assets` (ADR-0195); only
 the size columns are shown. No entity or relationship changes. Rows from
 before keep NULL in all three.
+
+## PT-3a2
+
+Not applicable as a diagram: no entity, relationship or column changes.
+Migration 37 adds one index, `media_assets_usage_idx` on `media_assets`
+(`organizationId`, `propertyId`, `status`, `deletionRequestedAt`,
+`thumbnailKey` and the four size columns), so the storage usage read
+reads the index alone (ADR-0199).

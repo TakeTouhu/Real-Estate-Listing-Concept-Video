@@ -25,17 +25,18 @@
  * safe integer or fails closed (CTO call C9). `countedPhotoBytes` restates
  * the photo rule for the in-memory reader: a change to one is a change to
  * both. It takes a transaction client, so PT-3b1 can read it under the
- * organization's lock.
+ * organization's lock. `storageUsageStatement` is the statement itself, so
+ * PT-3a2's measurement explains the very text the reader runs. It is for
+ * that measurement only and stays out of the package index: a caller runs
+ * the usage read through the reader and its fail-closed conversion.
  */
 
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { storageUsageFromSum, type StorageUsageReader } from "@app/domain";
 import { AppError } from "@app/shared";
 
-export function createStorageUsageReader(db: Prisma.TransactionClient): StorageUsageReader {
-  return {
-    async usageOf(organizationId) {
-      const rows = await db.$queryRaw<{ usageBytes: bigint }[]>`
+export function storageUsageStatement(organizationId: string): Prisma.Sql {
+  return Prisma.sql`
         SELECT (
           COALESCE((
             SELECT SUM(
@@ -70,6 +71,12 @@ export function createStorageUsageReader(db: Prisma.TransactionClient): StorageU
           ), 0)
         )::bigint AS "usageBytes"
       `;
+}
+
+export function createStorageUsageReader(db: Prisma.TransactionClient): StorageUsageReader {
+  return {
+    async usageOf(organizationId) {
+      const rows = await db.$queryRaw<{ usageBytes: bigint }[]>(storageUsageStatement(organizationId));
       const row = rows[0];
       // One row always: two scalar subqueries. None is a defect, never a zero.
       if (row === undefined) throw new AppError("INTERNAL_ERROR", "The storage usage was not read");
