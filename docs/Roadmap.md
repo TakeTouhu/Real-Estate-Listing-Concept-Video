@@ -1878,8 +1878,8 @@ judge. Run locally on PostgreSQL 16: the database suite.*
 completion writes `REJECTED` or `QUARANTINED`, its `original.bin` is
 deleted (Q17); a failed delete still returns the photo, logs the code
 `ORIGINAL_NOT_DELETED` with the asset's id, and is audited as
-`originalDeleted: false`. `READY` and `FAILED` originals stay, and a
-photo rejected in analysis review keeps every file, until Owner call 2
+`originalDeleted: false`. `READY` originals stay (Q4); `FAILED`
+originals and a review-rejected photo's files stay until Owner call 2
 is answered. Run locally on PostgreSQL 16: the database suite.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler

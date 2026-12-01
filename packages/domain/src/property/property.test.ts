@@ -802,6 +802,16 @@ describe("upload-rejected and quarantined originals are not kept (ADR-0196)", ()
     expect(asset.storageKey).toBe(original);
     return { id: asset.id, original };
   };
+  /** Records the row's status each time a delete is asked: the refusal is written first (the CTO's call C12). */
+  const statusAtDelete = (id: string) => {
+    const seen: (string | undefined)[] = [];
+    const remove = ctx.storage.deleteObject.bind(ctx.storage);
+    ctx.storage.deleteObject = async (key) => {
+      seen.push((await ctx.assetRepo.findById(ctx.orgId, id))?.status);
+      return remove(key);
+    };
+    return seen;
+  };
   const auditOf = async (id: string, action: string) =>
     (await ctx.deps.repos.auditLogs.listByOrganization(ctx.orgId)).find(
       (entry) => entry.resourceId === id && entry.action === action,
@@ -815,15 +825,9 @@ describe("upload-rejected and quarantined originals are not kept (ADR-0196)", ()
   ])("deletes the original of a photo rejected as %s, after its status, and audits it", async (_, bytes, set) => {
     const { id, original } = await uploaded(bytes());
     set(ctx.images);
-    // The row's status when the delete is asked: the refusal is written first (the CTO's call C12).
-    const statusAtDelete: (string | undefined)[] = [];
-    const remove = ctx.storage.deleteObject.bind(ctx.storage);
-    ctx.storage.deleteObject = async (key) => {
-      statusAtDelete.push((await ctx.assetRepo.findById(ctx.orgId, id))?.status);
-      return remove(key);
-    };
+    const seen = statusAtDelete(id);
     const { asset } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, id);
-    expect([asset.status, statusAtDelete]).toEqual(["REJECTED", ["REJECTED"]]);
+    expect([asset.status, seen]).toEqual(["REJECTED", ["REJECTED"]]);
     expect([ctx.storage.deleted, await ctx.storage.exists(original)]).toEqual([[original], false]);
     expect((await auditOf(id, "asset.rejected"))?.metadata).toEqual({
       reason: asset.failureReason,
@@ -832,10 +836,12 @@ describe("upload-rejected and quarantined originals are not kept (ADR-0196)", ()
     expect(ctx.logged).toEqual([]);
   });
 
-  it("deletes the original of a quarantined photo, and audits it", async () => {
+  it("deletes the original of a quarantined photo, after its status, and audits it", async () => {
     const { id, original } = await uploaded();
     ctx.scanner.verdict = "INFECTED";
+    const seen = statusAtDelete(id);
     expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, id)).asset.status).toBe("QUARANTINED");
+    expect(seen).toEqual(["QUARANTINED"]);
     expect([ctx.storage.deleted, await ctx.storage.exists(original)]).toEqual([[original], false]);
     expect((await auditOf(id, "asset.quarantined"))?.metadata).toEqual({ originalDeleted: true });
   });
@@ -869,6 +875,24 @@ describe("upload-rejected and quarantined originals are not kept (ADR-0196)", ()
       },
     ]);
     expect(JSON.stringify(ctx.logged)).not.toMatch(/original\.bin|org\/|storage down/);
+  });
+
+  it("still returns a rejected photo when the delete fails, and audits it as not deleted", async () => {
+    const { id, original } = await uploaded();
+    ctx.images.width = ctx.images.height = 100;
+    ctx.storage.failDeleteFor = (key) => key === original;
+    const { asset } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, id);
+    expect([asset.status, await ctx.storage.exists(original)]).toEqual(["REJECTED", true]);
+    expect((await auditOf(id, "asset.rejected"))?.metadata).toEqual({
+      reason: asset.failureReason,
+      originalDeleted: false,
+    });
+    expect(ctx.logged).toEqual([
+      {
+        message: "An upload's refused original could not be deleted",
+        fields: { code: ORIGINAL_NOT_DELETED, assetId: id },
+      },
+    ]);
   });
 
   it("deletes nothing when the refusal loses the photo to a deletion", async () => {

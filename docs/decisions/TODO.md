@@ -1982,6 +1982,10 @@ into on 2026-11-17.
       *Amended in RD-4b (ADR-0161 Decision 5): the staging sink's chunks are
       given no limit either; its upload's start and cancel, which move no
       bytes, are given the 3-second question limit.*
+      *Amended in PT-2b (ADR-0196): a delete now also sits on the answer
+      path of every upload rejection and quarantine, after the status is
+      written. How long it may wait goes to the owner with the other
+      deadlines.*
 - [x] **Prove the production build with gaxios.** gaxios imports
       `node-fetch` 3 when it first sends a request. Nothing in the web app
       loads the adapter yet; RD-3c, which wires it in, is to prove that
@@ -2735,13 +2739,14 @@ into on 2026-11-17.
 
 ## Open in PT-2b — what deleting refused originals leaves open
 
-- [ ] **An original whose delete failed stays, unreferenced and
-      uncounted.** The photo is still answered `REJECTED` or
-      `QUARANTINED`; one `ERROR` line gives the code
+- [ ] **An original whose delete failed stays, still named by its
+      row's `storageKey`, but uncounted and unused.** The photo is still
+      answered `REJECTED` or `QUARANTINED`; one `ERROR` line gives the code
       `ORIGINAL_NOT_DELETED` and the asset's id, and the audit entry says
       `originalDeleted: false` (ADR-0196 Decision 2). An operator
       reconciliation command in the data-lifecycle plan is to find these
-      and delete each, the key derived from its row; none exists yet.
+      by walking the rows (`REJECTED` or `QUARANTINED`, audited
+      `originalDeleted: false`) and delete each; none exists yet.
 - [ ] **A `FAILED` photo's original stays, not counted** (Q7), until
       Owner call 2(b) is answered. One photo's retries overwrite its own
       `original.bin`, while each new `FAILED` photo adds one of up to

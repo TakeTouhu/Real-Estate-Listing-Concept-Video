@@ -141,3 +141,12 @@ terminal by `isTerminalAssetStatus`. `PENDING_UPLOAD`, `UPLOADED`, `SCANNING`,
 > **Implementation note.** Steps 3–5 (scan, normalize, hash) currently run
 > inline inside the `complete` request. Moving them onto the async worker is a
 > tracked follow-up for Phase 4 (`docs/decisions/TODO.md`).
+
+## Amended in PT-2b — a refused upload's original is deleted
+
+*Since PT-2b (ADR-0196), each `REJECTED` and `QUARANTINED` branch of
+the completion diagram above deletes the photo's `original.bin` after
+the status is written and before the audit, which records
+`originalDeleted`. A failed delete still returns the photo and logs the
+code `ORIGINAL_NOT_DELETED` with the asset's id. The `FAILED` branches
+keep the original.*

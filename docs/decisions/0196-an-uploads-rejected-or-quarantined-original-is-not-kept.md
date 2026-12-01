@@ -16,7 +16,7 @@ to say so.
 Before PT-2b every upload's `original.bin` stayed in the bucket, a
 quarantined file's too (`TODO.md`, "Open in RD-11b"; 4 of 4 in the
 lab). Two writers make a photo `REJECTED`: the upload's completion
-(`AssetService.completeUpload`, through `reject`, which also writes
+(`AssetService.completeUpload`, through `reject`; it writes
 `QUARANTINED` through `quarantine`) and analysis review's rejection
 (`analysis-service.ts`). Q17 was asked about the first.
 
@@ -41,9 +41,10 @@ an image too small or too large) and a quarantine by the scanner.
 ## Decision 2 — A failed delete still returns the photo
 
 The CTO's NIT for PT-2b (critique T6). The status is already written,
-so a 500 would leave the panel offering Retry on a photo whose
-completion then answers "Asset is not awaiting upload". The completion
-answers as before, with the `REJECTED` or `QUARANTINED` photo.
+so a 500 would leave the panel offering a Retry that the server then
+refuses ("Only pending or failed uploads can be retried"). The
+completion answers as before, with the `REJECTED` or `QUARANTINED`
+photo.
 
 - **Logged** at `ERROR`, by the web app's structured logger
   (component `assets`): the constant message "An upload's refused
@@ -52,8 +53,9 @@ answers as before, with the `REJECTED` or `QUARANTINED` photo.
   Property, nor the storage error, which can carry a key or a
   credential. `ERROR`, because the leftover needs an operator.
 - **The leftover** goes to an operator reconciliation command in the
-  data-lifecycle plan (`TODO.md`, critique K11). The row names the
-  asset, so the key can be derived from it.
+  data-lifecycle plan (`TODO.md`, critique K11). The row still names
+  the original (its `storageKey`), so a walk of `REJECTED` and
+  `QUARANTINED` rows can find it.
 
 ## Decision 3 — The audit says whether the original went
 
@@ -64,7 +66,9 @@ The value is the outcome: `true` when the delete succeeded, `false`
 when it failed. A constant `true` (the plan's wording) would be false
 in exactly the case an operator must find, so the audit records what
 happened, which adds no rule. The audit is therefore written after the
-delete. It carries no key and no size.
+delete. It carries no key and no size. A crash between the delete and
+the audit leaves the refusal unaudited, as a crash between the status
+and the audit already did.
 
 ## Decision 4 — What is kept
 
@@ -107,6 +111,12 @@ change are affected (ADR-0194 Decision 5, critique K11).
   it on every quarantine and every upload rejection. PT-10's
   least-privilege accounts must grant it; without it every such
   original stays, logged and audited as not deleted.
+- **A delete with no time limit.** The delete sits on the answer path
+  of every upload rejection and quarantine, and the adapter gives a
+  delete no limit (ADR-0156 Decision 3). A store that never answers
+  holds the completion after the status is written, and the panel's
+  Retry is then refused. No limit is set here: a deadline goes to the
+  owner (`TODO.md`, "Decide how long a put, a delete...").
 - **Malware samples are no longer kept** for investigation. The owner
   chose this (Q17).
 
