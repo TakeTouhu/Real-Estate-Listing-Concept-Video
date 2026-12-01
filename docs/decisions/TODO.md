@@ -2688,12 +2688,11 @@ into on 2026-11-17.
 ## Open in PT-1 — what the plan gate leaves open
 
 - [ ] **Build the +50 GB block with the billing plan (Q11).** The
-      product owner took it out of the launch gates on 2026-11-27
-      (ADR-0194 Decision 6), so uploads open without it and an
-      organization at 100% frees space only by deleting (PT-3c).
-      `UXFlow.md`'s "a billing user must purchase capacity" waits for
-      it; whether the block is in the initial commercial release is the
-      billing plan's to decide.
+      product owner took it out of the launch gates and moved it to the
+      billing plan on 2026-11-27 (ADR-0194 Decision 6), so uploads are
+      to open without it and an organization at 100% is to free space
+      only by deleting (PT-3c). `UXFlow.md`'s "a billing user must
+      purchase capacity" waits for it.
 - [ ] **A contract's end, lapse or suspension does not stop uploads**
       (Q2: not handled now; the billing plan decides).
       `Organization.status` `SUSPENDED` is still enforced nowhere. Once

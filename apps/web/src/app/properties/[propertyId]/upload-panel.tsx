@@ -71,7 +71,11 @@ export function UploadPanel({ organizationId, propertyId, remainingSlots }: Prop
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizationId }),
       });
-      const completeJson = await completeRes.json();
+      const completeJson = (await completeRes.json()) as {
+        readonly status?: string;
+        readonly failureReason?: string | null;
+        readonly error?: { readonly message?: string; readonly details?: { readonly reason?: string } };
+      };
       if (!completeRes.ok) {
         // A rate limit (ADR-0173), or an organization with no plan (ADR-0194), refuses the check before the server
         // reads the stored bytes.

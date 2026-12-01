@@ -44,17 +44,20 @@ changes.** One audit action is new.
 - **The upload panel** shows the message. A completion refused for
   `NO_PLAN` did not read the stored bytes, so Retry checks them again
   without a new link, as after a rate limit.
-- **Unchanged:** creating a Property (Q3a), listing, downloading and
-  deleting; the storage `PUT` (token only; PT-2c makes it row-aware).
+- **Unchanged:** creating a Property (Q3a), listing and downloading;
+  the storage `PUT` (token only; PT-2c is to make it row-aware).
 
 ## Tests
 
 - `packages/domain/src/property/property.test.ts`, "no plan, no
-  upload": each of the three methods refuses with no plan, writes no
-  row, signs nothing, reads no bytes and audits once, for a
-  `PENDING_UPLOAD` and a `FAILED` photo; a plan not yet started is
-  accepted; a Property of another organization is still not found; a
-  refused photo completes once the plan is back.
+  upload": each of the three methods refuses with the reason and audits
+  once. A link makes no row and signs nothing, and its plan is checked
+  before the size and the 20 places. A retry and a completion are
+  each tried on a `PENDING_UPLOAD` and a `FAILED` photo: a retry
+  leaves the row and signs nothing; a completion leaves the row, reads
+  no bytes and scans nothing, and the photo completes once the plan is
+  back. A plan not yet started is accepted; a Property of another
+  organization is still not found.
 - `tests/api/property-reach-routes.test.ts`: the three routes answer
   the reason and sign nothing; out of reach they answer as a missing id
   and audit nothing.
@@ -64,6 +67,6 @@ changes.** One audit action is new.
   Property, tries an upload before the plan and sees the refusal, then
   uploads once the plan is provisioned.
 - The six `AssetService` build sites in tests are given a plan
-  (`everyOrganizationHasAPlan()`, or a reader holding
-  `subscriptionFor(…)`), and the wiring guard in
+  (`everyOrganizationHasAPlan()`, a reader holding `subscriptionFor(…)`,
+  or a reader whose plan a test can take away), and the wiring guard in
   `subscription-shape.test.ts` names `apps/web/src/lib/property.ts`.

@@ -34,7 +34,8 @@ plan (Q3a).
 
 The plan is checked in three places, each after the permission
 (`asset.upload`) and the Property's reach, so a member out of reach
-learns nothing of the plan, and before anything is written or signed:
+learns nothing of the plan, and before any photo row is written, any
+link signed or any byte read (only the refusal's audit row is written):
 
 - `requestUpload`: before the size and place checks; no row is made
   and no link signed.
@@ -47,7 +48,8 @@ learns nothing of the plan, and before anything is written or signed:
   that ends.
 
 The storage `PUT` reads no row, so it is not checked; the bytes it
-stores are never processed without a plan. PT-2c makes it row-aware.
+stores are never processed without a plan. PT-2c is to make it
+row-aware.
 
 ## Decision 2 — The refusal
 
@@ -69,10 +71,13 @@ CTO call C5): for a link, resource `property` and the Property's id;
 for a retry or a completion, resource `media_asset` and the photo's id.
 Metadata is `{ reason: "NO_PLAN", propertyId, operation }`, `operation`
 being `request`, `retry` or `complete`. Showing a refusal or a warning
-is not audited (Q13). PT-3b1 adds the storage refusal to the same
-action.
+is not audited (Q13). PT-3b1 is to add the storage refusal to the
+same action.
 
 ## Decision 4 — The owner's answers
+
+"Built in" names the milestone that builds each answer. Only PT-1 is
+built here; every later milestone named in the column is planned.
 
 | Q | Answer (2026-11-27) | Built in |
 | --- | --- | --- |
@@ -89,10 +94,10 @@ action.
 | Q10 | The 90% warning to everyone who can upload; the usage figure to OWNER, ADMIN and BILLING | PT-5a, PT-5c |
 | Q11 | The +50 GB block leaves the launch gates for the billing plan | Decision 6 |
 | Q12 | Photos from before the quota count their normalized size only | PT-3a |
-| Q13 | Refusals are audited; showing a warning is not | PT-1, PT-3b1, PT-4 |
+| Q13 | Refusals are audited; showing a warning is not | PT-1, PT-3b1, PT-3b2, PT-4 |
 | Q14 | 1 GB = 10^9 bytes (tentative) | PT-3a |
 | Q15 | Enterprise is 500 GB, fixed for now | PT-3a |
-| Q16 | At 100%, videos already admitted continue; only new starts are refused | PT-4 |
+| Q16 | At 100%, videos already admitted continue | PT-4 |
 | Q17 | Quarantined or rejected originals are not kept and not counted (tentative) | PT-2b |
 
 ADR-0053 Decision 4 fixes the caps (50, 200 and 500 GB), the 80%, 90%
@@ -106,20 +111,22 @@ upload's quarantined or rejected original is not kept.
 The owner left Q5, Q14 and Q17 to the CTO's tentative values, and the
 question sheet promised they could change later. So:
 
-- **Q5** is one term of the usage query (PT-3a): dropping thumbnails
-  changes that term only. The thumbnail's size is still stored (PT-2a).
-- **Q14** is the catalog's cap constants (PT-3a): 1 GiB would change
-  those numbers only.
+- **Q5** is to be one term of the usage query (PT-3a): dropping
+  thumbnails would change that term only. PT-2a is to store the
+  thumbnail's size all the same.
+- **Q14** is to be the catalog's cap constants (PT-3a): 1 GiB would
+  change those numbers only.
 - **Q17** can change only for files uploaded after the change: a
-  deleted original cannot be brought back. PT-2b's ADR says so.
+  deleted original cannot be brought back. PT-2b's ADR is to say so.
 
 ## Decision 6 — Q11 changes ADR-0053 Decision 4's scope
 
 ADR-0053 Decision 4 puts the repeatable +50 GB block in initial-release
 scope. Q11 takes it out of the launch gates and moves it to the billing
-plan: uploads open (G3) without it. Whether it is in the initial
-commercial release is the billing plan's to decide. Until it is built,
-an organization at 100% frees space only by deleting (PT-3c).
+plan, in the words of the proposal the owner approved (translated):
+"take it out of the pre-launch rules and move it to the billing plan".
+Uploads open (G3) without it. Until it is built, an
+organization at 100% is to free space only by deleting (PT-3c).
 `docs/UXFlow.md`, "Purchases, plan changes and cancellation", says an
 `ADMIN` uploading at the storage limit "is told that a billing user
 must purchase capacity". With no block there is nothing to purchase,
@@ -128,11 +135,11 @@ PT-3b1's and PT-5c's. ADR-0053 is not edited.
 
 ## Decision 7 — Q16, and only Q16
 
-Q16 is recorded only as "videos already admitted continue; only new
-starts are refused". The question asked about waiting videos only. No
-owner rule is recorded here for a paid regeneration or a charged
-disclosure or logo recomposition; whether ADR-0053 Decision 4's block
-applies to them is open (`TODO.md`, from PT-4).
+Q16 is recorded only as "videos already admitted continue". The
+question asked about waiting videos only. No owner rule is recorded
+here for a paid regeneration or a charged disclosure or logo
+recomposition; whether ADR-0053 Decision 4's block applies to them is
+open, and PT-4 is to record it in `TODO.md`.
 
 ## Not decided here
 
@@ -154,7 +161,7 @@ applies to them is open (`TODO.md`, from PT-4).
   name PT-1 as "do not roll back past".
 - `AssetService` takes a required `subscriptions` reader, so a build
   site that misses it fails to compile. The six test build sites are
-  given a plan: `everyOrganizationHasAPlan()`, or a reader holding
-  `subscriptionFor(…)` where a test takes the plan away.
+  given a plan: `everyOrganizationHasAPlan()`, a reader holding
+  `subscriptionFor(…)`, or a reader whose plan a test can take away.
 - The browser test tries an upload before the plan is provisioned and
   sees the refusal.

@@ -704,6 +704,20 @@ describe("no plan, no upload (ADR-0194)", () => {
     ]);
   });
 
+  it("checks the plan before the size and the Property's 20 places", async () => {
+    const oversized = ctx.assets.requestUpload(ctx.ownerId, {
+      organizationId: ctx.orgId,
+      propertyId,
+      originalFilename: "photo.jpg",
+      declaredSizeBytes: 26 * 1024 * 1024,
+    });
+    await expect(oversized).rejects.toMatchObject(noPlan);
+    ctx.plans.subscriptions.set(ctx.orgId, subscriptionFor(ctx.orgId));
+    for (let i = 0; i < 20; i += 1) await request();
+    ctx.plans.subscriptions.clear();
+    await expect(request()).rejects.toMatchObject(noPlan);
+  });
+
   it("issues a link under a plan whose start is still ahead (Q1)", async () => {
     ctx.plans.subscriptions.set(ctx.orgId, subscriptionFor(ctx.orgId, new Date(Date.UTC(2099, 0, 1))));
     expect((await request()).asset.status).toBe("PENDING_UPLOAD");
