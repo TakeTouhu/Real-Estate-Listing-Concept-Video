@@ -18,7 +18,7 @@ import { parseInstant } from "./instant";
  */
 
 export const USAGE = [
-  "Usage: pnpm --filter @app/ops provision-subscription \\",
+  "Usage: provision-subscription \\",
   "  --organization <organization id> \\",
   "  --plan standard|premium|enterprise \\",
   "  --starts <contract start, ISO 8601 with a time zone, e.g. 2026-11-01T00:00:00+09:00> \\",
@@ -31,40 +31,93 @@ const PLAN_KEYS: readonly CustomerPlanKey[] = ["standard", "premium", "enterpris
 
 const LIMITS = { organization: 100, contract: 200, operator: 200, reason: 500 } as const;
 
+const OPTIONS = {
+  organization: { type: "string" },
+  plan: { type: "string" },
+  starts: { type: "string" },
+  contract: { type: "string" },
+  operator: { type: "string" },
+  reason: { type: "string" },
+} as const;
+
+const KNOWN: ReadonlySet<string> = new Set(Object.keys(OPTIONS));
+
+/**
+ * A user or a password inside an address, in any argument (ADR-0205 Decision 1). It is
+ * looked for in the raw arguments, before anything reads them, and is never shown.
+ */
+const CREDENTIAL = [/[a-z][a-z0-9+.-]*:\/\/[^/\s]*@/i, /\b(password|passwd|pwd|sslpassword)=/i] as const;
+
+export const CREDENTIAL_REFUSAL = "An argument holds an address with a user or password; it is not shown.";
+
+/** Control characters, the two Unicode line separators and the bidirectional controls. */
+const NOT_ALLOWED = /[\p{Cc}\u2028\u2029\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+
+/** An organization id holds only letters, digits, `_` and `-` (ADR-0205 Decision 1). */
+const ORGANIZATION_ID = /^[A-Za-z0-9_-]+$/;
+
 export type ParsedArguments =
   | { readonly ok: true; readonly value: SalesContractProvisioning }
   | { readonly ok: false; readonly error: string };
 
 function text(values: Record<string, unknown>, name: keyof typeof LIMITS): string | string[] {
   const raw = values[name];
-  const value = typeof raw === "string" ? raw.trim() : "";
+  const given = typeof raw === "string" ? raw : "";
+  if (NOT_ALLOWED.test(given)) return [`--${name} holds a character that is not allowed`];
+  const value = given.trim();
   if (value === "") return [`--${name} is required`];
   if (value.length > LIMITS[name]) return [`--${name} is longer than ${LIMITS[name]} characters`];
+  if (name === "organization" && !ORGANIZATION_ID.test(value)) {
+    return ['--organization may hold only letters, digits, "_" and "-"'];
+  }
   return value;
+}
+
+function optionTokens(argv: readonly string[]) {
+  const args = [...argv];
+  const { tokens } = parseArgs({ args, options: OPTIONS, strict: false, allowPositionals: true, tokens: true });
+  return tokens.flatMap((token) => (token.kind === "option" ? [token] : []));
+}
+
+/**
+ * Node's own message quotes the argument it could not read, so it is never shown: each
+ * failure becomes fixed text that names at most an option (ADR-0205 Decision 1).
+ * Exported for its tests only.
+ */
+export function parseFailure(error: unknown, argv: readonly string[]): string {
+  const code = error instanceof Error && "code" in error ? error.code : undefined;
+  switch (code) {
+    case "ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL":
+      return "Positional arguments are not accepted.";
+    case "ERR_PARSE_ARGS_UNKNOWN_OPTION": {
+      const name = optionTokens(argv).find((token) => !KNOWN.has(token.name))?.rawName ?? "";
+      return /^--[a-z-]+$/.test(name) ? `An unknown option was given: ${name}.` : "An unknown option was given.";
+    }
+    case "ERR_PARSE_ARGS_INVALID_OPTION_VALUE": {
+      const missing = optionTokens(argv).find(
+        (token) =>
+          KNOWN.has(token.name) &&
+          // Node's rule: a value is missing when it is longer than one character and starts with "-".
+          (token.value === undefined ||
+            (!token.inlineValue && token.value.length > 1 && token.value.startsWith("-"))),
+      );
+      return missing === undefined ? "Unreadable arguments." : `--${missing.name} needs a value.`;
+    }
+    default:
+      return "Unreadable arguments.";
+  }
 }
 
 /** Read and validate the command line. Every option is required; nothing is defaulted. */
 export function parseProvisionArguments(argv: readonly string[]): ParsedArguments {
+  if (argv.some((argument) => CREDENTIAL.some((pattern) => pattern.test(argument)))) {
+    return { ok: false, error: CREDENTIAL_REFUSAL };
+  }
   let values: Record<string, unknown>;
   try {
-    ({ values } = parseArgs({
-      args: [...argv],
-      strict: true,
-      allowPositionals: false,
-      options: {
-        organization: { type: "string" },
-        plan: { type: "string" },
-        starts: { type: "string" },
-        contract: { type: "string" },
-        operator: { type: "string" },
-        reason: { type: "string" },
-      },
-    }));
+    ({ values } = parseArgs({ args: [...argv], strict: true, allowPositionals: false, options: OPTIONS }));
   } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : "Unreadable arguments",
-    };
+    return { ok: false, error: parseFailure(error, argv) };
   }
 
   const errors: string[] = [];

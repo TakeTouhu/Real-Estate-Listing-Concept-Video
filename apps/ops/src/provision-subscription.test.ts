@@ -5,7 +5,13 @@ import type {
   ProvisionSubscriptionOutcome,
   SalesContractProvisioning,
 } from "@app/domain";
-import { parseProvisionArguments, runProvisionSubscription } from "./provision-subscription";
+import {
+  CREDENTIAL_REFUSAL,
+  USAGE,
+  parseFailure,
+  parseProvisionArguments,
+  runProvisionSubscription,
+} from "./provision-subscription";
 
 /**
  * The operator command that gives an organization its contract's plan (UP-1,
@@ -135,6 +141,107 @@ describe("reading the command line", () => {
     for (const option of ["--organization", "--contract", "--operator", "--reason", "--plan", "--starts"]) {
       expect(error).toContain(option);
     }
+  });
+});
+
+/** The refusal, asserted to hold none of `secret`: what is printed may reach a job's log (ADR-0205). */
+function refusalWithout(argv: readonly string[], secret: string): string {
+  const error = errorOf(argv);
+  expect(`${error}\n${USAGE}`).not.toContain(secret);
+  return error;
+}
+
+describe("refusing input without showing it (ADR-0205 Decision 1)", () => {
+  it.each([
+    ["a stray argument", [...VALID, "postgresql://u:s3cr3t@db.internal/d"]],
+    ["an unquoted reason", [...replacing("--reason", "Order"), "postgresql://u:s3cr3t@db.internal/d"]],
+    ["an option made of it", [...VALID, "--postgresql://u:s3cr3t@db.internal/d"]],
+    ["an upper-case scheme", replacing("--reason", "POSTGRESQL://U:S3CR3T@DB.INTERNAL/D")],
+    ["a user alone", replacing("--contract", "https://s3cr3t@db.internal")],
+    ["an inline value", [...without("--reason"), "--reason=x://u:s3cr3t@db.internal"]],
+    ["a password key", replacing("--reason", "db.internal/d?sslmode=require&password=s3cr3t")],
+    ["a pwd key", replacing("--operator", "host=db.internal;PWD=s3cr3t")],
+    ["a passwd key", replacing("--organization", "x?passwd=s3cr3t")],
+    ["an sslpassword key", replacing("--reason", "x&sslpassword=s3cr3t")],
+    ["a password key at the start", replacing("--contract", "password=s3cr3t")],
+    ["a keyword/value string", replacing("--reason", "host=db.internal password=s3cr3t")],
+    ["an inline contract", [...without("--contract"), "--contract=password=s3cr3t"]],
+    ["an inline operator", [...without("--operator"), "--operator=pwd=s3cr3t"]],
+    ["a comma-joined key", replacing("--reason", "host=db.internal,password=s3cr3t")],
+  ])("refuses an address with a user or password in %s, before reading anything", (_, argv) => {
+    expect(refusalWithout(argv, "s3cr3t")).toBe(CREDENTIAL_REFUSAL);
+    expect(errorOf(argv).toLowerCase()).not.toContain("db.internal");
+  });
+
+  it("accepts a password key's name inside a longer word", () => {
+    expect(parseProvisionArguments(replacing("--reason", "Reset newpassword=pending")).ok).toBe(true);
+  });
+
+  it("accepts an address with no user or password, as a reason may cite an order", () => {
+    expect(parseProvisionArguments(replacing("--reason", "Order https://example.com/orders/12")).ok).toBe(true);
+  });
+
+  it("says a stray argument is not accepted, without quoting it", () => {
+    expect(refusalWithout([...VALID, "stray-s3cr3t-value"], "s3cr3t")).toBe("Positional arguments are not accepted.");
+    expect(refusalWithout([...VALID, "--", "s3cr3t"], "s3cr3t")).toBe("Positional arguments are not accepted.");
+  });
+
+  it("names an unknown option only when it reads as an option name", () => {
+    expect(errorOf([...VALID, "--channel", "x"])).toBe("An unknown option was given: --channel.");
+    for (const option of ["--S3cr3t", "--s3cr3t=1", "-Q", "--s3cr3t_x", "--x.s3cr3t"]) {
+      expect(refusalWithout([...VALID, option], option)).toBe("An unknown option was given.");
+    }
+  });
+
+  it("names an option given no value, and never the argument that followed it", () => {
+    expect(errorOf([...without("--reason"), "--reason"])).toBe("--reason needs a value.");
+    expect(refusalWithout([...without("--reason"), "--reason", "-s3cr3t"], "s3cr3t")).toBe("--reason needs a value.");
+    // A lone "-" is a value to Node, so the option missing one is the last.
+    expect(errorOf(replacing("--contract", "-").slice(0, -1))).toBe("--reason needs a value.");
+  });
+
+  it("falls back to fixed text, never Node's message, when no option can be named", () => {
+    const failure = (code: string) => Object.assign(new Error("s3cr3t-message"), { code });
+    for (const message of [
+      parseFailure(failure("ERR_SOMETHING_NEW"), VALID),
+      parseFailure(failure("ERR_PARSE_ARGS_INVALID_OPTION_VALUE"), VALID),
+      parseFailure("s3cr3t-message", VALID),
+    ]) {
+      expect(message).toBe("Unreadable arguments.");
+    }
+  });
+
+  // C0 and C1 controls with DEL between them, the two line separators, then the bidirectional controls.
+  it.each([
+    ...[0x0a, 0x0d, 0x09, 0x00, 0x1b, 0x7f, 0x85, 0x9b, 0x2028, 0x2029],
+    ...[0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069],
+  ].map((point) => [point.toString(16).toUpperCase().padStart(4, "0"), String.fromCodePoint(point)]))(
+    "refuses U+%s in every free-text option",
+    (_, character) => {
+      for (const option of ["--organization", "--contract", "--operator", "--reason"]) {
+        const value = `org_1${character}Provisioned`;
+        expect(refusalWithout(replacing(option, value), value)).toBe(`${option} holds a character that is not allowed`);
+        expect(errorOf(replacing(option, value))).not.toContain("Provisioned");
+      }
+    },
+  );
+
+  it("refuses a line break at either end too, which trimming would otherwise drop", () => {
+    expect(errorOf(replacing("--reason", "Signed order 12\n"))).toBe("--reason holds a character that is not allowed");
+  });
+
+  it.each(["org/1", "../org_1", "org 1", "org.1", "org_1é"])("refuses the organization id %j", (organization) => {
+    expect(refusalWithout(replacing("--organization", organization), organization)).toBe(
+      '--organization may hold only letters, digits, "_" and "-"',
+    );
+  });
+
+  it("accepts an organization id of letters, digits, _ and -", () => {
+    expect(parseProvisionArguments(replacing("--organization", "  cmA1-b_2  ")).ok).toBe(true);
+  });
+
+  it("names the command, not one way of running it", () => {
+    expect(USAGE.split("\n")[0]).toBe("Usage: provision-subscription \\");
   });
 });
 

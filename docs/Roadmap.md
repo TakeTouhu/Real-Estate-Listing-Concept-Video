@@ -1990,6 +1990,17 @@ refuses on its own. Both launch gates are complete in code
 (`docs/launch-gates-completion.md`); Owner calls 1 and 2 are due
 before G3. Run locally on PostgreSQL 16: the browser tests, with the
 machine's Chrome for Testing 153.*
+*Amended in PT-9a1 — the ops command's arguments (ADR-0205, which
+amends ADR-0066 Decision 1; no migration;
+`docs/api-changes-pt-9a1.md`), the first PT-9 milestone.
+`provision-subscription` refuses, with exit 2 and a fixed line that
+never shows the value, an argument holding an address with a user or
+password (looked for before anything reads the arguments), a control,
+line-separator or bidirectional character in its free-text options,
+and an organization id outside `[A-Za-z0-9_-]`. Node.js's own
+argument messages, which quoted the input, are no longer printed.
+Exit codes 3 and 4, the error codes and the start check are PT-9a2's;
+the image is PT-9b's. No database code changed.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
