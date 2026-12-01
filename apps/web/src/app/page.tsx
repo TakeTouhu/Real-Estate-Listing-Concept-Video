@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; joined?: string }>;
+  searchParams: Promise<{ error?: string; joined?: string; deleted?: string }>;
 }) {
   const current = await getCurrentUser();
   if (!current) {
@@ -45,6 +45,11 @@ export default async function DashboardPage({
       {params.error ? (
         <p className="status-bad" role="alert">
           {params.error}
+        </p>
+      ) : null}
+      {params.deleted === "property" ? (
+        <p className="status-ok" role="status">
+          The Property was deleted.
         </p>
       ) : null}
       {joined ? (

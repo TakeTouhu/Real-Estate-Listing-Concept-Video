@@ -1331,6 +1331,11 @@ cross-reference to *Business rules to confirm* is stale; that item is closed.
       retry is answered `NOT_FOUND`, so nothing finishes it. Found while
       writing ADR-0101; a product change, to propose before a route deletes a
       Property.
+      *Amended in PT-3c: a route now deletes a Property (ADR-0202); the
+      three writes are still separate. Usage already leaves photos under
+      a `DELETED` Property out (CTO call C8), so what a failure leaves is
+      unmarked photo rows or a missing `property.deleted` entry. The
+      CTO's proposal: one transaction, in a milestone of its own.*
 
 ## Found in GS-9a — a `Date` parameter in raw SQL depends on the session's time zone
 
@@ -2712,6 +2717,7 @@ into on 2026-11-17.
       to open without it and an organization at 100% is to free space
       only by deleting (PT-3c). `UXFlow.md`'s "a billing user must
       purchase capacity" waits for it.
+      *Amended in PT-3c: deleting is built (ADR-0202).*
 - [ ] **A contract's end, lapse or suspension does not stop uploads**
       (Q2: not handled now; the billing plan decides).
       `Organization.status` `SUSPENDED` is still enforced nowhere. Once
@@ -2731,6 +2737,9 @@ into on 2026-11-17.
       *Amended in PT-3b2: add PT-3b2 once it merges. An earlier build
       completes photos past the storage cap, by a multiple of it
       (ADR-0201, Risks).*
+      *Amended in PT-3c: add PT-3c once it merges. An earlier build has
+      no customer deletion, so an organization at 100% cannot free space
+      (ADR-0202, Risks).*
 
 ## Open in PT-2a — what the stored sizes leave open
 
@@ -2932,6 +2941,24 @@ into on 2026-11-17.
       (`VIEWER` by default; `BILLING` only if granted it), wider than
       C14's Full-notice audience. No figure is in it. The CTO kept it
       as is when PT-3b2 merged (ADR-0201, Consequences).
+
+## Open in PT-3c — what deletion leaves open
+
+- [ ] **Owner call 1: launch deletion with four departures from
+      ADR-0052 Decision 17** (ADR-0202): no customer restore; a deleted
+      Property neither previewed nor downloaded; deleted bytes kept,
+      uncounted, beyond 30 days; a video freed only with its Property.
+      The CTO proposes to accept all four for launch. Needed before G3;
+      a no makes the trash lifecycle a launch gate.
+- [ ] **The restore's quota position** (K5): when the 30-day restore is
+      built, it either refuses at 100% or admits under the
+      organization's lock, as an upload is. The owner decides which
+      then.
+- [ ] **The confirm steps say "It cannot be restored."** They change
+      when restore is built.
+- [ ] **"Delete photos to free space."** The `STORAGE_FULL` refusal
+      keeps its PT-3b1 text (ADR-0200 left the sentence until deletion
+      existed). Whether to add it is decided with PT-5c's notices.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -3201,6 +3228,9 @@ into on 2026-11-17.
       photo `SCANNING`, holding one of the Property's places, and nothing
       frees it. A sweep needs a rule on when a scan is abandoned and a
       loop: the product owner's, and blocked by the rule on schedulers.
+      *Amended in PT-3c: a member can now delete such a photo, which
+      frees its place and its count (ADR-0202, CTO call C18). The sweep
+      is still open.*
 - [x] **Fix the upload panel's Retry before production.** Retry on a
       `FAILED` photo resets it to wait for its file, and choosing the file
       again makes a new asset, so the reset row keeps its place; with a
@@ -3463,6 +3493,10 @@ them is **built**. Each item below records the settled decision and what remains
       assembled is never published, its Unit released at publication
       (ADR-0103). A restored Property's videos would be started again by the
       customer.*
+      *Amended in PT-3c (ADR-0202): a member marks a photo or a Property
+      deleted, with no restore, no trash preview and no physical
+      deletion; whether launch takes these departures is Owner call 1.
+      The restore's quota position is an item of "Open in PT-3c".*
 - [ ] **Build storage quota accounting and thresholds** (80% / 90% / 100%), with
       the correct inclusion rules: count retained source images, normalized
       images and the current final video; exclude internal scene media,

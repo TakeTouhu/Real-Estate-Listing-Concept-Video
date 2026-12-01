@@ -388,7 +388,7 @@ describe("the failure log's coverage", () => {
   const found = all.flatMap((file) => catches(read(file), file));
 
   it("reads every catch in route files, server pages and layouts, and the two libs: 53 today", () => {
-    expect(all.filter((file) => kindOf(file) === "route")).toHaveLength(51);
+    expect(all.filter((file) => kindOf(file) === "route")).toHaveLength(53);
     expect(found).toHaveLength(53);
     const byKind = (kind: Kind) => found.filter(({ file }) => kindOf(file) === kind).length;
     expect([byKind("route"), byKind("page"), byKind("mfa"), byKind("lib")]).toEqual([35, 13, 2, 3]);

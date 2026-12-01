@@ -2,19 +2,22 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
-import type { Property, PropertyAssignmentChoices } from "@app/domain";
+import type { MediaAsset, Permission, Property, PropertyAssignmentChoices } from "@app/domain";
 
 /**
  * The Property page's assignment (AT-10a, ADR-0144): an `OWNER` or `ADMIN`
  * sees the responsible user and group and a closed form that changes them,
  * carrying the assignment shown; anyone else sees neither. The page says what
  * a fixed code in its address names, and nothing else. The services are
- * stubbed: what they decide is tested with them and through the route.
+ * stubbed: what they decide is tested with them and through the route. A
+ * member holding `asset.delete` or `property.delete` sees the closed forms
+ * that delete each photo, in any status, or the Property (PT-3c, ADR-0202).
  */
 const ORG = "org_kanda";
 const PROPERTY = "prp_harbor";
 
 const choices = vi.hoisted(() => ({ value: null as PropertyAssignmentChoices | null, asked: [] as string[][] }));
+const member = vi.hoisted(() => ({ permissions: [] as Permission[], assets: [] as MediaAsset[] }));
 
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
@@ -24,7 +27,10 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/auth", () => ({ getCurrentUser: () => Promise.resolve({ user: { id: "usr_viewer" } }) }));
 vi.mock("@/lib/identity", () => ({
   getIdentityServices: () => ({
-    organizations: { listForUser: () => Promise.resolve([{ organization: { id: ORG, name: "Studio Kanda" } }]) },
+    organizations: {
+      listForUser: () =>
+        Promise.resolve([{ organization: { id: ORG, name: "Studio Kanda" }, permissions: member.permissions }]),
+    },
   }),
 }));
 vi.mock("@/lib/property", () => ({
@@ -37,7 +43,7 @@ vi.mock("@/lib/property", () => ({
         return Promise.resolve(choices.value);
       },
     },
-    assets: { list: () => Promise.resolve([]), countsTowardLimit: () => false },
+    assets: { list: () => Promise.resolve(member.assets), countsTowardLimit: () => false },
   }),
 }));
 vi.mock("./upload-panel", () => ({ UploadPanel: () => null }));
@@ -60,6 +66,8 @@ const ASSIGNED: PropertyAssignmentChoices = {
 beforeEach(() => {
   choices.value = ASSIGNED;
   choices.asked = [];
+  member.permissions = [];
+  member.assets = [];
 });
 
 afterEach(() => {
@@ -187,5 +195,60 @@ describe("the Property page's assignment", () => {
     await show(query);
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("the Property page's deletion", () => {
+  const photo = (id: string, status: MediaAsset["status"]) =>
+    ({ id, status, originalFilename: `${id}.jpg`, failureReason: null }) as MediaAsset;
+  const forms = () =>
+    [...document.querySelectorAll("form")]
+      .filter((form) => form.getAttribute("action")?.endsWith("/delete"))
+      .map((form) => {
+        const hidden = [...form.querySelectorAll<HTMLInputElement>('input[type="hidden"]')];
+        return [form.getAttribute("action"), ...hidden.map(({ name, value }) => `${name}=${value}`)].join(" ");
+      });
+
+  it("offers a member with both permissions every photo in any status, and the Property", async () => {
+    member.permissions = ["property.view", "asset.delete", "property.delete"];
+    member.assets = [photo("ast_ready", "READY"), photo("ast_stuck", "SCANNING"), photo("ast_bad", "FAILED")];
+    await show();
+    expect(forms()).toEqual([
+      ...["ast_ready", "ast_stuck", "ast_bad"].map(
+        (id) => `/api/assets/${id}/delete organizationId=${ORG} propertyId=${PROPERTY}`,
+      ),
+      `/api/properties/${PROPERTY}/delete organizationId=${ORG}`,
+    ]);
+    expect(screen.getAllByText("Delete…", { selector: "summary" })).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Delete Harbor View" })).toBeTruthy();
+    expect(document.querySelectorAll("details[open]")).toHaveLength(0);
+  });
+
+  it("offers each control only with its own permission, and hides a photo asked to be deleted", async () => {
+    member.assets = [photo("ast_ready", "READY"), photo("ast_gone", "DELETION_PENDING")];
+    await show();
+    expect(forms()).toEqual([]);
+    expect(screen.queryByText("ast_gone.jpg", { exact: false })).toBeNull();
+    cleanup();
+    member.permissions = ["asset.delete"];
+    await show();
+    expect(forms()).toEqual([`/api/assets/ast_ready/delete organizationId=${ORG} propertyId=${PROPERTY}`]);
+  });
+
+  it.each([
+    [
+      "notice",
+      "photo-deleted",
+      "status",
+      "The photo was deleted. It no longer counts toward the organization's storage.",
+    ],
+    ["error", "photo-gone", "alert", "That photo no longer exists."],
+    ["error", "may-not-delete-photo", "alert", "Your role cannot delete this Property's photos."],
+    ["error", "delete-photo-failed", "alert", "Something went wrong. Check below whether the photo was deleted."],
+    ["error", "may-not-delete-property", "alert", "Your role cannot delete this Property."],
+    ["error", "delete-property-failed", "alert", "Something went wrong. The Property may not have been deleted."],
+  ] as const)("says what %s=%s names", async (key, code, role, sentence) => {
+    await show({ [key]: code });
+    expect(screen.getByRole(role).textContent).toBe(sentence);
   });
 });

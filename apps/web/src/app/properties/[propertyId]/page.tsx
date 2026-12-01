@@ -5,7 +5,9 @@ import { logRequestFailure } from "@/lib/failure-log";
 import { getIdentityServices } from "@/lib/identity";
 import { getPropertyServices } from "@/lib/property";
 import { ASSIGNMENT_ERRORS, ASSIGNMENT_NOTICES, assignmentError, assignmentNotice } from "@/lib/property-assignment";
+import { DELETION_ERRORS, DELETION_NOTICES, deletionError, deletionNotice } from "@/lib/property-deletion";
 import { AssignmentSection } from "./assignment-section";
+import { DeletePhoto, DeleteProperty } from "./delete-forms";
 import { UploadPanel } from "./upload-panel";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +24,8 @@ type Query = { notice?: string | string[]; error?: string | string[] };
  * A Property's photos and links to its reviews and videos. An `OWNER` or
  * `ADMIN` also sees its responsible user and group and changes them (AT-10a,
  * ADR-0144); the route answers with a code this page turns into a fixed
- * sentence.
+ * sentence. A member who may delete photos, or the Property, sees a delete
+ * control for each photo in any status, or for the Property (PT-3c, ADR-0202).
  */
 export default async function PropertyDetailPage({
   params,
@@ -35,14 +38,26 @@ export default async function PropertyDetailPage({
   if (!current) redirect("/login");
   const { propertyId } = await params;
   const query = (await searchParams) ?? {};
-  const notice = assignmentNotice(query.notice);
-  const failure = assignmentError(query.error);
+  const assignmentShown = assignmentNotice(query.notice);
+  const deletionShown = deletionNotice(query.notice);
+  const notice = assignmentShown
+    ? ASSIGNMENT_NOTICES[assignmentShown]
+    : deletionShown
+      ? DELETION_NOTICES[deletionShown]
+      : null;
+  const assignmentFailure = assignmentError(query.error);
+  const deletionFailure = deletionError(query.error);
+  const failure = assignmentFailure
+    ? ASSIGNMENT_ERRORS[assignmentFailure]
+    : deletionFailure
+      ? DELETION_ERRORS[deletionFailure]
+      : null;
 
   // Resolve the property within one of the user's organizations.
   const organizations = await getIdentityServices().organizations.listForUser(current.user.id);
   const services = getPropertyServices();
 
-  for (const { organization } of organizations) {
+  for (const { organization, permissions } of organizations) {
     let property;
     try {
       property = await services.properties.get(current.user.id, organization.id, propertyId);
@@ -50,7 +65,11 @@ export default async function PropertyDetailPage({
       logRequestFailure(error, "GET /properties/[propertyId]");
       continue;
     }
-    const assets = await services.assets.list(current.user.id, organization.id, propertyId);
+    // A photo asked to be deleted is gone for the member (PT-3c), and counts toward nothing (ADR-0198).
+    const assets = (await services.assets.list(current.user.id, organization.id, propertyId)).filter(
+      ({ status }) => status !== "DELETION_PENDING" && status !== "DELETED",
+    );
+    const deletesPhotos = permissions.includes("asset.delete");
     const used = assets.filter((a) => services.assets.countsTowardLimit(a)).length;
     const remaining = Math.max(DEFAULT_UPLOAD_LIMITS.maxAssetsPerProperty - used, 0);
     const choices = await services.properties.assignmentChoices(current.user.id, organization.id, propertyId);
@@ -67,12 +86,12 @@ export default async function PropertyDetailPage({
         </p>
         {notice ? (
           <p className="status-ok" role="status">
-            {ASSIGNMENT_NOTICES[notice]}
+            {notice}
           </p>
         ) : null}
         {failure ? (
           <p className="status-bad" role="alert">
-            {ASSIGNMENT_ERRORS[failure]}
+            {failure}
           </p>
         ) : null}
         {property.description ? <p>{property.description}</p> : null}
@@ -113,6 +132,9 @@ export default async function PropertyDetailPage({
                   {asset.failureReason ? (
                     <span className="status-bad"> · {asset.failureReason}</span>
                   ) : null}
+                  {deletesPhotos ? (
+                    <DeletePhoto organizationId={organization.id} propertyId={property.id} asset={asset} />
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -122,6 +144,10 @@ export default async function PropertyDetailPage({
             served from a public URL.
           </p>
         </div>
+
+        {permissions.includes("property.delete") ? (
+          <DeleteProperty organizationId={organization.id} property={property} />
+        ) : null}
       </section>
     );
   }
