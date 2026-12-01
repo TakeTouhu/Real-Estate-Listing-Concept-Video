@@ -2,6 +2,7 @@
 
 Plan: `/mnt/project-files/cto/part2/pt1-5/plan.md`, with the CTO's
 decisions (`decisions.md`, which win over the plan) and the critique
+(`critique.md`)
 Owner's answers: Q1 to Q17 of 2026-11-27, recorded in ADR-0194
 ADRs: ADR-0194 to ADR-0204; PT-3c2 and PT-5c took none of their own
 
@@ -57,11 +58,16 @@ Merge commits are from `git log --merges --oneline origin/main` at
 Each merged milestone's results are on its pull request. PT-5c ran
 locally: typecheck, lint, the unit suite, the Markdown column check
 and the browser tests on PostgreSQL 16 with the machine's Chrome for
-Testing 153 (`docs/api-changes-pt-5c.md`).
+Testing 153 (`docs/api-changes-pt-5c.md`). The browser tests passed
+over two runs: the local database stopped mid-run, and the six specs
+it failed passed when re-run. CI's e2e job is the authoritative
+result.
 
 ## Known limitations
 
 - Usage passes 100% only through videos already admitted (Q16).
+- Whether the 100% block applies to a paid regeneration and a charged
+  recomposition is open (ADR-0203 Decision 5, `TODO.md`).
 - No bound on the usage read's time or the lock's wait; the video
   part of the read is unindexed (`TODO.md`, "Open in PT-3a2").
 - English copy only (CTO call C17).

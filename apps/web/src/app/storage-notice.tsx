@@ -10,7 +10,7 @@ export const STORAGE_NOTICES: Readonly<Record<Level, string>> = {
 /** The organization's storage notice, computed on each render (Q9); nothing below 80% or for a member none reaches. */
 export function StorageNotice({ notice }: { readonly notice: Level | null }) {
   return notice === null ? null : (
-    <p className="status-bad" data-storage-notice={notice}>
+    <p className="status-bad" role="status" data-storage-notice={notice}>
       {STORAGE_NOTICES[notice]}
     </p>
   );

@@ -3041,8 +3041,15 @@ into on 2026-11-17.
       cap is the catalog's per plan; a contract's own cap has no field.
 - [ ] **The dashboard reads usage once per organization card** for a
       member a notice can reach, on every render. A
-      member of many organizations pays one read each; no cache is
-      built, and none may serve a stale "full".
+      member of many organizations pays one read each, and
+      `authorizeOrganization` runs again per card; no cache is built,
+      as the notice is computed on each render (Q9). A failed usage
+      read, or a plan missing from the catalog, fails the whole
+      dashboard, and the Property page, as on the Units page; whether
+      to show no notice instead is open.
+- [ ] **The blocked panel's sentence.** It reuses the server's refusal
+      word for word, so at 100% it speaks of "this photo" before any
+      is chosen; whether it takes a sentence of its own is a copy call.
 
 ## Open in RD-8 — what the work limits leave open
 
