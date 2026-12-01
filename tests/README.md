@@ -175,6 +175,16 @@ no PostgreSQL package, the two `COPY` lines, the install from the
 lockfile alone, the six-folder copy and engine check, its ignore file
 of exactly the required lines, and the job's files check, path and
 hash comparison and offline run.*
+*Amended in PT-9b (ADR-0206): it lists the ops image's Dockerfile
+too, holds the `ops-image` job in `IMAGE_JOBS` (one build, the scan
+last), and holds the ops image: its final `ENTRYPOINT`, no `CMD`, its
+three `ENV` names, `ca-certificates` alone and no PostgreSQL package,
+its one `COPY`, the build stage equal to the migration image's through
+the offline install, the unminified bundle command, the client's
+one-folder copy, link and `*.ts` deletion, the engine check, its
+ignore file of exactly the required lines, and the job's key lines:
+every step bounded, every run of the image offline and read-only, the
+files check and the six offline runs.*
 
 ## Unit tests
 

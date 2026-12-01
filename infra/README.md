@@ -23,3 +23,10 @@ from the repository root (ADR-0175):
   `migrate deploy` by default (ADR-0192), built, checked offline and
   scanned by CI's `migrate-image` job, and pushed nowhere. Nothing
   deploys it yet; the production job that runs it is PT-10's.
+- `apps/ops/Dockerfile`, with its own ignore file
+  `apps/ops/Dockerfile.dockerignore`: the ops image, whose entrypoint
+  is the bundled `provision-subscription`, with the Prisma client and
+  one engine and nothing else of the repository (ADR-0206), built,
+  checked offline and scanned by CI's `ops-image` job, and pushed
+  nowhere. The production job, and the run model it is to keep
+  (ADR-0206 Decision 4), are PT-10's.

@@ -4651,3 +4651,32 @@ included, exits 4 before any database client is made.
 
 **Rolling back.** To PT-9a1's build: nothing to undo in the database.
 A run that throws exits 1 again, with Node.js's own stack.
+
+## PT-9b — The ops image
+
+**Not applicable: no migration** (ADR-0206); no database code,
+setting or route changes, nothing deployed or pushed; **now 10
+checks**. No "Safe with the previous build" line is due, since no
+migration is added. One exact development dependency is added
+(`esbuild` 0.28.1 to `@app/ops`, already locked as `tsx`'s).
+
+**What changes.** A new image, `apps/ops/Dockerfile` with its ignore
+file, holds the bundled `provision-subscription`, `@prisma/client`
+with its generated client and one engine, and nothing else of the
+repository; its entrypoint is the command
+(`docs/api-changes-pt-9b.md`). The new `ops-image` job builds it,
+checks its files, runs it offline six times to fixed exit codes, the
+last to `P1001`, and scans it. A pull request whose image would ship
+the Prisma CLI, migrations, TypeScript, a second engine or a dead
+link, or whose command would echo a refused address, now fails.
+
+**What changes at deploy.** Nothing: production runs no ops job until
+PT-10, which encodes ADR-0206 Decision 4.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the Dockerfile and its ignore file go, the job goes from
+`ci.yml`, `esbuild` leaves `apps/ops/package.json` and its importer
+entry `pnpm-lock.yaml`, and `container-images.test.ts` returns to
+PT-9a2's text; ADR-0206, `api-changes-pt-9b.md` and the PT-9b lines of
+this file, the Roadmap, `infra/README.md`, `tests/README.md`,
+`architecture.md`, the part 2 gap analysis and `TODO.md` go.

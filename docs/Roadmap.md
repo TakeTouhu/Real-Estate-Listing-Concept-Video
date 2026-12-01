@@ -2012,6 +2012,24 @@ moved verbatim into `trustWideningProblems`, and always a missing
 `DATABASE_URL`. A failed disconnect keeps the printed result's code
 and adds one fixed line. The audit insert selects only `id`. The
 image is PT-9b's.*
+*Amended in PT-9b — the ops image (ADR-0206, which amends ADR-0066
+Decision 2 as a recommendation for PT-10; no migration;
+`docs/api-changes-pt-9b.md`). `apps/ops/Dockerfile` builds an image
+whose entrypoint is `provision-subscription`, bundled by esbuild 0.28.1
+(unminified), with the Prisma client's one folder, its generated
+client and the OpenSSL 3 engine; no CLI, migrations, TypeScript,
+`tsx` or app. A new `ops-image` job checks its files, runs it with no
+network to exits 2, 2, 2, 4, 4 and 3, the last reaching `P1001` with
+no stack or value printed, and scans it. Never pushed. ADR-0206
+Decision 4 records the run model PT-10 is to encode: arguments only,
+run permission on the one job, column grants; who may run it (Q1) and
+its retries and timeout (Q10) are the owner's and open. Measured
+locally on a copy whose only changes were the local proxy's
+certificate in the build stage and no `ca-certificates` install (no
+Debian mirror is reachable here): the files check and the six runs
+pass, and against a local PostgreSQL 16, as its superuser, a first
+run, a replay and a conflict exit 0, 0 and 1 (the CI proof, as a
+narrowed role, is PT-9c1's). Now 10 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
