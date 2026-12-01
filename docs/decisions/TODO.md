@@ -2758,8 +2758,8 @@ into on 2026-11-17.
       100% cannot free space (ADR-0202, Risks).*
       *Amended in PT-4: PT-4 is not added for now. Production builds no
       start (ADR-0111), so no production build has a start to lose the
-      block. The production start (G5) is to name PT-4 when it is
-      built: an earlier build starts videos past the cap (ADR-0203).*
+      block. Whether the production start (G5) names PT-4 is open;
+      an earlier build starts videos past the cap (ADR-0203).*
 
 ## Open in PT-2a — what the stored sizes leave open
 
@@ -2997,17 +2997,6 @@ into on 2026-11-17.
       development-server reload flake already recorded here. If CI
       shows it, investigate there; retries stay 0.
 
-## Open in PT-4 — what the start's storage block leaves open
-
-- [ ] **Whether ADR-0053 Decision 4's 100% block applies to a paid
-      regeneration and to a charged disclosure or logo recomposition**
-      (the critique's T10 and K3; ADR-0194 Decision 7). The owner's Q16
-      covers only videos already admitted. `admitUserRegeneration`
-      (`orchestration-repositories.ts`) has no caller outside its
-      repository, and no charged recomposition is built. Each takes a
-      position when it is built; ADR-0203 blocks only
-      `GenerationStartService`.
-
 ## Open in PT-3c2 — what one-commit deletion leaves open
 
 - [ ] **A photo linked while its Property's deletion saves stays
@@ -3018,6 +3007,17 @@ into on 2026-11-17.
       `PUT` is refused (`tests/api/storage-routes.test.ts`). Closing it
       means the link holding or rechecking the Property's row; not
       decided here.
+
+## Open in PT-4 — what the start's storage block leaves open
+
+- [ ] **Whether ADR-0053 Decision 4's 100% block applies to a paid
+      regeneration and to a charged disclosure or logo recomposition**
+      (the critique's T10 and K3; ADR-0194 Decision 7). The owner's Q16
+      covers only videos already admitted. `admitUserRegeneration`
+      (`orchestration-repositories.ts`) has no caller outside its
+      repository, and no charged recomposition is built. Each takes a
+      position when it is built; ADR-0203 blocks only
+      `GenerationStartService`.
 
 ## Open in RD-8 — what the work limits leave open
 

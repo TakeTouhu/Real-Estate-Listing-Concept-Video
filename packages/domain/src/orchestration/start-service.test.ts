@@ -767,6 +767,16 @@ describe("the storage cap (ADR-0203)", () => {
     expect(await service().start(ids.OWNER, input())).toEqual({ kind: "ALREADY_STARTED", job: earlier });
     expect(usageReads).toEqual([]);
   });
+
+  it("answers a project holding a video with that video, never with the cap (Q16)", async () => {
+    usageBytes = STANDARD_CAP;
+    const held = job("gjob_running", { state: "GENERATING" });
+    starts.holding = held;
+    expect(await offered()).toEqual({ kind: "VIDEO_EXISTS", jobId: "gjob_running", delivered: false });
+    expect(await service().start(ids.OWNER, input())).toEqual({ kind: "VIDEO_EXISTS", job: held });
+    expect(usageReads).toEqual([]);
+    expect(refusals()).toEqual([]);
+  });
 });
 
 describe("the commit's answer", () => {

@@ -3,7 +3,9 @@
 Status: Accepted (PT-4, 2026-12-01). A milestone of production
 readiness, part 2, approved by the product owner on 2026-11-26
 (`docs/production-readiness-part2-gap-analysis.md`). A launch-gate
-milestone of PT-1 to PT-5. No migration.
+milestone of PT-1 to PT-5. No migration. The CTO's split table named
+ADR-0201 for it (the plan ADR-0200); the numbers moved with the ADRs
+merged before it.
 
 ## Context
 
@@ -53,7 +55,9 @@ upload once usage reaches the cap.
 Both numbers are the uploads' own:
 
 - **Usage** is `createStorageUsageReader`'s one statement (ADR-0198,
-  ADR-0199), run outside any transaction. No photo is excluded.
+  ADR-0199), run outside any transaction. The start passes no
+  `excludingAssetId`: only the admission at `READY` uses it
+  (ADR-0201).
 - **The cap** is the plan's, from the catalog. The lookup
   `AssetService` made privately moves to the storage-quota module as
   `planStorageCapBytes`, and both services call it. A plan the catalog
@@ -92,8 +96,11 @@ The metadata keeps `videoProjectId` as the plan names it, although the
 resource names the project too.
 
 It is written once per refused start, after the reads and before
-anything else. A failed audit write fails the start, which wrote
-nothing else; the page then says the start could not be confirmed.
+anything else. A failed audit write fails the start, which has
+written nothing else. A database error there reaches the route as an
+unexpected failure, as any other database failure in the start does,
+not as the start page's "could not be confirmed" text; a retry is
+safe.
 The RD-8 `GENERATION_START` limit counts each start, refused ones
 included, before the service (ADR-0173), so it bounds these entries.
 The offer is a page read and is not audited.
@@ -117,12 +124,18 @@ The offer is a page read and is not audited.
 
 ## Decision 6 — The owner's open calls
 
-Owner calls 1 and 2 are unanswered. The start reads usage as ADR-0198
-defines it in the meantime: a photo rejected in analysis review counts
-as `READY`, and a `FAILED` photo counts 0. That is the interim that
-fails closed for the start: it counts the larger set of kept files.
-Nothing here depends on the answers; a changed usage rule changes the
-start's figure with the uploads'.
+Owner calls 1 and 2 are unanswered. The start uses the interim the
+CTO's decisions name (ADR-0198 Decision 5):
+
+- A photo rejected in analysis review counts as `READY` (Owner call
+  2(a)). For it this interim fails closed (the CTO's decision 4).
+- A `FAILED` photo's kept original counts 0, Q7 as written (Owner call
+  2(b)), with the bound ADR-0196 states. Content whose deletion is
+  requested, or whose Property is deleted, counts 0 though its bytes
+  stay stored (Owner call 1, Q6).
+
+So the start's figure is the uploads' own, and it changes with theirs
+when the owner answers. Nothing here depends on the answers.
 
 ## Not decided here
 
