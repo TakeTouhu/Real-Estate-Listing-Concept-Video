@@ -1,4 +1,5 @@
 import type { Clock } from "../identity/ports";
+import type { AssetServiceLog } from "../property/asset-service";
 import type {
   MediaAssetRepository,
   PropertyAssignment,
@@ -285,3 +286,10 @@ export class StandInProperties implements Pick<PropertyRepository, "findById"> {
     });
   }
 }
+
+/** An `AssetService` log for a test whose storage never fails a delete: a line fails the call (ADR-0196). */
+export const noLeftoverOriginal: AssetServiceLog = {
+  error(message) {
+    throw new Error(`Unexpected log line: ${message}`);
+  },
+};

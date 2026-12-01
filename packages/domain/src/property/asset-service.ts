@@ -33,8 +33,18 @@ export interface AssetServiceDeps {
   readonly ids: IdGenerator;
   /** Whether the organization has a plan: no plan, no upload (ADR-0194). */
   readonly subscriptions: Pick<SubscriptionRepository, "findByOrganization">;
+  /** Where a leftover original is logged (ADR-0196). */
+  readonly log: AssetServiceLog;
   readonly limits?: UploadLimits;
 }
+
+/** A structured log line: a constant message, a constant code and an asset id, never a key or a URL. */
+export interface AssetServiceLog {
+  error(message: string, fields: { readonly code: string; readonly assetId: string }): void;
+}
+
+/** The code logged when an upload-rejected or quarantined original could not be deleted (ADR-0196). */
+export const ORIGINAL_NOT_DELETED = "ORIGINAL_NOT_DELETED";
 
 export interface RequestUploadInput {
   readonly organizationId: string;
@@ -696,13 +706,14 @@ export class AssetService {
         asset.status,
       ),
     );
+    const originalDeleted = await this.deleteOriginal(updated);
     await recordAudit(this.deps.identity, {
       organizationId: asset.organizationId,
       actorUserId,
       action: PropertyAuditAction.AssetRejected,
       resourceType: "media_asset",
       resourceId: asset.id,
-      metadata: { reason },
+      metadata: { reason, originalDeleted },
     });
     return updated;
   }
@@ -719,14 +730,43 @@ export class AssetService {
         asset.status,
       ),
     );
+    const originalDeleted = await this.deleteOriginal(updated);
     await recordAudit(this.deps.identity, {
       organizationId: asset.organizationId,
       actorUserId,
       action: PropertyAuditAction.AssetQuarantined,
       resourceType: "media_asset",
       resourceId: asset.id,
+      metadata: { originalDeleted },
     });
     return updated;
+  }
+
+  /**
+   * An upload's rejected or quarantined original is not kept (Q17, ADR-0196). Called once the status is written,
+   * so the refusal stands whatever storage answers: a failed delete is logged with a constant code and the asset's
+   * id, never its key, and the asset is still returned. Only an upload's own refusal calls this; a rejection in
+   * analysis review deletes nothing (the CTO's decision 4). Answers whether the original is gone.
+   */
+  private async deleteOriginal(asset: MediaAsset): Promise<boolean> {
+    const key = buildAssetStorageKey({
+      organizationId: asset.organizationId,
+      propertyId: asset.propertyId,
+      assetId: asset.id,
+      variant: "original",
+      extension: "bin",
+    });
+    try {
+      await this.deps.storage.deleteObject(key);
+      return true;
+    } catch {
+      // The caught value is dropped: a storage error can carry the key or a credential.
+      this.deps.log.error("An upload's refused original could not be deleted", {
+        code: ORIGINAL_NOT_DELETED,
+        assetId: asset.id,
+      });
+      return false;
+    }
   }
 
   /**

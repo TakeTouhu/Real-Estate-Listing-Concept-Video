@@ -9,7 +9,7 @@ import {
 } from "../testing/in-memory-property";
 import { InMemoryUnitsReader, subscriptionFor } from "../testing/in-memory-units";
 import { PropertyService } from "./property-service";
-import { AssetService, NO_PLAN_UPLOAD_MESSAGE } from "./asset-service";
+import { AssetService, NO_PLAN_UPLOAD_MESSAGE, ORIGINAL_NOT_DELETED } from "./asset-service";
 import { buildAssetStorageKey } from "./media";
 import type { ImageProcessor, MalwareScanner, ObjectStorage, ProcessedImage, PropertyRepository } from "./ports";
 import type { MediaAsset } from "./types";
@@ -114,6 +114,8 @@ interface Ctx {
   images: FakeImageProcessor;
   /** The organization's plan; set up with one (ADR-0194). */
   plans: InMemoryUnitsReader;
+  /** Each line the service logged, with its fields (ADR-0196). */
+  logged: { message: string; fields: Record<string, string> }[];
   ownerId: string;
   orgId: string;
 }
@@ -132,8 +134,10 @@ async function setup(): Promise<Ctx> {
   const { organization } = await orgs.createOrganization(owner.id, { name: "Org One" });
   const plans = new InMemoryUnitsReader();
   plans.subscriptions.set(organization.id, subscriptionFor(organization.id));
+  const logged: Ctx["logged"] = [];
 
   return {
+    logged,
     deps,
     assetRepo,
     propertyRepo,
@@ -160,6 +164,7 @@ async function setup(): Promise<Ctx> {
       clock: deps.clock,
       ids: deps.ids,
       subscriptions: plans,
+      log: { error: (message, fields) => logged.push({ message, fields }) },
     }),
   };
 }
@@ -761,6 +766,146 @@ describe("the sizes a photo keeps (ADR-0195)", () => {
       expect(ctx.storage.signed).toEqual([]);
     },
   );
+});
+
+describe("upload-rejected and quarantined originals are not kept (ADR-0196)", () => {
+  let ctx: Ctx;
+  let propertyId: string;
+  beforeEach(async () => {
+    ctx = await setup();
+    propertyId = (
+      await ctx.properties.create(ctx.ownerId, {
+        organizationId: ctx.orgId,
+        name: "Listing",
+        propertyType: "APARTMENT",
+        rightsConfirmed: true,
+      })
+    ).id;
+  });
+
+  /** A photo whose bytes are stored, and the key of its original. */
+  const uploaded = async (bytes = jpegBytes()) => {
+    const { asset } = await ctx.assets.requestUpload(ctx.ownerId, {
+      organizationId: ctx.orgId,
+      propertyId,
+      originalFilename: "photo.jpg",
+      declaredSizeBytes: 2048,
+    });
+    await ctx.storage.putObject(asset.storageKey, bytes);
+    const original = buildAssetStorageKey({
+      organizationId: ctx.orgId,
+      propertyId,
+      assetId: asset.id,
+      variant: "original",
+      extension: "bin",
+    });
+    expect(asset.storageKey).toBe(original);
+    return { id: asset.id, original };
+  };
+  /** Records the row's status each time a delete is asked: the refusal is written first (the CTO's call C12). */
+  const statusAtDelete = (id: string) => {
+    const seen: (string | undefined)[] = [];
+    const remove = ctx.storage.deleteObject.bind(ctx.storage);
+    ctx.storage.deleteObject = async (key) => {
+      seen.push((await ctx.assetRepo.findById(ctx.orgId, id))?.status);
+      return remove(key);
+    };
+    return seen;
+  };
+  const auditOf = async (id: string, action: string) =>
+    (await ctx.deps.repos.auditLogs.listByOrganization(ctx.orgId)).find(
+      (entry) => entry.resourceId === id && entry.action === action,
+    );
+
+  it.each([
+    ["over the size limit", () => jpegBytes(26 * 1024 * 1024), () => undefined],
+    ["of a type not allowed", () => new Uint8Array(Buffer.from("<?php echo 1; ?>")), () => undefined],
+    ["too small", () => jpegBytes(), (images: FakeImageProcessor) => (images.width = images.height = 100)],
+    ["too large", () => jpegBytes(), (images: FakeImageProcessor) => (images.width = images.height = 20000)],
+  ])("deletes the original of a photo rejected as %s, after its status, and audits it", async (_, bytes, set) => {
+    const { id, original } = await uploaded(bytes());
+    set(ctx.images);
+    const seen = statusAtDelete(id);
+    const { asset } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, id);
+    expect([asset.status, seen]).toEqual(["REJECTED", ["REJECTED"]]);
+    expect([ctx.storage.deleted, await ctx.storage.exists(original)]).toEqual([[original], false]);
+    expect((await auditOf(id, "asset.rejected"))?.metadata).toEqual({
+      reason: asset.failureReason,
+      originalDeleted: true,
+    });
+    expect(ctx.logged).toEqual([]);
+  });
+
+  it("deletes the original of a quarantined photo, after its status, and audits it", async () => {
+    const { id, original } = await uploaded();
+    ctx.scanner.verdict = "INFECTED";
+    const seen = statusAtDelete(id);
+    expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, id)).asset.status).toBe("QUARANTINED");
+    expect(seen).toEqual(["QUARANTINED"]);
+    expect([ctx.storage.deleted, await ctx.storage.exists(original)]).toEqual([[original], false]);
+    expect((await auditOf(id, "asset.quarantined"))?.metadata).toEqual({ originalDeleted: true });
+  });
+
+  it.each([
+    ["READY", () => undefined],
+    ["FAILED by the scanner", () => (ctx.scanner.verdict = "SCAN_FAILED")],
+    ["FAILED in processing", () => (ctx.images.shouldThrow = true)],
+  ])("keeps the original of a photo %s", async (_, set) => {
+    const { id, original } = await uploaded();
+    set();
+    await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, id);
+    expect([ctx.storage.deleted, await ctx.storage.exists(original)]).toEqual([[], true]);
+  });
+
+  it("still returns the refused photo when the delete fails, logging a code and the id, never the key", async () => {
+    const { id, original } = await uploaded();
+    ctx.scanner.verdict = "INFECTED";
+    ctx.storage.failDeleteFor = (key) => key === original;
+    const { asset } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, id);
+    expect([asset.status, (await ctx.assetRepo.findById(ctx.orgId, id))?.status]).toEqual([
+      "QUARANTINED",
+      "QUARANTINED",
+    ]);
+    expect(await ctx.storage.exists(original)).toBe(true);
+    expect((await auditOf(id, "asset.quarantined"))?.metadata).toEqual({ originalDeleted: false });
+    expect(ctx.logged).toEqual([
+      {
+        message: "An upload's refused original could not be deleted",
+        fields: { code: ORIGINAL_NOT_DELETED, assetId: id },
+      },
+    ]);
+    expect(JSON.stringify(ctx.logged)).not.toMatch(/original\.bin|org\/|storage down/);
+  });
+
+  it("still returns a rejected photo when the delete fails, and audits it as not deleted", async () => {
+    const { id, original } = await uploaded();
+    ctx.images.width = ctx.images.height = 100;
+    ctx.storage.failDeleteFor = (key) => key === original;
+    const { asset } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, id);
+    expect([asset.status, await ctx.storage.exists(original)]).toEqual(["REJECTED", true]);
+    expect((await auditOf(id, "asset.rejected"))?.metadata).toEqual({
+      reason: asset.failureReason,
+      originalDeleted: false,
+    });
+    expect(ctx.logged).toEqual([
+      {
+        message: "An upload's refused original could not be deleted",
+        fields: { code: ORIGINAL_NOT_DELETED, assetId: id },
+      },
+    ]);
+  });
+
+  it("deletes nothing when the refusal loses the photo to a deletion", async () => {
+    const { id, original } = await uploaded();
+    ctx.images.width = ctx.images.height = 100;
+    ctx.images.onProcess = async () => {
+      await ctx.assets.requestDeletion(ctx.ownerId, ctx.orgId, id);
+    };
+    await expect(ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, id)).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+    });
+    expect([ctx.storage.deleted, await ctx.storage.exists(original)]).toEqual([[], true]);
+  });
 });
 
 describe("no plan, no upload (ADR-0194)", () => {

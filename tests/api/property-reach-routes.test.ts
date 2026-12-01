@@ -13,6 +13,7 @@ import {
   InMemoryMediaAssetRepository,
   InMemoryPropertyRepository,
   InMemoryRateLimitStore,
+  noLeftoverOriginal,
   type TestDeps,
 } from "@app/domain/testing";
 import { AppError, RATE_LIMIT_DEFAULTS, type RateLimitSetting } from "@app/shared";
@@ -134,6 +135,7 @@ beforeEach(async () => {
       findByOrganization: (id) =>
         planned ? everyOrganizationHasAPlan().findByOrganization(id) : Promise.resolve(null),
     },
+    log: noLeftoverOriginal,
   });
   propertyServices.value = { properties, assets };
 
