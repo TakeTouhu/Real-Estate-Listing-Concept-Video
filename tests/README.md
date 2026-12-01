@@ -190,14 +190,16 @@ check, the six offline runs and the print step each pinned whole.*
 builds three tags, the ops image's included, its runs and networks
 held word for word as before; the grants file
 `infra/database/provision-subscription-grants.sql` holds exactly the
-CTO's five grants and names no role made or credential; the job's
+CTO's five statements and names no role made or credential; the job's
 "Make the provisioning role" step is pinned whole, between the
 migrations and the browser, and alone runs `psql` and writes
 `ops.env`; and the production spec runs the ops image through one
-helper, `tests/production/support/ops.ts`, whose argument list is
-pinned, with the env file in the job's folder from
-`productionRun().folder`, no other Docker flag in any file the spec
-reaches, no `DATABASE_URL` in the spec's own files, and three runs.*
+helper, `tests/production/support/ops.ts`, whose argument list and
+check of each output against the listed values are pinned, with the
+env file in the job's folder from `productionRun().folder`, no other
+Docker flag in any file the spec reaches, no `DATABASE_URL` in the
+spec's own files, none of them naming the e2e specs' `pnpm` path
+(`provisionPremiumPlan`), and three runs.*
 
 ## Unit tests
 

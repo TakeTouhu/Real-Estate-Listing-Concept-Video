@@ -39,7 +39,8 @@ export async function provisionThroughImage(
   const ran = await new Promise<OpsRun>((resolve, reject) => {
     execFile("docker", opsArguments(run, options), (error, out, err) => {
       const code = error === null ? 0 : error.code;
-      // Docker's own failure to start names no value; the command's exit code is a number.
+      // A process that ran, Docker's own exit 125 included, gives a number and is checked below; a spawn failure
+      // or a signal does not.
       if (typeof code === "number") resolve({ code, out, err });
       else reject(new Error("Docker did not run the ops image"));
     });

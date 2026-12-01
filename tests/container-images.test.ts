@@ -1022,7 +1022,8 @@ describe("production-mode's migrations", () => {
     // Each image run here is built here, by the tag it runs.
     const tags = all.filter((c) => c.startsWith("docker buildx build ")).map((c) => / --tag (\S+) \.$/.exec(c)?.[1]);
     expect(tags).toEqual(["vtavision-web:ci", "vtavision-migrate:ci", "vtavision-ops:ci"]);
-    // The runner keeps its DATABASE_URL to make the provisioning role (PT-9c1); nothing on it migrates.
+    // runner.env keeps the DATABASE_URL: the provisioning role's step alone uses it (PT-9c1), and the bucket and
+    // browser steps still export it, unread. Nothing on it migrates.
     expect(all.filter((c) => c.includes("@app/database"))).toEqual(["pnpm --filter @app/database run db:generate"]);
     expect(all.filter((c) => /db:migrate|\bprisma (?:migrate|db)\b|\bmigrate (?:deploy|resolve|reset|dev)\b/.test(c)))
       .toEqual([]);
@@ -1150,6 +1151,24 @@ describe("production-mode's provisioning", () => {
     ];
     for (const line of pinned) expect(helper.filter((l) => l === line)).toHaveLength(1);
     expect(helper.filter((l) => /CONFINED|opsArguments\(|execFile\(/.test(l))).toHaveLength(4);
+    // Each run's output, before it is returned, is checked against every value the job and the browser listed.
+    const checked = [
+      '  const listed = (file: string): string[] => readFileSync(join(run.folder, file), "utf8")' +
+        '.split("\\n").filter(Boolean);',
+      '  const job = listed("all-values");',
+      '  if (job.length === 0) throw new Error("The job listed no value");',
+      '  if ([...job, ...listed("browser-values")].some((value) => `${ran.out}${ran.err}`.includes(value))) {',
+      '    throw new Error("A run of the ops image printed a listed value: withheld");',
+      "  }",
+      "  return ran;",
+    ];
+    const at = helper.indexOf(checked[0] ?? "");
+    expect(helper.slice(at, at + checked.length)).toEqual(checked);
+    expect(helper.filter((l) => !l.trimStart().startsWith("//") && /\bran\b/.test(l))).toEqual([
+      "  const ran = await new Promise<OpsRun>((resolve, reject) => {",
+      checked[3],
+      checked[6],
+    ]);
     const folder = raw("tests/production/support/run.ts").split("\n");
     expect(folder).toContain('  const { BUCKET: bucket, RUNNER_TEMP: temporary } = source;');
     expect(folder).toContain('  const folder = join(temporary, "rd11");');
@@ -1167,6 +1186,8 @@ describe("production-mode's provisioning", () => {
     const browser = [...reached(SPEC)].filter((file) => file.startsWith("tests/production/"));
     expect(browser.filter((file) => /child_process|DATABASE_URL/.test(raw(file)))).toEqual([HELPER]);
     expect(raw(HELPER)).not.toContain("DATABASE_URL");
+    // The e2e specs' pnpm path, which runs with the runner's environment, is named by none of the browser's files.
+    expect(own.filter((file) => raw(file).includes("provisionPremiumPlan"))).toEqual([]);
     expect(raw(SPEC).match(/await provisionThroughImage\(run, /g)).toHaveLength(3);
   });
 });

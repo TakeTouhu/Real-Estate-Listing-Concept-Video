@@ -84,8 +84,10 @@ printed. A grant the command needs and the file lacks makes a run exit
 ## Code and tests
 
 - `tests/production/support/run.ts`: `productionRun()` gains `folder`
-  and no longer reads `DATABASE_URL`; the runner keeps that address
-  for the role's step alone.
+  and no longer reads `DATABASE_URL`. The role's step is that
+  address's only user; `runner.env` still exports it to the bucket
+  and browser steps, so the spec's process holds it in its
+  environment, and nothing there reads it.
 - `tests/e2e/support/owner.ts` is unchanged: the e2e specs still give
   a plan with `pnpm`.
 - `tests/container-images.test.ts`: `production-mode`'s builds gain
@@ -93,8 +95,10 @@ printed. A grant the command needs and the file lacks makes a run exit
   are three, and "production-mode's provisioning" holds the grants
   file's five statements and no role made or credential, the role's
   step whole and in place, the helper's argument list, its env file
-  from `productionRun().folder`, no other Docker flag in any file the
-  spec reaches, and three runs.
+  from `productionRun().folder`, its check of each output against
+  the listed values, no other Docker flag in any file the spec
+  reaches, no browser file naming the e2e specs' `pnpm` path, and
+  three runs.
 
 ## Measured locally
 

@@ -1544,9 +1544,9 @@ jobs:
           test "$(stat -c %a "$dir/ops.env")" = 600
 
       - name: Run the browser through the front
-        # Mailpit and the emulator are read on loopback, from runner.env, the database only through the ops image; no
-        # value is printed. The spec lists the values it uses in browser-values, which the server's log is checked
-        # against too.
+        # Mailpit and the emulator are read on loopback, from runner.env, the database only through the ops image:
+        # runner.env's DATABASE_URL is still exported here, and nothing reads it. No value is printed. The spec lists
+        # the values it uses in browser-values, which the server's log is checked against too.
         id: browser
         timeout-minutes: 20
         run: |

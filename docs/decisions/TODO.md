@@ -3149,18 +3149,17 @@ into on 2026-11-17.
 
 ## Open in PT-9c1 — what the provisioning role leaves open
 
-- [ ] **The role keeps PostgreSQL's defaults for `PUBLIC`.** The
-      grants file adds only the CTO's five grants (ADR-0206
-      Decision 4); like any role, the one it is applied to also holds
-      what `PUBLIC` holds: `CONNECT` and `TEMPORARY` on the database,
-      `USAGE` on schema `public`, `EXECUTE` on functions and `USAGE`
-      on types. Measured locally on PostgreSQL 16, the file's own
-      `USAGE` on `public` is therefore redundant, and each of its
-      five other privileges, revoked alone, makes the command exit 3.
-      Whether PT-10 revokes `TEMPORARY` (temporary tables are the
-      one table creation left) from `PUBLIC` on the production
-      database is PT-10's call, with the CTO; PT-9c1 changes no
-      default.
+- [ ] **The role keeps PostgreSQL's defaults for `PUBLIC`.** The grants file
+      adds only the CTO's five statements, six privileges in all
+      (ADR-0206 Decision 4); like any role, the one it is applied to
+      also holds what `PUBLIC` holds: `CONNECT` and `TEMPORARY` on the
+      database, `USAGE` on schema `public`, `EXECUTE` on functions and
+      `USAGE` on types. Measured locally on PostgreSQL 16, the file's
+      own `USAGE` on `public` is therefore redundant, and each of its
+      five table privileges, revoked alone, makes the command exit 3.
+      Whether PT-10 revokes `TEMPORARY` (temporary tables are the one
+      table creation left) from `PUBLIC` on the production database is
+      PT-10's call, with the CTO; PT-9c1 changes no default.
 
 ## Open in RD-8 — what the work limits leave open
 
