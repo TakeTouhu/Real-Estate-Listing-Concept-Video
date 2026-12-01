@@ -142,13 +142,15 @@ answers.
 - **One usage read per Units page render** for a member who sees the
   figure. PT-3a2 measured the read on a large organization: 102 to
   175 ms through Prisma with its index (ADR-0199 Decision 2), 122 to
-  162 ms once a connection settles on the generic plan, and up to
-  910 ms cold (`migration-notes.md`, "PT-3a2"); the video part's cost
-  is open in `TODO.md`. The page is not cached.
-- **The membership, its grants and the subscription are read twice
-  per render** for such a member, once by the Units overview and once
-  by `StorageStandingService`, each authorizing on its own. These are
-  key lookups; the usage statement is read once.
+  162 ms once a connection settles on the generic plan; its cold
+  `EXPLAIN (ANALYZE)` in `psql` took 910 ms (`migration-notes.md`,
+  "PT-3a2"). The video part's cost is open in `TODO.md`. The page is
+  not cached.
+- **The membership, its grants, its groups' permissions and the
+  subscription are read twice per render** for such a member, once by
+  the Units overview and once by `StorageStandingService`, each
+  authorizing on its own. These are key lookups; the usage statement
+  is read once.
 - **The figure is read without the lock,** so an upload committing at
   the same instant may not be in it yet. It is a display; every
   admission reads usage again under its own rules.

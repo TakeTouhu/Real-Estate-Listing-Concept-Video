@@ -45,8 +45,8 @@ no OpenAPI file; this summary is the API change record.
   refusal handling: a `FORBIDDEN` from either shows the page's
   refusal, and any other failure is not passed off as one.
 - For a member who sees the figure, each render reads the membership,
-  its grants and the subscription twice, once per service, and the
-  usage statement once.
+  its grants, its groups' permissions and the subscription twice, once
+  per service, and the usage statement once.
 
 ## Audit
 
