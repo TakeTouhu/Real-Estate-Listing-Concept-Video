@@ -2969,13 +2969,14 @@ into on 2026-11-17.
       found. Whether such a photo answers as gone is undecided; the
       domain rule is unchanged (ADR-0202, Not decided here).
 - [ ] **A cold-server flake in `assign-a-property.spec.ts`.** In PT-3c's
-      local runs and its review, the spec failed once on a cold
-      development server, at "Save assignment" in one run and at "The
-      group was created." in another, after a full reload, and passed
-      on rerun. Later runs, each on a fresh server, passed 6 of 6 on
-      `main` and 3 of 3 on PT-3c. Likely a development-server flake
-      that predates PT-3c, though not shown on `main`. If CI shows it,
-      investigate there; retries stay 0.
+      local runs and its review, the spec failed twice in all on a
+      cold development server, once at "Save assignment" and once at
+      "The group was created.", after a "Fast Refresh had to perform a
+      full reload" line, and passed on rerun. Later runs, each on a
+      fresh server, passed 6 of 6 on `main` and 3 of 3 on PT-3c; it was
+      not reproduced on `main`. The signature matches the known
+      development-server reload flake already recorded here. If CI
+      shows it, investigate there; retries stay 0.
 
 ## Open in RD-8 — what the work limits leave open
 

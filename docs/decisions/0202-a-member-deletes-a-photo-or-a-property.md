@@ -31,8 +31,9 @@ check first (ADR-0174), a signed-out visitor sent to `/login`, and a
 do not name the organization, so they read `organizationId` from a form
 field, as `POST /api/properties` does; the photo's form also names
 `propertyId`, the page to land on. An id over 64 characters is answered
-as gone before any service is asked, as the download route bounds its
-ids (group deletion has no such bound). A failure that is not a refusal
+as gone before any service is asked, as group deletion's `deleteGroup`
+does (`GROUP_ID_MAX_LENGTH`, 64; the download route bounds its ids the
+same). A failure that is not a refusal
 is logged by its error code alone.
 
 **No rate limit**, as for a group's deletion (CTO call C19).
