@@ -105,16 +105,27 @@ export function UploadPanel({ organizationId, propertyId, remainingSlots }: Prop
     [patch],
   );
 
+  /**
+   * The links are asked for one at a time, each once the one before has answered (ADR-0200): the server admits
+   * each against the storage cap under the organization's lock, so files chosen together do not all wait on it at
+   * once. The sending and the checks that follow may overlap.
+   */
+  const links = useRef<Promise<unknown>>(Promise.resolve());
+
   const uploadOne = useCallback(
     async (item: UploadItem) => {
       try {
-        patch(item.localId, { state: "uploading", progress: 0 });
-        const urlRes = await fetch(`/api/properties/${propertyId}/assets/upload-url`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ organizationId, filename: item.file.name, sizeBytes: item.file.size }),
+        const asked = links.current.then(async () => {
+          patch(item.localId, { state: "uploading", progress: 0 });
+          const res = await fetch(`/api/properties/${propertyId}/assets/upload-url`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ organizationId, filename: item.file.name, sizeBytes: item.file.size }),
+          });
+          return { urlRes: res, urlJson: await res.json() };
         });
-        const urlJson = await urlRes.json();
+        links.current = asked.catch(() => undefined);
+        const { urlRes, urlJson } = await asked;
         if (!urlRes.ok) throw new Error(urlJson?.error?.message ?? "Could not start upload");
 
         const assetId = urlJson.assetId as string;

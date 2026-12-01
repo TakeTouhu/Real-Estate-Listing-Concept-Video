@@ -2725,6 +2725,9 @@ into on 2026-11-17.
       past is PT-2c2's: an earlier build lets one upload link write many
       times, more than declared, and after a refusal (ADR-0197, Risks).
       PT-2c1 alone changes no behaviour.*
+      *Amended in PT-3b1: add PT-3b1 once it merges. An earlier build
+      issues upload links and retries a `FAILED` photo past the storage
+      cap (ADR-0200, Risks). PT-3b2 is still to come.*
 
 ## Open in PT-2a — what the stored sizes leave open
 
@@ -2829,10 +2832,14 @@ into on 2026-11-17.
       the index alone. Through Prisma the read took 239 to 288 ms once
       planned generically, 122 to 162 ms with the index; the plans and
       times are in `migration-notes.md`, "PT-3a2".*
-- [ ] **Test the review-rejection cycle** (PT-3b1): upload near the
+- [x] **Test the review-rejection cycle** (PT-3b1): upload near the
       cap, reject the photo in analysis review, then the next upload is
       refused (the CTO's decision 4). It needs the refusal PT-3b1
       builds (ADR-0198, Not decided here).
+      *Amended in PT-3b1: done in
+      `tests/integration/storage-admission.db.test.ts`, on PostgreSQL,
+      through the repository's capped write and the review
+      transaction's own write (ADR-0200 Decision 7).*
 
 ## Open in PT-3a2 — what the usage read's measurement leaves open
 
@@ -2849,11 +2856,46 @@ into on 2026-11-17.
       statement stays as it is until then (ADR-0199, Not decided here).
 - [ ] **No bound on the read's time or on PT-3b1's lock wait** is set.
       A value would be the owner's, from measured production evidence.
+      *Amended in PT-3b1: still none, and no pool size or transaction
+      limit is set (ADR-0200 Decision 6). Twenty links at once on the
+      PT-3a2 seed, warm, all wrote, the last after 3.1 s, inside
+      Prisma's defaults (inferred: 2 s for a connection, 5 s per
+      transaction); were every read as slow as the first after a cold
+      start, they would not be (inferred). The nearer limit is the
+      connection wait, about 1.6 s against 2 s at this host's default
+      pool of 9, which shrinks on a host with fewer CPUs (inferred).
+      Figures in `migration-notes.md`, "PT-3b1".*
 - [ ] **The older index `(organizationId, propertyId, status)`** on
       `media_assets` is now a prefix of `media_assets_usage_idx` and
       adds a cost to every photo write. Whether to drop it is open;
       dropping it is a later, forward migration (ADR-0193; ADR-0199,
       Not decided here).
+
+## Open in PT-3b1 — what the locked admission leaves open
+
+- [ ] **Admit the rest of the upload under the lock** (PT-3b2):
+      completing a `FAILED` photo, by the larger of its declared size
+      and its bytes (CTO call C7); the photo's final size at `READY`
+      (the CTO's decision 3); and the completion's backstop for an
+      original larger than declared (CTO call C6). Until then each can
+      take usage past the cap (ADR-0200, Not decided here).
+- [ ] **The Property's 20 places are still counted outside the lock**
+      (ADR-0165): two links raced at 19 photos can both pass. The plan
+      left closing it optional; PT-3b1 does not.
+- [x] **A `FAILED` photo from before PT-2a is admitted by 25 MiB**, the
+      largest file accepted, as it has no declared size (ADR-0200
+      Decision 3). The plan named no figure for it; there is no
+      production data yet, so this is development data and a rollout's
+      length. The CTO confirmed the bound when PT-3b1 merged. The 25 MiB is
+      checked, not held: the retried row still counts 0 while in
+      progress, its declared size NULL (ADR-0198 Decision 1), so the
+      admission (25 MiB) and the count (0) differ until it is `READY`.
+- [ ] **Whether Q10 covers what a refusal tells.** A member with
+      `asset.upload` is shown no figure, but a refusal says the space
+      left is below the size declared, so near the cap a few requests
+      can narrow it down (inferred; ADR-0200 Decision 4). The owner
+      says whether Q10 is meant to prevent that; nothing changes until
+      then.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -3412,6 +3454,11 @@ them is **built**. Each item below records the settled decision and what remains
       (PT-3a2) are open.*
       *Amended in PT-3a2 (ADR-0199, migration 37): measured on a large
       organization; the usage read has an index of its own.*
+      *Amended in PT-3b1 (ADR-0200): an upload link and a `FAILED`
+      photo's retry are refused past the plan's cap, under the
+      organization's lock. Completing a `FAILED` photo and the
+      admission at `READY` are PT-3b2's; the video start's block is
+      PT-4's.*
 - [ ] **Produce and store a durable overlay-free Clean Master** at final
       composition (ADR-0052 Decision 17) and produce every customer deliverable
       from it by applying the disclosure/logo layer. Retain and delete it with

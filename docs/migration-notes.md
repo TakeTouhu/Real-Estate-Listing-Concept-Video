@@ -4474,3 +4474,51 @@ db:migrate` applies it.
 **Rolling back.** To PT-3a's build: safe; leave the index, which it
 never names. Dropping it is a later migration, never an edit of this
 one (ADR-0193).
+
+## PT-3b1 — The storage cap at the upload link
+
+**No migration** (ADR-0200); no setting, image or dependency changes.
+The locked admission is a `SELECT ... FOR NO KEY UPDATE` on the
+existing `organizations` row, PT-3a's usage read and the existing
+insert or update, in one READ COMMITTED transaction. No "Safe with the
+previous build" line is due, since no migration is added.
+
+**What changes at deploy.** An organization's upload links and `FAILED`
+retries are refused past its plan's cap, and wait on one another for
+the usage read's length. No pool size and no transaction limit is set,
+so Prisma's defaults apply.
+
+**The measurement.** `tests/integration/storage-usage-large.db.test.ts`,
+opt-in as in "PT-3a2" (`MEASURE_LARGE_ORGANIZATION=1`), now also asks
+twenty links of the large organization at once through
+`createWithinCap` against Standard's cap, on a `PrismaClient` with no
+pool setting, and prints each call's time and outcome. Same seed and
+machine as PT-3a2 (PostgreSQL 16.15, 4 vCPU), warm, with migration 37.
+Milliseconds, in the order the calls were made:
+
+- Run 1: 1,310, 2,931, 158, 297, 435, 1,159, 573, 848, 1,653, 1,927,
+  707, 1,025, 1,449, 1,787, 2,110, 2,298, 3,096, 2,440, 2,584, 2,720;
+  all written, all settled in 3,097 ms. Ten plain reads before it:
+  115 to 170 ms.
+- Run 2: 344, 174, 1,192, 1,497, 521, 2,161, 2,711, 2,843, 696, 879,
+  3,002, 3,131, 1,026, 1,325, 1,690, 1,865, 2,037, 2,283, 2,418,
+  2,556; all written, all settled in 3,131 ms. Ten plain reads: 120 to
+  175 ms.
+
+The calls finish about 120 to 210 ms apart: one usage read each, one
+at a time. No call failed, so neither Prisma's wait for a connection nor
+its transaction limit (inferred: 2 s and 5 s) was hit, and no new
+deadline goes to the owner. The last call waited for nineteen reads;
+were each read as slow as PT-3a2's first read after a cold start,
+671 ms, it would pass both (inferred, not run). The nearer limit was
+the wait for a connection (inferred): Prisma's default pool here is 9
+(4 CPUs x 2 + 1), so 11 of the 20 calls wait for one, and at about
+150 ms a read the last gets one after about 1.6 s, against 2 s. The
+default pool scales with the host's CPUs, so on a smaller web host
+that wait is the first limit reached (inferred).
+The upload panel now asks one link at a time, so twenty at once needs
+twenty members or tabs, or a client other than the panel.
+
+**Rolling back.** To PT-3a2's build: nothing to undo in the database,
+but uploads past the cap open again. Production is not to roll back
+past PT-3b1 (`TODO.md`).

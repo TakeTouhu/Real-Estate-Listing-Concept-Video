@@ -7,9 +7,15 @@ import {
   InMemoryMediaAssetRepository,
   InMemoryPropertyRepository,
 } from "../testing/in-memory-property";
+import { InMemoryStorageUsageReader } from "../testing/in-memory-storage-usage";
 import { InMemoryUnitsReader, subscriptionFor } from "../testing/in-memory-units";
 import { PropertyService } from "./property-service";
-import { AssetService, NO_PLAN_UPLOAD_MESSAGE, ORIGINAL_NOT_DELETED } from "./asset-service";
+import {
+  AssetService,
+  NO_PLAN_UPLOAD_MESSAGE,
+  ORIGINAL_NOT_DELETED,
+  STORAGE_FULL_UPLOAD_MESSAGE,
+} from "./asset-service";
 import { buildAssetStorageKey } from "./media";
 import type { ImageProcessor, MalwareScanner, ObjectStorage, ProcessedImage, PropertyRepository } from "./ports";
 import type { MediaAsset } from "./types";
@@ -1633,3 +1639,129 @@ describe("a READY asset cannot re-enter the upload pipeline", () => {
 function auditActions(ctx: Ctx): string[] {
   return ctx.deps.repos.auditLogs.all().map((entry) => entry.action);
 }
+
+describe("the storage cap at the upload link and a failed photo's retry (ADR-0200)", () => {
+  /** Standard's cap: 50 GB, 1 GB = 10^9 bytes (ADR-0198 Decision 2). */
+  const CAP = 50_000_000_000;
+  const MAX_FILE = 25 * 1024 * 1024;
+  const full = { code: "VALIDATION_FAILED", message: STORAGE_FULL_UPLOAD_MESSAGE, details: { reason: "STORAGE_FULL" } };
+  let ctx: Ctx;
+  let usage: InMemoryStorageUsageReader;
+  let propertyId: string;
+  beforeEach(async () => {
+    ctx = await setup();
+    usage = new InMemoryStorageUsageReader(ctx.assetRepo, ctx.propertyRepo);
+    ctx.assetRepo.measureUsageWith(usage);
+    propertyId = (
+      await ctx.properties.create(ctx.ownerId, {
+        organizationId: ctx.orgId,
+        name: "Listing",
+        propertyType: "APARTMENT",
+        rightsConfirmed: true,
+      })
+    ).id;
+  });
+  /** Everything the organization has stored besides its photos, as one delivered video. */
+  const stored = (bytes: number) =>
+    usage.currentVideos.set("vpr_cap", { organizationId: ctx.orgId, propertyId, sizeBytes: bytes });
+  const request = (declaredSizeBytes: number) =>
+    ctx.assets.requestUpload(ctx.ownerId, {
+      organizationId: ctx.orgId,
+      propertyId,
+      originalFilename: "photo.jpg",
+      declaredSizeBytes,
+    });
+  const refusals = async () =>
+    (await ctx.deps.repos.auditLogs.listByOrganization(ctx.orgId))
+      .filter((e) => e.action === "asset.upload_refused")
+      .map((e) => [e.actorUserId, e.resourceType, e.resourceId, e.metadata]);
+  /** A photo whose processing failed, so it counts nothing (Q7). */
+  async function failed(declaredSizeBytes: number): Promise<MediaAsset> {
+    const { asset } = await request(declaredSizeBytes);
+    await ctx.storage.putObject(asset.storageKey, jpegBytes(declaredSizeBytes));
+    ctx.images.shouldThrow = true;
+    const done = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id);
+    ctx.images.shouldThrow = false;
+    expect(done.asset.status).toBe("FAILED");
+    return done.asset;
+  }
+
+  it("admits a file up to the cap, and refuses one byte past it, making no row and signing nothing", async () => {
+    stored(CAP - 3);
+    expect((await request(1)).asset.status).toBe("PENDING_UPLOAD");
+    const signed = ctx.storage.signed.length;
+    await expect(request(3)).rejects.toMatchObject(full);
+    expect(STORAGE_FULL_UPLOAD_MESSAGE).toBe(
+      "This photo would take the organization past its storage limit, so it was not uploaded.",
+    );
+    expect([(await ctx.assetRepo.listByProperty(ctx.orgId, propertyId)).length, ctx.storage.signed.length]).toEqual([
+      1,
+      signed,
+    ]);
+    expect((await request(2)).asset.status).toBe("PENDING_UPLOAD");
+    // Exactly at the cap now: no file fits.
+    await expect(request(1)).rejects.toMatchObject(full);
+    expect(await refusals()).toEqual([
+      [ctx.ownerId, "property", propertyId, { reason: "STORAGE_FULL", propertyId, declaredSizeBytes: 3 }],
+      [ctx.ownerId, "property", propertyId, { reason: "STORAGE_FULL", propertyId, declaredSizeBytes: 1 }],
+    ]);
+  });
+
+  it("decides two links asked at once one after the other, the second counting the first", async () => {
+    stored(CAP - 3_000);
+    const results = await Promise.allSettled([request(2_000), request(2_000)]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(await ctx.assetRepo.listByProperty(ctx.orgId, propertyId)).toHaveLength(1);
+  });
+
+  it("refuses a failed photo's retry past the cap, leaving its row, and admits it up to the cap", async () => {
+    const photo = await failed(2_048);
+    stored(CAP - 2_047);
+    const signed = ctx.storage.signed.length;
+    await expect(ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, photo.id)).rejects.toMatchObject(full);
+    expect([await ctx.assetRepo.findById(ctx.orgId, photo.id), ctx.storage.signed.length]).toEqual([photo, signed]);
+    expect(await refusals()).toEqual([
+      [ctx.ownerId, "media_asset", photo.id, { reason: "STORAGE_FULL", propertyId, declaredSizeBytes: 2_048 }],
+    ]);
+    stored(CAP - 2_048);
+    expect((await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, photo.id)).asset.status).toBe("PENDING_UPLOAD");
+  });
+
+  it("answers the second of two retries of one failed photo as lost, not as full, with room for one", async () => {
+    const photo = await failed(2_048);
+    stored(CAP - 2_048);
+    const results = await Promise.allSettled([
+      ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, photo.id),
+      ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, photo.id),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
+    expect(results[1]).toMatchObject({ reason: { code: "VALIDATION_FAILED", details: undefined } });
+    expect(await refusals()).toEqual([]);
+  });
+
+  it("admits a failed photo with no declared size by the largest file accepted", async () => {
+    const photo = await failed(2_048);
+    const before = { ...photo, declaredSizeBytes: null };
+    ctx.assetRepo.restore(new Map([...ctx.assetRepo.snapshot(), [photo.id, before]]));
+    stored(CAP - MAX_FILE + 1);
+    await expect(ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, photo.id)).rejects.toMatchObject(full);
+    expect(await refusals()).toEqual([
+      [ctx.ownerId, "media_asset", photo.id, { reason: "STORAGE_FULL", propertyId, declaredSizeBytes: null }],
+    ]);
+    stored(CAP - MAX_FILE);
+    expect((await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, photo.id)).asset.status).toBe("PENDING_UPLOAD");
+  });
+
+  it("never refuses a pending photo's retry for space: it already counts", async () => {
+    const { asset } = await request(2_048);
+    stored(CAP);
+    expect((await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, asset.id)).asset.status).toBe("PENDING_UPLOAD");
+    expect(await refusals()).toEqual([]);
+  });
+
+  it("checks the plan first: with none, the refusal is NO_PLAN, whatever the space", async () => {
+    stored(CAP);
+    ctx.plans.subscriptions.clear();
+    await expect(request(1)).rejects.toMatchObject({ details: { reason: "NO_PLAN" } });
+  });
+});

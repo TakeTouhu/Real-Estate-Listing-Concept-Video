@@ -1,8 +1,8 @@
-import type {
-  MediaAsset as DbMediaAsset,
+import {
   Prisma,
-  PrismaClient,
-  Property as DbProperty,
+  type MediaAsset as DbMediaAsset,
+  type PrismaClient,
+  type Property as DbProperty,
 } from "@prisma/client";
 import type {
   MediaAsset,
@@ -11,7 +11,9 @@ import type {
   PropertyRepository,
   Reach,
 } from "@app/domain";
+import { admitsUpload, STORAGE_FULL } from "@app/domain";
 import { auditLogData } from "./audit-log-data";
+import { createStorageUsageReader } from "./storage-usage-reader";
 
 /**
  * The assignment condition a reach adds to the organization's Properties. An
@@ -103,6 +105,38 @@ function toAsset(r: DbMediaAsset): MediaAsset {
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
+}
+
+/**
+ * A photo write admitted against the storage cap (ADR-0200, the CTO's call C2, option A): one READ COMMITTED
+ * transaction locks the organization's row `FOR NO KEY UPDATE`, sums its usage (ADR-0198) and writes only while
+ * usage plus `admittedBytes` stays at or below `capBytes`. A second admission waits on the lock and, at READ
+ * COMMITTED, sums with the first one's row committed. NO KEY UPDATE, as the invitations' lock (ADR-0135): an audit
+ * entry or a Property, which only refers to the organization, is written without waiting. The plan and the cap are
+ * read before, so the lock covers only the sum and the write. No advisory lock is taken, so the cost admission's
+ * lock order is untouched. No transaction limit is set: a bound is the owner's (`TODO.md`).
+ */
+function withinCap<T>(
+  prisma: PrismaClient,
+  organizationId: string,
+  admittedBytes: number,
+  capBytes: number,
+  write: (assets: MediaAssetRepository) => Promise<T>,
+  race?: { stillCurrent: (tx: Prisma.TransactionClient) => Promise<boolean>; lost: T },
+): Promise<T | typeof STORAGE_FULL> {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "organizations" WHERE "id" = ${organizationId} FOR NO KEY UPDATE`;
+      // A row another admission moved on while this one waited is a lost race, answered before the sum: that
+      // admission's bytes are in the sum now, and would otherwise refuse this one as full.
+      if (race && !(await race.stillCurrent(tx))) return race.lost;
+      const usage = await createStorageUsageReader(tx).usageOf(organizationId);
+      if (!admitsUpload(usage, admittedBytes, capBytes)) return STORAGE_FULL;
+      // The repository's own write on the transaction's client, as the review transaction builds it.
+      return write(createPrismaPropertyRepositories(tx as unknown as PrismaClient).assets);
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+  );
 }
 
 /**
@@ -241,6 +275,33 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
             retentionExpiresAt: input.retentionExpiresAt,
           },
         }),
+      );
+    },
+    createWithinCap(input, capBytes) {
+      return withinCap(prisma, input.organizationId, input.declaredSizeBytes ?? 0, capBytes, (scoped) =>
+        scoped.create(input),
+      );
+    },
+    updateIfCurrentWithinCap(asset, expectedStatus, admittedBytes, capBytes) {
+      // A lost race is `null`: the row checked under the lock, then `updateIfCurrent`'s own conditional write.
+      return withinCap<MediaAsset | null>(
+        prisma,
+        asset.organizationId,
+        admittedBytes,
+        capBytes,
+        (scoped) => scoped.updateIfCurrent(asset, expectedStatus),
+        {
+          stillCurrent: async (tx) =>
+            (await tx.mediaAsset.count({
+              where: {
+                id: asset.id,
+                organizationId: asset.organizationId,
+                status: expectedStatus,
+                deletionRequestedAt: null,
+              },
+            })) === 1,
+          lost: null,
+        },
       );
     },
     async findById(organizationId, id) {

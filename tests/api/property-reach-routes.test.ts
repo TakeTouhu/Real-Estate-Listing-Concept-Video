@@ -5,6 +5,7 @@ import {
   NO_PLAN_UPLOAD_MESSAGE,
   OrganizationService,
   PropertyService,
+  STORAGE_FULL_UPLOAD_MESSAGE,
   type ObjectStorage,
 } from "@app/domain";
 import {
@@ -13,6 +14,7 @@ import {
   InMemoryMediaAssetRepository,
   InMemoryPropertyRepository,
   InMemoryRateLimitStore,
+  InMemoryStorageUsageReader,
   noLeftoverOriginal,
   type TestDeps,
 } from "@app/domain/testing";
@@ -101,6 +103,8 @@ interface Ctx {
   readonly theirs: { readonly propertyId: string; readonly ready: string; readonly pending: string };
 }
 let ctx: Ctx;
+/** What the capped writes sum (ADR-0200): the photos, and any delivered video a test sets. */
+let usage: InMemoryStorageUsageReader;
 
 beforeEach(async () => {
   const deps = createTestDeps();
@@ -114,6 +118,8 @@ beforeEach(async () => {
   await deps.repos.memberships.create({ organizationId: organization.id, userId: creator.id, role: "CREATOR" });
   const propertyRepo = new InMemoryPropertyRepository(deps.clock, deps.repos);
   const assetRepo = new InMemoryMediaAssetRepository(deps.clock);
+  usage = new InMemoryStorageUsageReader(assetRepo, propertyRepo);
+  assetRepo.measureUsageWith(usage);
   const storage = new MapStorage();
   const properties = new PropertyService({ identity: deps, properties: propertyRepo, assets: assetRepo, clock: deps.clock, ids: deps.ids });
   const assets = new AssetService({
@@ -443,5 +449,57 @@ describe("the origin check (ADR-0174)", () => {
     expect(hits).not.toHaveBeenCalled();
     expect(checks).not.toHaveBeenCalled();
     expect([ctx.storage.signed, audits()]).toEqual(before);
+  });
+});
+
+describe("the upload routes of an organization at its storage cap (ADR-0200)", () => {
+  type Audited = { deps: TestDeps };
+  const refusals = () =>
+    (identity.value as Audited).deps.repos.auditLogs
+      .all()
+      .filter((e) => e.action === "asset.upload_refused")
+      .map((e) => [e.organizationId, e.resourceType, e.resourceId, e.metadata]);
+  /** Standard's whole 50 GB (ADR-0198 Decision 2), as one delivered video. */
+  const full = () => {
+    const video = { organizationId: ctx.orgId, propertyId: ctx.mine.propertyId, sizeBytes: 50_000_000_000 };
+    usage.currentVideos.set("vpr_full", video);
+  };
+
+  it("refuses a link with the reason and the message, no figure, signing nothing, and audits it", async () => {
+    full();
+    const signed = ctx.storage.signed;
+    expect(await seen(await routes["POST upload-url"]!.call(ctx.mine.propertyId))).toEqual({
+      status: 422,
+      body: {
+        error: { code: "VALIDATION_FAILED", message: STORAGE_FULL_UPLOAD_MESSAGE, details: { reason: "STORAGE_FULL" } },
+      },
+    });
+    expect(ctx.storage.signed).toBe(signed);
+    const facts = { reason: "STORAGE_FULL", propertyId: ctx.mine.propertyId, declaredSizeBytes: 10 };
+    expect(refusals()).toEqual([[ctx.orgId, "property", ctx.mine.propertyId, facts]]);
+    // A pending photo already counts: its retry is never refused for space.
+    expect((await routes["POST retry"]!.call(ctx.mine.pending)).status).toBe(200);
+  });
+
+  it("leaves another organization's uploads alone while this one is full", async () => {
+    full();
+    const { deps } = identity.value as Audited;
+    const other = await new AuthService(deps, { sessionTtlSeconds: 3600 }).register({
+      email: "b@e.com",
+      password: PASSWORD,
+      name: "B",
+    });
+    const { organization } = await new OrganizationService(deps).createOrganization(other.id, { name: "Beta" });
+    const { properties } = propertyServices.value as { properties: PropertyService };
+    const theirs = await properties.create(other.id, {
+      organizationId: organization.id,
+      name: "Beta's",
+      propertyType: "HOUSE",
+      rightsConfirmed: true,
+    });
+    currentUser.value = { user: { id: other.id } };
+    const body = { organizationId: organization.id, filename: "x.jpg", sizeBytes: 10 };
+    expect((await requestUpload(json(body), property(theirs.id))).status).toBe(200);
+    expect(refusals()).toEqual([]);
   });
 });

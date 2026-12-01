@@ -84,8 +84,32 @@ export interface PropertyRepository {
   ): Promise<PropertyReassignment>;
 }
 
+/** A write refused because the organization's photos would pass its storage cap (ADR-0200). Nothing was written. */
+export const STORAGE_FULL = "STORAGE_FULL";
+
 export interface MediaAssetRepository {
   create(input: Omit<MediaAsset, "createdAt" | "updatedAt">): Promise<MediaAsset>;
+  /**
+   * {@link create}, admitted against the storage cap (ADR-0200): in one READ COMMITTED transaction, the
+   * organization's row is locked `FOR NO KEY UPDATE`, its usage is summed (ADR-0198), and the row is written only
+   * while usage plus its declared size stays at or below `capBytes` (`admitsUpload`, Q3). So two links asked at once
+   * near the cap are decided one after the other, the second counting the first.
+   */
+  createWithinCap(
+    input: Omit<MediaAsset, "createdAt" | "updatedAt">,
+    capBytes: number,
+  ): Promise<MediaAsset | typeof STORAGE_FULL>;
+  /**
+   * {@link updateIfCurrent}, admitted as {@link createWithinCap} is: under the same lock, only while usage plus
+   * `admittedBytes` stays at or below `capBytes`. For a write that makes a row counted that counted 0. A row no longer
+   * at `expectedStatus` once the lock is held is `null`, the lost race, before any sum (ADR-0200).
+   */
+  updateIfCurrentWithinCap(
+    asset: MediaAsset,
+    expectedStatus: MediaAssetStatus,
+    admittedBytes: number,
+    capBytes: number,
+  ): Promise<MediaAsset | null | typeof STORAGE_FULL>;
   findById(organizationId: string, id: string): Promise<MediaAsset | null>;
   /** The row whose `storageKey` is `storageKey` (unique), WITHIN an organization scope (ADR-0197). */
   findByStorageKey(organizationId: string, storageKey: string): Promise<MediaAsset | null>;
