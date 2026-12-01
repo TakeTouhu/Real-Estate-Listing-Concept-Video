@@ -44,8 +44,8 @@ export function DeleteProperty({ organizationId, property }: { organizationId: s
           <input type="hidden" name="organizationId" value={organizationId} />
           <p className="muted" id="delete-property-effects">
             {property.name} will be deleted with its photos, for everyone in the organization. Neither it nor its
-            videos will count toward its storage. Videos not finished yet are stopped and their Units returned. It
-            cannot be restored.
+            videos will count toward the organization&apos;s storage. Videos not finished yet are stopped and their
+            Units returned. It cannot be restored.
           </p>
           <button type="submit" aria-describedby="delete-property-effects">
             Delete {property.name}

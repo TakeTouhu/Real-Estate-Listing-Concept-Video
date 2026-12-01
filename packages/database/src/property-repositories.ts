@@ -45,6 +45,9 @@ function isRecordNotFound(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === "P2025";
 }
 
+/** Thrown inside a deletion's transaction to roll it back when the Property is gone or deleted already. */
+class PropertyNotDeleted extends Error {}
+
 const ACTIVE_STATUSES = [
   "PENDING_UPLOAD",
   "UPLOADED",
@@ -223,12 +226,44 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
         throw error;
       }
     },
-    async markDeleted(organizationId, id) {
-      const { count } = await prisma.property.updateMany({
-        where: { id, organizationId, status: { not: "DELETED" } },
-        data: { status: "DELETED" },
-      });
-      return count === 1;
+    async markDeletedWithPhotos(organizationId, id, requestedAt, audit) {
+      // One READ COMMITTED transaction (ADR-0202 Decision 5), its photos before
+      // the Property: the order the paid-submission gate locks an asset and
+      // then its Property in (ADR-0096), so neither waits on the other in a
+      // cycle. No organization row lock: the audit row's foreign key takes
+      // only `FOR KEY SHARE`, which a storage admission's `FOR NO KEY UPDATE`
+      // (ADR-0200) does not block. A photo row a completion holds is waited
+      // for, then written only if still not asked to be deleted, as
+      // `requestDeletion`'s predicate; a completion waiting on this one finds
+      // it asked and loses its race. Only the two deletion-owned columns.
+      try {
+        await prisma.$transaction(
+          async (tx) => {
+            await tx.mediaAsset.updateMany({
+              where: {
+                organizationId,
+                propertyId: id,
+                deletionRequestedAt: null,
+                status: { notIn: ["DELETED", "DELETION_PENDING"] },
+              },
+              data: { status: "DELETION_PENDING", deletionRequestedAt: requestedAt },
+            });
+            // Its status alone, and once: a deletion that saved first leaves
+            // nothing to write, and the photos' writes are taken back.
+            const { count } = await tx.property.updateMany({
+              where: { id, organizationId, status: { not: "DELETED" } },
+              data: { status: "DELETED" },
+            });
+            if (count === 0) throw new PropertyNotDeleted();
+            await tx.auditLog.create({ data: auditLogData(audit) });
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+        );
+        return true;
+      } catch (error) {
+        if (error instanceof PropertyNotDeleted) return false;
+        throw error;
+      }
     },
     async assign(organizationId, propertyId, expected, next, audit) {
       try {

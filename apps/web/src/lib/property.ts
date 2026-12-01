@@ -26,7 +26,6 @@ export function getPropertyServices(): PropertyServices {
     properties: new PropertyService({
       identity: identity.deps,
       properties: repos.properties,
-      assets: repos.assets,
       clock: identity.deps.clock,
       ids: identity.deps.ids,
     }),

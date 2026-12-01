@@ -221,6 +221,14 @@ describe("the Property page's deletion", () => {
     ]);
     expect(screen.getAllByText("Delete…", { selector: "summary" })).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Delete Harbor View" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete Harbor View" }).getAttribute("aria-describedby")).toBe(
+      "delete-property-effects",
+    );
+    expect(document.getElementById("delete-property-effects")?.textContent).toBe(
+      "Harbor View will be deleted with its photos, for everyone in the organization. Neither it nor its videos " +
+        "will count toward the organization's storage. Videos not finished yet are stopped and their Units " +
+        "returned. It cannot be restored.",
+    );
     expect(document.querySelectorAll("details[open]")).toHaveLength(0);
   });
 

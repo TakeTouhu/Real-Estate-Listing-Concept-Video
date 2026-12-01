@@ -1956,6 +1956,12 @@ step and the permission. Deleted content stops counting; a deleted
 Property's waiting video returns its Unit once. Four departures from
 ADR-0052 Decision 17 wait on Owner call 1. Run locally on PostgreSQL
 16: the database suite and the browser tests that upload or assign.*
+*Amended in PT-3c2 — a Property's deletion in one transaction
+(ADR-0202 Decision 5, no migration; `docs/api-changes-pt-3c2.md`). The
+Property's status, its photos' deletion requests and its audit entry
+commit together, so a failure writes none of them and a retry finishes
+the deletion; members see the same outcome. Run locally on PostgreSQL
+16: the database suite.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

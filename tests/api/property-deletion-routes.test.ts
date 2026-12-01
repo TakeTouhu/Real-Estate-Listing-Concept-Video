@@ -83,14 +83,13 @@ beforeEach(async () => {
   const east = (await groups.create(ids.OWNER, orgId, "East")).id;
   await groups.addMember(ids.OWNER, orgId, east, ids.MANAGER);
 
-  propertyRepo = new InMemoryPropertyRepository(deps.clock, deps.repos);
   assetRepo = new InMemoryMediaAssetRepository(deps.clock);
+  propertyRepo = new InMemoryPropertyRepository(deps.clock, deps.repos, assetRepo);
   usage = new InMemoryStorageUsageReader(assetRepo, propertyRepo);
   assetRepo.measureUsageWith(usage);
   const properties = new PropertyService({
     identity: deps,
     properties: propertyRepo,
-    assets: assetRepo,
     clock: deps.clock,
     ids: deps.ids,
   });
@@ -371,7 +370,9 @@ describe("POST /api/properties/{id}/delete", () => {
     currentUser.value = null;
     expect(landing(await propertyPost(near.id))).toBe("/login");
     as("OWNER");
-    vi.spyOn(propertyRepo, "markDeleted").mockRejectedValue(new AppError("INTERNAL_ERROR", "Lost owner@example.com"));
+    vi.spyOn(propertyRepo, "markDeletedWithPhotos").mockRejectedValue(
+      new AppError("INTERNAL_ERROR", "Lost owner@example.com"),
+    );
     expect(landing(await propertyPost(near.id))).toBe(`/properties/${near.id}?error=delete-property-failed`);
     expect(await propertyStatus(near.id)).toBe("ACTIVE");
     const logged: unknown[] = [];

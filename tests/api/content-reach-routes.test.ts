@@ -157,7 +157,12 @@ beforeEach(async () => {
       },
     },
   };
-  const properties = new PropertyService({ identity: deps, properties: propertyRepo, assets: assetRepo, clock: deps.clock, ids: deps.ids });
+  const properties = new PropertyService({
+    identity: deps,
+    properties: propertyRepo,
+    clock: deps.clock,
+    ids: deps.ids,
+  });
   const analysis = new AnalysisService({
     identity: deps,
     properties: propertyRepo,

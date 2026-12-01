@@ -9,6 +9,8 @@ import { fakePasswordHasher, fakeTokenService, TestClock } from "@app/domain/tes
  * only its own fields, and only while the Property stands, so a rename that
  * read the Property before its deletion saved cannot write `ACTIVE` back, and
  * a deletion that read it before a rename saved cannot write the old name back.
+ * A deletion marks the Property and its photos and records its audit entry in
+ * one transaction (ADR-0202 Decision 5).
  */
 
 const ORG = "org_itest_pwrite";
@@ -17,6 +19,18 @@ const OWNER = "usr_itest_pwrite_owner";
 const PROPERTY = "prp_itest_pwrite_harbor";
 /** A Property of the other organization. */
 const ELSEWHERE = "prp_itest_pwrite_elsewhere";
+
+/** The audit entry a deletion records, and the instant its photos are asked to be deleted at. */
+const ENTRY = {
+  organizationId: ORG,
+  actorUserId: OWNER,
+  action: "property.deleted",
+  resourceType: "property",
+  resourceId: PROPERTY,
+  metadata: {},
+};
+const NOW = new Date("2026-03-01T09:00:00.000Z");
+const EARLIER = new Date("2026-02-01T09:00:00.000Z");
 
 /** Opt-in suite: without a test database it must skip, not fail in a hook. */
 const HAS_DB = Boolean(process.env.DATABASE_URL);
@@ -31,7 +45,7 @@ const deps = {
 };
 const repos = createPrismaPropertyRepositories(prisma);
 const service = (properties: PropertyRepository = repos.properties) =>
-  new PropertyService({ identity: deps, properties, assets: repos.assets, clock: deps.clock, ids: deps.ids });
+  new PropertyService({ identity: deps, properties, clock: deps.clock, ids: deps.ids });
 
 async function cleanup(): Promise<void> {
   await prisma.property.deleteMany({ where: { organizationId: { in: [ORG, OTHER_ORG] } } });
@@ -118,7 +132,7 @@ describe.skipIf(!HAS_DB)("a Property's own writes", () => {
   });
 
   it("writes nothing for a deleted Property, another organization's or none", async () => {
-    expect(await repos.properties.markDeleted(ORG, PROPERTY)).toBe(true);
+    await service().remove(OWNER, ORG, PROPERTY);
     const deleted = await row();
     const elsewhere = await row(ELSEWHERE);
     expect(await repos.properties.updateDetails(ORG, PROPERTY, { name: "Back" })).toBeNull();
@@ -131,13 +145,74 @@ describe.skipIf(!HAS_DB)("a Property's own writes", () => {
   it("marks a Property deleted once, writing its status alone", async () => {
     await repos.properties.updateDetails(ORG, PROPERTY, { name: "Renamed" });
     const elsewhere = await row(ELSEWHERE);
-    expect(await repos.properties.markDeleted(OTHER_ORG, PROPERTY)).toBe(false);
+    const markDeleted = (organizationId: string, id: string) =>
+      repos.properties.markDeletedWithPhotos(organizationId, id, NOW, { ...ENTRY, organizationId, resourceId: id });
+    expect(await markDeleted(OTHER_ORG, PROPERTY)).toBe(false);
     expect((await row()).status).toBe("ACTIVE");
-    expect(await repos.properties.markDeleted(ORG, PROPERTY)).toBe(true);
+    expect(await markDeleted(ORG, PROPERTY)).toBe(true);
     expect(await row()).toMatchObject({ name: "Renamed", description: "Sea view", status: "DELETED" });
-    expect(await repos.properties.markDeleted(ORG, PROPERTY)).toBe(false);
-    expect(await repos.properties.markDeleted(ORG, ELSEWHERE)).toBe(false);
+    expect(await markDeleted(ORG, PROPERTY)).toBe(false);
+    expect(await markDeleted(ORG, ELSEWHERE)).toBe(false);
     expect(await row(ELSEWHERE)).toEqual(elsewhere);
+  });
+});
+
+describe.skipIf(!HAS_DB)("a Property's deletion in one transaction (ADR-0202 Decision 5)", () => {
+  const photos = () =>
+    prisma.mediaAsset.findMany({
+      where: { organizationId: { in: [ORG, OTHER_ORG] } },
+      select: { id: true, status: true, deletionRequestedAt: true, updatedAt: true },
+      orderBy: { id: "asc" },
+    });
+  const photo = (id: string) => prisma.mediaAsset.findUniqueOrThrow({ where: { id } });
+
+  beforeEach(async () => {
+    if (!HAS_DB) return;
+    const statuses = ["PENDING_UPLOAD", "PROCESSING", "READY", "DELETION_PENDING", "DELETED"] as const;
+    await prisma.mediaAsset.createMany({
+      data: [
+        ...statuses.map((status) => ({ id: `ast_itest_pwrite_${status}`, propertyId: PROPERTY, status })),
+        { id: "ast_itest_pwrite_elsewhere", propertyId: ELSEWHERE, status: "READY" as const },
+      ].map((asset) => ({
+        ...asset,
+        organizationId: asset.propertyId === PROPERTY ? ORG : OTHER_ORG,
+        storageKey: `itest/pwrite/${asset.id}`,
+        originalFilename: "room.jpg",
+        createdBy: OWNER,
+        deletionRequestedAt: asset.status === "DELETION_PENDING" || asset.status === "DELETED" ? EARLIER : null,
+      })),
+    });
+  });
+
+  it("marks the Property, asks for each photo not yet asked, and records one entry", async () => {
+    expect(await repos.properties.markDeletedWithPhotos(ORG, PROPERTY, NOW, ENTRY)).toBe(true);
+    expect((await row()).status).toBe("DELETED");
+    for (const status of ["PENDING_UPLOAD", "PROCESSING", "READY"]) {
+      expect(await photo(`ast_itest_pwrite_${status}`)).toMatchObject({
+        status: "DELETION_PENDING",
+        deletionRequestedAt: NOW,
+      });
+    }
+    expect(await photo("ast_itest_pwrite_DELETION_PENDING")).toMatchObject({ deletionRequestedAt: EARLIER });
+    expect(await photo("ast_itest_pwrite_DELETED")).toMatchObject({ status: "DELETED", deletionRequestedAt: EARLIER });
+    expect(await photo("ast_itest_pwrite_elsewhere")).toMatchObject({ status: "READY", deletionRequestedAt: null });
+    expect(await audits("property.deleted")).toBe(1);
+  });
+
+  it("writes nothing when its audit entry cannot be stored", async () => {
+    const before = { property: await row(), photos: await photos() };
+    const unstorable = { ...ENTRY, organizationId: "org_itest_pwrite_missing" };
+    await expect(repos.properties.markDeletedWithPhotos(ORG, PROPERTY, NOW, unstorable)).rejects.toThrow();
+    expect({ property: await row(), photos: await photos() }).toEqual(before);
+    expect(await prisma.auditLog.count({ where: { resourceId: PROPERTY } })).toBe(0);
+  });
+
+  it("takes its photos' writes back when the Property was deleted already", async () => {
+    await prisma.property.update({ where: { id: PROPERTY }, data: { status: "DELETED" } });
+    const before = await photos();
+    expect(await repos.properties.markDeletedWithPhotos(ORG, PROPERTY, NOW, ENTRY)).toBe(false);
+    expect(await photos()).toEqual(before);
+    expect(await audits("property.deleted")).toBe(0);
   });
 });
 

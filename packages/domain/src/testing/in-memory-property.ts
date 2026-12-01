@@ -33,9 +33,15 @@ const ACTIVE_STATUSES: readonly MediaAsset["status"][] = [
  */
 export class InMemoryPropertyRepository implements PropertyRepository {
   private readonly byId = new Map<string, Property>();
+  /**
+   * `photos`: the photo repository a deletion marks with the Property, as the
+   * database's one transaction does (ADR-0202 Decision 5). A test that deletes
+   * a Property passes it; deleting without it throws.
+   */
   constructor(
     private readonly clock: Clock,
     private readonly repos: Pick<TestRepositories, "auditLogs" | "propertyLinks">,
+    private readonly photos?: InMemoryMediaAssetRepository,
   ) {
     repos.propertyLinks.register({
       unassign: (organizationId, userId) =>
@@ -74,11 +80,31 @@ export class InMemoryPropertyRepository implements PropertyRepository {
     return Promise.resolve(updated);
   }
 
-  markDeleted(organizationId: string, id: string): Promise<boolean> {
+  /**
+   * The Property, its photos and the audit entry: an audit entry that cannot
+   * be appended takes the other two back out, as the transaction's rollback.
+   * Unlike the database, both are visible while it is appended.
+   */
+  async markDeletedWithPhotos(
+    organizationId: string,
+    id: string,
+    requestedAt: Date,
+    audit: PropertyChangeAudit,
+  ): Promise<boolean> {
+    if (!this.photos) throw new Error("InMemoryPropertyRepository: no photo repository to delete a Property's photos");
     const stored = this.byId.get(id);
-    if (stored?.organizationId !== organizationId || stored.status === "DELETED") return Promise.resolve(false);
+    if (stored?.organizationId !== organizationId || stored.status === "DELETED") return false;
+    const photosBefore = this.photos.snapshot();
+    this.photos.requestDeletionOfProperty(organizationId, id, requestedAt);
     this.byId.set(id, { ...stored, status: "DELETED", updatedAt: this.clock.now() });
-    return Promise.resolve(true);
+    try {
+      await this.repos.auditLogs.append(audit);
+    } catch (error) {
+      this.byId.set(id, stored);
+      this.photos.restore(photosBefore);
+      throw error;
+    }
+    return true;
   }
 
   async assign(
@@ -313,6 +339,25 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
     };
     this.byId.set(updated.id, updated);
     return Promise.resolve(updated);
+  }
+
+  /**
+   * Test-only, for a Property's deletion: {@link requestDeletion} of each of
+   * its photos not yet asked to be deleted, with no `await` in between.
+   */
+  requestDeletionOfProperty(organizationId: string, propertyId: string, requestedAt: Date): void {
+    for (const asset of this.byId.values()) {
+      if (asset.organizationId !== organizationId || asset.propertyId !== propertyId) continue;
+      if (asset.deletionRequestedAt !== null || asset.status === "DELETED" || asset.status === "DELETION_PENDING") {
+        continue;
+      }
+      this.byId.set(asset.id, {
+        ...asset,
+        status: "DELETION_PENDING",
+        deletionRequestedAt: requestedAt,
+        updatedAt: this.clock.now(),
+      });
+    }
   }
 
   countActiveByProperty(organizationId: string, propertyId: string): Promise<number> {

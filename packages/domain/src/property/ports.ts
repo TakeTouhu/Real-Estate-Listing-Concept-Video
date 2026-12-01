@@ -50,7 +50,7 @@ export interface PropertyRepository {
   /**
    * Write the fields `change` names, only while the Property is in the
    * organization and not deleted (ADR-0101). Never its status, which only
-   * {@link markDeleted} changes, nor its assignments, which only
+   * {@link markDeletedWithPhotos} changes, nor its assignments, which only
    * {@link assign} changes.
    *
    * Replaces an unconditional whole-row `update`. That method addressed the row
@@ -64,12 +64,21 @@ export interface PropertyRepository {
    */
   updateDetails(organizationId: string, id: string, change: PropertyDetailsChange): Promise<Property | null>;
   /**
-   * Mark the Property deleted, writing its status alone, only while it is in
-   * the organization and not deleted already (ADR-0101). One statement.
-   * `false`: no such Property in the organization, or another deletion saved
-   * first; nothing was written.
+   * Delete a Property in one transaction (ADR-0202 Decision 5): mark it
+   * deleted, writing its status alone, only while it is in the organization
+   * and not deleted already (ADR-0101); ask for the deletion of each of its
+   * photos not yet asked, as {@link MediaAssetRepository.requestDeletion}
+   * does, at `requestedAt`; and record `audit`. A photo another writer already
+   * moved that way is left as it is. `false`: no such Property in the
+   * organization, or another deletion saved first; nothing was written. A
+   * failure in any write writes nothing.
    */
-  markDeleted(organizationId: string, id: string): Promise<boolean>;
+  markDeletedWithPhotos(
+    organizationId: string,
+    id: string,
+    requestedAt: Date,
+    audit: PropertyChangeAudit,
+  ): Promise<boolean>;
   /**
    * Change a Property's assignments from `expected` to `next` and record
    * `audit`, atomically, only while the Property is not deleted and still has

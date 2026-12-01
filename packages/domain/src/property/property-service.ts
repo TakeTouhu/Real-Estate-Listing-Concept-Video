@@ -5,7 +5,7 @@ import type { Clock, IdentityServiceDeps, IdGenerator } from "../identity/ports"
 import type { Role } from "../identity/roles";
 import { compareMembers } from "../team/member-order";
 import { PropertyAuditAction } from "./audit";
-import type { MediaAssetRepository, PropertyAssignment, PropertyRepository } from "./ports";
+import type { PropertyAssignment, PropertyRepository } from "./ports";
 import { findReachableProperty, reachOf } from "./reach";
 import { PROPERTY_TYPES, type Property, type PropertyType } from "./types";
 
@@ -13,7 +13,6 @@ export interface PropertyServiceDeps {
   /** Identity deps supply membership lookup (authorization) and the audit sink. */
   readonly identity: IdentityServiceDeps;
   readonly properties: PropertyRepository;
-  readonly assets: MediaAssetRepository;
   readonly clock: Clock;
   readonly ids: IdGenerator;
 }
@@ -333,29 +332,21 @@ export class PropertyService {
   async remove(actorUserId: string, organizationId: string, propertyId: string): Promise<void> {
     const actor = await authorizeOrganization(this.deps.identity, actorUserId, organizationId, "property.delete");
     await this.requireReachable(actor, propertyId);
+    // The status, its photos' deletion requests and the audit entry commit
+    // together (ADR-0202 Decision 5). Once: a second deletion saving first
+    // answers this one as not found, as the next request would be, with one
+    // audit entry. A photo another writer already asked to delete is left as
+    // it is, since removal only needs it no longer an ordinary active one.
     const now = this.deps.clock.now();
-    // Its status alone, and once: a second deletion saving first answers this
-    // one as not found, as the next request would be, with one audit entry.
-    if (!(await this.deps.properties.markDeleted(organizationId, propertyId))) {
-      throw new AppError("NOT_FOUND", "Property not found");
-    }
-    for (const asset of await this.deps.assets.listByProperty(organizationId, propertyId)) {
-      if (asset.status === "DELETED" || asset.status === "DELETION_PENDING") continue;
-      // Deliberately not checked for `null`. Removal's requirement is that the
-      // asset stops being an ordinary active one, and a `null` here means some
-      // other writer already moved it in exactly that direction — a concurrent
-      // deletion request, or one that landed between the list and this call.
-      // Failing property removal over that would refuse the customer's request
-      // because it had already partly come true.
-      await this.deps.assets.requestDeletion(organizationId, asset.id, now);
-    }
-    await recordAudit(this.deps.identity, {
+    const deleted = await this.deps.properties.markDeletedWithPhotos(organizationId, propertyId, now, {
       organizationId,
       actorUserId,
       action: PropertyAuditAction.PropertyDeleted,
       resourceType: "property",
       resourceId: propertyId,
+      metadata: {},
     });
+    if (!deleted) throw new AppError("NOT_FOUND", "Property not found");
   }
 
   /**

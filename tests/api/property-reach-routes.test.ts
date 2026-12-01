@@ -125,7 +125,12 @@ beforeEach(async () => {
   usage = new InMemoryStorageUsageReader(assetRepo, propertyRepo);
   assetRepo.measureUsageWith(usage);
   const storage = new MapStorage();
-  const properties = new PropertyService({ identity: deps, properties: propertyRepo, assets: assetRepo, clock: deps.clock, ids: deps.ids });
+  const properties = new PropertyService({
+    identity: deps,
+    properties: propertyRepo,
+    clock: deps.clock,
+    ids: deps.ids,
+  });
   const assets = new AssetService({
     identity: deps,
     properties: propertyRepo,

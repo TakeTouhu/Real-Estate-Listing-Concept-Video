@@ -149,8 +149,8 @@ beforeEach(async () => {
   await groups.addMember(owner.id, orgId, groupIds.west, ids.MANAGER);
   await groups.addMember(owner.id, orgId, groupIds.east, ids.CREATOR);
 
-  const propertyRepo = new InMemoryPropertyRepository(deps.clock, deps.repos);
   const assetRepo = new InMemoryMediaAssetRepository(deps.clock);
+  const propertyRepo = new InMemoryPropertyRepository(deps.clock, deps.repos, assetRepo);
   const analysisRepo = new InMemoryAssetAnalysisRepository(deps.clock);
   const generationRepo = new InMemorySceneGenerationRepository(deps.clock);
   const storage = new BytesStorage();
@@ -192,7 +192,12 @@ beforeEach(async () => {
     },
   };
 
-  const properties = new PropertyService({ identity: deps, properties: propertyRepo, assets: assetRepo, clock: deps.clock, ids: deps.ids });
+  const properties = new PropertyService({
+    identity: deps,
+    properties: propertyRepo,
+    clock: deps.clock,
+    ids: deps.ids,
+  });
   const analysis = new AnalysisService({
     identity: deps,
     properties: propertyRepo,
