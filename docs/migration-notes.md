@@ -4308,3 +4308,24 @@ db:migrate` applies it. The database suite gains
 never reads. Removing them would lose the only record of the
 original's and thumbnail's sizes, so it is fixed forward instead
 (ADR-0193): a later migration, never an edit of this one.
+
+## PT-2b — An upload's refused original is not kept
+
+**No migration** (ADR-0196); no setting, image, route shape or
+dependency changes. The completion deletes an upload's `original.bin`
+once the photo is `REJECTED` or `QUARANTINED`; `asset.rejected` and
+`asset.quarantined` gain `originalDeleted` in their metadata, a value
+inside the existing JSON column. No "Safe with the previous build"
+line is due, since no migration is added.
+
+**What changes at deploy.** The web app's account deletes objects on
+every quarantine and upload rejection. It has been listed with
+`storage.objects.delete` since RD-3a (above); PT-10's least-privilege
+accounts must grant it. Without it each such original stays, the photo
+is still answered, and one `ERROR` line with the code
+`ORIGINAL_NOT_DELETED` and the asset's id is logged. Originals stored
+before the deploy are not touched.
+
+**Rolling back.** To PT-2a's build: safe, and nothing to undo. That
+build keeps the originals of photos it refuses, as before; an original
+this build deleted cannot be brought back (ADR-0196 Decision 5).

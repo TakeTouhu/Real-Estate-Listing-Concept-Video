@@ -1,5 +1,6 @@
 import { AssetService, PropertyService, type ObjectStorage } from "@app/domain";
 import { createPrismaPropertyRepositories, createSubscriptionRepository, getPrismaClient } from "@app/database";
+import { createLogger } from "@app/observability";
 import { getWebAdapters } from "./adapters";
 import { getIdentityServices } from "./identity";
 
@@ -40,6 +41,8 @@ export function getPropertyServices(): PropertyServices {
       ids: identity.deps.ids,
       // No plan, no upload (ADR-0194).
       subscriptions: createSubscriptionRepository(prisma),
+      // A leftover original, by its code and the asset's id (ADR-0196).
+      log: createLogger({ base: { component: "assets" } }),
     }),
   };
   return services;

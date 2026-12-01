@@ -863,13 +863,11 @@ describe("the production-mode browser", () => {
     for (const file of new Set([...own, CONFIG, ...reached(SPEC)])) {
       expect(`${file}: ${/set(?:Timeout|Interval)|waitForTimeout/.test(raw(file))}`).toBe(`${file}: false`);
     }
-    // The browser's files print the spec's one recorded count and nothing else.
+    // The browser's files print nothing: the originals once recorded are asserted since PT-2b (ADR-0196).
     const printed = [...own, CONFIG].filter((file) => /\.[cm]?tsx?$/.test(file)).flatMap((file) => {
       return raw(file).split("\n").filter((line) => /console\.|process\.std(?:out|err)/.test(line));
     });
-    expect(printed.map((line) => line.trim())).toEqual([
-      "console.log(`original.bin kept for ${kept} of 4 uploads`);",
-    ]);
+    expect(printed.map((line) => line.trim())).toEqual([]);
   });
 
   it("is run by its one script, and its log is reported, and printed only when no listed value is in it", () => {

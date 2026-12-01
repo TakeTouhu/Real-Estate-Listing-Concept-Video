@@ -1873,6 +1873,14 @@ meaning is unchanged. The link refuses a size that is not a safe
 positive integer. Rows from before keep NULL (Q12). Nothing counts the
 sizes yet: PT-3a does. Migration 36 is the first that ADR-0193's rules
 judge. Run locally on PostgreSQL 16: the database suite.*
+*Amended in PT-2b — an upload's refused original is not kept
+(ADR-0196, no migration; `docs/api-changes-pt-2b.md`). Once a photo's
+completion writes `REJECTED` or `QUARANTINED`, its `original.bin` is
+deleted (Q17); a failed delete still returns the photo, logs the code
+`ORIGINAL_NOT_DELETED` with the asset's id, and is audited as
+`originalDeleted: false`. `READY` and `FAILED` originals stay, and a
+photo rejected in analysis review keeps every file, until Owner call 2
+is answered. Run locally on PostgreSQL 16: the database suite.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

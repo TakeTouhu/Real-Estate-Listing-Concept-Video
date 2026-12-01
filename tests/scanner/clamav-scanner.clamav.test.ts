@@ -14,6 +14,7 @@ import {
   everyOrganizationHasAPlan,
   InMemoryMediaAssetRepository,
   InMemoryPropertyRepository,
+  noLeftoverOriginal,
 } from "@app/domain/testing";
 import { serverEnvSchema } from "@app/shared";
 import { LocalObjectStorage, SharpImageProcessor, createClamAvScanner } from "@app/storage";
@@ -108,6 +109,7 @@ describe("an upload scanned by the daemon", () => {
       clock: deps.clock,
       ids: deps.ids,
       subscriptions: everyOrganizationHasAPlan(),
+      log: noLeftoverOriginal,
     });
     const { asset } = await assets.requestUpload(owner.id, {
       organizationId: organization.id,

@@ -25,7 +25,7 @@ const productionPagePolicy = (nonce: string): string =>
  * The production image as built, through the TLS front, against the job's
  * stand-ins (RD-11b, ADR-0178): a customer signs up and verifies from Mailpit,
  * sets up MFA, is given a plan, stores photos in the emulator through the
- * production adapter, has a disguised test file quarantined by ClamAV,
+ * production adapter, has a disguised test file quarantined by ClamAV and its original deleted,
  * downloads a photo whole and in ranges, invites a colleague who joins, and
  * signs in again; every page under the guard of the page policy.
  */
@@ -101,10 +101,9 @@ test("a customer signs up, stores photos, has a file quarantined, invites a coll
   for (const asset of ready) {
     expect(filesOf(asset).filter((file) => /^(?:normalized|thumbnail)\./.test(file))).toHaveLength(2);
   }
-  expect(filesOf(completed[3] ?? "").filter((file) => /^(?:normalized|thumbnail)\./.test(file))).toEqual([]);
-  // Recorded, not asserted (critic C11 item 3).
-  const kept = [...ready, completed[3] ?? ""].filter((asset) => filesOf(asset).includes("original.bin")).length;
-  console.log(`original.bin kept for ${kept} of 4 uploads`);
+  // Each READY photo keeps its original (Q4); the flagged file keeps nothing, its original deleted (Q17, ADR-0196).
+  for (const asset of ready) expect(filesOf(asset)).toContain("original.bin");
+  expect(filesOf(completed[3] ?? "")).toEqual([]);
 
   // 5. One normalized photo through its signed link, read by the page itself, so no step is titled with the link.
   const normalized = names.find((name) => name.includes(`/assets/${ready[0]}/normalized.`)) ?? "";

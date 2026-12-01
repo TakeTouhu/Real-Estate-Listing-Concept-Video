@@ -536,6 +536,11 @@ Per `CLAUDE.md`: do not invent missing business rules — record them here.
       derivatives no row references, never a source object, so the point
       stands. On Cloud Storage, deleting a key that is not there succeeds
       once a list proves the bucket (ADR-0156 Decision 2).*
+      *Amended in PT-2b: a second caller, `AssetService.deleteOriginal`,
+      deletes an upload's original once the photo is `REJECTED` or
+      `QUARANTINED` at completion (ADR-0196). Such a photo never reached
+      `READY`, so no generation can reference it (inferred from the state
+      machine, ADR-0029 §6); the point stands for every other source.*
 - [ ] **Unreferenced derivatives still need storage-side reconciliation.**
       **Partly closed in Phase 4C-3A-1** (ADR-0028 §8): when the final
       `PROCESSING -> READY` write loses **and the authoritative re-read shows
@@ -1944,6 +1949,11 @@ into on 2026-11-17.
       *Amended in RD-4b (ADR-0161): the staging sink's upload needs
       `storage.objects.create` by Google's documents; that its cancel needs
       nothing more is inferred, and to be checked with the rest.*
+      *Amended in PT-2b (ADR-0196): the web account's
+      `storage.objects.delete` is now used on every quarantine and upload
+      rejection, not only after a lost race. PT-10's least-privilege
+      accounts must grant it; without it each such original stays,
+      logged as `ORIGINAL_NOT_DELETED`.*
 - [ ] **Decide how long a put, a delete and a whole object's read may
       take.** The adapter gives them no limit (ADR-0156 Decision 3): a put
       or a delete given up leaves its caller not knowing whether it
@@ -2141,9 +2151,14 @@ into on 2026-11-17.
       it, which is kept: a host with no outside interface of the
       address's family cannot reach an outside mail server (an
       inference).*
-- [ ] **Each upload's `original.bin` stays in the bucket**, a
+- [x] **Each upload's `original.bin` stays in the bucket**, a
       quarantined file's too (4 of 4 in the lab). Whether a quarantined
       original is kept, and for how long, is the product owner's.
+      *Amended in PT-2b: answered (Q17, ADR-0194) and built (ADR-0196).
+      An upload's rejected or quarantined original is deleted once its
+      status is written; the production-mode spec asserts the flagged
+      file's is gone and each `READY` photo's kept. `FAILED` and
+      review-rejected photos' files stay ("Open in PT-2b").*
 - [ ] **Nothing reads the TLS front's log.** In the lab it logged a
       `CERTIFICATE_UNKNOWN` alert from Chromium, which is not given this
       run's authority and so refuses the leaf before ignoring the error.
@@ -2717,6 +2732,24 @@ into on 2026-11-17.
       production data yet, so this matters only if a rollout of PT-2a
       overlaps open uploads; PT-10's release procedure and G2's rollout
       are to say how they handle both cases.
+
+## Open in PT-2b — what deleting refused originals leaves open
+
+- [ ] **An original whose delete failed stays, unreferenced and
+      uncounted.** The photo is still answered `REJECTED` or
+      `QUARANTINED`; one `ERROR` line gives the code
+      `ORIGINAL_NOT_DELETED` and the asset's id, and the audit entry says
+      `originalDeleted: false` (ADR-0196 Decision 2). An operator
+      reconciliation command in the data-lifecycle plan is to find these
+      and delete each, the key derived from its row; none exists yet.
+- [ ] **A `FAILED` photo's original stays, not counted** (Q7), until
+      Owner call 2(b) is answered. One photo's retries overwrite its own
+      `original.bin`, while each new `FAILED` photo adds one of up to
+      25 MiB, bounded only by the per-account `UPLOAD` limit
+      (ADR-0196 Decision 4).
+- [ ] **A photo rejected in analysis review keeps every file**, until
+      Owner call 2(a) is answered (the CTO's decision 4). If the owner
+      says Q17 covers it, deleting its files is a PR of its own.
 
 ## Open in RD-8 — what the work limits leave open
 

@@ -13,6 +13,7 @@ import {
   everyOrganizationHasAPlan,
   InMemoryMediaAssetRepository,
   InMemoryPropertyRepository,
+  noLeftoverOriginal,
 } from "@app/domain/testing";
 import { LocalObjectStorage } from "./local-storage";
 import { SharpImageProcessor, averageHashHex } from "./image-processor";
@@ -146,6 +147,7 @@ describe("end-to-end secure upload flow (storage + domain + real images)", () =>
       clock: deps.clock,
       ids: deps.ids,
       subscriptions: everyOrganizationHasAPlan(),
+      log: noLeftoverOriginal,
     });
     const property = await properties.create(owner.id, {
       organizationId: organization.id,
@@ -181,6 +183,8 @@ describe("end-to-end secure upload flow (storage + domain + real images)", () =>
     expect(ready.width).toBe(1200);
     expect(ready.height).toBe(1600);
     expect(ready.perceptualHash).toMatch(/^[0-9a-f]{16}$/);
+    // A READY photo's original is kept (Q4); only an upload's refused one is deleted (ADR-0196).
+    expect(await ctx.storage.exists(asset.storageKey)).toBe(true);
 
     // Stored derivatives are real images with metadata stripped.
     const normalized = await ctx.storage.getObject(ready.storageKey);
@@ -209,5 +213,7 @@ describe("end-to-end secure upload flow (storage + domain + real images)", () =>
     await ctx.storage.putObject(asset.storageKey, new Uint8Array(eicar));
     const { asset: result } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id);
     expect(result.status).toBe("QUARANTINED");
+    // Not kept (Q17, ADR-0196).
+    expect(await ctx.storage.exists(asset.storageKey)).toBe(false);
   });
 });
