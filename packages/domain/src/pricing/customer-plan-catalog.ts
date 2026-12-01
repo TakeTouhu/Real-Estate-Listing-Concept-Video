@@ -45,6 +45,13 @@ export interface CustomerPlan {
    * beyond it waits, its Units reserved, rather than being refused.
    */
   readonly concurrentJobs: number;
+  /**
+   * The organization's storage cap in bytes (ADR-0053 Decision 4), what the
+   * usage figure is compared with (ADR-0198). The base plan's only: the +50 GB
+   * block is the billing plan's (Q11, ADR-0194 Decision 6), and Enterprise's is
+   * fixed for now (Q15).
+   */
+  readonly includedStorageBytes: number;
 }
 
 /*
@@ -60,6 +67,12 @@ export interface CustomerPlan {
 
 /** Identical on every plan, and it buys a seat — never generation entitlement. */
 export const ADDITIONAL_USER_PRICE_YEN_EX_TAX_PER_MONTH: Yen = yen(3_000);
+
+/**
+ * One storage GB, in bytes: 10^9 (Q14, tentative, ADR-0194 Decision 5). Were
+ * it changed to 2^30, the three caps below would be the only numbers to move.
+ */
+export const STORAGE_BYTES_PER_GB = 1_000_000_000;
 
 /** Add-on multipliers over the plan-derived calculation base. */
 export const NORMAL_ADD_ON_MULTIPLIER_BPS: Bps = bps(12_000);
@@ -79,6 +92,7 @@ const PLANS: readonly CustomerPlan[] = deepFreeze([
     normalAddOnPackagePriceYenExTax: yen(19_900),
     highQualityAddOnPackagePriceYenExTax: null,
     concurrentJobs: 1,
+    includedStorageBytes: 50 * STORAGE_BYTES_PER_GB,
   },
   {
     key: "premium",
@@ -92,6 +106,7 @@ const PLANS: readonly CustomerPlan[] = deepFreeze([
     normalAddOnPackagePriceYenExTax: yen(35_900),
     highQualityAddOnPackagePriceYenExTax: yen(9_000),
     concurrentJobs: 3,
+    includedStorageBytes: 200 * STORAGE_BYTES_PER_GB,
   },
   {
     key: "enterprise",
@@ -105,6 +120,7 @@ const PLANS: readonly CustomerPlan[] = deepFreeze([
     normalAddOnPackagePriceYenExTax: yen(89_400),
     highQualityAddOnPackagePriceYenExTax: yen(22_400),
     concurrentJobs: 5,
+    includedStorageBytes: 500 * STORAGE_BYTES_PER_GB,
   },
 ] as const);
 

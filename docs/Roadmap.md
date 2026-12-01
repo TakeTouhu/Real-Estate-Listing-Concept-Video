@@ -1899,6 +1899,17 @@ more than the declared size (`413`); and only where nothing is stored
 it signs. One residue, an original re-created after a refusal, goes to
 the data-lifecycle reconciliation. Run locally on PostgreSQL 16: the
 database suite and the upload browser test.*
+*Amended in PT-3a — caps and the usage figure, no enforcement yet
+(ADR-0198, no migration; `docs/api-changes-pt-3a.md`). The catalog
+holds each plan's cap in bytes (50, 200 and 500 GB, 1 GB = 10^9),
+pinned to ADR-0053's table. One statement sums an organization's usage:
+`READY` photos' original, normalized and thumbnail, in-progress photos'
+declared size, and each project's current delivered video, leaving out
+requested deletions and deleted Properties. Pure `storageStanding` and
+`admitsUpload` compare in integers. Owner calls 1 and 2 are unanswered:
+a photo rejected in analysis review counts as `READY`, a `FAILED` one
+counts 0. Nothing refuses or shows yet; the measurement is PT-3a2's.
+Run locally on PostgreSQL 16: the database suite.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

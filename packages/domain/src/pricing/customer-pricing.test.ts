@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   ADDITIONAL_USER_PRICE_YEN_EX_TAX_PER_MONTH,
+  STORAGE_BYTES_PER_GB,
   createCustomerPlanCatalog,
   type CustomerPlan,
   type CustomerPlanKey,
@@ -80,6 +83,28 @@ describe("the customer plan catalog carries the frozen commercial contract", () 
   ] as const)("%s: %i job(s) at once", (key, jobs) => {
     // ADR-0052 Decision 7: customer video Jobs, not provider requests.
     expect(plan(key).concurrentJobs).toBe(jobs);
+  });
+
+  it.each([
+    ["standard", 50_000_000_000],
+    ["premium", 200_000_000_000],
+    ["enterprise", 500_000_000_000],
+  ] as const)("%s: a storage cap of %i bytes", (key, bytes) => {
+    // ADR-0053 Decision 4, with 1 GB = 10^9 bytes (Q14) and Enterprise fixed (Q15).
+    expect(STORAGE_BYTES_PER_GB).toBe(1_000_000_000);
+    expect(plan(key).includedStorageBytes).toBe(bytes);
+  });
+
+  it("holds the storage caps of ADR-0053 Decision 4's own table", () => {
+    const adr = readFileSync(
+      join(__dirname, "../../../../docs/decisions/0053-initial-release-commercial-contract.md"),
+      "utf8",
+    );
+    const section = adr.slice(adr.indexOf("## Decision 4"), adr.indexOf("Quota behaviour:"));
+    const table = [...section.matchAll(/^\| (Standard|Premium|Enterprise) \| (\d+) GB \|$/gm)].map(
+      ([, name, gb]) => [name?.toLowerCase(), Number(gb) * 1_000_000_000],
+    );
+    expect(table).toEqual(catalog.all().map((entry) => [entry.key, entry.includedStorageBytes]));
   });
 
   it("agrees with the package price formula for every package a plan sells", () => {

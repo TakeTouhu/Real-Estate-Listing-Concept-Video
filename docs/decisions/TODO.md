@@ -2740,6 +2740,8 @@ into on 2026-11-17.
       production data yet, so this matters only if a rollout of PT-2a
       overlaps open uploads; PT-10's release procedure and G2's rollout
       are to say how they handle both cases.
+      *Amended in PT-3a: a `FAILED` row counts 0 (ADR-0198 Decision 5),
+      and an in-progress row with no declared size counts 0.*
 
 ## Open in PT-2b — what deleting refused originals leaves open
 
@@ -2762,9 +2764,14 @@ into on 2026-11-17.
       *Amended in PT-2c2: a retry deletes the original before it signs,
       and the new link writes it create-only (ADR-0197 Decision 4); still
       one original per photo.*
+      *Amended in PT-3a: the usage read counts it 0 (ADR-0198
+      Decision 5).*
 - [ ] **A photo rejected in analysis review keeps every file**, until
       Owner call 2(a) is answered (the CTO's decision 4). If the owner
       says Q17 covers it, deleting its files is a PR of its own.
+      *Amended in PT-3a: the usage read counts it as `READY`, told apart
+      from an upload's refusal by its `thumbnailKey` (ADR-0198
+      Decision 5). That branch goes if the owner says Q17 covers it.*
 
 ## Open in PT-2c1 — what the create-only write leaves open
 
@@ -2809,6 +2816,18 @@ into on 2026-11-17.
       second, no larger than the declared size (ADR-0197 Decision 4).
       It needs the customer's own retry and completion at once. The same
       reconciliation is to cover it, or to record why it may stay.
+
+## Open in PT-3a — what the usage figure leaves open
+
+- [ ] **Measure the usage read on a large organization** (PT-3a2):
+      seed one, record `EXPLAIN (ANALYZE, BUFFERS)` and the time, and
+      add an index only if the plan needs one, with its own ADR. PT-3b1
+      reads the figure under the organization's lock, so its time is
+      how long that organization's uploads wait (ADR-0198, Risks).
+- [ ] **Test the review-rejection cycle** (PT-3b1): upload near the
+      cap, reject the photo in analysis review, then the next upload is
+      refused (the CTO's decision 4). It needs the refusal PT-3b1
+      builds (ADR-0198, Not decided here).
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -3359,6 +3378,12 @@ them is **built**. Each item below records the settled decision and what remains
       its declared size, its original's size and its thumbnail's size;
       rows from before keep NULL (Q12). Nothing counts them yet: the
       caps, the usage read and the thresholds are PT-3a to PT-5c's.*
+      *Amended in PT-3a (ADR-0198): accounting built. The catalog holds
+      each plan's cap in bytes, one statement reads an organization's
+      usage, and `storageStanding` and `admitsUpload` compare in
+      integers. Enforcement (PT-3b1, PT-3b2, PT-4), the figure and the
+      notices (PT-5a, PT-5c) and the large-organization measurement
+      (PT-3a2) are open.*
 - [ ] **Produce and store a durable overlay-free Clean Master** at final
       composition (ADR-0052 Decision 17) and produce every customer deliverable
       from it by applying the disclosure/logo layer. Retain and delete it with
