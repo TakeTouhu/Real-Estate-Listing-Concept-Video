@@ -2925,13 +2925,13 @@ into on 2026-11-17.
       for a new link and sends the kept file again, rather than
       checking the stored bytes again (ADR-0201, Not decided here).
       Either works; a change is a panel PR of its own.
-- [ ] **Who reads a photo's refusal for space.** Its reason, "The
+- [x] **Who reads a photo's refusal for space.** Its reason, "The
       processed photo would take the organization past its storage
       limit, so it was not kept.", is the photo's `failureReason`, shown
-      on the Property page to every member with `property.view` there,
-      `VIEWER` and `BILLING` included, not only C14's Full-notice
-      audience. No figure is in it. The CTO or the owner decides
-      whether to narrow it (ADR-0201, Not decided here).
+      on the Property page to every member with `property.view` there
+      (`VIEWER` by default; `BILLING` only if granted it), wider than
+      C14's Full-notice audience. No figure is in it. The CTO kept it
+      as is when PT-3b2 merged (ADR-0201, Consequences).
 
 ## Open in RD-8 — what the work limits leave open
 

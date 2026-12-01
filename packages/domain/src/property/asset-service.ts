@@ -739,7 +739,8 @@ export class AssetService {
   ): Promise<void> {
     const current = await this.deps.assets.findById(organizationId, assetId);
 
-    // **Durable deletion intent is what authorizes deleting anything**, and an
+    // **Durable deletion intent is what authorizes deleting anything** (since
+    // ADR-0201, so does an upload's REJECTED with no thumbnail key), and an
     // earlier revision got this wrong by treating "unreferenced right now" as
     // sufficient. It is not. `buildAssetStorageKey` is deterministic, so the
     // normalized and thumbnail keys for an asset are the same every time it is

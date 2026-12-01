@@ -149,13 +149,6 @@ that stops requests in parallel from passing together.
   kept file again. Re-checking the stored bytes instead would be a
   panel change; none is made.
 - **A bound on the lock's wait** stays the owner's (`TODO.md`).
-- **Who reads the refusal's reason.** It is the photo's
-  `failureReason`, which the Property page shows to every member with
-  `property.view` on that Property, `VIEWER` and `BILLING` included,
-  not only C14's audience for the Full notice (`OWNER`, `ADMIN` and
-  holders of `asset.upload`). It names no figure, and decision 3 asks
-  for a constant text; whether to narrow it is the CTO's or the
-  owner's call (`TODO.md`).
 
 ## Consequences
 
@@ -168,6 +161,15 @@ that stops requests in parallel from passing together.
 - A file well within its declared size can still be refused at
   `READY` when its processed copies do not fit; the customer sees the
   reason on that photo.
+- **Who reads that reason** (the CTO's call when PT-3b2 merged). It is
+  the photo's `failureReason`, which the Property page shows to every
+  member with `property.view` on that Property: `VIEWER` by default,
+  and a `BILLING` member only if granted `property.view`. That is wider
+  than C14's audience for the Full notice (`OWNER`, `ADMIN` and holders
+  of `asset.upload`). It stays so: the text names no figure, which is
+  what Q10 keeps from members, decision 3 asks for a constant text,
+  and C14 chose its audience as the people the notice stops, not as a
+  secret. Every other rejection reason is shown the same way.
 
 ## Risks
 
