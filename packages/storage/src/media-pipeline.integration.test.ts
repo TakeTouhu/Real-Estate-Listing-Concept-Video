@@ -133,7 +133,6 @@ describe("end-to-end secure upload flow (storage + domain + real images)", () =>
     const properties = new PropertyService({
       identity: deps,
       properties: propertyRepo,
-      assets: assetRepo,
       clock: deps.clock,
       ids: deps.ids,
     });

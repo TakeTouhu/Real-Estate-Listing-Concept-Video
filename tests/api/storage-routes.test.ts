@@ -326,7 +326,7 @@ describe("one link, one write", () => {
     readonly propertyId: string;
     readonly assets: AssetService;
     readonly properties: PropertyService;
-    readonly propertyRepo: InMemoryPropertyRepository;
+    readonly assetRepo: InMemoryMediaAssetRepository;
   };
 
   beforeEach(async () => {
@@ -335,8 +335,8 @@ describe("one link, one write", () => {
     const auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
     const owner = await auth.register({ email: "o@e.com", password: "password-123456", name: "Owner" });
     const { organization } = await new OrganizationService(deps).createOrganization(owner.id, { name: "Acme" });
-    const propertyRepo = new InMemoryPropertyRepository(deps.clock, deps.repos);
     const assetRepo = new InMemoryMediaAssetRepository(deps.clock);
+    const propertyRepo = new InMemoryPropertyRepository(deps.clock, deps.repos, assetRepo);
     const common = { identity: deps, properties: propertyRepo, assets: assetRepo, clock: deps.clock, ids: deps.ids };
     const properties = new PropertyService(common);
     const assets = new AssetService({
@@ -365,7 +365,7 @@ describe("one link, one write", () => {
       propertyType: "HOUSE",
       rightsConfirmed: true,
     });
-    f = { orgId: organization.id, ownerId: owner.id, propertyId: property.id, assets, properties, propertyRepo };
+    f = { orgId: organization.id, ownerId: owner.id, propertyId: property.id, assets, properties, assetRepo };
   });
 
   const link = (declaredSizeBytes = JPEG.length) =>
@@ -432,8 +432,12 @@ describe("one link, one write", () => {
 
   it("refuses a PUT to a deleted Property, even one whose photos were not yet marked", async () => {
     const { asset, upload: signed } = await link();
-    // The status alone, as a delete loop that stopped after its first write leaves it.
-    expect(await f.propertyRepo.markDeleted(f.orgId, f.propertyId)).toBe(true);
+    // The photo left unmarked, as one linked while the Property's deletion saved is
+    // (docs/decisions/TODO.md, "Open in PT-3c2: a photo linked while its Property's deletion saves stays unmarked").
+    const unmarked = f.assetRepo.snapshot();
+    await f.properties.remove(f.ownerId, f.orgId, f.propertyId);
+    f.assetRepo.restore(unmarked);
+    expect((await f.assetRepo.findById(f.orgId, asset.id))?.status).toBe("PENDING_UPLOAD");
     await refusedAsExpired(signed.url, asset.storageKey);
     expect(await local.getObject(asset.storageKey)).toBeNull();
   });

@@ -90,7 +90,6 @@ describe("an upload scanned by the daemon", () => {
     const property = await new PropertyService({
       identity: deps,
       properties,
-      assets: assetRepo,
       clock: deps.clock,
       ids: deps.ids,
     }).create(owner.id, {

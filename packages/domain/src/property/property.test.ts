@@ -138,8 +138,8 @@ async function setup(): Promise<Ctx> {
   const deps = createTestDeps();
   const auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
   const orgs = new OrganizationService(deps);
-  const propertyRepo = new InMemoryPropertyRepository(deps.clock, deps.repos);
   const assetRepo = new InMemoryMediaAssetRepository(deps.clock);
+  const propertyRepo = new InMemoryPropertyRepository(deps.clock, deps.repos, assetRepo);
   const storage = new FakeStorage();
   const scanner = new FakeScanner();
   const images = new FakeImageProcessor();
@@ -164,7 +164,6 @@ async function setup(): Promise<Ctx> {
     properties: new PropertyService({
       identity: deps,
       properties: propertyRepo,
-      assets: assetRepo,
       clock: deps.clock,
       ids: deps.ids,
     }),
@@ -272,6 +271,107 @@ describe("PropertyService CRUD", () => {
   });
 });
 
+describe("a Property's deletion in one commit (ADR-0202 Decision 5)", () => {
+  let ctx: Ctx;
+  let propertyId: string;
+  const earlier = new Date("2025-12-01T00:00:00.000Z");
+  const deletions = async () =>
+    (await ctx.deps.repos.auditLogs.listByOrganization(ctx.orgId)).filter((a) => a.action === "property.deleted");
+  const photo = async (id: string, status: MediaAsset["status"], onProperty = propertyId) => {
+    const { asset } = await ctx.assets.requestUpload(ctx.ownerId, {
+      organizationId: ctx.orgId,
+      propertyId: onProperty,
+      originalFilename: `${id}.jpg`,
+      declaredSizeBytes: 1000,
+    });
+    return ctx.assetRepo.create({
+      ...asset,
+      id,
+      status,
+      deletionRequestedAt: status === "DELETION_PENDING" || status === "DELETED" ? earlier : null,
+    });
+  };
+
+  beforeEach(async () => {
+    ctx = await setup();
+    const create = (name: string) =>
+      ctx.properties.create(ctx.ownerId, {
+        organizationId: ctx.orgId,
+        name,
+        propertyType: "HOUSE",
+        rightsConfirmed: true,
+      });
+    propertyId = (await create("Harbor")).id;
+    const other = (await create("Other")).id;
+    for (const status of ["PENDING_UPLOAD", "PROCESSING", "READY", "DELETION_PENDING", "DELETED"] as const) {
+      await photo(`ast_${status}`, status);
+    }
+    await photo("ast_other", "READY", other);
+  });
+
+  it("marks the Property and each photo not yet asked, with one audit entry", async () => {
+    await ctx.properties.remove(ctx.ownerId, ctx.orgId, propertyId);
+    expect((await ctx.propertyRepo.findById(ctx.orgId, propertyId))?.status).toBe("DELETED");
+    const now = ctx.deps.clock.now();
+    for (const status of ["PENDING_UPLOAD", "PROCESSING", "READY"]) {
+      expect(await ctx.assetRepo.findById(ctx.orgId, `ast_${status}`)).toMatchObject({
+        status: "DELETION_PENDING",
+        deletionRequestedAt: now,
+      });
+    }
+    expect(await ctx.assetRepo.findById(ctx.orgId, "ast_DELETION_PENDING")).toMatchObject({
+      status: "DELETION_PENDING",
+      deletionRequestedAt: earlier,
+    });
+    expect((await ctx.assetRepo.findById(ctx.orgId, "ast_DELETED"))?.status).toBe("DELETED");
+    expect(await ctx.assetRepo.findById(ctx.orgId, "ast_other")).toMatchObject({
+      status: "READY",
+      deletionRequestedAt: null,
+    });
+    expect(await deletions()).toEqual([
+      expect.objectContaining({
+        actorUserId: ctx.ownerId,
+        resourceType: "property",
+        resourceId: propertyId,
+        metadata: {},
+      }),
+    ]);
+    await expect(ctx.properties.remove(ctx.ownerId, ctx.orgId, propertyId)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(await deletions()).toHaveLength(1);
+  });
+
+  it("writes nothing when its audit entry cannot be written, and a retry deletes it", async () => {
+    const stored = async () => ({
+      property: await ctx.propertyRepo.findById(ctx.orgId, propertyId),
+      photos: await ctx.assetRepo.listByProperty(ctx.orgId, propertyId),
+    });
+    const before = await stored();
+    vi.spyOn(ctx.deps.repos.auditLogs, "append").mockRejectedValueOnce(new Error("audit down"));
+    await expect(ctx.properties.remove(ctx.ownerId, ctx.orgId, propertyId)).rejects.toThrow("audit down");
+    expect(await stored()).toEqual(before);
+    expect(await deletions()).toEqual([]);
+    await ctx.properties.remove(ctx.ownerId, ctx.orgId, propertyId);
+    expect((await ctx.propertyRepo.findById(ctx.orgId, propertyId))?.status).toBe("DELETED");
+    expect(await deletions()).toHaveLength(1);
+  });
+
+  it("takes back only its own writes, keeping another Property's photo asked meanwhile", async () => {
+    const asked = new Date("2025-12-02T00:00:00.000Z");
+    vi.spyOn(ctx.deps.repos.auditLogs, "append").mockImplementationOnce(async () => {
+      await ctx.assetRepo.requestDeletion(ctx.orgId, "ast_other", asked);
+      throw new Error("audit down");
+    });
+    await expect(ctx.properties.remove(ctx.ownerId, ctx.orgId, propertyId)).rejects.toThrow("audit down");
+    expect((await ctx.assetRepo.findById(ctx.orgId, "ast_READY"))?.status).toBe("READY");
+    expect(await ctx.assetRepo.findById(ctx.orgId, "ast_other")).toMatchObject({
+      status: "DELETION_PENDING",
+      deletionRequestedAt: asked,
+    });
+  });
+});
+
 /**
  * The Property repository with a pause after its first read: `meanwhile` runs
  * there, as another request saving between this one's read and its write.
@@ -290,7 +390,8 @@ function readThen(repo: InMemoryPropertyRepository, meanwhile: () => Promise<unk
     },
     listReachable: (reach) => repo.listReachable(reach),
     updateDetails: (organizationId, id, change) => repo.updateDetails(organizationId, id, change),
-    markDeleted: (organizationId, id) => repo.markDeleted(organizationId, id),
+    markDeletedWithPhotos: (organizationId, id, requestedAt, audit) =>
+      repo.markDeletedWithPhotos(organizationId, id, requestedAt, audit),
     assign: (organizationId, id, expected, next, audit) => repo.assign(organizationId, id, expected, next, audit),
   };
 }
@@ -302,7 +403,6 @@ describe("a rename and a deletion saved meanwhile (ADR-0101)", () => {
     new PropertyService({
       identity: ctx.deps,
       properties,
-      assets: ctx.assetRepo,
       clock: ctx.deps.clock,
       ids: ctx.deps.ids,
     });
@@ -378,7 +478,15 @@ describe("a rename and a deletion saved meanwhile (ADR-0101)", () => {
   it("writes nothing for another organization's Property, as the database's write does", async () => {
     const before = await stored();
     expect(await ctx.propertyRepo.updateDetails("org_elsewhere", propertyId, { name: "Mine" })).toBeNull();
-    expect(await ctx.propertyRepo.markDeleted("org_elsewhere", propertyId)).toBe(false);
+    const audit = {
+      organizationId: "org_elsewhere",
+      actorUserId: ctx.ownerId,
+      action: "property.deleted",
+      resourceType: "property",
+      resourceId: propertyId,
+      metadata: {},
+    };
+    expect(await ctx.propertyRepo.markDeletedWithPhotos("org_elsewhere", propertyId, new Date(), audit)).toBe(false);
     expect(await stored()).toEqual(before);
   });
 

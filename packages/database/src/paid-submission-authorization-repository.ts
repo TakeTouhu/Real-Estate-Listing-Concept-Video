@@ -177,8 +177,12 @@ async function lockReservationForAttempt(
  * conflicts with a deletion request and every status write, each one statement
  * on this row alone, and not with the `FOR KEY SHARE` a storyboard scene or an
  * analysis row takes for its foreign key. The Property `FOR SHARE`, as the
- * start and the launch hold it (ADR-0088, ADR-0095): a Property deletion, one
- * statement, waits for the commit, and one already committed is seen.
+ * start and the launch hold it (ADR-0088, ADR-0095): a Property deletion waits
+ * for the commit, and one already committed is seen. That deletion is one
+ * transaction (ADR-0202 Decision 5) that locks the Property's photos, then the
+ * Property, then inserts its audit row: the order this statement locks the
+ * asset and then the Property in. It holds only photo rows while it waits for
+ * the Property, and neither locks a photo after the Property, so no cycle.
  *
  * Taken after the reservation and before the attempt's compare-and-set. No
  * transaction that holds an asset or a Property lock waits for the

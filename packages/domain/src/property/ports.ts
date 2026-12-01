@@ -50,7 +50,7 @@ export interface PropertyRepository {
   /**
    * Write the fields `change` names, only while the Property is in the
    * organization and not deleted (ADR-0101). Never its status, which only
-   * {@link markDeleted} changes, nor its assignments, which only
+   * {@link markDeletedWithPhotos} changes, nor its assignments, which only
    * {@link assign} changes.
    *
    * Replaces an unconditional whole-row `update`. That method addressed the row
@@ -64,12 +64,21 @@ export interface PropertyRepository {
    */
   updateDetails(organizationId: string, id: string, change: PropertyDetailsChange): Promise<Property | null>;
   /**
-   * Mark the Property deleted, writing its status alone, only while it is in
-   * the organization and not deleted already (ADR-0101). One statement.
-   * `false`: no such Property in the organization, or another deletion saved
-   * first; nothing was written.
+   * Delete a Property in one transaction (ADR-0202 Decision 5): mark it
+   * deleted, writing its status alone, only while it is in the organization
+   * and not deleted already (ADR-0101); ask for the deletion of each of its
+   * photos not yet asked, as {@link MediaAssetRepository.requestDeletion}
+   * does, at `requestedAt`; and record `audit`. A photo another writer already
+   * moved that way is left as it is. `false`: no such Property in the
+   * organization, or another deletion saved first; nothing was written. A
+   * failure in any write writes nothing.
    */
-  markDeleted(organizationId: string, id: string): Promise<boolean>;
+  markDeletedWithPhotos(
+    organizationId: string,
+    id: string,
+    requestedAt: Date,
+    audit: PropertyChangeAudit,
+  ): Promise<boolean>;
   /**
    * Change a Property's assignments from `expected` to `next` and record
    * `audit`, atomically, only while the Property is not deleted and still has
@@ -150,7 +159,8 @@ export interface MediaAssetRepository {
    * (ADR-0195).
    *
    * This is **not** the deletion API. It cannot legitimately be used to reach
-   * `DELETION_PENDING` or `DELETED`; {@link requestDeletion} owns that.
+   * `DELETION_PENDING` or `DELETED`; {@link requestDeletion} owns that, or,
+   * for a whole Property, {@link PropertyRepository.markDeletedWithPhotos}.
    *
    * `null` means: the durable row no longer satisfies the predicate this
    * mutation expected — deletion won, another writer moved the status, the
@@ -165,7 +175,10 @@ export interface MediaAssetRepository {
   /**
    * Establish deletion intent, exactly once.
    *
-   * The only method that may set `deletionRequestedAt`. Conditional on the
+   * The only method of this repository that may set `deletionRequestedAt`;
+   * {@link PropertyRepository.markDeletedWithPhotos} sets it too, for every
+   * photo of a Property being deleted, with the same predicate and the same
+   * two columns (ADR-0202 Decision 5). Conditional on the
    * intent not already existing and on the row not being `DELETED`, so two
    * concurrent requests produce one winner and one `null` — decided by the
    * database, not by anything a caller observed beforehand.

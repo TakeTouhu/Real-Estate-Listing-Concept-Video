@@ -1323,7 +1323,7 @@ cross-reference to *Business rules to confirm* is stale; that item is closed.
       `DELETED`. A rename that read the Property before a deletion saved
       therefore wrote `ACTIVE` back after it: the Property reappeared, while
       its photos stayed asked to be deleted. Found by GS-7d-2's review.
-- [ ] **Make a Property's deletion, its photos' deletion requests and its
+- [x] **Make a Property's deletion, its photos' deletion requests and its
       audit entry one commit.** `PropertyService.remove` marks the Property
       deleted, then asks for each photo's deletion, then writes its audit
       entry, each its own statement. A failure between them leaves photos not
@@ -1338,6 +1338,20 @@ cross-reference to *Business rules to confirm* is stale; that item is closed.
       decided, when PT-3c merged: one transaction, in the next
       milestone, PT-3c2, before PT-4; an integrity fix, not a product
       change (ADR-0202 Decision 5).*
+      *Done in PT-3c2: `PropertyRepository.markDeletedWithPhotos` writes
+      the photos' deletion requests (one conditional `UPDATE` with
+      `requestDeletion`'s predicate), the Property's status and the
+      `property.deleted` entry in one READ COMMITTED transaction. A
+      failure writes none of them, and a Property deleted already
+      answers `NOT_FOUND` with its photos' write taken back. The photos
+      come first, as the paid-submission gate locks an asset before its
+      Property (ADR-0096), so the two cannot wait on each other in a
+      cycle. No organization row lock is taken: the audit row's foreign
+      key takes `FOR KEY SHARE`, which the storage admission's
+      `FOR NO KEY UPDATE` (ADR-0200, ADR-0201) does not block. A photo a
+      completion holds is waited for and marked only if still not
+      asked; a completion waiting on a marked photo loses its race. No
+      migration; members see the same outcome.*
 
 ## Found in GS-9a — a `Date` parameter in raw SQL depends on the session's time zone
 
@@ -2978,6 +2992,17 @@ into on 2026-11-17.
       not reproduced on `main`. The signature matches the known
       development-server reload flake already recorded here. If CI
       shows it, investigate there; retries stay 0.
+
+## Open in PT-3c2 — what one-commit deletion leaves open
+
+- [ ] **A photo linked while its Property's deletion saves stays
+      unmarked.** The link reads the Property standing, then writes the
+      photo's row; a deletion committing between the two leaves a
+      `PENDING_UPLOAD` row under a `DELETED` Property, not asked to be
+      deleted, as before PT-3c2. It counts nothing (CTO call C8) and its
+      `PUT` is refused (`tests/api/storage-routes.test.ts`). Closing it
+      means the link holding or rechecking the Property's row; not
+      decided here.
 
 ## Open in RD-8 — what the work limits leave open
 

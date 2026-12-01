@@ -14,7 +14,6 @@ import {
   type Role,
 } from "@app/domain";
 import {
-  InMemoryMediaAssetRepository,
   InMemoryPropertyRepository,
   createTestDeps,
   markEmailVerified,
@@ -69,7 +68,6 @@ beforeEach(async () => {
   const properties = new PropertyService({
     identity: deps,
     properties: new InMemoryPropertyRepository(deps.clock, deps.repos),
-    assets: new InMemoryMediaAssetRepository(deps.clock),
     clock: deps.clock,
     ids: deps.ids,
   });

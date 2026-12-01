@@ -66,14 +66,13 @@ beforeEach(async () => {
   await groups.addMember(owner.id, organization.id, east, ids.MANAGER);
   await groups.addMember(owner.id, organization.id, west, ids.MANAGER);
   await groups.addMember(owner.id, organization.id, east, ids.CREATOR);
-  const repo = new InMemoryPropertyRepository(deps.clock, deps.repos);
+  const repo = new InMemoryPropertyRepository(deps.clock, deps.repos, new InMemoryMediaAssetRepository(deps.clock));
   fx = {
     deps,
     repo,
     service: new PropertyService({
       identity: deps,
       properties: repo,
-      assets: new InMemoryMediaAssetRepository(deps.clock),
       clock: deps.clock,
       ids: deps.ids,
     }),

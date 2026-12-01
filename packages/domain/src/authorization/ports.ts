@@ -129,9 +129,12 @@ export interface PaidSubmissionAuthorizationSession {
 export interface LockedPaidSubmissionSource {
   readonly asset: ExecutionSourceObservation;
   /**
-   * The attempt's project's Property is deleted. Its photos await deletion,
-   * one statement each after the Property's, so the asset may still read
-   * usable (ADR-0096 Decision 2).
+   * The attempt's project's Property is deleted. Its photos are asked to be
+   * deleted in the same commit (ADR-0202 Decision 5), but rows a deletion
+   * left before PT-3c2 may not be, so the asset may still read usable
+   * (ADR-0096 Decision 2). One linked while that commit saved stays unmarked
+   * too, though its upload is refused (`docs/decisions/TODO.md`, "Open in
+   * PT-3c2").
    */
   readonly propertyDeleted: boolean;
 }

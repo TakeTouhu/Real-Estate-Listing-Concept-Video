@@ -74,11 +74,10 @@ beforeEach(async () => {
   auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
   identity.value = { deps, auth, organizations: new OrganizationService(deps) };
   env.value = { NODE_ENV: "test", USER_SESSION_TTL_SECONDS: 3600, MFA_SECRET_KEY: MFA_KEY };
-  repo = new InMemoryPropertyRepository(deps.clock, deps.repos);
+  repo = new InMemoryPropertyRepository(deps.clock, deps.repos, new InMemoryMediaAssetRepository(deps.clock));
   properties = new PropertyService({
     identity: deps,
     properties: repo,
-    assets: new InMemoryMediaAssetRepository(deps.clock),
     clock: deps.clock,
     ids: deps.ids,
   });

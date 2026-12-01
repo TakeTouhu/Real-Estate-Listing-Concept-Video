@@ -4556,3 +4556,17 @@ deleted. Nothing is physically deleted; every row and object stays.
 **Rolling back.** To PT-3b2's build: nothing to undo in the database.
 Rows marked deleted stay deleted and uncounted, with no route to
 delete more, so an organization at 100% cannot free space again.
+
+## PT-3c2 — A Property's deletion in one transaction
+
+**No migration** (ADR-0202 Decision 5); no setting, image or
+dependency changes. The three writes a deletion made one after the
+other, the Property's status, its photos' deletion requests and the
+audit row, are one READ COMMITTED transaction. No "Safe with the
+previous build" line is due, since no migration is added.
+
+**What changes at deploy.** Nothing a member sees. A failure in any of
+the three writes leaves none of them.
+
+**Rolling back.** To PT-3c's build: nothing to undo in the database.
+Deletions go back to three separate writes.

@@ -12,7 +12,6 @@ import {
   type Role,
 } from "@app/domain";
 import {
-  InMemoryMediaAssetRepository,
   InMemoryPropertyRepository,
   createTestDeps,
   markEmailVerified,
@@ -497,8 +496,7 @@ describe("deleting a group", () => {
   it("leaves the group's Properties with no group, counting them", async () => {
     const east = await newGroup("East");
     const properties = new InMemoryPropertyRepository(deps.clock, deps.repos);
-    const assets = new InMemoryMediaAssetRepository(deps.clock);
-    const service = new PropertyService({ identity: deps, properties, assets, clock: deps.clock, ids: deps.ids });
+    const service = new PropertyService({ identity: deps, properties, clock: deps.clock, ids: deps.ids });
     const property = await service.create(ownerId, {
       organizationId: orgId,
       name: "Harbor View",
