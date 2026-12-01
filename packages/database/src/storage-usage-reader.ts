@@ -29,13 +29,19 @@
  * PT-3a2's measurement explains the very text the reader runs. It is for
  * that measurement only and stays out of the package index: a caller runs
  * the usage read through the reader and its fail-closed conversion.
+ *
+ * PT-3b2 (ADR-0201): the reader can leave one photo's row out of the photo
+ * part, for the admission at `READY` alone. The rule stays in this one
+ * statement; asked for no row, the statement's text is unchanged.
  */
 
 import { Prisma } from "@prisma/client";
 import { storageUsageFromSum, type StorageUsageReader } from "@app/domain";
 import { AppError } from "@app/shared";
 
-export function storageUsageStatement(organizationId: string): Prisma.Sql {
+export function storageUsageStatement(organizationId: string, excludingAssetId: string | null = null): Prisma.Sql {
+  // One photo's row left out, for the admission at `READY` alone (ADR-0201); otherwise no text is added.
+  const excluded = excludingAssetId === null ? Prisma.empty : Prisma.sql`AND a."id" <> ${excludingAssetId}`;
   return Prisma.sql`
         SELECT (
           COALESCE((
@@ -54,6 +60,7 @@ export function storageUsageStatement(organizationId: string): Prisma.Sql {
              WHERE a."organizationId" = ${organizationId}
                AND a."deletionRequestedAt" IS NULL
                AND p."status" <> 'DELETED'
+               ${excluded}
           ), 0)
           + COALESCE((
             SELECT SUM(COALESCE(c."outputSizeBytes", 0))
@@ -75,8 +82,10 @@ export function storageUsageStatement(organizationId: string): Prisma.Sql {
 
 export function createStorageUsageReader(db: Prisma.TransactionClient): StorageUsageReader {
   return {
-    async usageOf(organizationId) {
-      const rows = await db.$queryRaw<{ usageBytes: bigint }[]>(storageUsageStatement(organizationId));
+    async usageOf(organizationId, excludingAssetId) {
+      const rows = await db.$queryRaw<{ usageBytes: bigint }[]>(
+        storageUsageStatement(organizationId, excludingAssetId ?? null),
+      );
       const row = rows[0];
       // One row always: two scalar subqueries. None is a defect, never a zero.
       if (row === undefined) throw new AppError("INTERNAL_ERROR", "The storage usage was not read");

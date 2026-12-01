@@ -24,9 +24,10 @@ export class InMemoryStorageUsageReader implements StorageUsageReader {
     private readonly properties: Pick<PropertyRepository, "findById">,
   ) {}
 
-  async usageOf(organizationId: string): Promise<number> {
+  async usageOf(organizationId: string, excludingAssetId?: string): Promise<number> {
     let usage = 0;
     for (const asset of this.assets.rowsOf(organizationId)) {
+      if (asset.id === excludingAssetId) continue;
       const property = await this.properties.findById(organizationId, asset.propertyId);
       if (property !== null) usage += countedPhotoBytes(asset, property.status);
     }

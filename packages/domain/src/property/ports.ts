@@ -110,6 +110,14 @@ export interface MediaAssetRepository {
     admittedBytes: number,
     capBytes: number,
   ): Promise<MediaAsset | null | typeof STORAGE_FULL>;
+  /**
+   * The `PROCESSING` to `READY` write of `ready`, admitted at the photo's final size (ADR-0201, the CTO's decision 3):
+   * under the lock of {@link createWithinCap}, only while usage without this photo's row plus what `ready` counts as
+   * `READY` (original + normalized + thumbnail, `countedPhotoBytes`) stays at or below `capBytes`. The row is left out
+   * of the sum by its id, so its own declared size is not counted beside its final size. A row no longer
+   * `PROCESSING`, or whose deletion is requested, once the lock is held is `null`, before any sum.
+   */
+  readyWithinCap(ready: MediaAsset, capBytes: number): Promise<MediaAsset | null | typeof STORAGE_FULL>;
   findById(organizationId: string, id: string): Promise<MediaAsset | null>;
   /** The row whose `storageKey` is `storageKey` (unique), WITHIN an organization scope (ADR-0197). */
   findByStorageKey(organizationId: string, storageKey: string): Promise<MediaAsset | null>;

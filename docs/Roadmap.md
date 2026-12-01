@@ -1935,6 +1935,16 @@ wrote, the last after 3.1 s, under Prisma's defaults. Completing a
 `FAILED` photo and the admission at `READY` are PT-3b2's. Run locally on
 PostgreSQL 16: the database suite, the measurement, and the four
 browser tests that upload, with the machine's Chrome for Testing 153.*
+*Amended in PT-3b2 — a photo's completion against the storage cap
+(ADR-0201, no migration; `docs/api-changes-pt-3b2.md`). Bytes larger
+than the declared size are rejected before the first write and their
+original deleted. A `FAILED` photo's completion is admitted under the
+lock by its declared size, or its bytes where it has none, and refused
+`STORAGE_FULL`, left `FAILED`, past the cap. The `READY` write is
+admitted at the photo's final size, its own row left out of the sum; a
+photo past the cap becomes `REJECTED` with no thumbnail key, its files
+deleted, audited as `asset.rejected`. Photos no longer take usage past
+the cap. Run locally on PostgreSQL 16: the database suite.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
