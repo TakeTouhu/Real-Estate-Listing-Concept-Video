@@ -1,7 +1,12 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { STORAGE_FULL, type MediaAsset } from "@app/domain";
-import { createPrismaPropertyRepositories, createPrismaReviewTransaction } from "@app/database";
+import {
+  createPrismaPropertyRepositories,
+  createPrismaReviewTransaction,
+  createStorageUsageReader,
+} from "@app/database";
+import { storageUsageStatement } from "../../packages/database/src/storage-usage-reader";
 import { contention } from "./support/contend";
 
 /**
@@ -9,6 +14,7 @@ import { contention } from "./support/contend";
  * photo's retry that each fit alone but not together, raced, write one row; the lock leaves an audit entry and a
  * Property of the same organization unblocked; a photo rejected in analysis review still counts, so the next upload
  * is refused (the CTO's decision 4). The cap is a small figure handed in, as the service hands in the plan's.
+ * PT-3b2 (ADR-0201): the `READY` write admitted at the photo's final size, its own row left out of the sum.
  */
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 
@@ -108,12 +114,24 @@ async function ready(declared: number, sizes: [number, number, number]): Promise
   return done;
 }
 
-/** A photo whose processing failed: it counts nothing (Q7). */
-async function failed(declared: number): Promise<MediaAsset> {
-  const input = { ...photo(declared), status: "FAILED" as const };
+/** A photo at `status`: `FAILED` counts nothing (Q7), `PROCESSING` its declared size. */
+async function seeded(status: "FAILED" | "PROCESSING", declared: number): Promise<MediaAsset> {
+  const input = { ...photo(declared), status };
   const { createdAt, updatedAt } = await prisma.mediaAsset.create({ data: input });
   return { ...input, createdAt, updatedAt };
 }
+const failed = (declared: number) => seeded("FAILED", declared);
+
+/** The `READY` row the completion writes for `processing`, at its final size. */
+const final = (processing: MediaAsset, [original, normalized, thumbnail]: [number, number, number]): MediaAsset => ({
+  ...processing,
+  status: "READY",
+  originalSizeBytes: original,
+  sizeBytes: normalized,
+  thumbnailSizeBytes: thumbnail,
+  thumbnailKey: `${processing.storageKey}.thumb`,
+});
+const usage = () => createStorageUsageReader(prisma).usageOf(ORG);
 
 const rows = () => prisma.mediaAsset.findMany({ where: { organizationId: ORG }, orderBy: { id: "asc" } });
 
@@ -231,5 +249,60 @@ describe.skipIf(!HAS_DB)("admitting a photo against the storage cap under the or
     // 8,100 counted; 2,000 more would make 10,100.
     expect(await assets.createWithinCap(photo(2_000), CAP)).toBe(STORAGE_FULL);
     expect(await assets.createWithinCap(photo(1_900), CAP)).toMatchObject({ status: "PENDING_UPLOAD" });
+  });
+
+  it("admits READY at its final size without its own declared size, and refuses one byte more", async () => {
+    await ready(7_000, [5_000, 1_980, 20]);
+    const photo = await seeded("PROCESSING", 2_500);
+    expect(await usage()).toBe(9_500);
+    // 7,000 + 3,001 passes the cap, writing nothing; 7,000 + 3,000 meets it. Summed beside its own 2,500, it would not.
+    expect(await assets.readyWithinCap(final(photo, [2_000, 990, 11]), CAP)).toBe(STORAGE_FULL);
+    expect((await rows()).find((r) => r.id === photo.id)?.status).toBe("PROCESSING");
+    expect(await assets.readyWithinCap(final(photo, [2_000, 990, 10]), CAP)).toMatchObject({ status: "READY" });
+    expect(await usage()).toBe(CAP);
+    expect(await assets.readyWithinCap(final(photo, [1, 1, 1]), CAP)).toBeNull();
+  });
+
+  it("answers a READY write whose deletion was requested as the lost race, not as full", async () => {
+    await ready(7_000, [5_000, 1_980, 20]);
+    const photo = await seeded("PROCESSING", 2_500);
+    await prisma.mediaAsset.update({ where: { id: photo.id }, data: { deletionRequestedAt: new Date() } });
+    // Past the cap whatever the sum: only the check before it answers null.
+    expect(await assets.readyWithinCap(final(photo, [2_000, 990, 11]), CAP)).toBeNull();
+    expect((await rows()).find((r) => r.id === photo.id)?.status).toBe("PROCESSING");
+  });
+
+  it("adds the photo's exclusion to the usage statement only when asked, its text otherwise as measured", () => {
+    const plain = storageUsageStatement(ORG).text;
+    expect([plain.includes('a."id" <>'), /\n[ ]*\n/.test(plain)]).toEqual([false, false]);
+    expect(storageUsageStatement(ORG, null).text).toBe(plain);
+    expect(storageUsageStatement(ORG, "ast_x").text).toContain(`<> 'DELETED' AND a."id" <> $2\n`);
+  });
+
+  it("leaves a REJECTED row written from its PROCESSING snapshot with no thumbnail key, uncounted", async () => {
+    await ready(7_000, [5_000, 1_980, 20]);
+    const photo = await seeded("PROCESSING", 2_000);
+    expect(await assets.readyWithinCap(final(photo, [2_000, 1_500, 100]), CAP)).toBe(STORAGE_FULL);
+    // The service's rejection: `{ ...current, status: "REJECTED", failureReason }`, the snapshot taken at PROCESSING.
+    const rejected = await assets.updateIfCurrent(
+      { ...photo, status: "REJECTED", failureReason: "full" },
+      "PROCESSING",
+    );
+    expect([rejected?.status, rejected?.thumbnailKey]).toEqual(["REJECTED", null]);
+    expect(await usage()).toBe(7_000);
+  });
+
+  it("decides two READY writes raced near the cap one at a time: one is admitted", async () => {
+    await ready(7_000, [5_000, 1_980, 20]);
+    const [a, b] = [await seeded("PROCESSING", 1_000), await seeded("PROCESSING", 1_000)];
+    // Each fits alone (8,000 + 2,000); after one, the other makes 7,000 + 2,000 + 2,000.
+    const results = await contend([
+      () => assets.readyWithinCap(final(a, [1_000, 900, 100]), CAP),
+      () => assets.readyWithinCap(final(b, [1_000, 900, 100]), CAP),
+    ]);
+    const values = results.map((r) => (r.status === "fulfilled" ? r.value : r.reason));
+    expect(values.filter((v) => v === STORAGE_FULL)).toHaveLength(1);
+    expect((await rows()).filter((r) => r.status === "READY")).toHaveLength(2);
+    expect(await usage()).toBe(10_000);
   });
 });

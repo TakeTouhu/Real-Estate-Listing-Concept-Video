@@ -167,8 +167,12 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
    * a test that needs Properties or videos counted hands in an `InMemoryStorageUsageReader`.
    */
   private usage: StorageUsageReader = {
-    usageOf: (organizationId) =>
-      Promise.resolve(this.rowsOf(organizationId).reduce((sum, a) => sum + countedPhotoBytes(a, "ACTIVE"), 0)),
+    usageOf: (organizationId, excludingAssetId) =>
+      Promise.resolve(
+        this.rowsOf(organizationId)
+          .filter((a) => a.id !== excludingAssetId)
+          .reduce((sum, a) => sum + countedPhotoBytes(a, "ACTIVE"), 0),
+      ),
   };
   /** The organization lock's stand-in: capped writes run one at a time, each seeing the one before. */
   private admissions: Promise<unknown> = Promise.resolve();
@@ -247,21 +251,30 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
     capBytes: number,
   ): Promise<MediaAsset | null | typeof STORAGE_FULL> {
     // A row another admission moved on is a lost race, answered before the sum, as the PostgreSQL repository does.
-    const current = () => {
-      const row = this.byId.get(asset.id);
-      return (
-        row?.organizationId === asset.organizationId &&
-        row.status === expectedStatus &&
-        row.deletionRequestedAt === null
-      );
-    };
     return this.withinCap<MediaAsset | null>(
       asset.organizationId,
       admittedBytes,
       capBytes,
       () => this.updateIfCurrent(asset, expectedStatus),
-      { stillCurrent: current, lost: null },
+      { stillCurrent: () => this.stillAt(asset, expectedStatus), lost: null },
     );
+  }
+
+  readyWithinCap(ready: MediaAsset, capBytes: number): Promise<MediaAsset | null | typeof STORAGE_FULL> {
+    // Summed without the photo's own row, which is admitted at its final size instead (ADR-0201).
+    return this.withinCap<MediaAsset | null>(
+      ready.organizationId,
+      countedPhotoBytes(ready, "ACTIVE"),
+      capBytes,
+      () => this.updateIfCurrent(ready, "PROCESSING"),
+      { stillCurrent: () => this.stillAt(ready, "PROCESSING"), lost: null },
+      ready.id,
+    );
+  }
+
+  private stillAt(asset: MediaAsset, status: MediaAssetStatus): boolean {
+    const row = this.byId.get(asset.id);
+    return row?.organizationId === asset.organizationId && row.status === status && row.deletionRequestedAt === null;
   }
 
   private withinCap<T>(
@@ -270,10 +283,12 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
     capBytes: number,
     write: () => Promise<T>,
     race?: { stillCurrent: () => boolean; lost: T },
+    excludingAssetId?: string,
   ): Promise<T | typeof STORAGE_FULL> {
     const admitted = this.admissions.then(async () => {
       if (race && !race.stillCurrent()) return race.lost;
-      return admitsUpload(await this.usage.usageOf(organizationId), admittedBytes, capBytes) ? write() : STORAGE_FULL;
+      const usage = await this.usage.usageOf(organizationId, excludingAssetId);
+      return admitsUpload(usage, admittedBytes, capBytes) ? write() : STORAGE_FULL;
     });
     this.admissions = admitted.catch(() => undefined);
     return admitted;

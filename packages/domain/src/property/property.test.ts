@@ -12,8 +12,11 @@ import { InMemoryUnitsReader, subscriptionFor } from "../testing/in-memory-units
 import { PropertyService } from "./property-service";
 import {
   AssetService,
+  DERIVATIVE_NOT_DELETED,
+  LARGER_THAN_DECLARED_REASON,
   NO_PLAN_UPLOAD_MESSAGE,
   ORIGINAL_NOT_DELETED,
+  STORAGE_FULL_READY_REASON,
   STORAGE_FULL_UPLOAD_MESSAGE,
 } from "./asset-service";
 import { buildAssetStorageKey } from "./media";
@@ -749,9 +752,10 @@ describe("the sizes a photo keeps (ADR-0195)", () => {
     ctx.images.shouldThrow = false;
     const { asset: retried } = await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, asset.id);
     expect(sizes(retried)).toEqual([3000, 2048, 2048, null]);
-    await ctx.storage.putObject(retried.storageKey, jpegBytes(4096));
+    // A new file within the declared size: a larger one is rejected at completion (CTO call C6, ADR-0201).
+    await ctx.storage.putObject(retried.storageKey, jpegBytes(2560));
     const { asset: ready } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id);
-    expect(sizes(ready)).toEqual([3000, 4096, 4, 2]);
+    expect(sizes(ready)).toEqual([3000, 2560, 4, 2]);
 
     const rewritten = await ctx.assetRepo.updateIfCurrent({ ...ready, declaredSizeBytes: 1 }, "READY");
     expect(rewritten?.declaredSizeBytes).toBe(3000);
@@ -1640,7 +1644,7 @@ function auditActions(ctx: Ctx): string[] {
   return ctx.deps.repos.auditLogs.all().map((entry) => entry.action);
 }
 
-describe("the storage cap at the upload link and a failed photo's retry (ADR-0200)", () => {
+describe("the storage cap at the link, a failed photo's retry and completion, and READY (ADR-0200, 0201)", () => {
   /** Standard's cap: 50 GB, 1 GB = 10^9 bytes (ADR-0198 Decision 2). */
   const CAP = 50_000_000_000;
   const MAX_FILE = 25 * 1024 * 1024;
@@ -1763,5 +1767,160 @@ describe("the storage cap at the upload link and a failed photo's retry (ADR-020
     stored(CAP);
     ctx.plans.subscriptions.clear();
     await expect(request(1)).rejects.toMatchObject({ details: { reason: "NO_PLAN" } });
+  });
+
+  /** The keys of a photo's three files: the original, then the two derivatives the fake processor writes. */
+  const keysOf = (id: string) =>
+    (["original", "normalized", "thumbnail"] as const).map((variant) =>
+      buildAssetStorageKey({
+        organizationId: ctx.orgId,
+        propertyId,
+        assetId: id,
+        variant,
+        extension: { original: "bin", normalized: "jpg", thumbnail: "webp" }[variant],
+      }),
+    );
+  const complete = (id: string) => ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, id);
+  const rejectedEntry = async (id: string) =>
+    (await ctx.deps.repos.auditLogs.listByOrganization(ctx.orgId)).find(
+      (e) => e.action === "asset.rejected" && e.resourceId === id,
+    )?.metadata;
+
+  it("rejects bytes past the declared size before any write, whatever the space, and deletes them (C6)", async () => {
+    const pending = (await request(2_048)).asset;
+    await ctx.storage.putObject(pending.storageKey, jpegBytes(2_049));
+    const photo = await failed(2_048);
+    await ctx.storage.putObject(photo.storageKey, jpegBytes(2_049));
+    const old = (await request(10)).asset;
+    stored(CAP);
+    for (const id of [pending.id, photo.id]) {
+      const { asset } = await complete(id);
+      expect([asset.status, asset.failureReason]).toEqual(["REJECTED", LARGER_THAN_DECLARED_REASON]);
+      expect(await ctx.storage.exists(keysOf(id)[0]!)).toBe(false);
+      expect(await rejectedEntry(id)).toEqual({ reason: LARGER_THAN_DECLARED_REASON, originalDeleted: true });
+    }
+    expect(LARGER_THAN_DECLARED_REASON).toBe("The file is larger than the size declared when its upload started");
+    expect([ctx.images.processed, await refusals()]).toEqual([1, []]);
+    // A row with no declared size, from before PT-2a, meets the 25 MiB limit as before.
+    ctx.assetRepo.restore(new Map([...ctx.assetRepo.snapshot(), [old.id, { ...old, declaredSizeBytes: null }]]));
+    await ctx.storage.putObject(old.storageKey, jpegBytes(MAX_FILE + 1));
+    expect((await complete(old.id)).asset.failureReason).toBe("File exceeds the maximum size");
+  });
+
+  it("refuses a failed photo's completion past the cap, left FAILED; its READY may fill the cap", async () => {
+    const photo = await failed(2_048);
+    stored(CAP - 2_047);
+    await expect(complete(photo.id)).rejects.toMatchObject(full);
+    expect([await ctx.assetRepo.findById(ctx.orgId, photo.id), ctx.images.processed]).toEqual([photo, 1]);
+    expect(await ctx.storage.exists(photo.storageKey)).toBe(true);
+    expect(await refusals()).toEqual([
+      [ctx.ownerId, "media_asset", photo.id, { reason: "STORAGE_FULL", propertyId, declaredSizeBytes: 2_048 }],
+    ]);
+    // Its final size, 2,048 + 4 + 2, exactly fills what is left.
+    stored(CAP - 2_054);
+    expect((await complete(photo.id)).asset.status).toBe("READY");
+    expect(await usage.usageOf(ctx.orgId)).toBe(CAP);
+  });
+
+  it("admits a failed photo's first write exactly at the cap, and then refuses its final size at READY", async () => {
+    const photo = await failed(2_048);
+    stored(CAP - 2_048);
+    const { asset } = await complete(photo.id);
+    expect([asset.status, asset.failureReason]).toEqual(["REJECTED", STORAGE_FULL_READY_REASON]);
+    expect([ctx.images.processed, await refusals()]).toEqual([2, []]);
+  });
+
+  it("admits completing a failed photo with no declared size by its bytes", async () => {
+    const photo = await failed(2_048);
+    ctx.assetRepo.restore(new Map([...ctx.assetRepo.snapshot(), [photo.id, { ...photo, declaredSizeBytes: null }]]));
+    stored(CAP - 2_047);
+    await expect(complete(photo.id)).rejects.toMatchObject(full);
+    expect((await refusals())[0]?.[3]).toEqual({ reason: "STORAGE_FULL", propertyId, declaredSizeBytes: null });
+    stored(CAP - 2_054);
+    expect((await complete(photo.id)).asset.status).toBe("READY");
+  });
+
+  it("admits READY up to the cap without counting the photo's declared size beside its final size", async () => {
+    // Usage with its own declared size counted again would be CAP + 2,048.
+    stored(CAP - 2_054);
+    const { asset } = await request(2_048);
+    await ctx.storage.putObject(asset.storageKey, jpegBytes(2_048));
+    expect((await complete(asset.id)).asset.status).toBe("READY");
+    expect(await usage.usageOf(ctx.orgId)).toBe(CAP);
+  });
+
+  it("rejects a photo one byte past the cap at READY: no thumbnail key, its files deleted, uncounted", async () => {
+    stored(CAP - 2_053);
+    const { asset } = await request(2_048);
+    await ctx.storage.putObject(asset.storageKey, jpegBytes(2_048));
+    const { asset: rejected } = await complete(asset.id);
+    expect([rejected.status, rejected.thumbnailKey, rejected.failureReason]).toEqual([
+      "REJECTED",
+      null,
+      STORAGE_FULL_READY_REASON,
+    ]);
+    expect(STORAGE_FULL_READY_REASON).toBe(
+      "The processed photo would take the organization past its storage limit, so it was not kept.",
+    );
+    expect(await ctx.assetRepo.findById(ctx.orgId, asset.id)).toEqual(rejected);
+    for (const key of keysOf(asset.id)) expect([key, await ctx.storage.exists(key)]).toEqual([key, false]);
+    expect(await rejectedEntry(asset.id)).toEqual({
+      reason: STORAGE_FULL_READY_REASON,
+      originalDeleted: true,
+      code: "STORAGE_FULL",
+    });
+    expect(auditActions(ctx)).not.toContain("asset.ready");
+    expect([await usage.usageOf(ctx.orgId), await refusals(), ctx.logged]).toEqual([CAP - 2_053, [], []]);
+  });
+
+  it("answers a READY write whose deletion was requested as the lost race, before any sum", async () => {
+    const { asset } = await request(2_048);
+    stored(CAP);
+    const processing = { ...asset, status: "PROCESSING" as const };
+    const doomed = { ...processing, deletionRequestedAt: new Date() };
+    ctx.assetRepo.restore(new Map([...ctx.assetRepo.snapshot(), [asset.id, doomed]]));
+    const ready = { ...processing, status: "READY" as const, originalSizeBytes: 2_048, sizeBytes: 2_048 };
+    expect(await ctx.assetRepo.readyWithinCap(ready, CAP)).toBeNull();
+  });
+
+  it("leaves the photo's own row out in the repository's own usage reader too", async () => {
+    const repo = new InMemoryMediaAssetRepository(ctx.deps.clock);
+    const { asset } = await request(2_048);
+    await repo.create({ ...asset, status: "PROCESSING" });
+    const sizes = { originalSizeBytes: 2_048, sizeBytes: 2_048, thumbnailSizeBytes: 4 };
+    const ready = { ...asset, status: "READY" as const, ...sizes };
+    // 2,048 + 2,048 + 4 against a cap one byte short, then exactly at it; counting its declared size, neither fits.
+    expect(await repo.readyWithinCap(ready, 4_099)).toBe("STORAGE_FULL");
+    expect(await repo.readyWithinCap(ready, 4_100)).toMatchObject({ status: "READY" });
+  });
+
+  it("discards a refused photo's derivatives when a deletion wins its rejection, answering the lost race", async () => {
+    stored(CAP - 2_053);
+    const { asset } = await request(2_048);
+    await ctx.storage.putObject(asset.storageKey, jpegBytes(2_048));
+    const readyWithinCap = ctx.assetRepo.readyWithinCap.bind(ctx.assetRepo);
+    ctx.assetRepo.readyWithinCap = async (ready, cap) => {
+      const answer = await readyWithinCap(ready, cap);
+      await ctx.assets.requestDeletion(ctx.ownerId, ctx.orgId, asset.id);
+      return answer;
+    };
+    await expect(complete(asset.id)).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      message: "This asset changed or deletion was requested while the operation was in progress",
+    });
+    const [, normalized, thumbnail] = keysOf(asset.id);
+    expect([await ctx.storage.exists(normalized!), await ctx.storage.exists(thumbnail!)]).toEqual([false, false]);
+    expect((await ctx.assetRepo.findById(ctx.orgId, asset.id))?.status).toBe("DELETION_PENDING");
+    expect(await rejectedEntry(asset.id)).toBeUndefined();
+  });
+
+  it("logs a refused photo's derivative it could not delete, and still answers the rejection", async () => {
+    stored(CAP - 2_053);
+    const { asset } = await request(2_048);
+    await ctx.storage.putObject(asset.storageKey, jpegBytes(2_048));
+    ctx.storage.failDeleteFor = (key) => key.includes("thumbnail");
+    expect((await complete(asset.id)).asset.status).toBe("REJECTED");
+    expect(ctx.logged.map((line) => line.fields)).toEqual([{ code: DERIVATIVE_NOT_DELETED, assetId: asset.id }]);
+    expect(await ctx.storage.exists(keysOf(asset.id)[1]!)).toBe(false);
   });
 });

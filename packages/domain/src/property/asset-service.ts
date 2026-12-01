@@ -49,6 +49,9 @@ export interface AssetServiceLog {
 /** The code logged when an upload-rejected or quarantined original could not be deleted (ADR-0196). */
 export const ORIGINAL_NOT_DELETED = "ORIGINAL_NOT_DELETED";
 
+/** The code logged when a derivative of a photo refused at `READY` for space could not be deleted (ADR-0201). */
+export const DERIVATIVE_NOT_DELETED = "DERIVATIVE_NOT_DELETED";
+
 export interface RequestUploadInput {
   readonly organizationId: string;
   readonly propertyId: string;
@@ -85,6 +88,16 @@ export const NO_PLAN_UPLOAD_MESSAGE =
  */
 export const STORAGE_FULL_UPLOAD_MESSAGE =
   "This photo would take the organization past its storage limit, so it was not uploaded.";
+
+/**
+ * The reason a photo is `REJECTED` with when its processed files would take its organization past its storage cap
+ * at `READY` (ADR-0201, the CTO's decision 3 and call C17). No usage figure, as in {@link STORAGE_FULL_UPLOAD_MESSAGE}.
+ */
+export const STORAGE_FULL_READY_REASON =
+  "The processed photo would take the organization past its storage limit, so it was not kept.";
+
+/** The reason a photo is `REJECTED` with when its stored bytes are more than it declared (CTO call C6, ADR-0201). */
+export const LARGER_THAN_DECLARED_REASON = "The file is larger than the size declared when its upload started";
 
 /**
  * What the signed storage `PUT` did with a body (ADR-0197). `STORED`: the bytes are the photo's original.
@@ -241,11 +254,12 @@ export class AssetService {
       throw new AppError("VALIDATION_FAILED", `Asset is not awaiting upload (status ${asset.status})`);
     }
     // A backstop, before the bytes are read: a link the previous build signed, and a `FAILED` row tried again.
-    await this.assertPlan(actorUserId, organizationId, asset.propertyId, {
+    const plan = await this.assertPlan(actorUserId, organizationId, asset.propertyId, {
       operation: "complete",
       resourceType: "media_asset",
       resourceId: asset.id,
     });
+    const cap = capBytes(plan);
     // A failed photo holds no place; tried again, it takes one, so only where one is left (ADR-0165).
     if (asset.status === "FAILED") await this.assertPlaceLeft(organizationId, asset.propertyId);
 
@@ -253,19 +267,37 @@ export class AssetService {
     if (!data) {
       throw new AppError("VALIDATION_FAILED", "Uploaded object was not found in storage");
     }
-    const now = this.deps.clock.now();
-    let current: MediaAsset = this.mustOwnLifecycle(
-      await this.deps.assets.updateIfCurrent(
-        {
-          ...asset,
-          status: "UPLOADED",
-          sizeBytes: data.byteLength,
-          originalSizeBytes: storedSize(data.byteLength),
-          updatedAt: now,
-        },
-        asset.status,
-      ),
-    );
+    const stored: MediaAsset = {
+      ...asset,
+      sizeBytes: data.byteLength,
+      originalSizeBytes: storedSize(data.byteLength),
+      updatedAt: this.deps.clock.now(),
+    };
+    // The backstop for bytes past the declared size (CTO call C6, ADR-0201), before the first write: the photo is
+    // rejected from where it stands, so no row is admitted or counted at a size larger than it declared.
+    if (asset.declaredSizeBytes !== null && data.byteLength > asset.declaredSizeBytes) {
+      return { asset: await this.reject(actorUserId, stored, LARGER_THAN_DECLARED_REASON), duplicateOf: [] };
+    }
+    // A failed photo counts nothing, and goes on counted, so it is admitted under the lock first (CTO call C7,
+    // ADR-0201) by the larger of its declared size and its bytes: its declared size after the backstop above, its
+    // bytes where a row from before PT-2a has none. A pending photo already counts its declared size.
+    const uploaded: MediaAsset = { ...stored, status: "UPLOADED" };
+    const admitted =
+      asset.status === "FAILED"
+        ? await this.deps.assets.updateIfCurrentWithinCap(
+            uploaded,
+            "FAILED",
+            Math.max(asset.declaredSizeBytes ?? 0, data.byteLength),
+            cap,
+          )
+        : await this.deps.assets.updateIfCurrent(uploaded, asset.status);
+    if (admitted === STORAGE_FULL) {
+      return this.refuseStorageFull(actorUserId, organizationId, asset.propertyId, asset.declaredSizeBytes, {
+        resourceType: "media_asset",
+        resourceId: asset.id,
+      });
+    }
+    let current: MediaAsset = this.mustOwnLifecycle(admitted);
 
     // Size limit re-checked against the actual bytes, not the client's claim.
     if (data.byteLength > this.limits.maxFileSizeBytes) {
@@ -367,8 +399,9 @@ export class AssetService {
     // claim and here — scanning, image processing, two storage writes — runs on
     // a snapshot taken before any of it. Without the predicate, a deletion
     // committed during that stretch would be erased and the asset resurrected
-    // as `READY` under a fresh key.
-    const readyOrLost = await this.deps.assets.updateIfCurrent(
+    // as `READY` under a fresh key. It is admitted at the photo's final size
+    // under the organization's lock (the CTO's decision 3, ADR-0201).
+    const readyOrLost = await this.deps.assets.readyWithinCap(
       {
         ...current,
         storageKey: normalizedKey,
@@ -384,8 +417,16 @@ export class AssetService {
         failureReason: null,
         updatedAt: this.deps.clock.now(),
       },
-      "PROCESSING",
+      cap,
     );
+    if (readyOrLost === STORAGE_FULL) {
+      // Past the cap: rejected with no thumbnail key, so never counted (ADR-0198), its files discarded and deleted.
+      const rejected = await this.reject(actorUserId, current, STORAGE_FULL_READY_REASON, [
+        normalizedKey,
+        thumbnailKey,
+      ]);
+      return { asset: rejected, duplicateOf: [] };
+    }
     if (readyOrLost === null) {
       // The two derivatives are already in storage, and the write that would
       // have named them is the one that just lost. Nothing in the durable row
@@ -662,35 +703,44 @@ export class AssetService {
   }
 
   /**
-   * Remove derivatives this operation wrote, once its final write has lost.
+   * Remove the two derivatives this operation wrote, once they can never be
+   * named by the row.
    *
-   * Scoped deliberately narrowly: only the post-storage, final-`READY` losing
-   * path calls this. Earlier lifecycle losses happen before anything is
+   * Scoped deliberately narrowly, to two callers, both after storage: the
+   * final-`READY` write's lost race, and a photo refused at `READY` for space
+   * (ADR-0201) once `reject` has written its `REJECTED` status, or lost that
+   * write to a deletion. Earlier lifecycle losses happen before anything is
    * written, and a successful transition owns what it wrote.
    *
-   * **Authority comes from durable deletion intent, not from the reference
-   * check.** See the reasoning inline below: a key that is unreferenced *now*
-   * can be legitimately claimed later, because the keys are deterministic.
+   * **Authority comes from the row's terminal state, not from the reference
+   * check**: durable deletion intent, or an upload's `REJECTED` with no
+   * thumbnail key (ADR-0201). See the reasoning inline below: a key that is
+   * unreferenced *now* can be legitimately claimed later, because the keys
+   * are deterministic.
    *
    * **A key the durable row points at is still never deleted.** That check
    * remains as defence in depth — it stops this path removing an object the
-   * deletion-pending row itself names — but it grants nothing.
+   * terminal row itself names — but it grants nothing.
    *
-   * Finding the row referenced, or finding no deletion intent, is **not**
-   * success for this invocation: it lost ownership either way, and the caller
+   * Finding the row referenced, or finding neither authority, is **not**
+   * success for a lost write: it lost ownership either way, and the caller
    * still gets the lost-lifecycle refusal.
    *
    * Both keys are attempted even if the first fails, so one storage error
-   * cannot strand the other object.
+   * cannot strand the other object. A failed delete raises `INTERNAL_ERROR`,
+   * except for a photo whose refusal for space was written (`refusedForSpace`):
+   * that one is logged with `DERIVATIVE_NOT_DELETED` and the rejection stands.
    */
   private async discardUnreferencedDerivatives(
     organizationId: string,
     assetId: string,
     keys: readonly string[],
+    refusedForSpace = false,
   ): Promise<void> {
     const current = await this.deps.assets.findById(organizationId, assetId);
 
-    // **Durable deletion intent is what authorizes deleting anything**, and an
+    // **Durable deletion intent is what authorizes deleting anything** (since
+    // ADR-0201, so does an upload's REJECTED with no thumbnail key), and an
     // earlier revision got this wrong by treating "unreferenced right now" as
     // sufficient. It is not. `buildAssetStorageKey` is deterministic, so the
     // normalized and thumbnail keys for an asset are the same every time it is
@@ -708,7 +758,13 @@ export class AssetService {
     // durable, `updateIfCurrent` refuses **every** ordinary lifecycle mutation
     // for that asset, permanently. No future writer can legitimately take
     // ownership of these keys, so there is no later owner to steal from.
-    if (current === null || current.deletionRequestedAt === null) return;
+    //
+    // An upload's `REJECTED`, with no thumbnail key, is as durable (ADR-0201):
+    // completion and retry start only from `PENDING_UPLOAD` or `FAILED`, so no
+    // later writer can take these keys either. A photo refused at `READY` for
+    // space is one.
+    const refused = current?.status === "REJECTED" && current.thumbnailKey === null;
+    if (current === null || (current.deletionRequestedAt === null && !refused)) return;
 
     const referenced = new Set(
       [current.storageKey, current.thumbnailKey].filter((k) => k !== null),
@@ -728,6 +784,15 @@ export class AssetService {
       }
     }
 
+    if (failed && refusedForSpace) {
+      // The photo's refusal stands and is answered, as an original's failed delete is (C12, ADR-0201): a constant
+      // code and the asset's id, never a key. The keys follow from the id, so a reconciliation can find them.
+      this.deps.log.error("A refused photo's derivative could not be deleted", {
+        code: DERIVATIVE_NOT_DELETED,
+        assetId,
+      });
+      return;
+    }
     if (failed) {
       // Not reported as the ordinary lost-lifecycle refusal, because something
       // beyond a lost race went wrong and the residue is real: an unreferenced
@@ -761,18 +826,32 @@ export class AssetService {
     return asset;
   }
 
-  private async reject(actorUserId: string, asset: MediaAsset, reason: string): Promise<MediaAsset> {
-    const updated = this.mustOwnLifecycle(
-      await this.deps.assets.updateIfCurrent(
-        {
-          ...asset,
-          status: "REJECTED",
-          failureReason: reason,
-          updatedAt: this.deps.clock.now(),
-        },
-        asset.status,
-      ),
+  /**
+   * An upload's refusal: the status first, then its original deleted (Q17, ADR-0196), then the audit entry. A photo
+   * refused at `READY` for space (ADR-0201) names the two derivatives it wrote: they go once the status is written, or
+   * once a deletion that won instead is, as the `READY` write's lost race; its entry adds `code` `STORAGE_FULL`.
+   */
+  private async reject(
+    actorUserId: string,
+    asset: MediaAsset,
+    reason: string,
+    storageFullDerivatives?: readonly string[],
+  ): Promise<MediaAsset> {
+    const written = await this.deps.assets.updateIfCurrent(
+      {
+        ...asset,
+        status: "REJECTED",
+        failureReason: reason,
+        updatedAt: this.deps.clock.now(),
+      },
+      asset.status,
     );
+    const refusedForSpace = storageFullDerivatives !== undefined;
+    if (refusedForSpace) {
+      const won = written !== null;
+      await this.discardUnreferencedDerivatives(asset.organizationId, asset.id, storageFullDerivatives, won);
+    }
+    const updated = this.mustOwnLifecycle(written);
     const originalDeleted = await this.deleteOriginal(updated);
     await recordAudit(this.deps.identity, {
       organizationId: asset.organizationId,
@@ -780,7 +859,7 @@ export class AssetService {
       action: PropertyAuditAction.AssetRejected,
       resourceType: "media_asset",
       resourceId: asset.id,
-      metadata: { reason, originalDeleted },
+      metadata: refusedForSpace ? { reason, originalDeleted, code: STORAGE_FULL } : { reason, originalDeleted },
     });
     return updated;
   }

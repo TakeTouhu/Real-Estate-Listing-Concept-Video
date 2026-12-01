@@ -240,3 +240,62 @@ sequenceDiagram
 
 *The upload panel asks for each chosen file's link once the one before
 has answered; the `PUT`s and the checks may overlap.*
+
+## Amended in PT-3b2 — the completion admitted against the cap
+
+*Since PT-3b2 (ADR-0201), the completion rejects bytes larger than the
+declared size before its first write, admits a `FAILED` photo's first
+write under the organization's lock, and admits the `READY` write at
+the photo's final size, the photo's own row left out of the sum. A
+`PENDING_UPLOAD` photo's first write is not admitted again: it already
+counts. The admission at the link (PT-3b1) is unchanged.*
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Creator (browser)
+  participant W as complete route
+  participant AS as AssetService
+  participant DB as PostgreSQL
+  participant S as ObjectStorage
+  participant AL as AuditLog
+
+  U->>W: POST complete
+  W->>AS: completeUpload
+  AS->>AS: asset.upload; reach; plan, so cap
+  AS->>S: getObject(original)
+  alt declared and bytes > declared
+    AS->>DB: PENDING_UPLOAD or FAILED to REJECTED
+    AS->>S: delete original
+    AS->>AL: asset.rejected {reason, originalDeleted}
+    AS-->>U: 200 REJECTED, the reason
+  else a FAILED photo
+    AS->>DB: lock; usage + max(declared, bytes) > cap?
+    alt over the cap
+      DB-->>AS: STORAGE_FULL, nothing written
+      AS->>AL: asset.upload_refused {reason, propertyId, declaredSizeBytes}
+      AS-->>U: 422 STORAGE_FULL, row still FAILED
+    else fits
+      DB-->>AS: UPLOADED
+    end
+  else a PENDING_UPLOAD photo
+    AS->>DB: UPLOADED (already counted)
+  end
+  AS->>AS: size, type, scan, process
+  AS->>S: put normalized, put thumbnail
+  AS->>DB: BEGIN; organizations row FOR NO KEY UPDATE
+  AS->>DB: still PROCESSING? (no: lost race)
+  AS->>DB: usage without this photo's row
+  alt usage + original + normalized + thumbnail > cap
+    DB-->>AS: STORAGE_FULL, nothing written, COMMIT
+    AS->>DB: PROCESSING to REJECTED, no thumbnail key
+    AS->>S: delete normalized and thumbnail
+    AS->>S: delete original (a failure is logged, never a 500)
+    AS->>AL: asset.rejected {reason, originalDeleted, code}
+    AS-->>U: 200 REJECTED, the reason, no figure
+  else fits
+    DB-->>AS: READY, COMMIT
+    AS->>AL: asset.upload_completed, asset.ready
+    AS-->>U: 200 READY
+  end
+```

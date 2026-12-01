@@ -4522,3 +4522,22 @@ twenty members or tabs, or a client other than the panel.
 **Rolling back.** To PT-3a2's build: nothing to undo in the database,
 but uploads past the cap open again. Production is not to roll back
 past PT-3b1 (`TODO.md`).
+
+## PT-3b2 — The completion admitted against the storage cap
+
+**No migration** (ADR-0201); no setting, image or dependency changes.
+The admission at `READY` is the same `SELECT ... FOR NO KEY UPDATE` on
+the existing `organizations` row as PT-3b1's, the usage read with one
+photo's row left out by its id, and the existing conditional update,
+in one READ COMMITTED transaction. No "Safe with the previous build"
+line is due, since no migration is added.
+
+**What changes at deploy.** Every photo's completion takes its
+organization's lock at `READY`, and a `FAILED` photo's also at its
+first write, each for one usage read. The extra filter on the photo's
+id was not measured on PT-3a2's seed. No pool size or transaction limit
+is set.
+
+**Rolling back.** To PT-3b1's build: nothing to undo in the database,
+but completions can take usage past the cap again. Production is not to
+roll back past PT-3b2 (`TODO.md`).

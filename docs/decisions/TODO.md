@@ -2728,6 +2728,9 @@ into on 2026-11-17.
       *Amended in PT-3b1: add PT-3b1 once it merges. An earlier build
       issues upload links and retries a `FAILED` photo past the storage
       cap (ADR-0200, Risks). PT-3b2 is still to come.*
+      *Amended in PT-3b2: add PT-3b2 once it merges. An earlier build
+      completes photos past the storage cap, by a multiple of it
+      (ADR-0201, Risks).*
 
 ## Open in PT-2a — what the stored sizes leave open
 
@@ -2759,6 +2762,12 @@ into on 2026-11-17.
       audit filter `originalDeleted: false` alone misses a refusal that a
       crash stopped after its status write and before the delete, which
       leaves no audit entry and no log line (ADR-0196 Decision 3).
+      *Amended in PT-3b2: a photo refused at `READY` for space
+      (ADR-0201) may leave its normalized copy or thumbnail the same
+      way, logged as `DERIVATIVE_NOT_DELETED` with the asset's id. No
+      row names those keys; they follow from the id and the variant,
+      so the same command is to look for them under each `REJECTED`
+      row with no thumbnail key.*
 - [ ] **A `FAILED` photo's original stays, not counted** (Q7), until
       Owner call 2(b) is answered. One photo's retries overwrite its own
       `original.bin`, while each new `FAILED` photo adds one of up to
@@ -2873,12 +2882,18 @@ into on 2026-11-17.
 
 ## Open in PT-3b1 — what the locked admission leaves open
 
-- [ ] **Admit the rest of the upload under the lock** (PT-3b2):
+- [x] **Admit the rest of the upload under the lock** (PT-3b2):
       completing a `FAILED` photo, by the larger of its declared size
       and its bytes (CTO call C7); the photo's final size at `READY`
       (the CTO's decision 3); and the completion's backstop for an
       original larger than declared (CTO call C6). Until then each can
       take usage past the cap (ADR-0200, Not decided here).
+      *Amended in PT-3b2: done (ADR-0201). The backstop runs before the
+      first write; a `FAILED` completion is admitted by its declared
+      size, or its bytes where it has none; the `READY` write is
+      admitted at the final size with the photo's own row left out of
+      the sum by its id, and a photo past the cap is `REJECTED` with no
+      thumbnail key, its files deleted.*
 - [ ] **The Property's 20 places are still counted outside the lock**
       (ADR-0165): two links raced at 19 photos can both pass. The plan
       left closing it optional; PT-3b1 does not.
@@ -2896,6 +2911,27 @@ into on 2026-11-17.
       can narrow it down (inferred; ADR-0200 Decision 4). The owner
       says whether Q10 is meant to prevent that; nothing changes until
       then.
+
+## Open in PT-3b2 — what the completion's admission leaves open
+
+- [ ] **The usage read's added filter is not measured.** The `READY`
+      admission leaves the photo's own row out by its id (ADR-0201
+      Decision 3). Its cost on PT-3a2's large organization, and the
+      wait of many completions at once now that each takes the lock,
+      were not measured; with no photo left out the statement is
+      unchanged, byte for byte. Any bound on the wait stays the
+      owner's ("Open in PT-3a2").
+- [ ] **The panel's Retry after a refused `FAILED` completion** asks
+      for a new link and sends the kept file again, rather than
+      checking the stored bytes again (ADR-0201, Not decided here).
+      Either works; a change is a panel PR of its own.
+- [x] **Who reads a photo's refusal for space.** Its reason, "The
+      processed photo would take the organization past its storage
+      limit, so it was not kept.", is the photo's `failureReason`, shown
+      on the Property page to every member with `property.view` there
+      (`VIEWER` by default; `BILLING` only if granted it), wider than
+      C14's Full-notice audience. No figure is in it. The CTO kept it
+      as is when PT-3b2 merged (ADR-0201, Consequences).
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -3459,6 +3495,10 @@ them is **built**. Each item below records the settled decision and what remains
       organization's lock. Completing a `FAILED` photo and the
       admission at `READY` are PT-3b2's; the video start's block is
       PT-4's.*
+      *Amended in PT-3b2 (ADR-0201): a `FAILED` photo's completion and
+      the `READY` write are admitted under the same lock, the latter at
+      the photo's final size; photos no longer take usage past the cap.
+      The video start's block (PT-4) and the notices (PT-5c) remain.*
 - [ ] **Produce and store a durable overlay-free Clean Master** at final
       composition (ADR-0052 Decision 17) and produce every customer deliverable
       from it by applying the disclosure/logo layer. Retain and delete it with

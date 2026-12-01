@@ -11,7 +11,7 @@ import type {
   PropertyRepository,
   Reach,
 } from "@app/domain";
-import { admitsUpload, STORAGE_FULL } from "@app/domain";
+import { admitsUpload, countedPhotoBytes, STORAGE_FULL } from "@app/domain";
 import { auditLogData } from "./audit-log-data";
 import { createStorageUsageReader } from "./storage-usage-reader";
 
@@ -123,6 +123,7 @@ function withinCap<T>(
   capBytes: number,
   write: (assets: MediaAssetRepository) => Promise<T>,
   race?: { stillCurrent: (tx: Prisma.TransactionClient) => Promise<boolean>; lost: T },
+  excludingAssetId?: string,
 ): Promise<T | typeof STORAGE_FULL> {
   return prisma.$transaction(
     async (tx) => {
@@ -130,13 +131,22 @@ function withinCap<T>(
       // A row another admission moved on while this one waited is a lost race, answered before the sum: that
       // admission's bytes are in the sum now, and would otherwise refuse this one as full.
       if (race && !(await race.stillCurrent(tx))) return race.lost;
-      const usage = await createStorageUsageReader(tx).usageOf(organizationId);
+      // At `READY`, the photo's own row is left out by its id (ADR-0201): it is admitted at its final size instead.
+      const usage = await createStorageUsageReader(tx).usageOf(organizationId, excludingAssetId);
       if (!admitsUpload(usage, admittedBytes, capBytes)) return STORAGE_FULL;
       // The repository's own write on the transaction's client, as the review transaction builds it.
       return write(createPrismaPropertyRepositories(tx as unknown as PrismaClient).assets);
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
   );
+}
+
+/** Whether the photo's row is still at `status`, its deletion not requested: read under the lock (ADR-0200). */
+function stillAt(asset: MediaAsset, status: MediaAsset["status"]) {
+  return async (tx: Prisma.TransactionClient): Promise<boolean> =>
+    (await tx.mediaAsset.count({
+      where: { id: asset.id, organizationId: asset.organizationId, status, deletionRequestedAt: null },
+    })) === 1;
 }
 
 /**
@@ -290,18 +300,18 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
         admittedBytes,
         capBytes,
         (scoped) => scoped.updateIfCurrent(asset, expectedStatus),
-        {
-          stillCurrent: async (tx) =>
-            (await tx.mediaAsset.count({
-              where: {
-                id: asset.id,
-                organizationId: asset.organizationId,
-                status: expectedStatus,
-                deletionRequestedAt: null,
-              },
-            })) === 1,
-          lost: null,
-        },
+        { stillCurrent: stillAt(asset, expectedStatus), lost: null },
+      );
+    },
+    readyWithinCap(ready, capBytes) {
+      return withinCap<MediaAsset | null>(
+        prisma,
+        ready.organizationId,
+        countedPhotoBytes(ready, "ACTIVE"),
+        capBytes,
+        (scoped) => scoped.updateIfCurrent(ready, "PROCESSING"),
+        { stillCurrent: stillAt(ready, "PROCESSING"), lost: null },
+        ready.id,
       );
     },
     async findById(organizationId, id) {
