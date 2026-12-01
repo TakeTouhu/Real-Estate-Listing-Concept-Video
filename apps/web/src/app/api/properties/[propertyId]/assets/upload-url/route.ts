@@ -37,7 +37,7 @@ export async function POST(
     typeof body.organizationId !== "string" ||
     typeof body.filename !== "string" ||
     typeof body.sizeBytes !== "number" ||
-    !Number.isFinite(body.sizeBytes) ||
+    !Number.isSafeInteger(body.sizeBytes) ||
     body.sizeBytes <= 0
   ) {
     return appErrorToResponse(

@@ -69,6 +69,12 @@ export const NO_PLAN_UPLOAD_MESSAGE =
 export const UPLOAD_URL_TTL_SECONDS = 600;
 export const DOWNLOAD_URL_TTL_SECONDS = 300;
 
+/**
+ * A size as a photo's row keeps it: above 0, or NULL, which its CHECK allows (ADR-0195). Only an empty object,
+ * which the storage `PUT` refuses, has no size; NULL stands for its 0 bytes.
+ */
+const storedSize = (bytes: number): number | null => (bytes > 0 ? bytes : null);
+
 /** Statuses that occupy a slot against the per-property file-count limit. */
 const ACTIVE_STATUSES = new Set<MediaAsset["status"]>([
   "PENDING_UPLOAD",
@@ -105,6 +111,10 @@ export class AssetService {
       resourceType: "property",
       resourceId: input.propertyId,
     });
+    // A safe positive integer (CTO call C13): it is stored, and a later milestone counts it (ADR-0195).
+    if (!Number.isSafeInteger(input.declaredSizeBytes) || input.declaredSizeBytes <= 0) {
+      throw new AppError("VALIDATION_FAILED", "The file's size must be a whole number of bytes above 0");
+    }
     if (input.declaredSizeBytes > this.limits.maxFileSizeBytes) {
       throw new AppError(
         "VALIDATION_FAILED",
@@ -129,6 +139,9 @@ export class AssetService {
       originalFilename: sanitizeFilename(input.originalFilename),
       mimeType: null,
       sizeBytes: null,
+      declaredSizeBytes: input.declaredSizeBytes,
+      originalSizeBytes: null,
+      thumbnailSizeBytes: null,
       width: null,
       height: null,
       sha256: null,
@@ -183,7 +196,13 @@ export class AssetService {
     const now = this.deps.clock.now();
     let current: MediaAsset = this.mustOwnLifecycle(
       await this.deps.assets.updateIfCurrent(
-        { ...asset, status: "UPLOADED", sizeBytes: data.byteLength, updatedAt: now },
+        {
+          ...asset,
+          status: "UPLOADED",
+          sizeBytes: data.byteLength,
+          originalSizeBytes: storedSize(data.byteLength),
+          updatedAt: now,
+        },
         asset.status,
       ),
     );
@@ -296,6 +315,7 @@ export class AssetService {
         thumbnailKey,
         mimeType: processed.normalizedMimeType,
         sizeBytes: processed.normalized.byteLength,
+        thumbnailSizeBytes: storedSize(processed.thumbnail.byteLength),
         width: processed.width,
         height: processed.height,
         sha256,

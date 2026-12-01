@@ -15,8 +15,8 @@ import {
 } from "./rules";
 
 /**
- * ADR-0193's rules for migrations after `00000000000035`, as `rules.ts` holds them. The synthetic cases are what
- * bite today: the real set has nothing after 35, so its own test passes on no judged migration until one is added.
+ * ADR-0193's rules for migrations after `00000000000035`, as `rules.ts` holds them. The synthetic cases show each
+ * rule biting; the real set's own test judges every migration from 36 on (PT-2a's is the first).
  */
 const REPO = join(__dirname, "..", "..");
 const MIGRATIONS = join(REPO, "packages", "database", "prisma", "migrations");
@@ -223,7 +223,8 @@ describe("a set of migrations", () => {
     ]);
   });
 
-  it("passes the repository's own migrations and notes (nothing is after 35 today, so this judges none yet)", () => {
+  it("passes the repository's own migrations and notes, judging migration 36 on (PT-2a's is the first)", () => {
+    expect(judgedNames(realNames())).toContain("00000000000036_media_asset_byte_facts");
     expect(checkMigrations(realNames().map(real), NOTES)).toEqual([]);
   });
 });

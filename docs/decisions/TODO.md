@@ -2703,6 +2703,21 @@ into on 2026-11-17.
       lets an organization with no plan upload), and PT-2c, PT-3b1 and
       PT-3b2 when they merge.
 
+## Open in PT-2a — what the stored sizes leave open
+
+- [ ] **A photo the previous build handles during a rollout misses
+      sizes.** One whose link that build signed has no declared size, so
+      once PT-3a counts it counts nothing while in progress. One that
+      build completes to `READY`, whichever build signed its link,
+      keeps NULL original and thumbnail sizes for good: it counts its
+      normalized size only, an undercount like Q12's (ADR-0195
+      Decision 3). One that build leaves `FAILED` gets both sizes if
+      the new build completes it again; until then it counts as a
+      `FAILED` row does, which PT-3a decides. There is no
+      production data yet, so this matters only if a rollout of PT-2a
+      overlaps open uploads; PT-10's release procedure and G2's rollout
+      are to say how they handle both cases.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
@@ -3236,6 +3251,10 @@ them is **built**. Each item below records the settled decision and what remains
       (ADR-0053), is required before production uploads open (a launch
       gate); the CTO said it goes into part 2's plan. Not built in part
       1.*
+      *Amended in PT-2a (ADR-0195, migration 36): each photo now keeps
+      its declared size, its original's size and its thumbnail's size;
+      rows from before keep NULL (Q12). Nothing counts them yet: the
+      caps, the usage read and the thresholds are PT-3a to PT-5c's.*
 - [ ] **Produce and store a durable overlay-free Clean Master** at final
       composition (ADR-0052 Decision 17) and produce every customer deliverable
       from it by applying the disclosure/logo layer. Retain and delete it with

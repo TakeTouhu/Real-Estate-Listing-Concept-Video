@@ -1865,6 +1865,14 @@ PT-2a to PT-5c; the gates are complete in code only when all have
 merged. Run locally on PostgreSQL 16: the database suite and this
 browser test, with the machine's Chrome for Testing 153 in place of
 Playwright's Chromium.*
+*Amended in PT-2a — the sizes a photo keeps (ADR-0195, migration 36,
+`00000000000036_media_asset_byte_facts`; `docs/api-changes-pt-2a.md`).
+A photo's row keeps the size its link was asked for, written once, the
+uploaded original's size and the thumbnail's, beside `sizeBytes`, whose
+meaning is unchanged. The link refuses a size that is not a safe
+positive integer. Rows from before keep NULL (Q12). Nothing counts the
+sizes yet: PT-3a does. Migration 36 is the first that ADR-0193's rules
+judge. Run locally on PostgreSQL 16: the database suite.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

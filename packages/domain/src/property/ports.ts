@@ -112,6 +112,8 @@ export interface MediaAssetRepository {
    *
    * `deletionRequestedAt` is **not** in the written columns at all, so a stale
    * `null` on the passed entity is not merely rejected — it is unwritable.
+   * Nor is `declaredSizeBytes`: it is written once, by {@link create}
+   * (ADR-0195).
    *
    * This is **not** the deletion API. It cannot legitimately be used to reach
    * `DELETION_PENDING` or `DELETED`; {@link requestDeletion} owns that.

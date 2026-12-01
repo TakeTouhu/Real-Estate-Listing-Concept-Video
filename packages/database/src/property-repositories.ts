@@ -87,6 +87,9 @@ function toAsset(r: DbMediaAsset): MediaAsset {
     originalFilename: r.originalFilename,
     mimeType: r.mimeType,
     sizeBytes: r.sizeBytes,
+    declaredSizeBytes: r.declaredSizeBytes,
+    originalSizeBytes: r.originalSizeBytes,
+    thumbnailSizeBytes: r.thumbnailSizeBytes,
     width: r.width,
     height: r.height,
     sha256: r.sha256,
@@ -223,6 +226,9 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
             originalFilename: input.originalFilename,
             mimeType: input.mimeType,
             sizeBytes: input.sizeBytes,
+            declaredSizeBytes: input.declaredSizeBytes,
+            originalSizeBytes: input.originalSizeBytes,
+            thumbnailSizeBytes: input.thumbnailSizeBytes,
             width: input.width,
             height: input.height,
             sha256: input.sha256,
@@ -264,7 +270,8 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
       // `deletionRequestedAt` is absent from `data` deliberately. The predicate
       // rejects a stale writer, and the omission means that even a future edit
       // that weakened the predicate could not clear deletion intent by
-      // accident.
+      // accident. `declaredSizeBytes` is absent too: it is written once, when
+      // the row is made (ADR-0195).
       //
       // `P2025` is Prisma's "no record matched" — the ordinary lost-race
       // outcome here, not an error. Anything else is a real failure and
@@ -282,6 +289,8 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
               storageKey: asset.storageKey,
               mimeType: asset.mimeType,
               sizeBytes: asset.sizeBytes,
+              originalSizeBytes: asset.originalSizeBytes,
+              thumbnailSizeBytes: asset.thumbnailSizeBytes,
               width: asset.width,
               height: asset.height,
               sha256: asset.sha256,

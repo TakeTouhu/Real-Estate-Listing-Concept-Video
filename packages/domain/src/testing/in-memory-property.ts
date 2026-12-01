@@ -125,6 +125,19 @@ function definedOnly(change: PropertyDetailsChange): PropertyDetailsChange {
   return Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined));
 }
 
+/**
+ * Mirrors migration 36's three CHECKs (ADR-0195): a stored size is NULL or
+ * above 0. PostgreSQL refuses such a write, so the fake rejects it unstored.
+ */
+function sizeCheckViolation(
+  asset: Pick<MediaAsset, "declaredSizeBytes" | "originalSizeBytes" | "thumbnailSizeBytes">,
+): Error | null {
+  const sizes = [asset.declaredSizeBytes, asset.originalSizeBytes, asset.thumbnailSizeBytes];
+  return sizes.some((size) => size !== null && !(size > 0))
+    ? new Error("media_assets size check violated: a stored size must be above 0")
+    : null;
+}
+
 export class InMemoryMediaAssetRepository implements MediaAssetRepository {
   private readonly byId = new Map<string, MediaAsset>();
   constructor(private readonly clock: Clock) {}
@@ -141,6 +154,8 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
   }
 
   create(input: Omit<MediaAsset, "createdAt" | "updatedAt">): Promise<MediaAsset> {
+    const violation = sizeCheckViolation(input);
+    if (violation) return Promise.reject(violation);
     const now = this.clock.now();
     const asset: MediaAsset = { ...input, createdAt: now, updatedAt: now };
     this.byId.set(asset.id, asset);
@@ -166,7 +181,8 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
    * The durable row decides — not the caller's snapshot. `deletionRequestedAt`
    * is carried over from the stored row rather than the argument, which is the
    * in-memory equivalent of leaving that column out of the SQL `data`: a stale
-   * caller cannot clear deletion intent even by passing `null`.
+   * caller cannot clear deletion intent even by passing `null`. The declared
+   * size is carried over the same way: it is written once (ADR-0195).
    */
   updateIfCurrent(asset: MediaAsset, expectedStatus: MediaAssetStatus): Promise<MediaAsset | null> {
     const current = this.byId.get(asset.id);
@@ -178,8 +194,11 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
     const updated: MediaAsset = {
       ...asset,
       deletionRequestedAt: current.deletionRequestedAt,
+      declaredSizeBytes: current.declaredSizeBytes,
       updatedAt: this.clock.now(),
     };
+    const violation = sizeCheckViolation(updated);
+    if (violation) return Promise.reject(violation);
     this.byId.set(updated.id, updated);
     return Promise.resolve(updated);
   }
