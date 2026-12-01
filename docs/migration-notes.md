@@ -4541,3 +4541,18 @@ is set.
 **Rolling back.** To PT-3b1's build: nothing to undo in the database,
 but completions can take usage past the cap again. Production is not to
 roll back past PT-3b2 (`TODO.md`).
+
+## PT-3c — A member deletes a photo or a Property
+
+**No migration** (ADR-0202); no setting, image or dependency changes.
+The two routes write through the existing conditional updates:
+`media_assets` to `DELETION_PENDING` with `deletionRequestedAt`, and
+`properties` to `DELETED`. No "Safe with the previous build" line is
+due, since no migration is added.
+
+**What changes at deploy.** Members can mark photos and Properties
+deleted. Nothing is physically deleted; every row and object stays.
+
+**Rolling back.** To PT-3b2's build: nothing to undo in the database.
+Rows marked deleted stay deleted and uncounted, with no route to
+delete more, so an organization at 100% cannot free space again.

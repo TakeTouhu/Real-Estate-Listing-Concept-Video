@@ -6,6 +6,8 @@ import {
   createGenerationStartRepository,
   createJobLaunchRepository,
   createLaunchedJobEndingRepository,
+  createPrismaIdentityRepositories,
+  createPrismaPropertyRepositories,
   createPrismaStoryboardRepositories,
   createSceneGenerationAttemptRepository,
   createUnitEntitlementRepository,
@@ -16,6 +18,7 @@ import {
   JobLaunchPlanner,
   JobLaunchRunner,
   PRESERVATION_RULES,
+  PropertyService,
   SYSTEM_NEGATIVE_CONSTRAINTS,
   epochMillisFromDate,
   renderPrompt,
@@ -27,6 +30,7 @@ import {
   type LaunchJobInput,
   type StoryboardScene,
 } from "@app/domain";
+import { fakePasswordHasher, fakeTokenService, TestClock } from "@app/domain/testing";
 import { createFakeRouteKit } from "@app/video-providers";
 // Not published by the package: a test stands in for another writer admitting under a request's lock.
 import { admitAttemptWithin } from "../../packages/database/src/orchestration-repositories";
@@ -47,7 +51,9 @@ import { ctx } from "./orchestration-fixture";
  * its Units come back in one commit, behind the cost-admission lock, while one
  * that may yet launch, or may have reached the provider, is left as it is; and
  * that a deleted Property's launched job not yet being assembled ends the same
- * way (GS-7d-3a, ADR-0102), freeing its place for the next.
+ * way (GS-7d-3a, ADR-0102), freeing its place for the next. A member's
+ * deletion of the Property through its service returns the Unit once (PT-3c,
+ * ADR-0202).
  *
  * Organization A is on Standard (one place), B on Premium (three), and C has
  * no subscription. Every video is 720p, so Normal.
@@ -59,6 +65,8 @@ const ORG_B = "org_itest_launch_b";
 const ORG_C = "org_itest_launch_c";
 const ORGS = [ORG_A, ORG_B, ORG_C];
 const USER = "usr_itest_launch";
+/** A member of A who deletes a Property through the Property service (PT-3c). */
+const OWNER = "usr_itest_launch_owner";
 const FINGERPRINT = "sha256:launch";
 
 const NOVEMBER = { startsAt: new Date("2026-11-01T00:00:00.000Z"), endsAt: new Date("2026-12-01T00:00:00.000Z") };
@@ -368,6 +376,7 @@ async function cleanup(): Promise<void> {
   await prisma.property.deleteMany({ where: { organizationId: { in: ORGS } } });
   await prisma.auditLog.deleteMany({ where: { organizationId: { in: ORGS } } });
   await prisma.organization.deleteMany({ where: { id: { in: ORGS } } });
+  await prisma.user.deleteMany({ where: { id: OWNER } });
 }
 
 beforeEach(async () => {
@@ -971,6 +980,40 @@ describe.skipIf(!HAS_DB)("a job that can never launch", () => {
     expect(closed.flatMap((scene) => [scene.state, ...scene.requests.map((r) => r.state)])).toEqual(
       Array(4).fill("CANCELLED"),
     );
+  });
+
+  it("returns the Unit once when a member deletes the Property, asked twice, the runner run twice", async () => {
+    await prisma.user.create({ data: { id: OWNER, email: `${OWNER}@example.com`, name: OWNER } });
+    await prisma.membership.create({ data: { organizationId: ORG_A, userId: OWNER, role: "OWNER" } });
+    const clock = new TestClock();
+    const identity = {
+      repos: createPrismaIdentityRepositories(prisma),
+      clock,
+      ids: { generate: (prefix: string) => `${prefix}_itest_launch_${++seq}` },
+      passwords: fakePasswordHasher,
+      tokens: fakeTokenService(),
+    };
+    const repos = createPrismaPropertyRepositories(prisma);
+    const service = new PropertyService({ identity, ...repos, clock, ids: identity.ids });
+    const unspent = await entitlements.balance(ORG_A, PERIOD);
+    const job = await startJob(ORG_A, 1, SECOND);
+
+    await service.remove(OWNER, ORG_A, SECOND.property);
+    await expect(service.remove(OWNER, ORG_A, SECOND.property)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect((await prisma.mediaAsset.findUniqueOrThrow({ where: { id: SECOND.asset } })).status).toBe(
+      "DELETION_PENDING",
+    );
+    expect((await runner().runOnce(10)).outcomes).toEqual([
+      { organizationId: ORG_A, generationJobId: job, outcome: { kind: "ENDED", cause: "PROPERTY_DELETED" } },
+    ]);
+    expect((await runner().runOnce(10)).outcomes).toEqual([]);
+
+    const reservation = await prisma.generationReservation.findUniqueOrThrow({ where: { generationJobId: job } });
+    expect([await jobState(job), reservation.state]).toEqual(["FAILED_TERMINAL", "RELEASED"]);
+    expect(await entitlements.balance(ORG_A, PERIOD)).toEqual(unspent);
+    const released = { aggregateId: reservation.id, toState: "RELEASED" };
+    expect(await prisma.generationTransitionEvent.count({ where: released })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { organizationId: ORG_A, action: "property.deleted" } })).toBe(1);
   });
 
   it.each([

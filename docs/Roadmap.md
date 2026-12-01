@@ -1945,6 +1945,17 @@ admitted at the photo's final size, its own row left out of the sum; a
 photo past the cap becomes `REJECTED` with no thumbnail key, its files
 deleted, audited as `asset.rejected`. Photos no longer take usage past
 the cap. Run locally on PostgreSQL 16: the database suite.*
+*Amended in PT-3c — a member deletes a photo or a Property (ADR-0202,
+no migration; `docs/api-changes-pt-3c.md`). Two routes,
+`POST /api/assets/{id}/delete` and `POST /api/properties/{id}/delete`,
+behind the origin check, with no rate limit (CTO call C19), expose the
+existing domain deletions unchanged: `asset.delete` or
+`property.delete`, Property-rooted reach, audited. The Property page
+offers each photo, in any status, and the Property, behind a confirm
+step and the permission. Deleted content stops counting; a deleted
+Property's waiting video returns its Unit once. Four departures from
+ADR-0052 Decision 17 wait on Owner call 1. Run locally on PostgreSQL
+16: the database suite and the browser tests that upload or assign.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

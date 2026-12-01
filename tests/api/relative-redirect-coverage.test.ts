@@ -116,8 +116,8 @@ describe("relative redirects' coverage", () => {
   const files = sources();
   const routes = files.filter(isRoute);
 
-  it("reads every route file of the web app: 51 today", () => {
-    expect(routes).toHaveLength(51);
+  it("reads every route file of the web app: 53 today", () => {
+    expect(routes).toHaveLength(53);
   });
 
   it("finds no redirect outside the helper, and nothing built on a request's address", () => {
@@ -140,7 +140,7 @@ describe("relative redirects' coverage", () => {
 
   it("finds the redirects in the route files that send them through the helper", () => {
     const helped = routes.filter((path) => /\bfrom "@\/lib\/redirect"/.test(readFileSync(join(WEB, path), "utf8")));
-    expect(helped).toHaveLength(30);
+    expect(helped).toHaveLength(32);
   });
 
   it("finds the storage adapter's signed link sent from the download route alone", () => {

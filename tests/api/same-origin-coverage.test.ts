@@ -70,9 +70,9 @@ function checksFirst({ body }: Handler): boolean {
 describe("the origin check's coverage", () => {
   const handlers = mutatingHandlers();
 
-  it("reads every mutating handler: 46 today, one per route file", () => {
-    expect(handlers).toHaveLength(46);
-    expect(new Set(handlers.map(({ key }) => key)).size).toBe(46);
+  it("reads every mutating handler: 48 today, one per route file", () => {
+    expect(handlers).toHaveLength(48);
+    expect(new Set(handlers.map(({ key }) => key)).size).toBe(48);
   });
 
   it("finds the check first in every handler but the listed ones, and in none of those", () => {
