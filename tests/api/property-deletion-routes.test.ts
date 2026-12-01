@@ -41,7 +41,7 @@ vi.mock("@/lib/property", () => ({ getPropertyServices: () => services.value }))
 
 const { POST: deletePhotoRoute } = await import("@/app/api/assets/[assetId]/delete/route");
 const { POST: deletePropertyRoute } = await import("@/app/api/properties/[propertyId]/delete/route");
-const { deletePhoto } = await import("@/lib/property-deletion");
+const { deletePhoto, deleteProperty, deletionLanding } = await import("@/lib/property-deletion");
 
 const objects = new Map<string, Uint8Array>();
 const storage: ObjectStorage = {
@@ -149,6 +149,9 @@ beforeEach(async () => {
   elsewhere = { ...(await seed(outsider, organization.id, {})), orgId: organization.id };
   vi.spyOn(console, "log").mockImplementation(() => undefined);
 });
+
+/** The two services the routes call, to see whether a route asked them at all. */
+const wired = () => services.value as { assets: AssetService; properties: PropertyService };
 
 const as = (role: Role) => {
   currentUser.value = { user: { id: ids[role] } };
@@ -259,6 +262,21 @@ describe("POST /api/assets/{id}/delete", () => {
     expect(audited("asset.deletion_requested")).toEqual([]);
   });
 
+  it("asks no service for an id longer than 64 characters", async () => {
+    as("OWNER");
+    const asked = vi.spyOn(wired().assets, "requestDeletion");
+    expect(landing(await photoPost("x".repeat(65)))).toBe(`/properties/${near.id}?error=photo-gone`);
+    expect(landing(await photoPost(near.ready, "x".repeat(65)))).toBe(`/properties/${near.id}?error=photo-gone`);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("lands a deletion that succeeded on the dashboard, with no error, when the form names no usable Property", () => {
+    for (const propertyId of ["", "x".repeat(65)]) {
+      expect(deletionLanding(propertyId, { notice: "photo-deleted" })).toBe("/");
+      expect(deletionLanding(propertyId, { error: "photo-gone" })).toBe(GONE);
+    }
+  });
+
   it.each([
     ["no origin", { host: "t" }],
     ["another site", { host: "t", origin: "https://evil.example.net" }],
@@ -341,12 +359,26 @@ describe("POST /api/properties/{id}/delete", () => {
     expect(await propertyStatus(near.id)).toBe("ACTIVE");
   });
 
+  it("asks no service for an id longer than 64 characters", async () => {
+    as("OWNER");
+    const asked = vi.spyOn(wired().properties, "remove");
+    expect(landing(await propertyPost("x".repeat(65)))).toBe(GONE);
+    expect(landing(await propertyPost(near.id, "x".repeat(65)))).toBe(GONE);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
   it("sends a signed-out visitor to sign in, and logs a failure by its code alone", async () => {
     currentUser.value = null;
     expect(landing(await propertyPost(near.id))).toBe("/login");
     as("OWNER");
-    vi.spyOn(propertyRepo, "markDeleted").mockRejectedValue(new AppError("INTERNAL_ERROR", "Lost"));
+    vi.spyOn(propertyRepo, "markDeleted").mockRejectedValue(new AppError("INTERNAL_ERROR", "Lost owner@example.com"));
     expect(landing(await propertyPost(near.id))).toBe(`/properties/${near.id}?error=delete-property-failed`);
     expect(await propertyStatus(near.id)).toBe("ACTIVE");
+    const logged: unknown[] = [];
+    const outcome = await deleteProperty(ids.OWNER, orgId, near.id, {
+      error: (message, fields) => logged.push({ message, fields }),
+    });
+    expect(outcome).toEqual({ error: "delete-property-failed" });
+    expect(logged).toEqual([{ message: "A Property could not be deleted", fields: { code: "INTERNAL_ERROR" } }]);
   });
 });

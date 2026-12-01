@@ -47,10 +47,13 @@ export type PropertyDeletionOutcome = "property-deleted" | "property-gone" | { r
 /**
  * Where a deletion lands: the Property page with its code; the dashboard once
  * the Property is deleted, or with the sentence the Property page itself
- * redirects with when it finds no Property.
+ * redirects with when it finds no Property. A photo's deletion whose form names
+ * no usable Property lands on the dashboard with no sentence when it succeeded,
+ * so a deletion that happened is never reported as an error.
  */
 export function deletionLanding(propertyId: string, outcome: DeletionOutcome | PropertyDeletionOutcome): string {
   if (outcome === "property-deleted") return pathWithQuery("/", { deleted: "property" });
+  if (outcome !== "property-gone" && "notice" in outcome && !isId(propertyId)) return "/";
   if (outcome === "property-gone" || !isId(propertyId)) return pathWithQuery("/", { error: "Property not found" });
   const path = `/properties/${encodeURIComponent(propertyId)}`;
   return pathWithQuery(path, "notice" in outcome ? { notice: outcome.notice } : { error: outcome.error });

@@ -1334,8 +1334,9 @@ cross-reference to *Business rules to confirm* is stale; that item is closed.
       *Amended in PT-3c: a route now deletes a Property (ADR-0202); the
       three writes are still separate. Usage already leaves photos under
       a `DELETED` Property out (CTO call C8), so what a failure leaves is
-      unmarked photo rows or a missing `property.deleted` entry. The
-      CTO's proposal: one transaction, in a milestone of its own.*
+      unmarked photo rows or a missing `property.deleted` entry. PT-3c
+      proposes one transaction, in a milestone of its own, for the CTO
+      to decide; it is not decided.*
 
 ## Found in GS-9a — a `Date` parameter in raw SQL depends on the session's time zone
 
@@ -2737,9 +2738,9 @@ into on 2026-11-17.
       *Amended in PT-3b2: add PT-3b2 once it merges. An earlier build
       completes photos past the storage cap, by a multiple of it
       (ADR-0201, Risks).*
-      *Amended in PT-3c: add PT-3c once it merges. An earlier build has
-      no customer deletion, so an organization at 100% cannot free space
-      (ADR-0202, Risks).*
+      *Amended in PT-3c: PT-3c proposes adding PT-3c once it merges,
+      for the CTO to confirm. An earlier build has no customer deletion,
+      so an organization at 100% cannot free space (ADR-0202, Risks).*
 
 ## Open in PT-2a — what the stored sizes leave open
 
@@ -2946,10 +2947,11 @@ into on 2026-11-17.
 
 - [ ] **Owner call 1: launch deletion with four departures from
       ADR-0052 Decision 17** (ADR-0202): no customer restore; a deleted
-      Property neither previewed nor downloaded; deleted bytes kept,
-      uncounted, beyond 30 days; a video freed only with its Property.
-      The CTO proposes to accept all four for launch. Needed before G3;
-      a no makes the trash lifecycle a launch gate.
+      Property neither previewed nor downloaded from its pages (the
+      download route still signs a link to its delivered video); deleted
+      bytes kept, uncounted, beyond 30 days; a video freed only with its
+      Property. The CTO proposes to accept all four for launch. Needed
+      before G3; a no makes the trash lifecycle a launch gate.
 - [ ] **The restore's quota position** (K5): when the 30-day restore is
       built, it either refuses at 100% or admits under the
       organization's lock, as an upload is. The owner decides which
@@ -2959,6 +2961,21 @@ into on 2026-11-17.
 - [ ] **"Delete photos to free space."** The `STORAGE_FULL` refusal
       keeps its PT-3b1 text (ADR-0200 left the sentence until deletion
       existed). Whether to add it is decided with PT-5c's notices.
+- [ ] **A photo under a deleted Property is still deleted again.** A
+      direct `POST /api/assets/{id}/delete` for one answers
+      `photo-deleted` and writes another `asset.deletion_requested`
+      entry, since `requireReachableAsset` does not read the Property's
+      status; the Property's route answers a deleted Property as not
+      found. Whether such a photo answers as gone is undecided; the
+      domain rule is unchanged (ADR-0202, Not decided here).
+- [ ] **A cold-server flake in `assign-a-property.spec.ts`.** In PT-3c's
+      local runs and its review, the spec failed once on a cold
+      development server, at "Save assignment" in one run and at "The
+      group was created." in another, after a full reload, and passed
+      on rerun. Later runs, each on a fresh server, passed 6 of 6 on
+      `main` and 3 of 3 on PT-3c. Likely a development-server flake
+      that predates PT-3c, though not shown on `main`. If CI shows it,
+      investigate there; retries stay 0.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -4094,6 +4111,10 @@ them is **built**. Each item below records the settled decision and what remains
       commit checks it again under its lock, so a deletion saving at the same
       moment is not missed. Reading, composing and single-scene admission are
       unchanged.*
+      *Amended in PT-3c: customers can now delete a Property
+      (ADR-0202), so this is reachable by them. The pages answer a
+      deleted Property as not found, but the download route still signs
+      a link to its delivered video, uncounted (`download.test.ts`).*
 - [x] **Build authenticator-app MFA and recovery codes** (ADR-0052 Decision 18,
       ADR-0065), in four pull requests approved on 2026-10-15. *MFA-1 built the
       foundation: migration 25, TOTP, the sealed secret, recovery codes, who

@@ -24,14 +24,15 @@ Both are form posts from the Property page, as a group's deletion is.
 - **Reach.** Property-rooted (ADR-0052 Decision 10): `OWNER` and
   `ADMIN` the organization, a `MANAGER` its groups' Properties, a
   `CREATOR` those it is responsible for. `VIEWER` and `BILLING` hold
-  neither permission.
-- **Ids.** An id over 64 characters is answered as gone before the
-  service is asked, so it never reaches the audit log.
+  neither permission by template; a grant can give them one.
+- **Ids.** An id over 64 characters is answered as gone before any
+  service is asked.
 
 ## Answers (all `303`, a path on this site)
 
 Photo, landing on `/properties/{propertyId}` (`propertyId` from the
-form; `/?error=Property+not+found` when it is missing or too long):
+form; when it is missing or too long, `/` for a deletion and
+`/?error=Property+not+found` for an error):
 
 - `?notice=photo-deleted`: the photo is `DELETION_PENDING`, in any
   status it was in (CTO call C18). Asking again answers the same and is
@@ -50,7 +51,7 @@ Property:
   their Units through ADR-0099 to ADR-0103.
 - `/?error=Property+not+found`: already deleted, missing, out of reach
   or another organization's, as the Property page answers it; no audit
-  entry.
+  entry. A second submission of the same form lands here too.
 - `/properties/{propertyId}?error=may-not-delete-property`: no
   `property.delete`, or no membership in the named organization.
 - `/properties/{propertyId}?error=delete-property-failed`: anything
@@ -68,6 +69,8 @@ Property:
 
 The usage read, which already leaves deleted content out (ADR-0198);
 every other route; the upload panel; the `STORAGE_FULL` message.
+`POST /api/video-projects/{id}/download` still signs a link to a
+deleted Property's delivered video, as before (ADR-0202, Departure 2).
 
 ## Tests
 

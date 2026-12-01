@@ -25,12 +25,15 @@ and `PropertyService.remove` (`property.delete`, reach, the Property
 `POST /api/assets/{assetId}/delete` and
 `POST /api/properties/{propertyId}/delete`: a POST to `…/delete`, not
 the DELETE verb (the CTO's decision 5, K10, R6). Each mirrors
-`POST /api/organizations/{id}/groups/{groupId}/delete`: the origin
-check first (ADR-0174), a signed-out visitor sent to `/login`, a form
-body (`organizationId`; the photo's also `propertyId`, the page to land
-on), an id over 64 characters answered as gone before any service is
-asked, and a `303` to a page with a fixed code, never a name. A failure
-that is not a refusal is logged by its error code alone.
+`POST /api/organizations/{id}/groups/{groupId}/delete` in its origin
+check first (ADR-0174), a signed-out visitor sent to `/login`, and a
+`303` to a page with a fixed code, never a name. Unlike it, their paths
+do not name the organization, so they read `organizationId` from a form
+field, as `POST /api/properties` does; the photo's form also names
+`propertyId`, the page to land on. An id over 64 characters is answered
+as gone before any service is asked, as the download route bounds its
+ids (group deletion has no such bound). A failure that is not a refusal
+is logged by its error code alone.
 
 **No rate limit**, as for a group's deletion (CTO call C19).
 `RateLimitedAction` has no deletion kind; choosing a value would be the
@@ -75,6 +78,14 @@ deleted." English copy (CTO call C17).
   `PropertyService.remove`, twice, runs the launch runner twice, and
   finds the job ended once, one `RELEASED` event and the balance back.
   It held without a fix.
+- **A photo deleted while its video generates.** Deleting one photo
+  of an active Property is now a path customers reach. Before its
+  scene's attempt is sent, preparation refuses a photo whose deletion
+  was requested as `ASSET_UNRECOVERABLE`, a terminal refusal
+  (ADR-0026), so the attempt ends `CANCELLED_PRE_SUBMISSION` and
+  Transaction K fails the job and releases its Unit (ADR-0097
+  Decision 2, ADR-0083; ADR-0052 Decision 19). Nothing new is built
+  for it, and an attempt already sent is left as it was.
 
 ## Departures, pending Owner call 1
 
@@ -82,8 +93,15 @@ PT-3c, as built, differs from ADR-0052 Decision 17 in four ways:
 
 1. **No customer restore.** Decision 17 promises 30-day trash
    recovery.
-2. **A deleted Property cannot be previewed or downloaded.** Decision
-   17 says trashed content can be, when authorized.
+2. **A deleted Property cannot be previewed or downloaded from its
+   pages.** Decision 17 says trashed content can be, when authorized.
+   This holds for the pages only: those under `/properties/{id}`
+   answer a deleted Property as not found, but
+   `POST /api/video-projects/{id}/download` still signs a link to its
+   delivered video, which counts nothing (C8), as `download.test.ts`
+   asserts, and the storyboard paths stay open (`TODO.md`, "Decide
+   what a deleted Property's existing video projects allow"). PT-3c
+   leaves that rule as it is, undecided.
 3. **Deleted bytes stay stored, uncounted, beyond 30 days.** No
    physical deletion exists (`TODO.md`); building it needs a
    scheduler, which ADR-0054 Decision 7 blocks.
@@ -104,8 +122,14 @@ lifecycle becomes a launch gate.
   (`TODO.md`, found writing ADR-0101). A failure between them leaves
   photos unmarked, which count nothing under a `DELETED` Property
   (C8), or no `property.deleted` entry, and a retry answers not found.
-  That item asked for a proposal before a route deletes a Property:
-  the CTO's proposal is one transaction, in a milestone of its own.
+  That item asked for a proposal before a route deletes a Property.
+  PT-3c proposes one transaction, in a milestone of its own, for the
+  CTO to decide; it is not decided.
+- **A photo under a deleted Property.** A direct post deleting one
+  answers `photo-deleted` and audits again, since the asset's reach
+  does not read the Property's status, while the Property's route
+  answers a deleted Property as not found. Whether such a photo should
+  answer as gone is left open (`TODO.md`).
 - **The restore's quota position** (K5): refuse at 100%, or admit under
   the organization lock. The owner decides when restore is built.
 - **"Delete photos to free space."** The `STORAGE_FULL` refusal keeps
@@ -119,8 +143,9 @@ lifecycle becomes a launch gate.
 ## Risks
 
 - **Rolling the app back past PT-3c** removes customer deletion, so an
-  organization at 100% cannot free space. PT-10 and G2 are to name it
-  (`TODO.md`).
+  organization at 100% cannot free space. PT-3c proposes that PT-10
+  and G2 name it beside the CTO's list (PT-1, PT-2c, PT-3b1, PT-3b2);
+  the CTO is to confirm (`TODO.md`).
 - **No undo.** Until the trash lifecycle, a mistaken deletion is
   repaired only by an operator from the kept rows and bytes
   (inferred: no tool exists).
