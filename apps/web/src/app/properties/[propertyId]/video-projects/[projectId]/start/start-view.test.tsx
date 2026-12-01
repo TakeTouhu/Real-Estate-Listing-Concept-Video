@@ -188,6 +188,11 @@ describe("an offer that cannot be started", () => {
       "This organization has no plan yet, or its plan has not started yet. Videos can be started once it has.",
     ],
     [
+      "a full storage",
+      { kind: "STORAGE_FULL" },
+      "This organization's storage is full. Videos can be started once space is freed.",
+    ],
+    [
       "too few Units",
       { kind: "INSUFFICIENT_UNITS", qualityTier: "NORMAL", requiredUnits: 3, eligibleUnits: 1 },
       "This video needs 3 Normal Units, and the Units it may use cover 1. Ask a member who manages billing " +

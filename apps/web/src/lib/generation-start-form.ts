@@ -103,6 +103,7 @@ const REFUSALS: Record<Exclude<StartGenerationOutcome["kind"], "STARTED" | "ALRE
   SETTINGS_NOT_SUPPORTED: "This video cannot be made with this project's settings. Nothing was started.",
   LENGTH_NOT_SUPPORTED: "The storyboard is longer than a video VTaVision makes. Nothing was started.",
   NO_PLAN: "This organization has no plan yet, or its plan has not started. Nothing was started.",
+  STORAGE_FULL: "This organization's storage is full. Nothing was started.",
   INSUFFICIENT_UNITS: "There are not enough Units for this video. Nothing was started.",
 };
 

@@ -232,6 +232,7 @@ describe("a refused start", () => {
       "The storyboard is longer than a video VTaVision makes. Nothing was started.",
     ],
     [{ kind: "NO_PLAN" }, "This organization has no plan yet, or its plan has not started. Nothing was started."],
+    [{ kind: "STORAGE_FULL" }, "This organization's storage is full. Nothing was started."],
     [
       { kind: "INSUFFICIENT_UNITS", eligibleUnits: 0 },
       "There are not enough Units for this video. Nothing was started.",

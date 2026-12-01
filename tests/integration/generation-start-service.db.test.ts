@@ -6,6 +6,7 @@ import {
   createPrismaIdentityRepositories,
   createPrismaPropertyRepositories,
   createPrismaStoryboardRepositories,
+  createStorageUsageReader,
   createSubscriptionRepository,
   createUnitEntitlementRepository,
 } from "@app/database";
@@ -63,6 +64,7 @@ const service = new GenerationStartService({
   qualities: { offers: () => true },
   routes: { judge: () => ({ kind: "ONE_ROUTE" }) },
   subscriptions: createSubscriptionRepository(prisma),
+  usage: createStorageUsageReader(prisma),
   ledger: createUnitEntitlementRepository(prisma),
   starts: createGenerationStartRepository(prisma),
 });

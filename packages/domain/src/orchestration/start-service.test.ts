@@ -62,6 +62,9 @@ let qualities: StartQualityOffer;
 /** What the route check answers, and each storyboard it was asked about. */
 let routeVerdict: StartRouteVerdict;
 let judged: StartRouteFacts[];
+/** The organization's storage usage the reader answers, and each organization it was asked for. */
+let usageBytes: number;
+let usageReads: string[];
 
 function project(overrides: Partial<VideoProject> = {}): VideoProject {
   return {
@@ -224,6 +227,12 @@ function service(): GenerationStartService {
       },
     },
     subscriptions: reader,
+    usage: {
+      usageOf: (organizationId) => {
+        usageReads.push(organizationId);
+        return Promise.resolve(usageBytes);
+      },
+    },
     ledger,
     starts,
   });
@@ -313,6 +322,8 @@ beforeEach(async () => {
   qualities = AUTHORIZED_ROUTE_QUALITY_OFFER;
   routeVerdict = { kind: "ONE_ROUTE" };
   judged = [];
+  usageBytes = 0;
+  usageReads = [];
   subscribe();
 });
 
@@ -696,6 +707,75 @@ describe("the Unit period", () => {
       .then(() => null, (thrown: unknown) => thrown);
     expect((error as AppError).code).toBe("INTERNAL_ERROR");
     expect(starts.records).toEqual([]);
+  });
+});
+
+describe("the storage cap (ADR-0203)", () => {
+  /** Standard's cap, 50 GB of 10^9 bytes (ADR-0053 Decision 4, Q14). */
+  const STANDARD_CAP = 50_000_000_000;
+  const refusals = () => deps.repos.auditLogs.all().filter((entry) => entry.action === "generation.start_refused");
+
+  it("offers and starts at 99.99% of the plan's cap", async () => {
+    usageBytes = STANDARD_CAP - 5_000_000;
+    expect((await offered()).kind).toBe("READY");
+    expect((await service().start(ids.OWNER, input())).kind).toBe("STARTED");
+    expect(usageReads).toEqual([orgId, orgId]);
+    expect(refusals()).toEqual([]);
+  });
+
+  it("refuses a start at 100% before the Unit period is opened, auditing it once with no figure", async () => {
+    usageBytes = STANDARD_CAP;
+    await answered("STORAGE_FULL");
+    expect(refusals()).toEqual([
+      expect.objectContaining({
+        organizationId: orgId,
+        actorUserId: ids.OWNER,
+        resourceType: "video_project",
+        resourceId: PROJECT,
+        metadata: { reason: "STORAGE_FULL", videoProjectId: PROJECT },
+      }),
+    ]);
+  });
+
+  it("offers nothing at 100% or above, and audits no offer", async () => {
+    const entries = deps.repos.auditLogs.all().length;
+    for (const usage of [STANDARD_CAP, STANDARD_CAP + 1]) {
+      usageBytes = usage;
+      expect(await offered()).toEqual({ kind: "STORAGE_FULL" });
+    }
+    expect(deps.repos.auditLogs.all()).toHaveLength(entries);
+  });
+
+  it("judges against the organization's own plan: Premium's cap is 200 GB", async () => {
+    subscribe({ planKey: "premium" });
+    usageBytes = STANDARD_CAP;
+    expect((await service().start(ids.OWNER, input())).kind).toBe("STARTED");
+  });
+
+  it("answers no plan first, without reading usage", async () => {
+    usageBytes = STANDARD_CAP;
+    reader.subscriptions.clear();
+    expect(await offered()).toEqual({ kind: "NO_PLAN" });
+    await answered("NO_PLAN");
+    expect(usageReads).toEqual([]);
+  });
+
+  it("still answers a replay with its job: a video already admitted is not stopped (Q16)", async () => {
+    usageBytes = STANDARD_CAP;
+    const earlier = job("gjob_earlier");
+    starts.replay = earlier;
+    expect(await service().start(ids.OWNER, input())).toEqual({ kind: "ALREADY_STARTED", job: earlier });
+    expect(usageReads).toEqual([]);
+  });
+
+  it("answers a project holding a video with that video, never with the cap (Q16)", async () => {
+    usageBytes = STANDARD_CAP;
+    const held = job("gjob_running", { state: "GENERATING" });
+    starts.holding = held;
+    expect(await offered()).toEqual({ kind: "VIDEO_EXISTS", jobId: "gjob_running", delivered: false });
+    expect(await service().start(ids.OWNER, input())).toEqual({ kind: "VIDEO_EXISTS", job: held });
+    expect(usageReads).toEqual([]);
+    expect(refusals()).toEqual([]);
   });
 });
 

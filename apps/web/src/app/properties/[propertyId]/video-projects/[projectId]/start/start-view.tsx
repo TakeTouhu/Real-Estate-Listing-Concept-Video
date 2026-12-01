@@ -142,6 +142,8 @@ export function refusal(offer: Exclude<StartOffer, { kind: "READY" | "SCENE_LENG
       return `The storyboard is ${offer.durationSeconds} seconds long, longer than a video VTaVision makes.`;
     case "NO_PLAN":
       return "This organization has no plan yet, or its plan has not started yet. Videos can be started once it has.";
+    case "STORAGE_FULL":
+      return "This organization's storage is full. Videos can be started once space is freed.";
     case "INSUFFICIENT_UNITS": {
       const quality = QUALITY_NAMES[offer.qualityTier];
       return (

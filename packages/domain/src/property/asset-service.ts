@@ -3,7 +3,7 @@ import type { OrganizationSubscription, SubscriptionRepository } from "../entitl
 import { recordAudit } from "../identity/audit";
 import { authorizeOrganization, type AuthContext } from "../identity/authorization";
 import type { Clock, IdentityServiceDeps, IdGenerator } from "../identity/ports";
-import { createCustomerPlanCatalog } from "../pricing/customer-plan-catalog";
+import { planStorageCapBytes } from "../storage-quota/quota";
 import { PropertyAuditAction } from "./audit";
 import {
   buildAssetStorageKey,
@@ -1006,11 +1006,9 @@ export class AssetService {
   }
 }
 
-/** The plan's storage cap in bytes (ADR-0198 Decision 2); a plan the catalog does not hold is a defect. */
+/** The plan's storage cap in bytes (ADR-0198 Decision 2). */
 function capBytes(subscription: OrganizationSubscription): number {
-  const plan = createCustomerPlanCatalog().find(subscription.planKey);
-  if (plan === undefined) throw new AppError("INTERNAL_ERROR", "The organization's plan is not in the catalog");
-  return plan.includedStorageBytes;
+  return planStorageCapBytes(subscription.planKey);
 }
 
 /** Strip path components and control characters from a client filename. */

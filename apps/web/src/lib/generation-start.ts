@@ -2,6 +2,7 @@ import { GenerationStartService } from "@app/domain";
 import {
   createGenerationStartRepository,
   createPrismaPropertyRepositories,
+  createStorageUsageReader,
   createSubscriptionRepository,
   createUnitEntitlementRepository,
   getPrismaClient,
@@ -70,6 +71,8 @@ export function getGenerationStartService(): GenerationStartService | null {
       // a storyboard the launch could never route is not started (ADR-0123).
       routes: route.routeCheck,
       subscriptions: createSubscriptionRepository(prisma),
+      // The uploads' usage read, outside any transaction: the start reads it without the lock (ADR-0203).
+      usage: createStorageUsageReader(prisma),
       ledger: createUnitEntitlementRepository(prisma),
       starts: createGenerationStartRepository(prisma),
     });
