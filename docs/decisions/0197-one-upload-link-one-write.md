@@ -42,8 +42,8 @@ body. The route keeps its order: the token, then the body, empty
 (`422`) or over 32 MiB (`413`), then the row. The first two answers
 are the same for every valid token, so no refusal tells a row's state
 (`200`, `409` and a declared-size `413` do tell that the photo waits).
-Reading "any other case" as coming after these two checks is this
-ADR's reading of the CTO's decision 1(a), for the CTO to confirm.
+Reading "any other case" as coming after these two checks is the
+CTO's reading of decision 1(a), confirmed when this ADR was merged.
 
 A failure to read the row or to store the bytes answers the error
 envelope's `500`, "Unexpected error", with a request id, logged by the
@@ -106,10 +106,11 @@ with nothing stored is not an error on any store.
   the same reconciliation as Decision 6 (`TODO.md`, "Open in PT-2c2").
 - **The link signed before the retry** stays valid until it expires,
   for the same key. Whichever write lands first after the retry's
-  delete is kept; the other answers `409`. So the earlier link can
-  write again after a retry, even if it wrote before it. Every write
-  is still no larger than the declared size (inferred from Decisions
-  1 to 3).
+  delete is kept; the other answers `409` while the photo still waits,
+  and `401`, as an expired link, once it no longer does. So the earlier
+  link can write again after a retry, even if it wrote before it. Every
+  write is still no larger than the declared size (inferred from
+  Decisions 1 to 3).
 
 ## Decision 5 — What the customer sees
 
