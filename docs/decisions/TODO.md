@@ -2980,6 +2980,8 @@ into on 2026-11-17.
 - [ ] **"Delete photos to free space."** The `STORAGE_FULL` refusal
       keeps its PT-3b1 text (ADR-0200 left the sentence until deletion
       existed). Whether to add it is decided with PT-5c's notices.
+      *Amended in PT-5c: not decided there; it goes with "The blocked
+      panel's sentence" (Open in PT-5c).*
 - [ ] **A photo under a deleted Property is still deleted again.** A
       direct `POST /api/assets/{id}/delete` for one answers
       `photo-deleted` and writes another `asset.deletion_requested`
@@ -3030,6 +3032,27 @@ into on 2026-11-17.
       (ADR-0204 Decision 3): usage is cut, never rounded up, so that
       100% means full. Whether a small usage should read in MB is
       open; no owner rule covers it.
+
+## Open in PT-5c — what the storage notices leave open
+
+- [ ] **Email the storage notices** (Q9: in-app first, email later).
+      Nothing mails a notice; the pages compute it on each render.
+      Mailing needs a trigger, which a scheduler would be (ADR-0054
+      Decision 7), or a send at the write that crosses a level.
+- [ ] **Enterprise per-contract caps** (Q15: 500 GB fixed for now). The
+      cap is the catalog's per plan; a contract's own cap has no field.
+- [ ] **The dashboard reads usage once per organization card** for a
+      member a notice can reach, on every render. A
+      member of many organizations pays one read each, and
+      `authorizeOrganization` runs again per card; no cache is built,
+      as the notice is computed on each render (Q9). A failed usage
+      read, or a plan missing from the catalog, fails the whole
+      dashboard, and the Property page, as on the Units page; whether
+      to show no notice instead is open.
+- [ ] **The blocked panel's sentence.** It reuses the server's refusal
+      word for word, so at 100% it speaks of "this photo" before any
+      is chosen; whether it takes a sentence of its own is a copy call,
+      together with "Delete photos to free space." (Open in PT-3c).
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -3568,7 +3591,7 @@ them is **built**. Each item below records the settled decision and what remains
       deleted, with no restore, no trash preview and no physical
       deletion; whether launch takes these departures is Owner call 1.
       The restore's quota position is an item of "Open in PT-3c".*
-- [ ] **Build storage quota accounting and thresholds** (80% / 90% / 100%), with
+- [x] **Build storage quota accounting and thresholds** (80% / 90% / 100%), with
       the correct inclusion rules: count retained source images, normalized
       images and the current final video; exclude internal scene media,
       the internal Clean Master, composition temp, 30-day retained old versions
@@ -3610,6 +3633,16 @@ them is **built**. Each item below records the settled decision and what remains
       *Amended in PT-5a (ADR-0204): the Units page shows the usage
       figure to an `OWNER`, `ADMIN` or `BILLING` member, by role. The
       notices (PT-5c) remain.*
+      *Amended in PT-5c (ADR-0204 Decision 5): built. The dashboard and
+      the Property page show the 80% notice to an `OWNER` or `ADMIN` and
+      the 90% and Full notices to them and every holder of
+      `asset.upload`, on each render; for a member holding
+      `asset.upload`, the upload panel is blocked with no plan or at
+      100%. Still open, each in its own item: the +50 GB
+      blocks (Q11) and the contract's end and lapse (Q2) ("Open in
+      PT-1"), email notices (Q9) and Enterprise per-contract caps (Q15)
+      ("Open in PT-5c"), Owner calls 1 and 2 (before G3), and a bound
+      on the usage read's time ("Open in PT-3a2").*
 - [ ] **Produce and store a durable overlay-free Clean Master** at final
       composition (ADR-0052 Decision 17) and produce every customer deliverable
       from it by applying the disclosure/logo layer. Retain and delete it with

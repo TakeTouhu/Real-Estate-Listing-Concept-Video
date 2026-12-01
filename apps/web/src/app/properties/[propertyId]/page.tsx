@@ -6,6 +6,8 @@ import { getIdentityServices } from "@/lib/identity";
 import { getPropertyServices } from "@/lib/property";
 import { ASSIGNMENT_ERRORS, ASSIGNMENT_NOTICES, assignmentError, assignmentNotice } from "@/lib/property-assignment";
 import { DELETION_ERRORS, DELETION_NOTICES, deletionError, deletionNotice } from "@/lib/property-deletion";
+import { getStorageStandingService } from "@/lib/units";
+import { StorageNotice } from "../../storage-notice";
 import { AssignmentSection } from "./assignment-section";
 import { DeletePhoto, DeleteProperty } from "./delete-forms";
 import { UploadPanel } from "./upload-panel";
@@ -26,6 +28,8 @@ type Query = { notice?: string | string[]; error?: string | string[] };
  * ADR-0144); the route answers with a code this page turns into a fixed
  * sentence. A member who may delete photos, or the Property, sees a delete
  * control for each photo in any status, or for the Property (PT-3c, ADR-0202).
+ * Above the upload panel, the organization's storage notice; the panel is
+ * blocked with no plan or at 100% (PT-5c, ADR-0204 Decision 5).
  */
 export default async function PropertyDetailPage({
   params,
@@ -73,6 +77,8 @@ export default async function PropertyDetailPage({
     const used = assets.filter((a) => services.assets.countsTowardLimit(a)).length;
     const remaining = Math.max(DEFAULT_UPLOAD_LIMITS.maxAssetsPerProperty - used, 0);
     const choices = await services.properties.assignmentChoices(current.user.id, organization.id, propertyId);
+    // Asked once the Property is reached, so `asset.upload` here is the upload's own check (PT-5c).
+    const storage = await getStorageStandingService().notice(current.user.id, organization.id);
 
     return (
       <section>
@@ -106,10 +112,12 @@ export default async function PropertyDetailPage({
           <AssignmentSection organizationId={organization.id} propertyId={property.id} choices={choices} />
         ) : null}
 
+        <StorageNotice notice={storage.notice} />
         <UploadPanel
           organizationId={organization.id}
           propertyId={property.id}
           remainingSlots={remaining}
+          blocked={storage.uploadBlocked}
         />
 
         <div className="card">

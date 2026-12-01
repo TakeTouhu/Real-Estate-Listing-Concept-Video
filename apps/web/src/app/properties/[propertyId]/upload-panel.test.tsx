@@ -2,7 +2,8 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { UploadPanel } from "./upload-panel";
+import { NO_PLAN_UPLOAD_MESSAGE, STORAGE_FULL_UPLOAD_MESSAGE } from "@app/domain";
+import { UPLOAD_BLOCKED_MESSAGES, UploadPanel } from "./upload-panel";
 
 const ORG = "org_1";
 const PROPERTY = "prp_1";
@@ -48,7 +49,9 @@ const asked = (): string[] => fetchMock.mock.calls.map(([url]) => String(url));
 const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], "room.jpg", { type: "image/jpeg" });
 
 async function choose(): Promise<void> {
-  const { container } = render(<UploadPanel organizationId={ORG} propertyId={PROPERTY} remainingSlots={20} />);
+  const { container } = render(
+    <UploadPanel organizationId={ORG} propertyId={PROPERTY} remainingSlots={20} blocked={null} />,
+  );
   const input = container.querySelector<HTMLInputElement>('input[type="file"]');
   await userEvent.upload(input!, file);
 }
@@ -244,7 +247,9 @@ describe("the upload panel's links", () => {
     fetchMock.mockImplementation((url: string) =>
       url.endsWith("/upload-url") ? links.shift()! : Promise.resolve(respond(200, { status: "READY" })),
     );
-    const { container } = render(<UploadPanel organizationId={ORG} propertyId={PROPERTY} remainingSlots={20} />);
+    const { container } = render(
+      <UploadPanel organizationId={ORG} propertyId={PROPERTY} remainingSlots={20} blocked={null} />,
+    );
     await userEvent.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, [file, second]);
     await waitFor(() => expect(asked()).toHaveLength(1));
     await Promise.resolve();
@@ -257,5 +262,34 @@ describe("the upload panel's links", () => {
     expect(puts.map(({ url }) => url)).toEqual(["/signed/first"]);
     // The refused file has no photo to try again.
     expect(screen.queryByRole("button", { name: "Retry upload" })).toBeNull();
+  });
+});
+
+/** Blocked when the page read no plan or a full organization (PT-5c); the server refuses on its own all the same. */
+describe("the upload panel, blocked", () => {
+  it.each(["NO_PLAN", "STORAGE_FULL"] as const)("with %s, disables Choose files and sends nothing", async (blocked) => {
+    const { container } = render(
+      <UploadPanel organizationId={ORG} propertyId={PROPERTY} remainingSlots={20} blocked={blocked} />,
+    );
+    const button = screen.getByRole("button", { name: "Choose files" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    const said = document.getElementById(button.getAttribute("aria-describedby") ?? "");
+    expect(said?.textContent).toBe(UPLOAD_BLOCKED_MESSAGES[blocked]);
+    await userEvent.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, file);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(puts).toEqual([]);
+  });
+
+  it("says the server's own refusals, word for word", () => {
+    expect(UPLOAD_BLOCKED_MESSAGES).toEqual({
+      NO_PLAN: NO_PLAN_UPLOAD_MESSAGE,
+      STORAGE_FULL: STORAGE_FULL_UPLOAD_MESSAGE,
+    });
+  });
+
+  it("is not blocked otherwise", () => {
+    render(<UploadPanel organizationId={ORG} propertyId={PROPERTY} remainingSlots={20} blocked={null} />);
+    expect((screen.getByRole("button", { name: "Choose files" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(document.getElementById("upload-blocked")).toBeNull();
   });
 });

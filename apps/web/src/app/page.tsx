@@ -5,7 +5,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { getIdentityServices } from "@/lib/identity";
 import { waitingInvitation } from "@/lib/invitations";
 import { getPropertyServices } from "@/lib/property";
+import { getStorageStandingService } from "@/lib/units";
 import { AddPropertyForm } from "./add-property-form";
+import { StorageNotice } from "./storage-notice";
 
 export const dynamic = "force-dynamic";
 
@@ -27,11 +29,13 @@ export default async function DashboardPage({
 
   const groups = await Promise.all(
     organizations.map(async ({ organization, role }) => {
-      const [properties, creation] = await Promise.all([
+      const [properties, creation, storage] = await Promise.all([
         services.properties.list(current.user.id, organization.id).catch(withoutPropertyView),
         services.properties.creationChoices(current.user.id, organization.id),
+        // By the member's organization-wide role and permissions: the notice names no Property (PT-5c).
+        getStorageStandingService().notice(current.user.id, organization.id),
       ]);
-      return { organization, role, properties, creation };
+      return { organization, role, properties, creation, storage };
     }),
   );
   const joined = groups.find(({ organization }) => organization.id === params.joined);
@@ -61,11 +65,12 @@ export default async function DashboardPage({
       {groups.length === 0 ? (
         <p className="muted">You are not a member of any organization yet.</p>
       ) : (
-        groups.map(({ organization, role, properties, creation }) => (
+        groups.map(({ organization, role, properties, creation, storage }) => (
           <div className="card" key={organization.id}>
             <h2>
               {organization.name} <span className="muted">({role})</span>
             </h2>
+            <StorageNotice notice={storage.notice} />
             <p className="muted">
               {organization.mfaRequired
                 ? "Every member must use two-step sign-in (MFA)."
