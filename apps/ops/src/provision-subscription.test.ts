@@ -592,5 +592,6 @@ describe("the command itself (ADR-0205 Decisions 2 and 4)", () => {
     expect(widened.status).toBe(4);
     expect(widened.out).toBe("");
     expect(widened.err).toMatch(/^Not started: NODE_OPTIONS must not be set in production: [^\n]+\n$/);
+    expect(widened.err.endsWith(` ${END}\n`)).toBe(true);
   });
 });
