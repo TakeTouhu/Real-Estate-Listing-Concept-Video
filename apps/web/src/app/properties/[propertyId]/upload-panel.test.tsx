@@ -164,6 +164,32 @@ describe("the upload panel's Retry", () => {
     expect(puts).toHaveLength(1);
   });
 
+  it("checks the stored bytes again, sending nothing, when no plan refused their check (ADR-0194)", async () => {
+    const noPlan = "This organization has no plan yet, so photos cannot be uploaded.";
+    routes({
+      "/upload-url": [started()],
+      [`/${ASSET}/complete`]: [
+        respond(422, { error: { message: noPlan, details: { reason: "NO_PLAN" } } }),
+        respond(200, { status: "READY" }),
+      ],
+    });
+    await choose();
+    await screen.findByText(noPlan);
+    await userEvent.click(screen.getByRole("button", { name: "Retry upload" }));
+    await screen.findByText("ready");
+    expect(asked().map((url) => url.split("/").pop())).toEqual(["upload-url", "complete", "complete"]);
+    expect(puts).toHaveLength(1);
+  });
+
+  it("shows the refusal of a link for no plan, offering no retry of a photo that was never made", async () => {
+    const noPlan = "This organization has no plan yet, so photos cannot be uploaded.";
+    routes({ "/upload-url": [respond(422, { error: { message: noPlan, details: { reason: "NO_PLAN" } } })] });
+    await choose();
+    await screen.findByText(noPlan);
+    expect(screen.queryByRole("button", { name: "Retry upload" })).toBeNull();
+    expect(puts).toHaveLength(0);
+  });
+
   it.each([
     ["QUARANTINED", "Malware scan flagged this file"],
     ["REJECTED", "Unsupported or mismatched file type"],

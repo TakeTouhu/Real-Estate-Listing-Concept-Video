@@ -73,8 +73,10 @@ export function UploadPanel({ organizationId, propertyId, remainingSlots }: Prop
       });
       const completeJson = await completeRes.json();
       if (!completeRes.ok) {
-        // A rate limit refuses the check before the server reads the stored bytes (ADR-0173).
-        patch(localId, { stored: completeRes.status === 429 });
+        // A rate limit (ADR-0173), or an organization with no plan (ADR-0194), refuses the check before the server
+        // reads the stored bytes.
+        const unread = completeRes.status === 429 || completeJson?.error?.details?.reason === "NO_PLAN";
+        patch(localId, { stored: unread });
         throw new Error(completeJson?.error?.message ?? "Processing failed");
       }
 

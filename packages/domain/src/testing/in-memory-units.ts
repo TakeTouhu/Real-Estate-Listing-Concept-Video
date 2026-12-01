@@ -54,3 +54,24 @@ export class InMemoryUnitsReader
     );
   }
 }
+
+/** A Standard subscription of `organizationId`, sales-assisted, counted from `anchorAt`. */
+export function subscriptionFor(organizationId: string, anchorAt = new Date(0)): OrganizationSubscription {
+  return {
+    id: `sub_${organizationId}`,
+    organizationId,
+    planKey: "standard",
+    channel: "SALES_ASSISTED",
+    anchorAt,
+    commercialReference: "test-contract",
+    createdAt: new Date(0),
+  };
+}
+
+/**
+ * A subscription reader that finds a plan for every organization, started
+ * long ago: for tests of something other than "no plan, no upload" (ADR-0194).
+ */
+export function everyOrganizationHasAPlan(): Pick<SubscriptionRepository, "findByOrganization"> {
+  return { findByOrganization: (organizationId) => Promise.resolve(subscriptionFor(organizationId)) };
+}

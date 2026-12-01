@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthService } from "../identity/auth-service";
 import { OrganizationService } from "../identity/organization-service";
 import { MembershipService } from "../identity/membership-service";
@@ -7,8 +7,9 @@ import {
   InMemoryMediaAssetRepository,
   InMemoryPropertyRepository,
 } from "../testing/in-memory-property";
+import { InMemoryUnitsReader, subscriptionFor } from "../testing/in-memory-units";
 import { PropertyService } from "./property-service";
-import { AssetService } from "./asset-service";
+import { AssetService, NO_PLAN_UPLOAD_MESSAGE } from "./asset-service";
 import { buildAssetStorageKey } from "./media";
 import type { ImageProcessor, MalwareScanner, ObjectStorage, ProcessedImage, PropertyRepository } from "./ports";
 import type { ScanVerdict } from "./ports";
@@ -110,6 +111,8 @@ interface Ctx {
   storage: FakeStorage;
   scanner: FakeScanner;
   images: FakeImageProcessor;
+  /** The organization's plan; set up with one (ADR-0194). */
+  plans: InMemoryUnitsReader;
   ownerId: string;
   orgId: string;
 }
@@ -126,6 +129,8 @@ async function setup(): Promise<Ctx> {
 
   const owner = await auth.register({ email: "o@example.com", name: "O", password: PASSWORD });
   const { organization } = await orgs.createOrganization(owner.id, { name: "Org One" });
+  const plans = new InMemoryUnitsReader();
+  plans.subscriptions.set(organization.id, subscriptionFor(organization.id));
 
   return {
     deps,
@@ -134,6 +139,7 @@ async function setup(): Promise<Ctx> {
     storage,
     scanner,
     images,
+    plans,
     ownerId: owner.id,
     orgId: organization.id,
     properties: new PropertyService({
@@ -152,6 +158,7 @@ async function setup(): Promise<Ctx> {
       images,
       clock: deps.clock,
       ids: deps.ids,
+      subscriptions: plans,
     }),
   };
 }
@@ -654,6 +661,102 @@ describe("upload security", () => {
       ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
   });
+});
+
+describe("no plan, no upload (ADR-0194)", () => {
+  let ctx: Ctx;
+  let propertyId: string;
+  const noPlan = { code: "VALIDATION_FAILED", message: NO_PLAN_UPLOAD_MESSAGE, details: { reason: "NO_PLAN" } };
+  beforeEach(async () => {
+    ctx = await setup();
+    // Q3a: a Property needs no plan.
+    ctx.plans.subscriptions.clear();
+    propertyId = (
+      await ctx.properties.create(ctx.ownerId, {
+        organizationId: ctx.orgId,
+        name: "Listing",
+        propertyType: "APARTMENT",
+        rightsConfirmed: true,
+      })
+    ).id;
+  });
+  const request = (organizationId = ctx.orgId) =>
+    ctx.assets.requestUpload(ctx.ownerId, {
+      organizationId,
+      propertyId,
+      originalFilename: "photo.jpg",
+      declaredSizeBytes: 2048,
+    });
+  const refusals = async () =>
+    (await ctx.deps.repos.auditLogs.listByOrganization(ctx.orgId))
+      .filter((e) => e.action === "asset.upload_refused")
+      .map((e) => [e.actorUserId, e.resourceType, e.resourceId, e.metadata]);
+
+  it("refuses a link with the reason, making no row, signing nothing, auditing once", async () => {
+    await expect(request()).rejects.toMatchObject(noPlan);
+    expect(NO_PLAN_UPLOAD_MESSAGE).toBe(
+      "This organization has no plan yet, so photos cannot be uploaded. " +
+        "VTaVision sets it up when your contract starts.",
+    );
+    expect([await ctx.assetRepo.listByProperty(ctx.orgId, propertyId), ctx.storage.signed]).toEqual([[], []]);
+    expect(await refusals()).toEqual([
+      [ctx.ownerId, "property", propertyId, { reason: "NO_PLAN", propertyId, operation: "request" }],
+    ]);
+  });
+
+  it("issues a link under a plan whose start is still ahead (Q1)", async () => {
+    ctx.plans.subscriptions.set(ctx.orgId, subscriptionFor(ctx.orgId, new Date(Date.UTC(2099, 0, 1))));
+    expect((await request()).asset.status).toBe("PENDING_UPLOAD");
+    expect(await refusals()).toEqual([]);
+  });
+
+  it("answers a Property out of reach as not found, before and without the plan", async () => {
+    const other = await new OrganizationService(ctx.deps).createOrganization(ctx.ownerId, { name: "Other" });
+    await expect(request(other.organization.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await refusals()).toEqual([]);
+  });
+
+  for (const status of ["PENDING_UPLOAD", "FAILED"] as const) {
+    /** A photo linked under a plan, its bytes stored, and then the plan gone. */
+    async function unplanned() {
+      ctx.plans.subscriptions.set(ctx.orgId, subscriptionFor(ctx.orgId));
+      const { asset } = await request();
+      await ctx.storage.putObject(asset.storageKey, jpegBytes());
+      if (status === "FAILED") {
+        ctx.images.shouldThrow = true;
+        expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id)).asset.status).toBe("FAILED");
+        ctx.images.shouldThrow = false;
+      }
+      ctx.plans.subscriptions.clear();
+      return { id: asset.id, before: await ctx.assetRepo.findById(ctx.orgId, asset.id) };
+    }
+
+    it(`refuses completing a ${status} photo before reading its bytes, then completes it under a plan`, async () => {
+      const photo = await unplanned();
+      const [reads, scans] = [vi.spyOn(ctx.storage, "getObject"), ctx.scanner.scanned];
+      await expect(ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, photo.id)).rejects.toMatchObject(noPlan);
+      expect([await ctx.assetRepo.findById(ctx.orgId, photo.id), ctx.scanner.scanned]).toEqual([photo.before, scans]);
+      expect(reads).not.toHaveBeenCalled();
+      expect(await refusals()).toEqual([
+        [ctx.ownerId, "media_asset", photo.id, { reason: "NO_PLAN", propertyId, operation: "complete" }],
+      ]);
+      ctx.plans.subscriptions.set(ctx.orgId, subscriptionFor(ctx.orgId));
+      expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, photo.id)).asset.status).toBe("READY");
+    });
+
+    it(`refuses retrying a ${status} photo, signing no link and leaving the row as it was`, async () => {
+      const photo = await unplanned();
+      const signed = ctx.storage.signed.length;
+      await expect(ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, photo.id)).rejects.toMatchObject(noPlan);
+      expect([await ctx.assetRepo.findById(ctx.orgId, photo.id), ctx.storage.signed.length]).toEqual([
+        photo.before,
+        signed,
+      ]);
+      expect(await refusals()).toEqual([
+        [ctx.ownerId, "media_asset", photo.id, { reason: "NO_PLAN", propertyId, operation: "retry" }],
+      ]);
+    });
+  }
 });
 
 describe("tenant isolation for properties and assets", () => {

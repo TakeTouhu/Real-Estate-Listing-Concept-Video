@@ -7,6 +7,7 @@ import { OrganizationService } from "../identity/organization-service";
 import { ROLES, type Role } from "../identity/roles";
 import { createTestDeps, membershipTestOptions, type TestDeps } from "../testing/in-memory";
 import { InMemoryMediaAssetRepository, InMemoryPropertyRepository } from "../testing/in-memory-property";
+import { everyOrganizationHasAPlan } from "../testing/in-memory-units";
 import { AssetService } from "./asset-service";
 import type { ObjectStorage } from "./ports";
 import { PropertyService } from "./property-service";
@@ -134,6 +135,7 @@ beforeEach(async () => {
     },
     clock: deps.clock,
     ids: deps.ids,
+    subscriptions: everyOrganizationHasAPlan(),
   });
 
   const assignments: Record<Name, { responsibleUserId?: string; groupId?: string }> = {

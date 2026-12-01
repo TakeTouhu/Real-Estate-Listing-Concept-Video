@@ -2,7 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { AssetService, GroupService, PropertyService, type ObjectStorage, type Reach } from "@app/domain";
 import { createPrismaIdentityRepositories, createPrismaPropertyRepositories } from "@app/database";
-import { fakePasswordHasher, fakeTokenService, TestClock } from "@app/domain/testing";
+import { everyOrganizationHasAPlan, fakePasswordHasher, fakeTokenService, TestClock } from "@app/domain/testing";
 
 /**
  * Reach against PostgreSQL (Phase 6I-1, ADR-0064): the Property list filtered
@@ -83,6 +83,7 @@ const assets = new AssetService({
   images: { process: () => Promise.reject(new Error("not used")) },
   clock: deps.clock,
   ids: deps.ids,
+  subscriptions: everyOrganizationHasAPlan(),
 });
 
 async function cleanup(): Promise<void> {

@@ -10,6 +10,7 @@ import {
 } from "@app/domain";
 import {
   createTestDeps,
+  everyOrganizationHasAPlan,
   InMemoryMediaAssetRepository,
   InMemoryPropertyRepository,
 } from "@app/domain/testing";
@@ -144,6 +145,7 @@ describe("end-to-end secure upload flow (storage + domain + real images)", () =>
       images: new SharpImageProcessor(),
       clock: deps.clock,
       ids: deps.ids,
+      subscriptions: everyOrganizationHasAPlan(),
     });
     const property = await properties.create(owner.id, {
       organizationId: organization.id,
