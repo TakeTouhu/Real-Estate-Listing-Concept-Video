@@ -5,6 +5,7 @@ import {
   NO_PLAN_UPLOAD_MESSAGE,
   OrganizationService,
   PropertyService,
+  STORAGE_FULL_READY_REASON,
   STORAGE_FULL_UPLOAD_MESSAGE,
   type ObjectStorage,
 } from "@app/domain";
@@ -37,6 +38,8 @@ const identity = vi.hoisted(() => ({ value: null as unknown }));
 const limits = vi.hoisted(() => ({ value: null as unknown }));
 /** Whether the organization has a plan; each test starts with one (ADR-0194). */
 let planned = true;
+/** Whether processing a photo fails, leaving it `FAILED`; each test starts with it succeeding. */
+let failing = false;
 
 vi.mock("@/lib/auth", () => ({
   getCurrentUser: () => Promise.resolve(currentUser.value),
@@ -110,6 +113,7 @@ beforeEach(async () => {
   const deps = createTestDeps();
   identity.value = { deps };
   planned = true;
+  failing = false;
   limits.value = limitsOf({});
   const auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
   const owner = await auth.register({ email: "o@e.com", password: PASSWORD, name: "Owner" });
@@ -130,7 +134,7 @@ beforeEach(async () => {
     scanner: { scan: () => Promise.resolve({ verdict: "CLEAN" as const }) },
     images: {
       process: () =>
-        Promise.resolve({
+        failing ? Promise.reject(new Error("processing failed")) : Promise.resolve({
           normalized: new Uint8Array([1]),
           normalizedMimeType: "image/jpeg",
           thumbnail: new Uint8Array([2]),
@@ -452,7 +456,7 @@ describe("the origin check (ADR-0174)", () => {
   });
 });
 
-describe("the upload routes of an organization at its storage cap (ADR-0200)", () => {
+describe("the upload routes of an organization at its storage cap (ADR-0200, 0201)", () => {
   type Audited = { deps: TestDeps };
   const refusals = () =>
     (identity.value as Audited).deps.repos.auditLogs
@@ -479,6 +483,38 @@ describe("the upload routes of an organization at its storage cap (ADR-0200)", (
     expect(refusals()).toEqual([[ctx.orgId, "property", ctx.mine.propertyId, facts]]);
     // A pending photo already counts: its retry is never refused for space.
     expect((await routes["POST retry"]!.call(ctx.mine.pending)).status).toBe(200);
+  });
+
+  it("refuses completing a failed photo with the reason and the message, no figure, and audits it", async () => {
+    failing = true;
+    expect(await seen(await routes["POST complete"]!.call(ctx.mine.pending))).toMatchObject({
+      status: 200,
+      body: { status: "FAILED" },
+    });
+    failing = false;
+    full();
+    expect(await seen(await routes["POST complete"]!.call(ctx.mine.pending))).toEqual({
+      status: 422,
+      body: {
+        error: { code: "VALIDATION_FAILED", message: STORAGE_FULL_UPLOAD_MESSAGE, details: { reason: "STORAGE_FULL" } },
+      },
+    });
+    const facts = { reason: "STORAGE_FULL", propertyId: ctx.mine.propertyId, declaredSizeBytes: JPEG.length };
+    expect(refusals()).toEqual([[ctx.orgId, "media_asset", ctx.mine.pending, facts]]);
+  });
+
+  it("answers a photo refused at READY as a rejection with its constant reason, and no figure", async () => {
+    full();
+    expect(await seen(await routes["POST complete"]!.call(ctx.mine.pending))).toEqual({
+      status: 200,
+      body: {
+        assetId: ctx.mine.pending,
+        status: "REJECTED",
+        failureReason: STORAGE_FULL_READY_REASON,
+        width: null,
+        height: null,
+      },
+    });
   });
 
   it("leaves another organization's uploads alone while this one is full", async () => {

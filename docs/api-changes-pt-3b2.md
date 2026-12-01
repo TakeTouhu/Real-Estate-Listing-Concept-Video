@@ -51,10 +51,24 @@ All in `POST /api/assets/{assetId}/complete`; the route is unchanged.
   cap admitted without its own declared size, one byte past rejected
   with no thumbnail key, its files deleted, audited and uncounted; a
   derivative whose delete fails is logged. One older test now sends a
-  file within its declared size.
+  file within its declared size. Review fixes add: a `FAILED`
+  completion's first write admitted exactly at the cap, its `READY`
+  then refused; a `READY` write whose deletion was requested answered
+  as the lost race before any sum; the repository's own in-memory
+  reader leaving the row out; a refusal at `READY` whose `REJECTED`
+  write loses to a deletion, its derivatives deleted, the lost race
+  answered and no `asset.rejected` written.
 - `tests/integration/storage-admission.db.test.ts`, on PostgreSQL: the
   `READY` write admitted only because its own declared size is left
   out, and refused one byte more, writing nothing; a refused photo
   rejected with no thumbnail key and uncounted; two `READY` writes
   raced near the cap with the moved `contend` helper, one admitted. No
-  new timer.
+  new timer. Review fixes add: a `READY` write whose deletion was
+  requested is the lost race, not full; the usage statement's text
+  with no photo left out has no added line, and with one adds the
+  filter at the end of a line.
+- `tests/api/property-reach-routes.test.ts`: the route answers a
+  `FAILED` completion past the cap `422` with `details.reason`
+  `STORAGE_FULL` and the message, no figure, audited on the
+  `media_asset`; and a photo refused at `READY` `200` with `status`
+  `REJECTED` and the constant reason, no figure.

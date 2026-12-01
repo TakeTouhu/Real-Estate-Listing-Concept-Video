@@ -703,26 +703,33 @@ export class AssetService {
   }
 
   /**
-   * Remove derivatives this operation wrote, once its final write has lost.
+   * Remove the two derivatives this operation wrote, once they can never be
+   * named by the row.
    *
-   * Scoped deliberately narrowly: only the post-storage, final-`READY` losing
-   * path calls this. Earlier lifecycle losses happen before anything is
+   * Scoped deliberately narrowly, to two callers, both after storage: the
+   * final-`READY` write's lost race, and a photo refused at `READY` for space
+   * (ADR-0201) once `reject` has written its `REJECTED` status, or lost that
+   * write to a deletion. Earlier lifecycle losses happen before anything is
    * written, and a successful transition owns what it wrote.
    *
-   * **Authority comes from durable deletion intent, not from the reference
-   * check.** See the reasoning inline below: a key that is unreferenced *now*
-   * can be legitimately claimed later, because the keys are deterministic.
+   * **Authority comes from the row's terminal state, not from the reference
+   * check**: durable deletion intent, or an upload's `REJECTED` with no
+   * thumbnail key (ADR-0201). See the reasoning inline below: a key that is
+   * unreferenced *now* can be legitimately claimed later, because the keys
+   * are deterministic.
    *
    * **A key the durable row points at is still never deleted.** That check
    * remains as defence in depth — it stops this path removing an object the
-   * deletion-pending row itself names — but it grants nothing.
+   * terminal row itself names — but it grants nothing.
    *
-   * Finding the row referenced, or finding no deletion intent, is **not**
-   * success for this invocation: it lost ownership either way, and the caller
+   * Finding the row referenced, or finding neither authority, is **not**
+   * success for a lost write: it lost ownership either way, and the caller
    * still gets the lost-lifecycle refusal.
    *
    * Both keys are attempted even if the first fails, so one storage error
-   * cannot strand the other object.
+   * cannot strand the other object. A failed delete raises `INTERNAL_ERROR`,
+   * except for a photo whose refusal for space was written (`refusedForSpace`):
+   * that one is logged with `DERIVATIVE_NOT_DELETED` and the rejection stands.
    */
   private async discardUnreferencedDerivatives(
     organizationId: string,

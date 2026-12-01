@@ -1807,7 +1807,7 @@ describe("the storage cap at the link, a failed photo's retry and completion, an
     expect((await complete(old.id)).asset.failureReason).toBe("File exceeds the maximum size");
   });
 
-  it("refuses completing a failed photo past the cap, unprocessed and left FAILED; admits it at the cap", async () => {
+  it("refuses a failed photo's completion past the cap, left FAILED; its READY may fill the cap", async () => {
     const photo = await failed(2_048);
     stored(CAP - 2_047);
     await expect(complete(photo.id)).rejects.toMatchObject(full);
@@ -1820,6 +1820,14 @@ describe("the storage cap at the link, a failed photo's retry and completion, an
     stored(CAP - 2_054);
     expect((await complete(photo.id)).asset.status).toBe("READY");
     expect(await usage.usageOf(ctx.orgId)).toBe(CAP);
+  });
+
+  it("admits a failed photo's first write exactly at the cap, and then refuses its final size at READY", async () => {
+    const photo = await failed(2_048);
+    stored(CAP - 2_048);
+    const { asset } = await complete(photo.id);
+    expect([asset.status, asset.failureReason]).toEqual(["REJECTED", STORAGE_FULL_READY_REASON]);
+    expect([ctx.images.processed, await refusals()]).toEqual([2, []]);
   });
 
   it("admits completing a failed photo with no declared size by its bytes", async () => {
@@ -1863,6 +1871,47 @@ describe("the storage cap at the link, a failed photo's retry and completion, an
     });
     expect(auditActions(ctx)).not.toContain("asset.ready");
     expect([await usage.usageOf(ctx.orgId), await refusals(), ctx.logged]).toEqual([CAP - 2_053, [], []]);
+  });
+
+  it("answers a READY write whose deletion was requested as the lost race, before any sum", async () => {
+    const { asset } = await request(2_048);
+    stored(CAP);
+    const processing = { ...asset, status: "PROCESSING" as const };
+    const doomed = { ...processing, deletionRequestedAt: new Date() };
+    ctx.assetRepo.restore(new Map([...ctx.assetRepo.snapshot(), [asset.id, doomed]]));
+    const ready = { ...processing, status: "READY" as const, originalSizeBytes: 2_048, sizeBytes: 2_048 };
+    expect(await ctx.assetRepo.readyWithinCap(ready, CAP)).toBeNull();
+  });
+
+  it("leaves the photo's own row out in the repository's own usage reader too", async () => {
+    const repo = new InMemoryMediaAssetRepository(ctx.deps.clock);
+    const { asset } = await request(2_048);
+    await repo.create({ ...asset, status: "PROCESSING" });
+    const sizes = { originalSizeBytes: 2_048, sizeBytes: 2_048, thumbnailSizeBytes: 4 };
+    const ready = { ...asset, status: "READY" as const, ...sizes };
+    // 2,048 + 2,048 + 4 against a cap one byte short, then exactly at it; counting its declared size, neither fits.
+    expect(await repo.readyWithinCap(ready, 4_099)).toBe("STORAGE_FULL");
+    expect(await repo.readyWithinCap(ready, 4_100)).toMatchObject({ status: "READY" });
+  });
+
+  it("discards a refused photo's derivatives when a deletion wins its rejection, answering the lost race", async () => {
+    stored(CAP - 2_053);
+    const { asset } = await request(2_048);
+    await ctx.storage.putObject(asset.storageKey, jpegBytes(2_048));
+    const readyWithinCap = ctx.assetRepo.readyWithinCap.bind(ctx.assetRepo);
+    ctx.assetRepo.readyWithinCap = async (ready, cap) => {
+      const answer = await readyWithinCap(ready, cap);
+      await ctx.assets.requestDeletion(ctx.ownerId, ctx.orgId, asset.id);
+      return answer;
+    };
+    await expect(complete(asset.id)).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      message: "This asset changed or deletion was requested while the operation was in progress",
+    });
+    const [, normalized, thumbnail] = keysOf(asset.id);
+    expect([await ctx.storage.exists(normalized!), await ctx.storage.exists(thumbnail!)]).toEqual([false, false]);
+    expect((await ctx.assetRepo.findById(ctx.orgId, asset.id))?.status).toBe("DELETION_PENDING");
+    expect(await rejectedEntry(asset.id)).toBeUndefined();
   });
 
   it("logs a refused photo's derivative it could not delete, and still answers the rejection", async () => {

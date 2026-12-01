@@ -6,6 +6,7 @@ import {
   createPrismaReviewTransaction,
   createStorageUsageReader,
 } from "@app/database";
+import { storageUsageStatement } from "../../packages/database/src/storage-usage-reader";
 import { contention } from "./support/contend";
 
 /**
@@ -262,7 +263,23 @@ describe.skipIf(!HAS_DB)("admitting a photo against the storage cap under the or
     expect(await assets.readyWithinCap(final(photo, [1, 1, 1]), CAP)).toBeNull();
   });
 
-  it("leaves a photo refused at READY, rejected as the service does, with no thumbnail key and uncounted", async () => {
+  it("answers a READY write whose deletion was requested as the lost race, not as full", async () => {
+    await ready(7_000, [5_000, 1_980, 20]);
+    const photo = await seeded("PROCESSING", 2_500);
+    await prisma.mediaAsset.update({ where: { id: photo.id }, data: { deletionRequestedAt: new Date() } });
+    // Past the cap whatever the sum: only the check before it answers null.
+    expect(await assets.readyWithinCap(final(photo, [2_000, 990, 11]), CAP)).toBeNull();
+    expect((await rows()).find((r) => r.id === photo.id)?.status).toBe("PROCESSING");
+  });
+
+  it("adds the photo's exclusion to the usage statement only when asked, its text otherwise as measured", () => {
+    const plain = storageUsageStatement(ORG).text;
+    expect([plain.includes('a."id" <>'), /\n[ ]*\n/.test(plain)]).toEqual([false, false]);
+    expect(storageUsageStatement(ORG, null).text).toBe(plain);
+    expect(storageUsageStatement(ORG, "ast_x").text).toContain(`<> 'DELETED' AND a."id" <> $2\n`);
+  });
+
+  it("leaves a REJECTED row written from its PROCESSING snapshot with no thumbnail key, uncounted", async () => {
     await ready(7_000, [5_000, 1_980, 20]);
     const photo = await seeded("PROCESSING", 2_000);
     expect(await assets.readyWithinCap(final(photo, [2_000, 1_500, 100]), CAP)).toBe(STORAGE_FULL);

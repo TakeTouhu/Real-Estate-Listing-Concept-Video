@@ -32,7 +32,8 @@
  *
  * PT-3b2 (ADR-0201): the reader can leave one photo's row out of the photo
  * part, for the admission at `READY` alone. The rule stays in this one
- * statement; asked for no row, the statement's text is unchanged.
+ * statement; asked for no row, the statement's text is unchanged, byte for
+ * byte (the fragment is interpolated at the end of a line).
  */
 
 import { Prisma } from "@prisma/client";
@@ -40,8 +41,9 @@ import { storageUsageFromSum, type StorageUsageReader } from "@app/domain";
 import { AppError } from "@app/shared";
 
 export function storageUsageStatement(organizationId: string, excludingAssetId: string | null = null): Prisma.Sql {
-  // One photo's row left out, for the admission at `READY` alone (ADR-0201); otherwise no text is added.
-  const excluded = excludingAssetId === null ? Prisma.empty : Prisma.sql`AND a."id" <> ${excludingAssetId}`;
+  // One photo's row left out, for the admission at `READY` alone (ADR-0201). With none, `Prisma.empty` sits at the
+  // end of a line and adds no character, so the text is byte for byte PT-3a2's measured one.
+  const excluded = excludingAssetId === null ? Prisma.empty : Prisma.sql` AND a."id" <> ${excludingAssetId}`;
   return Prisma.sql`
         SELECT (
           COALESCE((
@@ -59,8 +61,7 @@ export function storageUsageStatement(organizationId: string, excludingAssetId: 
               JOIN "properties" p ON p."id" = a."propertyId" AND p."organizationId" = a."organizationId"
              WHERE a."organizationId" = ${organizationId}
                AND a."deletionRequestedAt" IS NULL
-               AND p."status" <> 'DELETED'
-               ${excluded}
+               AND p."status" <> 'DELETED'${excluded}
           ), 0)
           + COALESCE((
             SELECT SUM(COALESCE(c."outputSizeBytes", 0))

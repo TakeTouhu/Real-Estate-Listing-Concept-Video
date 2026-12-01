@@ -86,9 +86,10 @@ deletion is requested, or where its Property is deleted. Subtracting
 the declared size instead would state those conditions a second time,
 outside the one statement, and drift silently when Owner call 2 changes
 the rule. Only this write asks for the exclusion; with no id the
-statement's text is unchanged, so PT-3a2's measured plan stands for
-every other caller. The added filter was not measured on PT-3a2's seed.
-The in-memory readers skip the row by the same id.
+statement's text is unchanged, byte for byte (the fragment is added at
+the end of a line, and a test holds it), so PT-3a2's measured plan
+stands for every other caller. The added filter was not measured on
+PT-3a2's seed. The in-memory readers skip the row by the same id.
 
 ## Decision 4 — A photo refused at READY
 
@@ -108,13 +109,14 @@ The in-memory readers skip the row by the same id.
   `FAILED`, and an analysis, the review's way to a `REJECTED` row, needs
   a `READY` photo, so no later writer can claim these keys. A key the
   row names is still never deleted.
-- Its original is deleted after the status (Q17, CTO call C12). A
-  failed delete of either kind is logged, never a 500: the original's
-  with `ORIGINAL_NOT_DELETED` (ADR-0196), a derivative's with the new
-  constant `DERIVATIVE_NOT_DELETED`, each with the asset's id and no
-  key. C12 named the original; treating the derivatives alike is this
-  ADR's call. Their keys follow from the id, so a reconciliation can
-  find them (`TODO.md`).
+- Its original is deleted after the status (Q17, CTO call C12). Once
+  its `REJECTED` status is written, a failed delete of either kind is
+  logged, never a 500: the original's with `ORIGINAL_NOT_DELETED`
+  (ADR-0196), a derivative's with the new constant
+  `DERIVATIVE_NOT_DELETED`, each with the asset's id and no key. C12
+  named the original; treating the derivatives alike is this ADR's
+  call. Their keys follow from the id, so a reconciliation can find
+  them (`TODO.md`).
 - It is audited as `asset.rejected` (Q13) with
   `{ reason, originalDeleted, code: "STORAGE_FULL" }`: the CTO's
   "reason STORAGE_FULL", beside the text. No usage or cap figure is in
@@ -125,7 +127,9 @@ The in-memory readers skip the row by the same id.
 
 If the rejection's own write loses, because a deletion won in the
 meantime, the derivatives go as when the `READY` write loses, and the
-caller gets the lost-lifecycle refusal.
+caller gets the lost-lifecycle refusal. That path keeps today's answer
+to a failed derivative delete, `INTERNAL_ERROR`, and writes no
+`asset.rejected`.
 
 ## Decision 5 — The owner's open calls
 
@@ -145,6 +149,13 @@ that stops requests in parallel from passing together.
   kept file again. Re-checking the stored bytes instead would be a
   panel change; none is made.
 - **A bound on the lock's wait** stays the owner's (`TODO.md`).
+- **Who reads the refusal's reason.** It is the photo's
+  `failureReason`, which the Property page shows to every member with
+  `property.view` on that Property, `VIEWER` and `BILLING` included,
+  not only C14's audience for the Full notice (`OWNER`, `ADMIN` and
+  holders of `asset.upload`). It names no figure, and decision 3 asks
+  for a constant text; whether to narrow it is the CTO's or the
+  owner's call (`TODO.md`).
 
 ## Consequences
 

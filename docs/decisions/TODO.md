@@ -2919,12 +2919,19 @@ into on 2026-11-17.
       Decision 3). Its cost on PT-3a2's large organization, and the
       wait of many completions at once now that each takes the lock,
       were not measured; with no photo left out the statement is
-      unchanged. Any bound on the wait stays the owner's ("Open in
-      PT-3a2").
+      unchanged, byte for byte. Any bound on the wait stays the
+      owner's ("Open in PT-3a2").
 - [ ] **The panel's Retry after a refused `FAILED` completion** asks
       for a new link and sends the kept file again, rather than
       checking the stored bytes again (ADR-0201, Not decided here).
       Either works; a change is a panel PR of its own.
+- [ ] **Who reads a photo's refusal for space.** Its reason, "The
+      processed photo would take the organization past its storage
+      limit, so it was not kept.", is the photo's `failureReason`, shown
+      on the Property page to every member with `property.view` there,
+      `VIEWER` and `BILLING` included, not only C14's Full-notice
+      audience. No figure is in it. The CTO or the owner decides
+      whether to narrow it (ADR-0201, Not decided here).
 
 ## Open in RD-8 — what the work limits leave open
 
