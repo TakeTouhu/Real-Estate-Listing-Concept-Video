@@ -1971,6 +1971,13 @@ page says the storage is full; the offer is not audited. Admitted
 videos continue (Q16). The start is still built with the test
 provider's kit only. Run locally on PostgreSQL 16: the database
 suite.*
+*Amended in PT-5a — the storage usage figure on the Units page
+(ADR-0204, no migration; `docs/api-changes-pt-5a.md`). An `OWNER`,
+`ADMIN` or `BILLING` member, by role and never by a grant, sees
+"Storage: 41.2 GB of 50 GB used (82%)": the uploads' usage read
+without a lock, GB = 10^9, cut, never rounded up. Viewing writes and
+audits nothing. The notices and the blocked upload control are
+PT-5c's.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

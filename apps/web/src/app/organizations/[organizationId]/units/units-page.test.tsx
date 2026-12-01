@@ -6,6 +6,8 @@ import {
   AuthService,
   MfaService,
   OrganizationService,
+  PermissionGrantService,
+  StorageStandingService,
   UnitsOverviewService,
   createMfaSecretCipher,
   systemMfaRandom,
@@ -19,7 +21,8 @@ import { AppError, hotp } from "@app/shared";
  * The Units page (UP-1, ADR-0066 Decision 3): a member with `unit.view` sees the
  * plan, the period and what is left; `billing.view` adds how it is paid and the
  * period's purchases (UP-4, ADR-0069); anyone else is refused alike. The
- * dashboard links each organization to it.
+ * dashboard links each organization to it. An `OWNER`, `ADMIN` or `BILLING`
+ * member sees the storage usage figure, by role (PT-5a, ADR-0204).
  */
 const PASSWORD = "password-123456";
 const KEY = "44".repeat(32);
@@ -28,6 +31,7 @@ const cookie = vi.hoisted(() => ({ value: undefined as string | undefined }));
 const env = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 const identity = vi.hoisted(() => ({ value: null as unknown }));
 const units = vi.hoisted(() => ({ value: null as unknown }));
+const storage = vi.hoisted(() => ({ value: null as unknown }));
 
 vi.mock("next/headers", () => ({
   // The session cookie only: an invitation waiting in the browser is another cookie (ADR-0138).
@@ -43,7 +47,10 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/env", () => ({ getServerEnv: () => env.value }));
 vi.mock("@/lib/identity", () => ({ getIdentityServices: () => identity.value }));
-vi.mock("@/lib/units", () => ({ getUnitsOverviewService: () => units.value }));
+vi.mock("@/lib/units", () => ({
+  getUnitsOverviewService: () => units.value,
+  getStorageStandingService: () => storage.value,
+}));
 vi.mock("@/lib/property", () => ({
   getPropertyServices: () => ({
     properties: { list: () => Promise.resolve([]), creationChoices: () => Promise.resolve(null) },
@@ -60,6 +67,7 @@ let auth: AuthService;
 let reader: InMemoryUnitsReader;
 let orgId: string;
 let ownerId: string;
+let usedBytes: number;
 
 beforeEach(async () => {
   deps = createTestDeps();
@@ -69,6 +77,12 @@ beforeEach(async () => {
   identity.value = { deps, auth, organizations };
   reader = new InMemoryUnitsReader();
   units.value = new UnitsOverviewService({ identity: deps, subscriptions: reader, ledger: reader, purchases: reader });
+  usedBytes = 41_234_567_890;
+  storage.value = new StorageStandingService({
+    identity: deps,
+    subscriptions: reader,
+    usage: { usageOf: (organizationId) => Promise.resolve(organizationId === orgId ? usedBytes : 0) },
+  });
   env.value = { NODE_ENV: "test", MFA_SECRET_KEY: KEY };
   ownerId = (await auth.register({ email: "owner@example.com", name: "Owner", password: PASSWORD })).id;
   markEmailVerified(deps, ownerId);
@@ -84,8 +98,8 @@ function decodeBase32(text: string): Buffer {
   return Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
 }
 
-/** Sign in a new user, as a member holding `role` or as no member at all, with MFA set up. */
-async function signInAs(role: Role | null): Promise<void> {
+/** Sign in a new user, as a member holding `role` or as no member at all, with MFA set up; its id. */
+async function signInAs(role: Role | null): Promise<string> {
   const email = `${(role ?? "outsider").toLowerCase()}-${deps.ids.generate("u")}@example.com`;
   const userId = (await auth.register({ email, name: role ?? "Outsider", password: PASSWORD })).id;
   markEmailVerified(deps, userId);
@@ -95,6 +109,7 @@ async function signInAs(role: Role | null): Promise<void> {
   const { secret } = await mfa.beginSetup(session);
   await mfa.confirmSetup(session, hotp(decodeBase32(secret), totpStep(deps.clock.now())));
   cookie.value = token;
+  return userId;
 }
 
 async function renderUnits(role: Role | null): Promise<string> {
@@ -131,6 +146,7 @@ describe("the Units page", () => {
     expect(screen.getByRole("alert").textContent).toBe("You cannot view this organization's Units.");
     expect(text).not.toContain("Studio Kanda");
     expect(text).not.toContain("Standard");
+    expect(text).not.toContain("Storage");
   });
 
   it("does not pass off an unexpected failure as a refusal", async () => {
@@ -228,6 +244,86 @@ describe("the Units page", () => {
     ]);
     expect(text).toContain("Normal additional Units fund only Normal videos, and HQ additional Units only HQ videos.");
     expect(text).not.toContain("does not sell HQ additional Units");
+  });
+});
+
+describe("the storage usage figure (PT-5a)", () => {
+  it.each(["OWNER", "ADMIN", "BILLING"] as const)("shows a %s the organization's usage of its cap", async (role) => {
+    subscribe("standard");
+    const text = await renderUnits(role);
+    expect(text).toContain("Storage: 41.2 GB of 50 GB used (82%)");
+  });
+
+  it.each(["MANAGER", "CREATOR"] as const)("shows a %s no figure", async (role) => {
+    subscribe("standard");
+    const text = await renderUnits(role);
+    expect(text).toContain("15 of 15 left.");
+    expect(text).not.toContain("Storage");
+    expect(text).not.toContain("GB");
+  });
+
+  it("shows a CREATOR granted billing.view no figure: it is decided by role", async () => {
+    subscribe("standard");
+    const creatorId = await signInAs("CREATOR");
+    await new PermissionGrantService(deps).grant(ownerId, orgId, creatorId, "billing.view");
+    const { container } = render(
+      (await UnitsPage({ params: Promise.resolve({ organizationId: orgId }) })) as ReactElement,
+    );
+    expect(container.textContent).toContain("Paid by invoice");
+    expect(container.textContent).not.toContain("Storage");
+  });
+
+  it("shows a VIEWER granted unit.view the Units, but no figure", async () => {
+    subscribe("standard");
+    const viewerId = await signInAs("VIEWER");
+    await new PermissionGrantService(deps).grant(ownerId, orgId, viewerId, "unit.view");
+    const { container } = render(
+      (await UnitsPage({ params: Promise.resolve({ organizationId: orgId }) })) as ReactElement,
+    );
+    expect(container.textContent).toContain("15 of 15 left.");
+    expect(container.textContent).not.toContain("Storage");
+  });
+
+  it("gives the OWNER of another organization nothing of this one's", async () => {
+    subscribe("standard");
+    const outsiderId = await signInAs(null);
+    await new OrganizationService(deps).createOrganization(outsiderId, { name: "Studio Ueno" });
+    const { container } = render(
+      (await UnitsPage({ params: Promise.resolve({ organizationId: orgId }) })) as ReactElement,
+    );
+    expect(screen.getByRole("alert").textContent).toBe("You cannot view this organization's Units.");
+    expect(container.textContent).not.toContain("Storage");
+    expect(container.textContent).not.toContain("GB");
+  });
+
+  it("shows the cap of the plan, before it starts", async () => {
+    subscribe("premium");
+    usedBytes = 0;
+    deps.clock.set(iso("2026-03-10T00:00:00.000Z"));
+    const text = await renderUnits("OWNER");
+    expect(text).toContain("Your plan starts on 15 Mar 2026");
+    expect(text).toContain("Storage: 0.0 GB of 200 GB used (0%)");
+  });
+
+  it("shows no figure without a plan", async () => {
+    const text = await renderUnits("OWNER");
+    expect(text).toContain("This organization has no plan yet.");
+    expect(text).not.toContain("Storage");
+  });
+
+  it("shows usage past the cap as it is", async () => {
+    subscribe("standard");
+    usedBytes = 51_300_000_000;
+    expect(await renderUnits("BILLING")).toContain("Storage: 51.3 GB of 50 GB used (102%)");
+  });
+
+  it("does not pass off a failed usage read as a refusal", async () => {
+    subscribe("standard");
+    await signInAs("OWNER");
+    storage.value = { standing: () => Promise.reject(new AppError("INTERNAL_ERROR", "unreadable usage")) };
+    await expect(UnitsPage({ params: Promise.resolve({ organizationId: orgId }) })).rejects.toMatchObject({
+      code: "INTERNAL_ERROR",
+    });
   });
 });
 

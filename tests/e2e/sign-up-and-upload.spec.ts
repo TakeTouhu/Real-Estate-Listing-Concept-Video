@@ -13,7 +13,8 @@ import { makePhotos } from "./support/photos";
  * way, the owner finds themselves on the members page (AT-5, ADR-0134), and
  * invites a colleague and cancels the invitation (AT-6b, ADR-0136). Before
  * the plan, a Property can be made but its photos cannot be uploaded (PT-1,
- * ADR-0194).
+ * ADR-0194). With it, the Units page shows the storage figure (PT-5a,
+ * ADR-0204).
  */
 test("an owner signs up, sets up MFA, is given a plan, uploads a Property's photos and has them analyzed", async ({
   page,
@@ -39,10 +40,13 @@ test("an owner signs up, sets up MFA, is given a plan, uploads a Property's phot
   await page.goto("/");
   await page.getByRole("link", { name: "Units and plan" }).click();
   await expect(page.getByText("This organization has no plan yet.")).toBeVisible();
+  await expect(page.getByText(/^Storage: /)).toHaveCount(0);
   await provisionPremiumPlan(owner.organizationId);
   await page.reload();
   await expect(page.getByText("Premium plan")).toBeVisible();
   await expect(page.getByText("40 of 40 left.")).toBeVisible();
+  // PT-5a (ADR-0204): the owner sees the organization's storage usage of the plan's cap.
+  await expect(page.getByText("Storage: 0.0 GB of 200 GB used (0%)")).toBeVisible();
 
   // AT-5 (ADR-0134): the owner is the one member, taking one of the Premium plan's 10 seats.
   await page.goto("/");

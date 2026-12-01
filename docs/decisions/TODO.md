@@ -3019,6 +3019,18 @@ into on 2026-11-17.
       position when it is built; ADR-0203 blocks only
       `GenerationStartService`.
 
+## Open in PT-5a — what the usage figure on the Units page leaves open
+
+- [ ] **Japanese copy for the storage texts** (CTO call C17). The
+      uploads', the start's and the figure's texts are English, like
+      the rest of the UI; `docs/UXFlow.md` ("Accessibility and
+      localization") asks for Japanese-first copy from message
+      catalogs, which do not exist yet. Not decided here (ADR-0204).
+- [ ] **The figure reads "0.0 GB" and "0%" below 0.1 GB and 1%**
+      (ADR-0204 Decision 3): usage is cut, never rounded up, so that
+      100% means full. Whether a small usage should read in MB is
+      open; no owner rule covers it.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
@@ -3595,6 +3607,9 @@ them is **built**. Each item below records the settled decision and what remains
       *Amended in PT-4 (ADR-0203): a video start is refused at or above
       the plan's cap, before its Unit period is opened. The figure and
       the notices (PT-5a, PT-5c) remain.*
+      *Amended in PT-5a (ADR-0204): the Units page shows the usage
+      figure to an `OWNER`, `ADMIN` or `BILLING` member, by role. The
+      notices (PT-5c) remain.*
 - [ ] **Produce and store a durable overlay-free Clean Master** at final
       composition (ADR-0052 Decision 17) and produce every customer deliverable
       from it by applying the disclosure/logo layer. Retain and delete it with
