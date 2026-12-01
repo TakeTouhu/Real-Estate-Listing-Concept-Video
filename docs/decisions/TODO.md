@@ -1334,9 +1334,10 @@ cross-reference to *Business rules to confirm* is stale; that item is closed.
       *Amended in PT-3c: a route now deletes a Property (ADR-0202); the
       three writes are still separate. Usage already leaves photos under
       a `DELETED` Property out (CTO call C8), so what a failure leaves is
-      unmarked photo rows or a missing `property.deleted` entry. PT-3c
-      proposes one transaction, in a milestone of its own, for the CTO
-      to decide; it is not decided.*
+      unmarked photo rows or a missing `property.deleted` entry. The CTO
+      decided, when PT-3c merged: one transaction, in the next
+      milestone, PT-3c2, before PT-4; an integrity fix, not a product
+      change (ADR-0202 Decision 5).*
 
 ## Found in GS-9a — a `Date` parameter in raw SQL depends on the session's time zone
 
@@ -2738,9 +2739,9 @@ into on 2026-11-17.
       *Amended in PT-3b2: add PT-3b2 once it merges. An earlier build
       completes photos past the storage cap, by a multiple of it
       (ADR-0201, Risks).*
-      *Amended in PT-3c: PT-3c proposes adding PT-3c once it merges,
-      for the CTO to confirm. An earlier build has no customer deletion,
-      so an organization at 100% cannot free space (ADR-0202, Risks).*
+      *Amended in PT-3c: add PT-3c once it merges (the CTO confirmed).
+      An earlier build has no customer deletion, so an organization at
+      100% cannot free space (ADR-0202, Risks).*
 
 ## Open in PT-2a — what the stored sizes leave open
 

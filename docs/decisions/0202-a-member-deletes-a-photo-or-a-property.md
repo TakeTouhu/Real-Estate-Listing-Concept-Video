@@ -88,6 +88,23 @@ deleted." English copy (CTO call C17).
   Decision 2, ADR-0083; ADR-0052 Decision 19). Nothing new is built
   for it, and an attempt already sent is left as it was.
 
+## Decision 5 — One commit for a Property's deletion, next
+
+`remove` writes the status, then each photo, then the audit entry,
+each on its own (`TODO.md`, found writing ADR-0101). A failure between
+them leaves photos unmarked, which count nothing under a `DELETED`
+Property (C8), or no `property.deleted` entry, and a retry answers not
+found. That item asked for a proposal before a route deletes a
+Property. The CTO decided, when PT-3c merged, that the three writes
+become one transaction in the next milestone, PT-3c2, before PT-4. It
+is an integrity fix, not a product change: a member sees the same
+outcome. Nothing is deployed, so no customer reaches the gap meanwhile.
+
+The confirm copy promises only what the build does: the Property and
+its photos are deleted; neither it nor its videos count toward
+storage; videos not finished are stopped and their Units returned. It
+does not say a delivered video is deleted (Departure 2).
+
 ## Departures, pending Owner call 1
 
 PT-3c, as built, differs from ADR-0052 Decision 17 in four ways:
@@ -118,14 +135,6 @@ lifecycle becomes a launch gate.
 
 ## Not decided here
 
-- **One commit for a Property's deletion.** `remove` writes the
-  status, then each photo, then the audit entry, each on its own
-  (`TODO.md`, found writing ADR-0101). A failure between them leaves
-  photos unmarked, which count nothing under a `DELETED` Property
-  (C8), or no `property.deleted` entry, and a retry answers not found.
-  That item asked for a proposal before a route deletes a Property.
-  PT-3c proposes one transaction, in a milestone of its own, for the
-  CTO to decide; it is not decided.
 - **A photo under a deleted Property.** A direct post deleting one
   answers `photo-deleted` and audits again, since the asset's reach
   does not read the Property's status, while the Property's route
@@ -144,9 +153,9 @@ lifecycle becomes a launch gate.
 ## Risks
 
 - **Rolling the app back past PT-3c** removes customer deletion, so an
-  organization at 100% cannot free space. PT-3c proposes that PT-10
-  and G2 name it beside the CTO's list (PT-1, PT-2c, PT-3b1, PT-3b2);
-  the CTO is to confirm (`TODO.md`).
+  organization at 100% cannot free space. PT-10 and G2 are to name it
+  beside PT-1, PT-2c, PT-3b1 and PT-3b2 (the CTO confirmed, when PT-3c
+  merged; `TODO.md`).
 - **No undo.** Until the trash lifecycle, a mistaken deletion is
   repaired only by an operator from the kept rows and bytes
   (inferred: no tool exists).
