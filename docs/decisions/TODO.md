@@ -2349,6 +2349,11 @@ into on 2026-11-17.
       *Amended in PT-7b2: the production web server's `console.error`
       and `console.warn` after its start go through the logger
       (ADR-0186); the tools, the start report and the worker do not.*
+      *Amended in PT-9a1: `provision-subscription` prints fixed lines
+      for unusable arguments and never the input (ADR-0205 Decision 1);
+      what its run throws is to be reduced to a code in PT-9a2. It
+      stays plain `console` lines, an operator's receipt (the PT-9
+      plan's call C6). The other tools are unchanged.*
 - [ ] **No stack is logged.** Revisit only if RD-11 shows that a name and
       a code are not enough.
       *Amended in RD-11b: in the lab the run's one error line, the
@@ -3053,6 +3058,24 @@ into on 2026-11-17.
       word for word, so at 100% it speaks of "this photo" before any
       is chosen; whether it takes a sentence of its own is a copy call,
       together with "Delete photos to free space." (Open in PT-3c).
+
+## Open in PT-9a1 — what the ops command's argument checks leave open
+
+- [ ] **The two other operator commands still print `parseArgs`'s own
+      message**, which quotes the argument it could not read:
+      `cancel-unit-purchase` and `export-unit-purchases`
+      (`apps/ops/src/cancel-unit-purchase.ts`,
+      `apps/ops/src/export-unit-purchases.ts`). They stay
+      development-only (the PT-9 plan's call C1); if either gets a
+      production job, it takes ADR-0205 Decision 1's refusals first.
+- [ ] **Invisible characters outside the refused set pass**, such as
+      U+200B and U+FEFF, and U+061C, a bidirectional mark the CTO's
+      list does not name (ADR-0205, Risks). None starts a log line.
+      Whether to refuse them, or every Unicode format character, is
+      the CTO's call.
+- [ ] **An unknown option made of lower-case words and `-` is named**
+      in the refusal (ADR-0205, Risks), so a secret of that shape given
+      as an option would be printed.
 
 ## Open in RD-8 — what the work limits leave open
 

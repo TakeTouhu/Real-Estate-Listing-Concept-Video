@@ -4617,3 +4617,18 @@ holding `asset.upload`.
 **Rolling back.** To PT-5a's build: nothing to undo in the database.
 The notices go, the panel is no longer blocked, and the server still
 refuses as before.
+
+## PT-9a1 — The ops command's arguments
+
+**No migration** (ADR-0205); no setting, image or dependency changes,
+and no database code changes. No "Safe with the previous build" line
+is due, since no migration is added.
+
+**What changes at deploy.** Nothing in production, which runs no ops
+command yet (PT-9b to PT-10). Where `provision-subscription` is run,
+an argument holding an address with a user or password, a control,
+line-separator or bidirectional character in a free-text option, or
+an organization id outside `[A-Za-z0-9_-]` is refused with exit 2.
+
+**Rolling back.** To PT-5c's build: nothing to undo in the database.
+The command prints Node.js's own argument messages again.
