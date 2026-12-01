@@ -8,6 +8,8 @@ export const PropertyAuditAction = {
   /** A member's assignment the creation-time rules or the reassignment authority refused. */
   PropertyAssignmentRefused: "property.assignment_refused",
   AssetUploadRequested: "asset.upload_requested",
+  /** An upload link, retry or completion refused; `metadata.reason` says why (ADR-0194). */
+  AssetUploadRefused: "asset.upload_refused",
   AssetUploadCompleted: "asset.upload_completed",
   AssetQuarantined: "asset.quarantined",
   AssetRejected: "asset.rejected",

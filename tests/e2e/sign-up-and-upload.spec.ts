@@ -11,13 +11,32 @@ import { makePhotos } from "./support/photos";
  * browser, and has them analyzed from the review page (GS-13b, ADR-0122). The
  * rest of the way to a delivered video follows in GS-13c and GS-13d. On the
  * way, the owner finds themselves on the members page (AT-5, ADR-0134), and
- * invites a colleague and cancels the invitation (AT-6b, ADR-0136).
+ * invites a colleague and cancels the invitation (AT-6b, ADR-0136). Before
+ * the plan, a Property can be made but its photos cannot be uploaded (PT-1,
+ * ADR-0194).
  */
 test("an owner signs up, sets up MFA, is given a plan, uploads a Property's photos and has them analyzed", async ({
   page,
 }, testInfo) => {
   const owner = await signUpOwner(page, "Browser Test Realty");
 
+  // PT-1 (ADR-0194): a Property needs no plan (Q3a), but with none its photos are refused at the upload link.
+  await page.goto("/");
+  await page.getByText("Add a property").click();
+  await page.getByLabel("Property name").fill("Shibuya Harbour View");
+  await page.getByLabel("I own or have licensed the photos I will upload for this property.").check();
+  await page.getByRole("button", { name: "Create property" }).click();
+  await expect(page.getByRole("heading", { name: "Shibuya Harbour View" })).toBeVisible();
+  const propertyPage = page.url();
+  const photos = await makePhotos(testInfo.outputPath());
+  await (await hydrated(page.locator('input[type="file"]'))).setInputFiles(photos.slice(0, 1));
+  await expect(page.locator(".upload-list li")).toContainText(
+    "This organization has no plan yet, so photos cannot be uploaded. VTaVision sets it up when your contract starts.",
+  );
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Photos (0/20)" })).toBeVisible();
+
+  await page.goto("/");
   await page.getByRole("link", { name: "Units and plan" }).click();
   await expect(page.getByText("This organization has no plan yet.")).toBeVisible();
   await provisionPremiumPlan(owner.organizationId);
@@ -50,11 +69,7 @@ test("an owner signs up, sets up MFA, is given a plan, uploads a Property's phot
   await expect(page.getByText("1 of 10 taken.")).toBeVisible();
   await expect(page.getByText("No pending invitations.")).toBeVisible();
 
-  await page.goto("/");
-  await page.getByText("Add a property").click();
-  await page.getByLabel("Property name").fill("Shibuya Harbour View");
-  await page.getByLabel("I own or have licensed the photos I will upload for this property.").check();
-  await page.getByRole("button", { name: "Create property" }).click();
+  await page.goto(propertyPage);
   await expect(page.getByRole("heading", { name: "Shibuya Harbour View" })).toBeVisible();
 
   // Each photo goes from the browser straight to its signed upload link, then is processed.
@@ -65,7 +80,6 @@ test("an owner signs up, sets up MFA, is given a plan, uploads a Property's phot
     if (response.request().method() !== "PUT" || url.pathname !== "/api/storage/upload") return;
     if (url.searchParams.has("token")) signedUploads.push(response.status());
   });
-  const photos = await makePhotos(testInfo.outputPath());
   await (await hydrated(page.locator('input[type="file"]'))).setInputFiles(photos);
   const uploads = page.locator(".upload-list li");
   await expect(uploads).toHaveCount(photos.length);

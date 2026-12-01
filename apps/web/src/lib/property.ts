@@ -1,5 +1,5 @@
 import { AssetService, PropertyService, type ObjectStorage } from "@app/domain";
-import { createPrismaPropertyRepositories, getPrismaClient } from "@app/database";
+import { createPrismaPropertyRepositories, createSubscriptionRepository, getPrismaClient } from "@app/database";
 import { getWebAdapters } from "./adapters";
 import { getIdentityServices } from "./identity";
 
@@ -16,7 +16,8 @@ export function getPropertyServices(): PropertyServices {
   if (services) return services;
   const adapters = getWebAdapters();
   const identity = getIdentityServices();
-  const repos = createPrismaPropertyRepositories(getPrismaClient());
+  const prisma = getPrismaClient();
+  const repos = createPrismaPropertyRepositories(prisma);
   const storage = adapters.storage();
 
   services = {
@@ -37,6 +38,8 @@ export function getPropertyServices(): PropertyServices {
       images: adapters.images(),
       clock: identity.deps.clock,
       ids: identity.deps.ids,
+      // No plan, no upload (ADR-0194).
+      subscriptions: createSubscriptionRepository(prisma),
     }),
   };
   return services;

@@ -1,4 +1,5 @@
 import { AppError, sha256Hex } from "@app/shared";
+import type { SubscriptionRepository } from "../entitlement/subscription";
 import { recordAudit } from "../identity/audit";
 import { authorizeOrganization, type AuthContext } from "../identity/authorization";
 import type { Clock, IdentityServiceDeps, IdGenerator } from "../identity/ports";
@@ -30,6 +31,8 @@ export interface AssetServiceDeps {
   readonly images: ImageProcessor;
   readonly clock: Clock;
   readonly ids: IdGenerator;
+  /** Whether the organization has a plan: no plan, no upload (ADR-0194). */
+  readonly subscriptions: Pick<SubscriptionRepository, "findByOrganization">;
   readonly limits?: UploadLimits;
 }
 
@@ -54,6 +57,13 @@ export interface CompleteUploadResult {
    */
   readonly duplicateOf: readonly string[];
 }
+
+/**
+ * The text an upload is refused with when its organization has no plan
+ * (ADR-0194); the `VALIDATION_FAILED` carries `details.reason` `NO_PLAN`.
+ */
+export const NO_PLAN_UPLOAD_MESSAGE =
+  "This organization has no plan yet, so photos cannot be uploaded. VTaVision sets it up when your contract starts.";
 
 /** TTLs for single-purpose signed URLs (short-lived by policy). */
 export const UPLOAD_URL_TTL_SECONDS = 600;
@@ -90,6 +100,11 @@ export class AssetService {
     if (!property || property.status === "DELETED") {
       throw new AppError("NOT_FOUND", "Property not found");
     }
+    await this.assertPlan(actorUserId, input.organizationId, input.propertyId, {
+      operation: "request",
+      resourceType: "property",
+      resourceId: input.propertyId,
+    });
     if (input.declaredSizeBytes > this.limits.maxFileSizeBytes) {
       throw new AppError(
         "VALIDATION_FAILED",
@@ -152,6 +167,12 @@ export class AssetService {
     if (asset.status !== "PENDING_UPLOAD" && asset.status !== "FAILED") {
       throw new AppError("VALIDATION_FAILED", `Asset is not awaiting upload (status ${asset.status})`);
     }
+    // A backstop, before the bytes are read: a link the previous build signed, and a `FAILED` row tried again.
+    await this.assertPlan(actorUserId, organizationId, asset.propertyId, {
+      operation: "complete",
+      resourceType: "media_asset",
+      resourceId: asset.id,
+    });
     // A failed photo holds no place; tried again, it takes one, so only where one is left (ADR-0165).
     if (asset.status === "FAILED") await this.assertPlaceLeft(organizationId, asset.propertyId);
 
@@ -373,6 +394,11 @@ export class AssetService {
     if (asset.status !== "PENDING_UPLOAD" && asset.status !== "FAILED") {
       throw new AppError("VALIDATION_FAILED", "Only pending or failed uploads can be retried");
     }
+    await this.assertPlan(actorUserId, organizationId, asset.propertyId, {
+      operation: "retry",
+      resourceType: "media_asset",
+      resourceId: asset.id,
+    });
     // Back to PENDING_UPLOAD, a failed photo takes a place again (ADR-0165).
     if (asset.status === "FAILED") await this.assertPlaceLeft(organizationId, asset.propertyId);
     const originalKey = buildAssetStorageKey({
@@ -681,6 +707,34 @@ export class AssetService {
       resourceId: asset.id,
     });
     return updated;
+  }
+
+  /**
+   * No plan, no upload (ADR-0194 Decision 1): refuses, and audits the refusal
+   * (Q13), when the organization has no subscription row. A plan whose start
+   * is still ahead is a plan (Q1). Called after the permission and the
+   * Property's reach, so a member out of reach learns nothing of the plan.
+   */
+  private async assertPlan(
+    actorUserId: string,
+    organizationId: string,
+    propertyId: string,
+    refused: {
+      readonly operation: "request" | "retry" | "complete";
+      readonly resourceType: "property" | "media_asset";
+      readonly resourceId: string;
+    },
+  ): Promise<void> {
+    if ((await this.deps.subscriptions.findByOrganization(organizationId)) !== null) return;
+    await recordAudit(this.deps.identity, {
+      organizationId,
+      actorUserId,
+      action: PropertyAuditAction.AssetUploadRefused,
+      resourceType: refused.resourceType,
+      resourceId: refused.resourceId,
+      metadata: { reason: "NO_PLAN", propertyId, operation: refused.operation },
+    });
+    throw new AppError("VALIDATION_FAILED", NO_PLAN_UPLOAD_MESSAGE, { details: { reason: "NO_PLAN" } });
   }
 
   /**

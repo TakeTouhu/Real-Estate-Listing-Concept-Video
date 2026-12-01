@@ -1851,6 +1851,20 @@ a `COMMIT` keeping what preceded it, and resolves nothing. The killed
 run stays documented from the lab only. Row PT-8 is done in code;
 production's migration job, its first run and the rollout remain
 PT-10's, G1's and G2's. Still 9 checks.*
+*Amended in PT-1 — no plan, no upload (ADR-0194, no migration;
+`docs/api-changes-pt-1.md`), the first launch-gate milestone. An
+organization with no `organization_subscriptions` row gets no upload
+link, no retried link and no completion: `VALIDATION_FAILED` with
+`details.reason` `NO_PLAN`, after the permission and the Property's
+reach, audited as `asset.upload_refused`. A plan not yet started is a
+plan; a Property needs none. The completion check is a backstop for a
+link signed by the previous build and a `FAILED` row. ADR-0194 records
+the product owner's answers Q1 to Q17 of 2026-11-27 and takes the
++50 GB block out of the launch gates (Q11). The storage cap is
+PT-2a to PT-5c; the gates are complete in code only when all have
+merged. Run locally on PostgreSQL 16: the database suite and this
+browser test, with the machine's Chrome for Testing 153 in place of
+Playwright's Chromium.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

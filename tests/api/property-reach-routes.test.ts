@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AssetService,
   AuthService,
+  NO_PLAN_UPLOAD_MESSAGE,
   OrganizationService,
   PropertyService,
   type ObjectStorage,
 } from "@app/domain";
 import {
   createTestDeps,
+  everyOrganizationHasAPlan,
   InMemoryMediaAssetRepository,
   InMemoryPropertyRepository,
   InMemoryRateLimitStore,
@@ -30,6 +32,8 @@ const currentUser = vi.hoisted(() => ({ value: null as { user: { id: string } } 
 const propertyServices = vi.hoisted(() => ({ value: null as unknown }));
 const identity = vi.hoisted(() => ({ value: null as unknown }));
 const limits = vi.hoisted(() => ({ value: null as unknown }));
+/** Whether the organization has a plan; each test starts with one (ADR-0194). */
+let planned = true;
 
 vi.mock("@/lib/auth", () => ({
   getCurrentUser: () => Promise.resolve(currentUser.value),
@@ -95,6 +99,7 @@ let ctx: Ctx;
 beforeEach(async () => {
   const deps = createTestDeps();
   identity.value = { deps };
+  planned = true;
   limits.value = limitsOf({});
   const auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
   const owner = await auth.register({ email: "o@e.com", password: PASSWORD, name: "Owner" });
@@ -125,6 +130,10 @@ beforeEach(async () => {
     },
     clock: deps.clock,
     ids: deps.ids,
+    subscriptions: {
+      findByOrganization: (id) =>
+        planned ? everyOrganizationHasAPlan().findByOrganization(id) : Promise.resolve(null),
+    },
   });
   propertyServices.value = { properties, assets };
 
@@ -204,6 +213,44 @@ describe("Property and photo routes for a member out of reach", () => {
       expect((await route.call(route.of(ctx.mine))).status).toBe(200);
     });
   }
+});
+
+describe("the upload routes for an organization with no plan (ADR-0194)", () => {
+  type Audited = { deps: { repos: { auditLogs: { all: () => readonly { action: string; resourceId: string }[] } } } };
+  const refusals = () =>
+    (identity.value as Audited).deps.repos.auditLogs.all().filter((e) => e.action === "asset.upload_refused");
+  const uploads = ["POST upload-url", "POST complete", "POST retry"] as const;
+
+  it("refuses a link, a check and a retry with the reason, signing nothing, and audits each refusal", async () => {
+    planned = false;
+    const signed = ctx.storage.signed;
+    for (const name of uploads) {
+      const route = routes[name]!;
+      expect(await seen(await route.call(route.of(ctx.mine)))).toEqual({
+        status: 422,
+        body: {
+          error: {
+            code: "VALIDATION_FAILED",
+            message: NO_PLAN_UPLOAD_MESSAGE,
+            details: { reason: "NO_PLAN" },
+          },
+        },
+      });
+    }
+    expect(ctx.storage.signed).toBe(signed);
+    expect(refusals().map((e) => e.resourceId)).toEqual([ctx.mine.propertyId, ctx.mine.pending, ctx.mine.pending]);
+  });
+
+  it("answers out of reach exactly as an id that does not exist, saying nothing of the plan", async () => {
+    planned = false;
+    for (const name of uploads) {
+      const route = routes[name]!;
+      const missing = await seen(await route.call(name === "POST upload-url" ? "prp_missing" : "ast_missing"));
+      expect(missing.status).toBe(404);
+      expect(await seen(await route.call(route.of(ctx.theirs)))).toEqual(missing);
+    }
+    expect(refusals()).toEqual([]);
+  });
 });
 
 describe("the upload routes' limit per account (ADR-0173)", () => {

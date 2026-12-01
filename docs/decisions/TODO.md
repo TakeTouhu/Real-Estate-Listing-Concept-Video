@@ -2685,6 +2685,24 @@ into on 2026-11-17.
       billing goes live, analytics, chat, web fonts) needs a reviewed
       change to the page policy in `apps/web/src/lib/security-headers.ts`.
 
+## Open in PT-1 — what the plan gate leaves open
+
+- [ ] **Build the +50 GB block with the billing plan (Q11).** The
+      product owner took it out of the launch gates and moved it to the
+      billing plan on 2026-11-27 (ADR-0194 Decision 6), so uploads are
+      to open without it and an organization at 100% is to free space
+      only by deleting (PT-3c). `UXFlow.md`'s "a billing user must
+      purchase capacity" waits for it.
+- [ ] **A contract's end, lapse or suspension does not stop uploads**
+      (Q2: not handled now; the billing plan decides).
+      `Organization.status` `SUSPENDED` is still enforced nowhere. Once
+      decided, the completion check (ADR-0194 Decision 1) is the
+      backstop for links signed before the end.
+- [ ] **Name the releases production must not roll back past** in
+      PT-10's release procedure and G2's rollout: PT-1 (an earlier build
+      lets an organization with no plan upload), and PT-2c, PT-3b1 and
+      PT-3b2 when they merge.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
@@ -2700,6 +2718,11 @@ into on 2026-11-17.
       be able to upload, and that this is required before production
       uploads open (a launch gate); not built in part 1. Creation is
       still not limited; the decision did not address it.*
+      *Amended in PT-1 (ADR-0194): the upload half is built. An
+      organization with no plan gets no upload link, retried link or
+      completion, and each refusal is audited. The product owner answered
+      on 2026-11-27 that a Property needs no plan (Q3a); creation is still
+      not limited.*
 - [ ] **Page renders sign and audit a link per photo and the video
       preview per render, unlimited** (`thumbnails.ts:20-36`); a download
       link may be fetched with ranges for its 300 s.
@@ -4139,6 +4162,8 @@ them is **built**. Each item below records the settled decision and what remains
       150 GB, Premium 5 / 450 GB; Enterprise contract-governed, no guessed
       constant); per-block renewal cancellation; quota re-evaluation after any
       block or plan change; over-quota data retained, never auto-deleted.
+      *Amended in PT-1 (ADR-0194 Decision 6): not a launch gate. The
+      product owner moved the block to the billing plan (Q11).*
 - [ ] **Build quality-aware charged disclosure recomposition** (ADR-0052
       Decision 9): preserve the original video's quality, apply the
       eligibility-first order for it, count Base Units used for HQ against the

@@ -4245,3 +4245,19 @@ return to PT-8e's text, and the allow-list, `rehearse.sh`, its fixtures
 and the workflow tests go; `api-changes-pt-8f.md` and the PT-8f lines
 of this file, `local-setup.md`, the Roadmap, the part 2 gap analysis
 and `TODO.md` go.
+
+## PT-1 — No plan, no upload
+
+**No migration** (ADR-0194); no setting, image, route shape or
+dependency changes. "Has a plan" is that the organization's
+`organization_subscriptions` row exists (migration 18's table, read
+through `createSubscriptionRepository`), so the gate reads only what
+the schema already holds. The new audit action `asset.upload_refused`
+is a value of the free-text `audit_logs.action` column, not an enum.
+No "Safe with the previous build" line is due, since no migration is
+added.
+
+**Rolling the app back past PT-1 reopens the gate**: the previous build
+lets an organization with no plan upload again. It drops nothing and
+needs no data change, but PT-10 and G2 must name PT-1 as a release not
+to roll production back past (ADR-0194, "Consequences").

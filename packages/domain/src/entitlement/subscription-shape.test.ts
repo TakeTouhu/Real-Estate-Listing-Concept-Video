@@ -76,12 +76,14 @@ describe("dormancy", () => {
     expect(callersOf(/renewEntitlementPeriod/)).toEqual([]);
   });
 
-  it("is wired only for UP-1's reading and provisioning, UP-3's purchase, GS-10c's start and AT-5's seats", () => {
-    // ADR-0066, ADR-0068, ADR-0111 and ADR-0134.
+  it("is wired only for UP-1, UP-3, GS-10c, AT-5 and PT-1", () => {
+    // UP-1's reading and provisioning (ADR-0066), UP-3's purchase (ADR-0068), GS-10c's start (ADR-0111),
+    // AT-5's seats (ADR-0134) and PT-1's uploads (ADR-0194).
     expect(callersOf(/createSubscriptionRepository/)).toEqual([
       "apps/ops/src/bin/provision-subscription.ts",
       "apps/web/src/lib/generation-start.ts",
       "apps/web/src/lib/members.ts",
+      "apps/web/src/lib/property.ts",
       "apps/web/src/lib/unit-purchases.ts",
       "apps/web/src/lib/units.ts",
     ]);
