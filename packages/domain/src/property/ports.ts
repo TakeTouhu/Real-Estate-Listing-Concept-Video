@@ -101,7 +101,8 @@ export interface MediaAssetRepository {
   ): Promise<MediaAsset | typeof STORAGE_FULL>;
   /**
    * {@link updateIfCurrent}, admitted as {@link createWithinCap} is: under the same lock, only while usage plus
-   * `admittedBytes` stays at or below `capBytes`. For a write that makes a row counted that counted 0.
+   * `admittedBytes` stays at or below `capBytes`. For a write that makes a row counted that counted 0. A row no longer
+   * at `expectedStatus` once the lock is held is `null`, the lost race, before any sum (ADR-0200).
    */
   updateIfCurrentWithinCap(
     asset: MediaAsset,

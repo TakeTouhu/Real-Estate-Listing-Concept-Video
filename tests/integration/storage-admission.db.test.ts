@@ -140,6 +140,19 @@ describe.skipIf(!HAS_DB)("admitting a photo against the storage cap under the or
     expect(counted).toHaveLength(1);
   });
 
+  it("answers the second of two raced retries of one failed photo as lost, not full, with room for one", async () => {
+    await ready(7_000, [5_000, 1_980, 20]);
+    const retried = await failed(2_000);
+    const retry = () =>
+      assets.updateIfCurrentWithinCap({ ...retried, status: "PENDING_UPLOAD" }, "FAILED", 2_000, CAP);
+    // One retry fits (9,000 of 10,000); summed again after it, the second would make 11,000 and be refused as full.
+    const results = await contend([retry, retry]);
+    const values = results.map((r) => (r.status === "fulfilled" ? r.value : r.reason));
+    expect(values.filter((v) => v === STORAGE_FULL)).toHaveLength(0);
+    expect(values.filter((v) => v === null)).toHaveLength(1);
+    expect((await rows()).filter((r) => r.status === "PENDING_UPLOAD")).toHaveLength(1);
+  });
+
   it("answers a retry whose row moved on as lost, writing nothing", async () => {
     const retried = await failed(2_000);
     await prisma.mediaAsset.update({ where: { id: retried.id }, data: { status: "PENDING_UPLOAD" } });

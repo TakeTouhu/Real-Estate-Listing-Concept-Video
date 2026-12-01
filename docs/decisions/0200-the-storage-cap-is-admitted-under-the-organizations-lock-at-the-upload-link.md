@@ -33,6 +33,11 @@ one transaction. The CTO's split gives PT-3b1 the upload link and a
 Each runs one READ COMMITTED transaction:
 
 1. `SELECT 1 FROM "organizations" WHERE "id" = $1 FOR NO KEY UPDATE`.
+   For `updateIfCurrentWithinCap` only: the photo's row is then checked
+   for `expectedStatus` and no deletion request, and a row that moved
+   on, such as by a second retry of the same photo that waited on the
+   lock, is the lost race (`null`) before any sum. Summed, the first
+   retry's bytes would answer it `STORAGE_FULL` instead.
 2. The usage read of ADR-0198, through the transaction client.
 3. `admitsUpload(usage, bytes, cap)`; if false, `STORAGE_FULL` and
    nothing is written.

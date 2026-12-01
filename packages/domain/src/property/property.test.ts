@@ -1727,6 +1727,18 @@ describe("the storage cap at the upload link and a failed photo's retry (ADR-020
     expect((await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, photo.id)).asset.status).toBe("PENDING_UPLOAD");
   });
 
+  it("answers the second of two retries of one failed photo as lost, not as full, with room for one", async () => {
+    const photo = await failed(2_048);
+    stored(CAP - 2_048);
+    const results = await Promise.allSettled([
+      ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, photo.id),
+      ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, photo.id),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
+    expect(results[1]).toMatchObject({ reason: { code: "VALIDATION_FAILED", details: undefined } });
+    expect(await refusals()).toEqual([]);
+  });
+
   it("admits a failed photo with no declared size by the largest file accepted", async () => {
     const photo = await failed(2_048);
     const before = { ...photo, declaredSizeBytes: null };

@@ -122,10 +122,14 @@ function withinCap<T>(
   admittedBytes: number,
   capBytes: number,
   write: (assets: MediaAssetRepository) => Promise<T>,
+  race?: { stillCurrent: (tx: Prisma.TransactionClient) => Promise<boolean>; lost: T },
 ): Promise<T | typeof STORAGE_FULL> {
   return prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM "organizations" WHERE "id" = ${organizationId} FOR NO KEY UPDATE`;
+      // A row another admission moved on while this one waited is a lost race, answered before the sum: that
+      // admission's bytes are in the sum now, and would otherwise refuse this one as full.
+      if (race && !(await race.stillCurrent(tx))) return race.lost;
       const usage = await createStorageUsageReader(tx).usageOf(organizationId);
       if (!admitsUpload(usage, admittedBytes, capBytes)) return STORAGE_FULL;
       // The repository's own write on the transaction's client, as the review transaction builds it.
@@ -279,9 +283,25 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
       );
     },
     updateIfCurrentWithinCap(asset, expectedStatus, admittedBytes, capBytes) {
-      // A lost race is `updateIfCurrent`'s `null`, inside the transaction, which then commits nothing.
-      return withinCap(prisma, asset.organizationId, admittedBytes, capBytes, (scoped) =>
-        scoped.updateIfCurrent(asset, expectedStatus),
+      // A lost race is `null`: the row checked under the lock, then `updateIfCurrent`'s own conditional write.
+      return withinCap<MediaAsset | null>(
+        prisma,
+        asset.organizationId,
+        admittedBytes,
+        capBytes,
+        (scoped) => scoped.updateIfCurrent(asset, expectedStatus),
+        {
+          stillCurrent: async (tx) =>
+            (await tx.mediaAsset.count({
+              where: {
+                id: asset.id,
+                organizationId: asset.organizationId,
+                status: expectedStatus,
+                deletionRequestedAt: null,
+              },
+            })) === 1,
+          lost: null,
+        },
       );
     },
     async findById(organizationId, id) {

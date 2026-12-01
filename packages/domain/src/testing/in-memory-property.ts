@@ -246,8 +246,21 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
     admittedBytes: number,
     capBytes: number,
   ): Promise<MediaAsset | null | typeof STORAGE_FULL> {
-    return this.withinCap(asset.organizationId, admittedBytes, capBytes, () =>
-      this.updateIfCurrent(asset, expectedStatus),
+    // A row another admission moved on is a lost race, answered before the sum, as the PostgreSQL repository does.
+    const current = () => {
+      const row = this.byId.get(asset.id);
+      return (
+        row?.organizationId === asset.organizationId &&
+        row.status === expectedStatus &&
+        row.deletionRequestedAt === null
+      );
+    };
+    return this.withinCap<MediaAsset | null>(
+      asset.organizationId,
+      admittedBytes,
+      capBytes,
+      () => this.updateIfCurrent(asset, expectedStatus),
+      { stillCurrent: current, lost: null },
     );
   }
 
@@ -256,10 +269,12 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
     admittedBytes: number,
     capBytes: number,
     write: () => Promise<T>,
+    race?: { stillCurrent: () => boolean; lost: T },
   ): Promise<T | typeof STORAGE_FULL> {
-    const admitted = this.admissions.then(async () =>
-      admitsUpload(await this.usage.usageOf(organizationId), admittedBytes, capBytes) ? write() : STORAGE_FULL,
-    );
+    const admitted = this.admissions.then(async () => {
+      if (race && !race.stillCurrent()) return race.lost;
+      return admitsUpload(await this.usage.usageOf(organizationId), admittedBytes, capBytes) ? write() : STORAGE_FULL;
+    });
     this.admissions = admitted.catch(() => undefined);
     return admitted;
   }
