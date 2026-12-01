@@ -3077,9 +3077,10 @@ into on 2026-11-17.
 - [ ] **An unknown option made of lower-case words and `-` is named**
       in the refusal (ADR-0205, Risks), so a secret of that shape given
       as an option would be printed.
-- [ ] **Some pasted credentials pass the patterns** (ADR-0205, Risks):
-      a user part's password with an unencoded `/` or a space, and a
-      password under a key the list does not name. Such a value is
+- [ ] **Some pasted credentials pass the patterns** (ADR-0205, Risks),
+      for example a user part's password with an unencoded `/` or a
+      space, a listed key with a space before `=` (`password = x`), and
+      a key the list does not name (`db_password=x`). Such a value is
       accepted, printed in the receipt from `--contract` or
       `--operator`, and stored in the audit entry from `--contract`,
       `--operator` or `--reason`. Widening the patterns further, or

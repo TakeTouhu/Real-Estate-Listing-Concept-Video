@@ -191,7 +191,7 @@ Planned, not built:
 
 - An argument holding an address with a user part, or a password key
   in one of the shapes Decision 1 names, is refused and never printed,
-  whatever its case. The shapes that pass are under Risks.
+  whatever its case. Other shapes pass; Risks gives examples.
 - A printed receipt or audit entry cannot hold a line break or one of
   the bidirectional controls Decision 1 names from the command line;
   a conflict's receipt also prints the stored contract reference,
@@ -206,12 +206,14 @@ Planned, not built:
   for example `--hunter-two`, because the decided rule names an option
   matching `^--[a-z-]+$`. The user and password patterns do not see a
   bare word.
-- **Some pasted credentials pass the two patterns**: a user part's
-  password holding an unencoded `/` or a space
-  (`postgresql://u:pa/ss@h/d`), and a password under a key the list
-  does not name. Such a value is accepted, so `--contract` or
-  `--operator` would print it in the receipt, and `--contract`,
-  `--operator` or `--reason` would store it in the audit entry.
+- **Some pasted credentials pass the two patterns**, for example a
+  user part's password holding an unencoded `/` or a space
+  (`postgresql://u:pa/ss@h/d`), a listed key with a space before `=`,
+  which libpq allows (`password = x`), and a key the list does not
+  name (`db_password=x`, `PGPASSWORD=x`). Such a value is accepted,
+  so `--contract` or `--operator` would print it in the receipt, and
+  `--contract`, `--operator` or `--reason` would store it in the audit
+  entry.
   Widening the patterns further is open (`TODO.md`).
 - **Other invisible characters pass**, such as U+200B (zero width
   space) and U+061C (the Arabic letter mark, a bidirectional mark the
