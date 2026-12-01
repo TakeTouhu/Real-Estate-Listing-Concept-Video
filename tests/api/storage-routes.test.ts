@@ -432,7 +432,8 @@ describe("one link, one write", () => {
 
   it("refuses a PUT to a deleted Property, even one whose photos were not yet marked", async () => {
     const { asset, upload: signed } = await link();
-    // The photo left unmarked, as one linked while the Property's deletion saved is (ADR-0202 Decision 5).
+    // The photo left unmarked, as one linked while the Property's deletion saved is
+    // (docs/decisions/TODO.md, "Open in PT-3c2: a photo linked while its Property's deletion saves stays unmarked").
     const unmarked = f.assetRepo.snapshot();
     await f.properties.remove(f.ownerId, f.orgId, f.propertyId);
     f.assetRepo.restore(unmarked);

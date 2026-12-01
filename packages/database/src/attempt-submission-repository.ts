@@ -31,11 +31,13 @@
  * lock, and nothing holding a photo or a Property lock waits for it (ADR-0096).
  * Taking it first keeps these endings out of every cycle with them. The
  * Property is held `FOR SHARE` after it, as the gate holds it, so a deletion
- * saving is waited for and then seen; a deletion is one statement and waits
- * for nothing held here. Nothing here locks a photo, a reservation or a job,
- * and nothing waits once the attempt is held. A writer that takes no such
- * lock, such as the attempt repository's own arm, is kept apart by the
- * compare-and-set below.
+ * saving is waited for and then seen. A deletion is one transaction that
+ * locks the Property's photos, then the Property, then inserts its audit row
+ * (ADR-0202 Decision 5). While it waits for the Property it holds only photo
+ * rows, which nothing here locks, so no cycle forms. Nothing here locks a
+ * photo, a reservation or a job, and nothing waits once the attempt is held.
+ * A writer that takes no such lock, such as the attempt repository's own arm,
+ * is kept apart by the compare-and-set below.
  */
 
 import type { PrismaClient } from "@prisma/client";

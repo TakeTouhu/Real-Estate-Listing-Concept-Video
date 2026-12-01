@@ -94,14 +94,13 @@ export class InMemoryPropertyRepository implements PropertyRepository {
     if (!this.photos) throw new Error("InMemoryPropertyRepository: no photo repository to delete a Property's photos");
     const stored = this.byId.get(id);
     if (stored?.organizationId !== organizationId || stored.status === "DELETED") return false;
-    const photosBefore = this.photos.snapshot();
-    this.photos.requestDeletionOfProperty(organizationId, id, requestedAt);
+    const photosBefore = this.photos.requestDeletionOfProperty(organizationId, id, requestedAt);
     this.byId.set(id, { ...stored, status: "DELETED", updatedAt: this.clock.now() });
     try {
       await this.repos.auditLogs.append(audit);
     } catch (error) {
       this.byId.set(id, stored);
-      this.photos.restore(photosBefore);
+      this.photos.putBack(photosBefore);
       throw error;
     }
     return true;
@@ -344,13 +343,16 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
   /**
    * Test-only, for a Property's deletion: {@link requestDeletion} of each of
    * its photos not yet asked to be deleted, with no `await` in between.
+   * Answers the rows it changed as they were, for {@link putBack}.
    */
-  requestDeletionOfProperty(organizationId: string, propertyId: string, requestedAt: Date): void {
+  requestDeletionOfProperty(organizationId: string, propertyId: string, requestedAt: Date): MediaAsset[] {
+    const before: MediaAsset[] = [];
     for (const asset of this.byId.values()) {
       if (asset.organizationId !== organizationId || asset.propertyId !== propertyId) continue;
       if (asset.deletionRequestedAt !== null || asset.status === "DELETED" || asset.status === "DELETION_PENDING") {
         continue;
       }
+      before.push(asset);
       this.byId.set(asset.id, {
         ...asset,
         status: "DELETION_PENDING",
@@ -358,6 +360,12 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
         updatedAt: this.clock.now(),
       });
     }
+    return before;
+  }
+
+  /** Test-only: a rollback of just these rows, as the database takes back only its transaction's writes. */
+  putBack(rows: readonly MediaAsset[]): void {
+    for (const row of rows) this.byId.set(row.id, row);
   }
 
   countActiveByProperty(organizationId: string, propertyId: string): Promise<number> {

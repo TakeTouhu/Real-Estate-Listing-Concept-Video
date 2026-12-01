@@ -159,7 +159,8 @@ export interface MediaAssetRepository {
    * (ADR-0195).
    *
    * This is **not** the deletion API. It cannot legitimately be used to reach
-   * `DELETION_PENDING` or `DELETED`; {@link requestDeletion} owns that.
+   * `DELETION_PENDING` or `DELETED`; {@link requestDeletion} owns that, or,
+   * for a whole Property, {@link PropertyRepository.markDeletedWithPhotos}.
    *
    * `null` means: the durable row no longer satisfies the predicate this
    * mutation expected — deletion won, another writer moved the status, the
@@ -174,7 +175,10 @@ export interface MediaAssetRepository {
   /**
    * Establish deletion intent, exactly once.
    *
-   * The only method that may set `deletionRequestedAt`. Conditional on the
+   * The only method of this repository that may set `deletionRequestedAt`;
+   * {@link PropertyRepository.markDeletedWithPhotos} sets it too, for every
+   * photo of a Property being deleted, with the same predicate and the same
+   * two columns (ADR-0202 Decision 5). Conditional on the
    * intent not already existing and on the row not being `DELETED`, so two
    * concurrent requests produce one winner and one `null` — decided by the
    * database, not by anything a caller observed beforehand.

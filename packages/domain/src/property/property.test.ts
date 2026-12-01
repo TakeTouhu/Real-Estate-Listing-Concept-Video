@@ -356,6 +356,20 @@ describe("a Property's deletion in one commit (ADR-0202 Decision 5)", () => {
     expect((await ctx.propertyRepo.findById(ctx.orgId, propertyId))?.status).toBe("DELETED");
     expect(await deletions()).toHaveLength(1);
   });
+
+  it("takes back only its own writes, keeping another Property's photo asked meanwhile", async () => {
+    const asked = new Date("2025-12-02T00:00:00.000Z");
+    vi.spyOn(ctx.deps.repos.auditLogs, "append").mockImplementationOnce(async () => {
+      await ctx.assetRepo.requestDeletion(ctx.orgId, "ast_other", asked);
+      throw new Error("audit down");
+    });
+    await expect(ctx.properties.remove(ctx.ownerId, ctx.orgId, propertyId)).rejects.toThrow("audit down");
+    expect((await ctx.assetRepo.findById(ctx.orgId, "ast_READY"))?.status).toBe("READY");
+    expect(await ctx.assetRepo.findById(ctx.orgId, "ast_other")).toMatchObject({
+      status: "DELETION_PENDING",
+      deletionRequestedAt: asked,
+    });
+  });
 });
 
 /**

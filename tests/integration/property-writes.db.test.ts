@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type Prisma } from "@prisma/client";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { PropertyService, type PropertyRepository } from "@app/domain";
 import { createPrismaIdentityRepositories, createPrismaPropertyRepositories } from "@app/database";
@@ -36,6 +36,8 @@ const EARLIER = new Date("2026-02-01T09:00:00.000Z");
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 
 const prisma = new PrismaClient();
+/** A second session, holding the locks a deletion meets meanwhile. */
+const holder = new PrismaClient();
 const deps = {
   repos: createPrismaIdentityRepositories(prisma),
   clock: new TestClock(),
@@ -74,6 +76,7 @@ afterAll(async () => {
   if (!HAS_DB) return;
   await cleanup();
   await prisma.$disconnect();
+  await holder.$disconnect();
 });
 
 const row = (id = PROPERTY) => prisma.property.findUniqueOrThrow({ where: { id } });
@@ -205,6 +208,68 @@ describe.skipIf(!HAS_DB)("a Property's deletion in one transaction (ADR-0202 Dec
     await expect(repos.properties.markDeletedWithPhotos(ORG, PROPERTY, NOW, unstorable)).rejects.toThrow();
     expect({ property: await row(), photos: await photos() }).toEqual(before);
     expect(await prisma.auditLog.count({ where: { resourceId: PROPERTY } })).toBe(0);
+  });
+
+  /** Resolves once a session waits on a row lock, as the database itself reports it. */
+  async function untilOneWaits(): Promise<void> {
+    for (let attempt = 0; attempt < 5000; attempt += 1) {
+      const [found] = await prisma.$queryRaw<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      if ((found?.waiting ?? 0) > 0) return;
+    }
+    throw new Error("the deletion never waited on the lock holder");
+  }
+
+  /** Delete while another transaction holds `lock`, committing it only once the deletion waits on it. */
+  async function deleteWhileHeld(lock: (tx: Prisma.TransactionClient) => Promise<unknown>): Promise<boolean> {
+    let release = (): void => undefined;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let signalHeld = (): void => undefined;
+    const held = new Promise<void>((resolve) => (signalHeld = resolve));
+    const holding = holder.$transaction(async (tx) => {
+      await lock(tx);
+      signalHeld();
+      await released;
+    });
+    await Promise.race([held, holding]);
+    const deletion = repos.properties.markDeletedWithPhotos(ORG, PROPERTY, NOW, ENTRY);
+    try {
+      await untilOneWaits();
+    } finally {
+      release();
+    }
+    await holding;
+    return deletion;
+  }
+
+  // Photos, then the Property, with no organization row lock: neither the
+  // gate's order (ADR-0096) nor a completion under the storage admission's
+  // lock (ADR-0200, ADR-0201) forms a cycle with it.
+  it.each([
+    [
+      "the paid-submission gate's photo and Property",
+      (tx: Prisma.TransactionClient) => tx.$queryRaw`
+        SELECT ma."id" FROM "media_assets" ma JOIN "properties" pr ON pr."id" = ma."propertyId"
+         WHERE ma."id" = 'ast_itest_pwrite_READY' FOR NO KEY UPDATE OF ma FOR SHARE OF pr`,
+    ],
+    [
+      "a completion's organization row and photo",
+      async (tx: Prisma.TransactionClient) => {
+        await tx.$queryRaw`SELECT 1 FROM "organizations" WHERE "id" = ${ORG} FOR NO KEY UPDATE`;
+        await tx.mediaAsset.update({ where: { id: "ast_itest_pwrite_PROCESSING" }, data: { status: "READY" } });
+      },
+    ],
+  ])("waits for %s, then completes", async (_name, lock) => {
+    expect(await deleteWhileHeld(lock)).toBe(true);
+    expect((await row()).status).toBe("DELETED");
+    for (const status of ["PENDING_UPLOAD", "PROCESSING", "READY"]) {
+      expect(await photo(`ast_itest_pwrite_${status}`)).toMatchObject({
+        status: "DELETION_PENDING",
+        deletionRequestedAt: NOW,
+      });
+    }
+    expect(await audits("property.deleted")).toBe(1);
   });
 
   it("takes its photos' writes back when the Property was deleted already", async () => {
