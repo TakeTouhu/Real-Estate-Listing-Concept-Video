@@ -1031,6 +1031,200 @@ jobs:
           fi
           exit "$code"
 
+  ops-image:
+    # The ops image (ADR-0206): provision-subscription bundled, with Prisma's
+    # client, its generated client and one engine, and nothing else. Every run
+    # has no network and a read-only root; the one that asks for a database is
+    # given an address nothing listens on. Last, the very image is scanned
+    # with pinned Syft and Grype (ADR-0180). Nothing is pushed: no registry,
+    # login, secret or cache.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      REVISION: ${{ github.sha }}
+      SYFT_PIN: ghcr.io/anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+      GRYPE_PIN: ghcr.io/anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      - name: Build the ops image
+        # The migration image's install, then the command's bundle.
+        timeout-minutes: 15
+        run: >-
+          docker buildx build --provenance=false --load --platform linux/amd64
+          -f apps/ops/Dockerfile
+          --label "org.opencontainers.image.revision=$REVISION"
+          --tag vtavision-ops:ci .
+
+      - name: Check the image's user, files, entrypoint and environment
+        # /app holds the bundle, the client's one folder and its link alone,
+        # all root's and none writable by others; one engine, and no
+        # TypeScript, CLI, migrations, tsx, app or dead link. A failing check
+        # prints what it found.
+        timeout-minutes: 3
+        run: |
+          test "$(docker image inspect -f '{{.Config.User}}' vtavision-ops:ci)" = "1000:1000"
+          test "$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --entrypoint id vtavision-ops:ci -u)" = "1000"
+          test "$(docker image inspect -f '{{json .Config.Entrypoint}}' vtavision-ops:ci)" = \
+            '["node","/app/provision-subscription.mjs"]'
+          test "$(docker image inspect -f '{{json .Config.Cmd}}' vtavision-ops:ci)" = "null"
+          names="$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' vtavision-ops:ci)"
+          test "$(printf '%s\n' "$names" | sed 's/=.*//' | LC_ALL=C sort | paste -sd ' ')" = \
+            "NODE_ENV NODE_VERSION PATH SSL_CERT_DIR SSL_CERT_FILE YARN_VERSION"
+          find_app() {
+            docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+              --entrypoint find vtavision-ops:ci /app "$@"
+          }
+          find_app -maxdepth 5 -printf '%u:%g %m %y %p\n'
+          top="$(find_app -mindepth 1 -maxdepth 1 -printf '%y %P\n')"
+          test "$(printf '%s\n' "$top" | LC_ALL=C sort)" = "$(printf 'd node_modules\nf provision-subscription.mjs')"
+          nm="$(find_app -mindepth 2 -maxdepth 3 -path '/app/node_modules/*' ! -path '*/.pnpm/*' -printf '%y %P\n')"
+          test "$(printf '%s\n' "$nm" | LC_ALL=C sort)" = \
+            "$(printf 'd node_modules/.pnpm\nd node_modules/@prisma\nl node_modules/@prisma/client')"
+          pkgs="$(find_app -mindepth 3 -maxdepth 3 -path '/app/node_modules/.pnpm/*' -printf '%y %f\n')"
+          test "$(printf '%s\n' "$pkgs" | sed -E 's/@[0-9].*$//')" = "d @prisma+client"
+          peers="$(find_app -mindepth 5 -maxdepth 5 -path '/app/node_modules/.pnpm/*/node_modules/*' -printf '%y %f\n')"
+          test "$(printf '%s\n' "$peers" | LC_ALL=C sort)" = "$(printf 'd .prisma\nd @prisma')"
+          test "$(find_app -name 'libquery_engine*' -printf '%f\n')" = "libquery_engine-debian-openssl-3.0.x.so.node"
+          loose="$(find_app ! -user 0 -o ! -group 0 -o ! -type l -perm /o=w)"
+          extra="$(find_app -name '*.ts' -o -path '*/node_modules/prisma' -o -path '*/.pnpm/prisma@*' \
+            -o -name 'schema-engine*' -o -name migrations -o -name tsx -o -name 'tsx@*' -o -name apps)"
+          dead="$(find_app -xtype l)"
+          if [ -n "$loose$extra$dead" ]; then
+            printf 'Not root-owned, or writable by others:\n%s\n' "$loose" >&2
+            printf 'TypeScript, CLI, migrations, tsx or app:\n%s\nDead link:\n%s\n' "$extra" "$dead" >&2
+            exit 1
+          fi
+
+      - name: Run the command offline
+        # Each run's exit code and fixed line; no argument is echoed. The last
+        # loads the client and its engine, asks for a database nothing listens
+        # on and must end "Not completed (P1001)", with no stack, no engine
+        # fetch and none of its own values printed.
+        timeout-minutes: 3
+        run: |
+          args='--organization org_ci --plan premium --starts 2026-11-01T00:00:00+09:00
+            --contract CI-PT9B --operator ci --reason ops-image'
+          hidden='An argument holds an address with a user or password; it is not shown.'
+          unset_url="Not started: DATABASE_URL is not set. Nothing was written; the job's configuration"
+          unset_url="$unset_url must change before it is run again."
+          unreachable='Not completed (P1001): whether anything was written is not known.'
+          unreachable="$unreachable Run it again with the same arguments: a replay writes nothing."
+          ops() {
+            log="$RUNNER_TEMP/ops-$1.log"
+            shift
+            set +e
+            docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges "$@" \
+              > "$log" 2>&1
+            code=$?
+            set -e
+            cat "$log"
+          }
+          ops none vtavision-ops:ci
+          test "$code" -eq 2
+          grep -qxF -- '--organization is required' "$log"
+          grep -qxF 'Usage: provision-subscription \' "$log"
+          for given in x://u:p@h --x://u:p@h; do
+            ops given vtavision-ops:ci "$given"
+            test "$code" -eq 2
+            grep -qxF "$hidden" "$log"
+            if grep -qF 'u:p@h' "$log"; then
+              echo "The run printed the address it refused." >&2
+              exit 1
+            fi
+          done
+          ops unset vtavision-ops:ci $args
+          test "$code" -eq 4
+          grep -qxF "$unset_url" "$log"
+          echo 'DATABASE_URL=postgresql://pt9b@127.0.0.1:1/pt9b' > "$RUNNER_TEMP/ops.env"
+          ops options --env-file "$RUNNER_TEMP/ops.env" -e NODE_OPTIONS=--no-warnings vtavision-ops:ci $args
+          test "$code" -eq 4
+          grep -qF 'Not started: NODE_OPTIONS must not be set in production: ' "$log"
+          ops unreachable --env-file "$RUNNER_TEMP/ops.env" vtavision-ops:ci $args
+          test "$code" -eq 3
+          grep -qxF "$unreachable" "$log"
+          if grep -qE '    at |binaries\.prisma\.sh|127\.0\.0\.1|pt9b|org_ci|CI-PT9B' "$log"; then
+            echo "The run printed a stack, fetched an engine or printed one of its own values." >&2
+            exit 1
+          fi
+
+      - name: Print what the image holds
+        timeout-minutes: 2
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --entrypoint dpkg-query vtavision-ops:ci -W -f '${Package}\t${Version}\n'
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --entrypoint node vtavision-ops:ci --version
+          docker image inspect -f '{{.Size}} bytes' vtavision-ops:ci
+          docker image inspect -f '{{json .Config.Labels}}' vtavision-ops:ci
+
+      - name: Write the image's SBOM
+        # Syft holds no vulnerability database: it reads the very image this job tested, with no network.
+        timeout-minutes: 5
+        run: |
+          dir="$RUNNER_TEMP/scan"
+          mkdir -p "$dir/image" "$dir/sbom" "$dir/syft" "$dir/grype"
+          docker image save -o "$dir/image/image.tar" vtavision-ops:ci
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -e SYFT_CHECK_FOR_APP_UPDATE=false -e TMPDIR=/work -e XDG_CACHE_HOME=/work \
+            -v "$dir/image:/image:ro" -v "$dir/sbom:/sbom" -v "$dir/syft:/work" \
+            "$SYFT_PIN" docker-archive:/image/image.tar \
+            -o syft-json=/sbom/image.syft.json -o cyclonedx-json@1.6=/sbom/image.cdx.json
+          rm "$dir/image/image.tar"
+          jq -e '.specVersion == "1.6"' "$dir/sbom/image.cdx.json"
+          jq -r '"\(.artifacts | length) packages"' "$dir/sbom/image.syft.json"
+          sha256sum "$dir/sbom/image.cdx.json"
+          df -h "$RUNNER_TEMP"
+
+      - name: Fetch the vulnerability database
+        # The one scanner run with a network: Grype's database, into Grype's own folder alone.
+        # Longer than Grype's own 300-second download limit, so a slow download fails with Grype's error.
+        timeout-minutes: 8
+        run: |
+          dir="$RUNNER_TEMP/scan"
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -e GRYPE_CHECK_FOR_APP_UPDATE=false \
+            -e GRYPE_DB_CACHE_DIR=/work/db -e TMPDIR=/work -e XDG_CACHE_HOME=/work \
+            -v "$dir/grype:/work" "$GRYPE_PIN" db update
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -e GRYPE_CHECK_FOR_APP_UPDATE=false -e GRYPE_DB_AUTO_UPDATE=false \
+            -e GRYPE_DB_CACHE_DIR=/work/db -e TMPDIR=/work -e XDG_CACHE_HOME=/work \
+            -v "$dir/grype:/work" "$GRYPE_PIN" db status
+
+      - name: Scan the SBOM
+        # Every match is listed; a fixable critical one fails with Grype's code 2, any other code is Grype's own.
+        timeout-minutes: 3
+        run: |
+          dir="$RUNNER_TEMP/scan"
+          grype() {
+            docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+              --user "$(id -u):$(id -g)" -e GRYPE_CHECK_FOR_APP_UPDATE=false -e GRYPE_DB_AUTO_UPDATE=false \
+              -e GRYPE_DB_CACHE_DIR=/work/db -e TMPDIR=/work -e XDG_CACHE_HOME=/work \
+              -v "$dir/grype:/work" -v "$dir/sbom:/sbom:ro" \
+              -v "$GITHUB_WORKSPACE/.github/scan/grype.yaml:/cfg/grype.yaml:ro" \
+              "$GRYPE_PIN" sbom:/sbom/image.syft.json -c /cfg/grype.yaml "$@"
+          }
+          if ! grype --show-suppressed -o table; then
+            echo "Grype itself failed listing every match: not a finding." >&2
+            exit 1
+          fi
+          set +e
+          grype --only-fixed --fail-on critical -o table
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            echo "A fixable critical finding: fix it, or accept it in .github/scan/grype.yaml and TODO.md." >&2
+          elif [ "$code" -ne 0 ]; then
+            echo "Grype itself failed with code $code: not a finding." >&2
+          fi
+          exit "$code"
+
   production-mode:
     # The web image as built, run against stand-ins (ADR-0178), with Google's
     # names as aliases on a network with no way out, behind a TLS front. Every

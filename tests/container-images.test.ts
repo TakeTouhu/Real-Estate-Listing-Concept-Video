@@ -27,7 +27,12 @@ import { serverEnvSchema } from "@app/shared";
  * later image adds its Dockerfile here.
  */
 const REPO_ROOT = join(__dirname, "..");
-const DOCKERFILES = ["apps/web/Dockerfile", "apps/worker/Dockerfile", "packages/database/Dockerfile"];
+const DOCKERFILES = [
+  "apps/web/Dockerfile",
+  "apps/worker/Dockerfile",
+  "packages/database/Dockerfile",
+  "apps/ops/Dockerfile",
+];
 const WORKFLOW = ".github/workflows/ci.yml";
 const DIGEST = "sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6";
 
@@ -345,6 +350,12 @@ const IMAGE_JOBS = [
     name: "migrate-image",
     tag: "vtavision-migrate:ci",
     builds: [["packages/database/Dockerfile", ""]],
+    guarded: [],
+  },
+  {
+    name: "ops-image",
+    tag: "vtavision-ops:ci",
+    builds: [["apps/ops/Dockerfile", ""]],
     guarded: [],
   },
 ];
@@ -1651,5 +1662,186 @@ describe("the migration image", () => {
         "if grep -qE 'binaries\\.prisma\\.sh|ECONNREFUSED' \"$RUNNER_TEMP/deploy.log\"; then",
       ]),
     );
+  });
+});
+
+/**
+ * The ops image (PT-9b, ADR-0206): `provision-subscription` bundled, and `@prisma/client` with its generated client
+ * and one engine; the bundle is the entrypoint, with no default arguments. Checked in its own job: its files, then
+ * offline runs, each by its exit code and fixed line.
+ */
+describe("the ops image", () => {
+  const file = "apps/ops/Dockerfile";
+  const job = (): Job => readJob(raw(WORKFLOW), "ops-image");
+  const step = (name: string): string[] =>
+    commands(job().steps.find((s) => s.fields.get("name") === name)?.fields.get("run") ?? "");
+  const confined = "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges";
+
+  it("runs the bundle with no default arguments, three names in ENV, ca-certificates alone and no PostgreSQL", () => {
+    const last = finalStage(file);
+    expect(ofKind(last, "ENTRYPOINT")).toEqual(['ENTRYPOINT ["node", "/app/provision-subscription.mjs"]']);
+    expect(ofKind(last, "CMD")).toEqual([]);
+    expect(ofKind(last, "ENV").flatMap(envNames)).toEqual(["NODE_ENV", "SSL_CERT_FILE", "SSL_CERT_DIR"]);
+    expect(ofKind(last, "ENV")).toContain(
+      "ENV NODE_ENV=production SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR=/etc/ssl/certs",
+    );
+    expect(ofKind(last, "COPY")).toEqual(["COPY --from=build /out ./"]);
+    const installed = ofKind(instructions(file), "RUN").flatMap((l) => {
+      return /apt-get\b.* install --yes --no-install-recommends (.+?) &&/.exec(l)?.[1] ?? [];
+    });
+    expect(installed).toEqual(["ca-certificates"]);
+    expect(instructions(file).filter((l) => /postgres|psql/i.test(l))).toEqual([]);
+  });
+
+  it("builds as the migration image does through the offline install, from the lockfile alone", () => {
+    const stage = (text: string): string => text.slice(text.indexOf("FROM "), text.indexOf("--offline\n"));
+    expect(stage(raw(file))).toBe(stage(raw("packages/database/Dockerfile")));
+    const installs = ofKind(instructions(file), "RUN").filter((l) =>
+      /\b(?:pnpm|npm|yarn)\b (?:i|install|add|fetch)\b/.test(l),
+    );
+    expect(installs).toEqual(["RUN pnpm fetch --frozen-lockfile", "RUN pnpm install --frozen-lockfile --offline"]);
+  });
+
+  it("bundles unminified, copies the client's one folder without the CLI's link, needs one OpenSSL 3 engine", () => {
+    const runs = ofKind(instructions(file), "RUN");
+    expect(runs.filter((l) => l.includes("esbuild"))).toEqual([
+      "RUN pnpm --filter @app/ops exec esbuild src/bin/provision-subscription.ts --bundle --platform=node " +
+        "--format=esm --target=node22 --external:@prisma/client --outfile=/out/provision-subscription.mjs",
+    ]);
+    const text = runs.join("\n");
+    expect(text).toContain(
+      "set -- node_modules/.pnpm/@prisma+client@* && " + 'if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then',
+    );
+    expect(text).toContain('&& rm "/out/node_modules/.pnpm/${1##*/}/node_modules/prisma" ');
+    expect(text).toContain(
+      '&& ln -s "../.pnpm/${1##*/}/node_modules/@prisma/client" /out/node_modules/@prisma/client ' +
+        "&& find /out -name '*.ts' -delete",
+    );
+    expect(text).toContain("-name 'libquery_engine-debian-openssl-3.0.x.so.node' | grep -q .");
+    expect(text).toContain(
+      "! find node_modules/.pnpm -path '*/.prisma/client/*' -name 'libquery_engine-debian-openssl-1.1.x.so.node'",
+    );
+    expect(text).not.toMatch(/--minify|--define|--inject|--banner|--footer/);
+  });
+
+  it("leaves exactly the required lines out of its context", () => {
+    const ignores = raw(`${file}.dockerignore`)
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"));
+    expect(ignores).toEqual(REQUIRED_IGNORES);
+  });
+
+  it("is checked in the ops-image job, every step bounded and every run confined, and run offline", () => {
+    const limit = (s: Step): string => s.fields.get("timeout-minutes") ?? "";
+    const unbounded = job().steps.filter((s) => !/^[1-9]\d*$/.test(limit(s)));
+    expect(unbounded.map((s) => s.fields.get("name") ?? s.fields.get("uses"))).toEqual([]);
+    // Every run but the scanners': confined, with another entrypoint only to inspect the image.
+    const runs = dockerCommands(job())
+      .filter(({ sub, command }) => sub === "run" && !/"\$(?:SYFT|GRYPE)_PIN"/.test(command))
+      .map(({ command }) => command.slice(command.indexOf("docker run ")));
+    expect(runs).toHaveLength(5);
+    for (const command of runs) {
+      const entry = / --entrypoint (\S+) /.exec(command)?.[1] ?? "";
+      const offline = command.startsWith(`${confined} `);
+      const widened = /--privileged|--cap-add|--user|\s-v\s|--volume|--mount|--network(?! none)|--net\b/.test(command);
+      const ok = offline && ["", "id", "find", "dpkg-query", "node"].includes(entry) && !widened;
+      expect(`${command}: ${ok}`).toBe(`${command}: true`);
+    }
+    // Each step whole, so no check and no run's arguments change unseen. Spaces collapsed, as `commands` reads
+    // them: the last grep of the offline runs looks for four before "at".
+    expect(step("Check the image's user, files, entrypoint and environment")).toEqual([
+        "test \"$(docker image inspect -f '{{.Config.User}}' vtavision-ops:ci)\" = \"1000:1000\"",
+        "test \"$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges" +
+          " --entrypoint id vtavision-ops:ci -u)\" = \"1000\"",
+        "test \"$(docker image inspect -f '{{json .Config.Entrypoint}}' vtavision-ops:ci)\" =" +
+          " '[\"node\",\"/app/provision-subscription.mjs\"]'",
+        "test \"$(docker image inspect -f '{{json .Config.Cmd}}' vtavision-ops:ci)\" = \"null\"",
+        "names=\"$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' vtavision-ops:ci)\"",
+        "test \"$(printf '%s\\n' \"$names\" | sed 's/=.*//' | LC_ALL=C sort | paste -sd ' ')\" = \"NODE_ENV" +
+          " NODE_VERSION PATH SSL_CERT_DIR SSL_CERT_FILE YARN_VERSION\"",
+        "find_app() {",
+        "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges" +
+          " --entrypoint find vtavision-ops:ci /app \"$@\"",
+        "}",
+        "find_app -maxdepth 5 -printf '%u:%g %m %y %p\\n'",
+        "top=\"$(find_app -mindepth 1 -maxdepth 1 -printf '%y %P\\n')\"",
+        "test \"$(printf '%s\\n' \"$top\" | LC_ALL=C sort)\" = \"$(printf 'd node_modules\\nf" +
+          " provision-subscription.mjs')\"",
+        "nm=\"$(find_app -mindepth 2 -maxdepth 3 -path '/app/node_modules/*' ! -path '*/.pnpm/*' -printf '%y" +
+          " %P\\n')\"",
+        "test \"$(printf '%s\\n' \"$nm\" | LC_ALL=C sort)\" = \"$(printf 'd node_modules/.pnpm\\nd" +
+          " node_modules/@prisma\\nl node_modules/@prisma/client')\"",
+        "pkgs=\"$(find_app -mindepth 3 -maxdepth 3 -path '/app/node_modules/.pnpm/*' -printf '%y %f\\n')\"",
+        "test \"$(printf '%s\\n' \"$pkgs\" | sed -E 's/@[0-9].*$//')\" = \"d @prisma+client\"",
+        "peers=\"$(find_app -mindepth 5 -maxdepth 5 -path '/app/node_modules/.pnpm/*/node_modules/*' -printf" +
+          " '%y %f\\n')\"",
+        "test \"$(printf '%s\\n' \"$peers\" | LC_ALL=C sort)\" = \"$(printf 'd .prisma\\nd @prisma')\"",
+        "test \"$(find_app -name 'libquery_engine*' -printf '%f\\n')\" =" +
+          " \"libquery_engine-debian-openssl-3.0.x.so.node\"",
+        "loose=\"$(find_app ! -user 0 -o ! -group 0 -o ! -type l -perm /o=w)\"",
+        "extra=\"$(find_app -name '*.ts' -o -path '*/node_modules/prisma' -o -path '*/.pnpm/prisma@*' -o" +
+          " -name 'schema-engine*' -o -name migrations -o -name tsx -o -name 'tsx@*' -o -name apps)\"",
+        "dead=\"$(find_app -xtype l)\"",
+        "if [ -n \"$loose$extra$dead\" ]; then",
+        "printf 'Not root-owned, or writable by others:\\n%s\\n' \"$loose\" >&2",
+        "printf 'TypeScript, CLI, migrations, tsx or app:\\n%s\\nDead link:\\n%s\\n' \"$extra\" \"$dead\" >&2",
+        "exit 1",
+        "fi",
+    ]);
+    expect(step("Run the command offline")).toEqual([
+        "args='--organization org_ci --plan premium --starts 2026-11-01T00:00:00+09:00",
+        "--contract CI-PT9B --operator ci --reason ops-image'",
+        "hidden='An argument holds an address with a user or password; it is not shown.'",
+        "unset_url=\"Not started: DATABASE_URL is not set. Nothing was written; the job's configuration\"",
+        "unset_url=\"$unset_url must change before it is run again.\"",
+        "unreachable='Not completed (P1001): whether anything was written is not known.'",
+        "unreachable=\"$unreachable Run it again with the same arguments: a replay writes nothing.\"",
+        "ops() {",
+        "log=\"$RUNNER_TEMP/ops-$1.log\"",
+        "shift",
+        "set +e",
+        "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \"$@\" >" +
+          " \"$log\" 2>&1",
+        "code=$?",
+        "set -e",
+        "cat \"$log\"",
+        "}",
+        "ops none vtavision-ops:ci",
+        "test \"$code\" -eq 2",
+        "grep -qxF -- '--organization is required' \"$log\"",
+        "grep -qxF 'Usage: provision-subscription \\' \"$log\"",
+        "for given in x://u:p@h --x://u:p@h; do",
+        "ops given vtavision-ops:ci \"$given\"",
+        "test \"$code\" -eq 2",
+        "grep -qxF \"$hidden\" \"$log\"",
+        "if grep -qF 'u:p@h' \"$log\"; then",
+        "echo \"The run printed the address it refused.\" >&2",
+        "exit 1",
+        "fi",
+        "done",
+        "ops unset vtavision-ops:ci $args",
+        "test \"$code\" -eq 4",
+        "grep -qxF \"$unset_url\" \"$log\"",
+        "echo 'DATABASE_URL=postgresql://pt9b@127.0.0.1:1/pt9b' > \"$RUNNER_TEMP/ops.env\"",
+        "ops options --env-file \"$RUNNER_TEMP/ops.env\" -e NODE_OPTIONS=--no-warnings vtavision-ops:ci $args",
+        "test \"$code\" -eq 4",
+        "grep -qF 'Not started: NODE_OPTIONS must not be set in production: ' \"$log\"",
+        "ops unreachable --env-file \"$RUNNER_TEMP/ops.env\" vtavision-ops:ci $args",
+        "test \"$code\" -eq 3",
+        "grep -qxF \"$unreachable\" \"$log\"",
+        "if grep -qE ' at |binaries\\.prisma\\.sh|127\\.0\\.0\\.1|pt9b|org_ci|CI-PT9B' \"$log\"; then",
+        "echo \"The run printed a stack, fetched an engine or printed one of its own values.\" >&2",
+        "exit 1",
+        "fi",
+    ]);
+    expect(step("Print what the image holds")).toEqual([
+        "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges" +
+          " --entrypoint dpkg-query vtavision-ops:ci -W -f '${Package}\\t${Version}\\n'",
+        "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges" +
+          " --entrypoint node vtavision-ops:ci --version",
+        "docker image inspect -f '{{.Size}} bytes' vtavision-ops:ci",
+        "docker image inspect -f '{{json .Config.Labels}}' vtavision-ops:ci",
+    ]);
   });
 });
