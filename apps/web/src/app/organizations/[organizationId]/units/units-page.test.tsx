@@ -22,7 +22,8 @@ import { AppError, hotp } from "@app/shared";
  * plan, the period and what is left; `billing.view` adds how it is paid and the
  * period's purchases (UP-4, ADR-0069); anyone else is refused alike. The
  * dashboard links each organization to it. An `OWNER`, `ADMIN` or `BILLING`
- * member sees the storage usage figure, by role (PT-5a, ADR-0204).
+ * member sees the storage usage figure, by role (PT-5a, ADR-0204), and the
+ * dashboard the storage notices (PT-5c).
  */
 const PASSWORD = "password-123456";
 const KEY = "44".repeat(32);
@@ -462,5 +463,44 @@ describe("the dashboard", () => {
     expect(screen.getByRole("link", { name: "Units and plan" }).getAttribute("href")).toBe(
       `/organizations/${orgId}/units`,
     );
+  });
+});
+
+/** Each organization card's storage notice, by role and level, read on each render (PT-5c, ADR-0204 Decision 5). */
+describe("the dashboard's storage notices", () => {
+  const N80 = "This organization has used 80% of its storage.";
+  const N90 = "This organization has used 90% of its storage. New uploads and new videos stop at 100%.";
+  const FULL = "This organization's storage is full. New uploads and new videos are refused until space is freed.";
+  /** What `role` is shown at 79.99%, 80%, 90% and 100% of the Standard plan's 50 GB. */
+  async function shownTo(role: Role): Promise<string[][]> {
+    subscribe("standard");
+    await signInAs(role);
+    const shown = [];
+    for (const bytes of [39_999_999_999, 40_000_000_000, 45_000_000_000, 50_000_000_000]) {
+      usedBytes = bytes;
+      render((await DashboardPage({ searchParams: Promise.resolve({}) })) as ReactElement);
+      shown.push([...document.querySelectorAll("[data-storage-notice]")].map((node) => node.textContent ?? ""));
+      cleanup();
+    }
+    return shown;
+  }
+
+  it.each(["OWNER", "ADMIN"] as const)("shows an %s each level", async (role) => {
+    expect(await shownTo(role)).toEqual([[], [N80], [N90], [FULL]]);
+  });
+
+  it.each(["MANAGER", "CREATOR"] as const)("shows a %s, who uploads, 90%% and full only", async (role) => {
+    expect(await shownTo(role)).toEqual([[], [], [N90], [FULL]]);
+  });
+
+  it.each(["VIEWER", "BILLING"] as const)("shows a %s nothing", async (role) => {
+    expect(await shownTo(role)).toEqual([[], [], [], []]);
+  });
+
+  it("shows nothing without a plan", async () => {
+    usedBytes = 50_000_000_000;
+    await signInAs("OWNER");
+    render((await DashboardPage({ searchParams: Promise.resolve({}) })) as ReactElement);
+    expect(document.querySelectorAll("[data-storage-notice]")).toHaveLength(0);
   });
 });

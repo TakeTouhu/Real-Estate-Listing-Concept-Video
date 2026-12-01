@@ -7,5 +7,11 @@ export {
 } from "./quota";
 export type { StorageStanding } from "./quota";
 export type { StorageUsageReader } from "./ports";
-export { StorageStandingService, maySeeStorageFigure } from "./standing-service";
-export type { StorageStandingDeps, StorageStandingView } from "./standing-service";
+export { StorageStandingService, maySeeStorageFigure, storageNoticeFor } from "./standing-service";
+export type {
+  StorageNotice,
+  StorageNoticeView,
+  StorageStandingDeps,
+  StorageStandingView,
+  UploadBlocked,
+} from "./standing-service";

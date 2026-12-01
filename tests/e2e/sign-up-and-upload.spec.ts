@@ -4,6 +4,7 @@ import { hydrated } from "./support/hydration";
 import { invitationLink } from "./support/outbox";
 import { newEmail, provisionPremiumPlan, signUpOwner } from "./support/owner";
 import { makePhotos } from "./support/photos";
+import { askUploadLink } from "./support/storage";
 
 /**
  * The first browser test (GS-13a, ADR-0121): a new customer reaches a
@@ -13,7 +14,7 @@ import { makePhotos } from "./support/photos";
  * way, the owner finds themselves on the members page (AT-5, ADR-0134), and
  * invites a colleague and cancels the invitation (AT-6b, ADR-0136). Before
  * the plan, a Property can be made but its photos cannot be uploaded (PT-1,
- * ADR-0194). With it, the Units page shows the storage figure (PT-5a,
+ * ADR-0194; the panel blocked since PT-5c). With it, the Units page shows the storage figure (PT-5a,
  * ADR-0204).
  */
 test("an owner signs up, sets up MFA, is given a plan, uploads a Property's photos and has them analyzed", async ({
@@ -30,11 +31,12 @@ test("an owner signs up, sets up MFA, is given a plan, uploads a Property's phot
   await expect(page.getByRole("heading", { name: "Shibuya Harbour View" })).toBeVisible();
   const propertyPage = page.url();
   const photos = await makePhotos(testInfo.outputPath());
-  await (await hydrated(page.locator('input[type="file"]'))).setInputFiles(photos.slice(0, 1));
-  await expect(page.locator(".upload-list li")).toContainText(
-    "This organization has no plan yet, so photos cannot be uploaded. VTaVision sets it up when your contract starts.",
-  );
-  await page.reload();
+  // Since PT-5c the panel is blocked with the server's own refusal, and the server still refuses on its own.
+  const noPlan =
+    "This organization has no plan yet, so photos cannot be uploaded. VTaVision sets it up when your contract starts.";
+  await expect(page.getByRole("button", { name: "Choose files" })).toBeDisabled();
+  await expect(page.locator("#upload-blocked")).toHaveText(noPlan);
+  expect(await askUploadLink(page, owner.organizationId)).toEqual({ status: 422, reason: "NO_PLAN" });
   await expect(page.getByRole("heading", { name: "Photos (0/20)" })).toBeVisible();
 
   await page.goto("/");

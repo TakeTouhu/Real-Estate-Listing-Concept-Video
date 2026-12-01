@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
-import type { MediaAsset, Permission, Property, PropertyAssignmentChoices } from "@app/domain";
+import type { MediaAsset, Permission, Property, PropertyAssignmentChoices, StorageNoticeView } from "@app/domain";
 
 /**
  * The Property page's assignment (AT-10a, ADR-0144): an `OWNER` or `ADMIN`
@@ -18,6 +18,10 @@ const PROPERTY = "prp_harbor";
 
 const choices = vi.hoisted(() => ({ value: null as PropertyAssignmentChoices | null, asked: [] as string[][] }));
 const member = vi.hoisted(() => ({ permissions: [] as Permission[], assets: [] as MediaAsset[] }));
+const storage = vi.hoisted(() => ({
+  value: { notice: null, uploadBlocked: null } as StorageNoticeView,
+  asked: [] as string[][],
+}));
 
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
@@ -46,7 +50,17 @@ vi.mock("@/lib/property", () => ({
     assets: { list: () => Promise.resolve(member.assets), countsTowardLimit: () => false },
   }),
 }));
-vi.mock("./upload-panel", () => ({ UploadPanel: () => null }));
+vi.mock("@/lib/units", () => ({
+  getStorageStandingService: () => ({
+    notice: (...asked: string[]) => {
+      storage.asked.push(asked);
+      return Promise.resolve(storage.value);
+    },
+  }),
+}));
+vi.mock("./upload-panel", () => ({
+  UploadPanel: ({ blocked }: { blocked: string | null }) => <div data-upload-panel={String(blocked)} />,
+}));
 
 const { default: PropertyPage } = await import("./page");
 
@@ -68,6 +82,8 @@ beforeEach(() => {
   choices.asked = [];
   member.permissions = [];
   member.assets = [];
+  storage.value = { notice: null, uploadBlocked: null };
+  storage.asked = [];
 });
 
 afterEach(() => {
@@ -258,5 +274,37 @@ describe("the Property page's deletion", () => {
   ] as const)("says what %s=%s names", async (key, code, role, sentence) => {
     await show({ [key]: code });
     expect(screen.getByRole(role).textContent).toBe(sentence);
+  });
+});
+
+/** The organization's notice above the upload panel, and the panel blocked as the page read it (PT-5c). */
+describe("the Property page's storage notice", () => {
+  const shown = () =>
+    [...document.querySelectorAll("[data-storage-notice], [data-upload-panel]")].map(
+      (node) => node.textContent || `panel blocked ${node.getAttribute("data-upload-panel")}`,
+    );
+
+  it.each([
+    ["WARN_80", null, "This organization has used 80% of its storage."],
+    ["WARN_90", null, "This organization has used 90% of its storage. New uploads and new videos stop at 100%."],
+    [
+      "FULL",
+      "STORAGE_FULL",
+      "This organization's storage is full. New uploads and new videos are refused until space is freed.",
+    ],
+  ] as const)("shows %s above the panel, blocked %s", async (notice, uploadBlocked, sentence) => {
+    storage.value = { notice, uploadBlocked };
+    await show();
+    expect(storage.asked).toEqual([["usr_viewer", ORG]]);
+    expect(shown()).toEqual([sentence, `panel blocked ${uploadBlocked}`]);
+  });
+
+  it("shows no notice where none reaches the member, and blocks the panel with no plan", async () => {
+    await show();
+    expect(shown()).toEqual(["panel blocked null"]);
+    cleanup();
+    storage.value = { notice: null, uploadBlocked: "NO_PLAN" };
+    await show();
+    expect(shown()).toEqual(["panel blocked NO_PLAN"]);
   });
 });

@@ -47,6 +47,10 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/env", () => ({ getServerEnv: () => env.value }));
 vi.mock("@/lib/identity", () => ({ getIdentityServices: () => identity.value }));
+// No storage notice: those are the dashboard's own tests (PT-5c).
+vi.mock("@/lib/units", () => ({
+  getStorageStandingService: () => ({ notice: () => Promise.resolve({ notice: null, uploadBlocked: null }) }),
+}));
 vi.mock("@/lib/property", () => ({ getPropertyServices: () => property.value }));
 
 const { default: DashboardPage } = await import("./page");

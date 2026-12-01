@@ -22,7 +22,19 @@ interface Props {
   readonly organizationId: string;
   readonly propertyId: string;
   readonly remainingSlots: number;
+  /** Why the server would refuse any upload now, as the page read it (PT-5c); the server still refuses on its own. */
+  readonly blocked: "NO_PLAN" | "STORAGE_FULL" | null;
 }
+
+/**
+ * The server's own refusals, word for word (`NO_PLAN_UPLOAD_MESSAGE`, ADR-0194; `STORAGE_FULL_UPLOAD_MESSAGE`,
+ * ADR-0200): this client module does not import the domain, and a test holds the two equal.
+ */
+export const UPLOAD_BLOCKED_MESSAGES: Readonly<Record<NonNullable<Props["blocked"]>, string>> = {
+  NO_PLAN:
+    "This organization has no plan yet, so photos cannot be uploaded. VTaVision sets it up when your contract starts.",
+  STORAGE_FULL: "This photo would take the organization past its storage limit, so it was not uploaded.",
+};
 
 /** PUT the file to the signed URL with real progress via XHR. */
 function putWithProgress(
@@ -45,7 +57,7 @@ function putWithProgress(
   });
 }
 
-export function UploadPanel({ organizationId, propertyId, remainingSlots }: Props) {
+export function UploadPanel({ organizationId, propertyId, remainingSlots, blocked }: Props) {
   const [items, setItems] = useState<UploadItem[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -140,7 +152,7 @@ export function UploadPanel({ organizationId, propertyId, remainingSlots }: Prop
 
   const addFiles = useCallback(
     (files: FileList | null) => {
-      if (!files || files.length === 0) return;
+      if (!files || files.length === 0 || blocked !== null) return;
       const selected = Array.from(files).slice(0, Math.max(remainingSlots, 0));
       const created = selected.map((file, index) => ({
         localId: `${Date.now()}-${index}-${file.name}`,
@@ -152,7 +164,7 @@ export function UploadPanel({ organizationId, propertyId, remainingSlots }: Prop
       setItems((prev) => [...prev, ...created]);
       created.forEach((item) => void uploadOne(item));
     },
-    [remainingSlots, uploadOne],
+    [remainingSlots, blocked, uploadOne],
   );
 
   /**
@@ -209,9 +221,19 @@ export function UploadPanel({ organizationId, propertyId, remainingSlots }: Prop
         }}
       >
         <p>Drag photos here, or</p>
-        <button type="button" onClick={() => inputRef.current?.click()} disabled={remainingSlots <= 0}>
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={remainingSlots <= 0 || blocked !== null}
+          aria-describedby={blocked === null ? undefined : "upload-blocked"}
+        >
           Choose files
         </button>
+        {blocked === null ? null : (
+          <p className="status-bad" id="upload-blocked">
+            {UPLOAD_BLOCKED_MESSAGES[blocked]}
+          </p>
+        )}
         <input
           ref={inputRef}
           type="file"

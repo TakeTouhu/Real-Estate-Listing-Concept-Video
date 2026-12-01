@@ -5,7 +5,7 @@ import { PermissionGrantService } from "../identity/permission-grant-service";
 import { ROLES, type Role } from "../identity/roles";
 import { createTestDeps, type TestDeps } from "../testing/in-memory";
 import { InMemoryUnitsReader } from "../testing/in-memory-units";
-import { StorageStandingService, maySeeStorageFigure } from "./standing-service";
+import { StorageStandingService, maySeeStorageFigure, storageNoticeFor } from "./standing-service";
 
 /**
  * The storage usage figure (PT-5a, ADR-0204): by role, to an organization's
@@ -160,6 +160,71 @@ describe("the storage figure", () => {
     const before = deps.repos.auditLogs.all().length;
     await service.standing(ids.OWNER, orgId);
     await service.standing(ids.CREATOR, orgId);
+    expect(deps.repos.auditLogs.all()).toHaveLength(before);
+  });
+});
+
+describe("the storage notices (PT-5c)", () => {
+  const LEVELS = [
+    ["below 80%", 39_999_999_999],
+    ["at 80%", 40_000_000_000],
+    ["at 90%", 45_000_000_000],
+    ["full", 50_000_000_000],
+  ] as const;
+  const seen = async (role: Role) => {
+    const shown = [];
+    for (const [, used] of LEVELS) {
+      usage.set(orgId, used);
+      shown.push(await service.notice(ids[role], orgId));
+    }
+    return shown;
+  };
+  const none = { notice: null, uploadBlocked: null };
+
+  it.each(["OWNER", "ADMIN"] as const)("shows an %s every level, by role", async (role) => {
+    expect(await seen(role)).toEqual([
+      none,
+      { notice: "WARN_80", uploadBlocked: null },
+      { notice: "WARN_90", uploadBlocked: null },
+      { notice: "FULL", uploadBlocked: "STORAGE_FULL" },
+    ]);
+    expect(storageNoticeFor("WARN_80", role, [])).toBe("WARN_80");
+  });
+
+  it.each(["MANAGER", "CREATOR"] as const)("shows a %s, who uploads, 90%% and Full only", async (role) => {
+    expect(await seen(role)).toEqual([
+      none,
+      none,
+      { notice: "WARN_90", uploadBlocked: null },
+      { notice: "FULL", uploadBlocked: "STORAGE_FULL" },
+    ]);
+  });
+
+  it.each(["VIEWER", "BILLING"] as const)("shows a %s nothing, and reads no usage", async (role) => {
+    expect(await seen(role)).toEqual([none, none, none, none]);
+    expect(usageReads).toEqual([]);
+  });
+
+  it("shows a VIEWER granted asset.upload what an uploader sees, and no 80% notice", async () => {
+    await new PermissionGrantService(deps).grant(ids.OWNER, orgId, ids.VIEWER, "asset.upload");
+    expect((await seen("VIEWER")).map(({ notice }) => notice)).toEqual([null, null, "WARN_90", "FULL"]);
+  });
+
+  it("blocks an uploader's panel with no plan, reading no usage, and tells no one else", async () => {
+    reader.subscriptions.delete(orgId);
+    for (const role of ["OWNER", "ADMIN", "MANAGER", "CREATOR"] as const) {
+      expect(await service.notice(ids[role], orgId)).toEqual({ notice: null, uploadBlocked: "NO_PLAN" });
+    }
+    expect(await service.notice(ids.VIEWER, orgId)).toEqual(none);
+    expect(usageReads).toEqual([]);
+  });
+
+  it("refuses a non-member and another organization's member, writing and auditing nothing", async () => {
+    const before = deps.repos.auditLogs.all().length;
+    await expect(service.notice(ids.outsider, orgId)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(service.notice(ids.OWNER, otherOrgId)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(usageReads).toEqual([]);
+    await service.notice(ids.CREATOR, orgId);
     expect(deps.repos.auditLogs.all()).toHaveLength(before);
   });
 });
