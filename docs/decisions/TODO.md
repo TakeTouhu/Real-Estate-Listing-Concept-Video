@@ -2355,9 +2355,10 @@ into on 2026-11-17.
       what its run throws is to be reduced to a code in PT-9a2. It
       stays plain `console` lines, an operator's receipt (the PT-9
       plan's call C6). The other tools are unchanged.*
-      *Amended in PT-9a2: done for `provision-subscription`, whose run
-      errors print a code alone, never a message or stack (ADR-0205
-      Decision 3); the other tools and the start report are unchanged.*
+      *Amended in PT-9a2: `provision-subscription`'s run errors now
+      print a code alone, never a message or stack (ADR-0205 Decision
+      3); its receipt stays plain `console` lines (C6). The other tools
+      and the start report are unchanged.*
 - [ ] **No stack is logged.** Revisit only if RD-11 shows that a name and
       a code are not enough.
       *Amended in RD-11b: in the lab the run's one error line, the
@@ -3101,6 +3102,12 @@ into on 2026-11-17.
       ADR-0205 Decision 3 names `errorCode` and `.code` without a
       shape; PT-9a2 passes over any other value, so it cannot carry an
       address. The CTO may confirm or drop the shape.
+- [ ] **"Before a result" is read as the run that threw.** ADR-0205
+      Decision 3 makes a disconnect that fails before a result exit 3.
+      The command prints its result before it lets the client go, so
+      that case arises only after a "Not completed" line, which PT-9a2
+      treats as the result: exit 3, with the disconnect line after it.
+      The CTO may confirm that reading.
 - [ ] **A run or a disconnect that never returns holds the job.** The
       command sets no deadline of its own; the job's limit is PT-10's
       and G1's, and its value is the owner's.

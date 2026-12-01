@@ -173,7 +173,8 @@ function reducedCode(error: unknown): string {
     const candidates = ["errorCode" in error ? error.errorCode : undefined, "code" in error ? error.code : undefined];
     const code = candidates.find((value) => typeof value === "string" && ERROR_CODE.test(value));
     if (typeof code === "string") return code;
-    const className = error instanceof Error ? error.constructor.name : "";
+    // Any object's class, as the ADR says; one with no constructor (a null prototype) has none.
+    const className = typeof error.constructor === "function" ? error.constructor.name : "";
     return /^[A-Za-z]+$/.test(className) ? className : "UNKNOWN";
   } catch {
     return "UNKNOWN";

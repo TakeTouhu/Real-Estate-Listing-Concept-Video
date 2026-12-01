@@ -1,3 +1,6 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type {
   OrganizationSubscription,
@@ -408,8 +411,18 @@ describe("saying a run did not complete, by a code alone (ADR-0205 Decisions 2 a
     expect(notCompleted(new Http2Failure(LEAKY))).toBe(`Not completed (UNKNOWN): ${RETRY}`);
   });
 
+  it("names a thrown object that is not an Error by its class too, as the ADR says", () => {
+    expect(notCompleted({ message: LEAKY })).toBe(`Not completed (Object): ${RETRY}`);
+    class Rejection {
+      constructor(readonly message: string) {}
+    }
+    expect(notCompleted(new Rejection(LEAKY))).toBe(`Not completed (Rejection): ${RETRY}`);
+    holdsNothingOf([notCompleted({ message: LEAKY }), notCompleted(new Rejection(LEAKY))]);
+  });
+
   it("says UNKNOWN for a thrown string or anything else", () => {
-    const lines = [LEAKY, undefined, null, 42, { message: LEAKY }].map(notCompleted);
+    const bare = Object.assign(Object.create(null) as object, { message: LEAKY });
+    const lines = [LEAKY, undefined, null, 42, bare].map(notCompleted);
     expect(lines).toEqual(Array(5).fill(`Not completed (UNKNOWN): ${RETRY}`));
     const hostile = Object.defineProperty(new Error(LEAKY), "errorCode", {
       get: () => {
@@ -539,5 +552,45 @@ describe("refusing to start in a misconfigured job (ADR-0205 Decisions 2 and 4)"
       missing,
     ]);
     holdsNothingOf(lines);
+  });
+});
+
+describe("the command itself (ADR-0205 Decisions 2 and 4)", () => {
+  const OPS = join(__dirname, "..");
+  const BIN = join(OPS, "src", "bin", "provision-subscription.ts");
+  const END = "Nothing was written; the job's configuration must change before it is run again.";
+
+  function command(env: Record<string, string>) {
+    const run = spawnSync(join(OPS, "node_modules", ".bin", "tsx"), [BIN, ...VALID], {
+      cwd: OPS,
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "", ...env },
+    });
+    holdsNothingOf([run.stdout, run.stderr]);
+    return { status: run.status, out: run.stdout, err: run.stderr };
+  }
+
+  it("checks the job's settings before it makes a database client", () => {
+    const source = readFileSync(BIN, "utf8").replace(/\/\/[^\n]*/g, " ");
+    const check = source.indexOf("startProblems(process.env)");
+    expect(check).toBeGreaterThan(0);
+    expect(source.indexOf("process.exit(4)")).toBeGreaterThan(check);
+    expect(source.indexOf("getPrismaClient()")).toBeGreaterThan(source.indexOf("process.exit(4)"));
+  });
+
+  it("exits 4 with no database address, and with a setting that widens trust in production", () => {
+    expect(command({ NODE_ENV: "production" })).toEqual({
+      status: 4,
+      out: "",
+      err: `Not started: DATABASE_URL is not set. ${END}\n`,
+    });
+    const widened = command({
+      NODE_ENV: "production",
+      NODE_OPTIONS: "--no-warnings",
+      DATABASE_URL: `postgresql://ops:${PASSWORD}@${HOST}/vt`,
+    });
+    expect(widened.status).toBe(4);
+    expect(widened.out).toBe("");
+    expect(widened.err).toMatch(/^Not started: NODE_OPTIONS must not be set in production: [^\n]+\n$/);
   });
 });

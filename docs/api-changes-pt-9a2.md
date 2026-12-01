@@ -26,7 +26,8 @@ What the run throws is never printed: not its message, not its stack.
 `<code>` is the first of the error's `errorCode` (Prisma's
 initialization errors, such as `P1001`), its `.code` (Prisma's known
 request errors, such as `P2024`), its class name if that is letters
-only, or `UNKNOWN` (a thrown string, for one). Not decided by the
+only (any object's class, not only an `Error`'s), or `UNKNOWN` (a
+thrown string, for one). Not decided by the
 ADR, and chosen here: an `errorCode` or `.code` is taken only if it is
 text of 1 to 64 letters, digits and `_`, so it cannot carry an
 address or a sentence; any other is passed over for the next.
@@ -35,8 +36,11 @@ The receipt or refusal is printed first, then the database client is
 let go. If letting it go fails, the result's exit code stands and one
 line is added: `Disconnect failed (<code>); the result above stands.`
 A run that threw has its "Not completed" line as its result, so it
-stays exit 3, with that line added after it. A database client that
-cannot even be made counts as a run that threw.
+stays exit 3, with that line added after it: this is how PT-9a2 reads
+the ADR's "before a result, it is exit 3", since the result is always
+printed before the client is let go (`TODO.md` asks the CTO to
+confirm). A database client that cannot even be made counts as a run
+that threw.
 
 ## Exit 4: the start check
 
@@ -87,7 +91,10 @@ in its environment, as `docs/local-setup.md` already says.
   of the five names in and outside production, empty values, a
   missing, empty or blank `DATABASE_URL`, and several at once. Each
   error carries a fake host and password in its message, and each
-  printed line is asserted to hold neither.
+  printed line is asserted to hold neither. The command itself is run
+  twice, with no `DATABASE_URL` and with `NODE_OPTIONS` in production,
+  and exits 4 with the fixed line; its source is checked to run the
+  start check before `getPrismaClient()`.
 - `packages/shared/src/env.test.ts`: `trustWideningProblems` gives
   exactly the schema's issues; the existing tests pin the messages.
 - `tests/integration/units-provisioning.db.test.ts` is unchanged and
