@@ -247,6 +247,10 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
       const row = await prisma.mediaAsset.findFirst({ where: { id, organizationId } });
       return row ? toAsset(row) : null;
     },
+    async findByStorageKey(organizationId, storageKey) {
+      const row = await prisma.mediaAsset.findFirst({ where: { storageKey, organizationId } });
+      return row ? toAsset(row) : null;
+    },
     async listByProperty(organizationId, propertyId) {
       return (
         await prisma.mediaAsset.findMany({

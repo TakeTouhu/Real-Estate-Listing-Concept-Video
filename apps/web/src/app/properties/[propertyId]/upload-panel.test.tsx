@@ -112,6 +112,20 @@ describe("the upload panel's Retry", () => {
     expect(puts[1]?.body).toBe(file);
   });
 
+  it("asks a new link when the storage answers 409, an object already stored at the link (ADR-0197)", async () => {
+    putStatuses = [409];
+    routes({
+      "/upload-url": [started()],
+      [`/${ASSET}/retry`]: [respond(200, { assetId: ASSET, status: "PENDING_UPLOAD", uploadUrl: "/signed/again" })],
+      [`/${ASSET}/complete`]: [respond(200, { status: "READY" })],
+    });
+    await choose();
+    await screen.findByText("Upload failed with status 409");
+    await userEvent.click(screen.getByRole("button", { name: "Retry upload" }));
+    await screen.findByText("ready");
+    expect(puts.map(({ url }) => url)).toEqual(["/signed/first", "/signed/again"]);
+  });
+
   it("sends the file again when the stored bytes could not be checked", async () => {
     routes({
       "/upload-url": [started()],

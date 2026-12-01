@@ -4345,3 +4345,23 @@ from Google's documents, which ask that permission only of an
 overwrite).
 
 **Rolling back.** To PT-2b's build: safe, and nothing to undo.
+
+## PT-2c2 — One upload link, one write
+
+**No migration** (ADR-0197); no setting, image or dependency changes.
+The storage `PUT` reads the photo's row by its key, an existing unique
+column, and writes through PT-2c1's create-only write; a retry deletes
+a stored original before it signs. No "Safe with the previous build"
+line is due, since no migration is added.
+
+**What changes at deploy.** The web app's account creates objects
+create-only, which needs `storage.objects.create`, as before. It also
+deletes on each retry, beside each refusal (PT-2b): PT-10's
+least-privilege accounts must grant `storage.objects.delete`, or every
+retry fails with nothing signed. Objects stored before the deploy are
+not touched.
+
+**Rolling back.** To PT-2c1's build: nothing to undo, but it reopens
+the multi-write link (ADR-0197, Risks), so production must not roll
+back past PT-2c2 (`TODO.md`, "Name the releases production must not
+roll back past").

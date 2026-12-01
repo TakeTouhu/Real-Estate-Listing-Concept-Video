@@ -1267,6 +1267,33 @@ describe("deletion-intent monotonicity", () => {
 
     // An upload credential for an asset being deleted is worse than a refusal.
     expect(ctx.storage.signed.length).toBe(signedBefore);
+    // Nor is its original touched: only a retry that owns the row removes it (ADR-0197).
+    expect(ctx.storage.deleted).toEqual([]);
+  });
+
+  it("removes a kept original once its retry's write has won, and before it signs (ADR-0197)", async () => {
+    const asset = await pendingAsset();
+    ctx.scanner.failure = new Error("scanner down");
+    expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id)).asset.status).toBe("FAILED");
+    const signedBefore = ctx.storage.signed.length;
+    const seen: { status: string | undefined; signed: number }[] = [];
+    ctx.storage.failDeleteFor = () => {
+      seen.push({ status: ctx.assetRepo.snapshot().get(asset.id)?.status, signed: ctx.storage.signed.length });
+      return false;
+    };
+    await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, asset.id);
+    expect(seen).toEqual([{ status: "PENDING_UPLOAD", signed: signedBefore }]);
+    expect(await ctx.storage.getObject(asset.storageKey)).toBeNull();
+    expect(ctx.storage.signed.length).toBe(signedBefore + 1);
+  });
+
+  it("signs no link when the kept original cannot be removed", async () => {
+    const asset = await pendingAsset();
+    const signedBefore = ctx.storage.signed.length;
+    ctx.storage.failDeleteFor = () => true;
+    await expect(ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, asset.id)).rejects.toThrow();
+    expect(ctx.storage.signed.length).toBe(signedBefore);
+    expect(await ctx.storage.getObject(asset.storageKey)).toEqual(jpegBytes());
   });
 
   it("audits every successful deletion request, including a convergent one", async () => {

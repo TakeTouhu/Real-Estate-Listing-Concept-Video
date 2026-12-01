@@ -1,6 +1,22 @@
 import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { managedCleanMasterKey, managedDeliverableOutputKey, managedGenerationOutputKey } from "@app/domain";
+import {
+  AssetService,
+  AuthService,
+  managedCleanMasterKey,
+  managedDeliverableOutputKey,
+  managedGenerationOutputKey,
+  OrganizationService,
+  PropertyService,
+  type ScanVerdict,
+} from "@app/domain";
+import {
+  createTestDeps,
+  everyOrganizationHasAPlan,
+  InMemoryMediaAssetRepository,
+  InMemoryPropertyRepository,
+  noLeftoverOriginal,
+} from "@app/domain/testing";
 import { LocalObjectStorage, signStorageToken, type SignedPurpose } from "@app/storage";
 
 /**
@@ -13,9 +29,12 @@ import { LocalObjectStorage, signStorageToken, type SignedPurpose } from "@app/s
  */
 const SECRET = "storage-signing-secret-for-routes";
 const storage = vi.hoisted(() => ({ value: null as unknown }));
+const assetService = vi.hoisted(() => ({ value: null as unknown }));
 
 vi.mock("@/lib/env", () => ({ getServerEnv: () => ({ STORAGE_SIGNING_SECRET: SECRET }) }));
-vi.mock("@/lib/property", () => ({ getPropertyServices: () => ({ storage: storage.value }) }));
+vi.mock("@/lib/property", () => ({
+  getPropertyServices: () => ({ storage: storage.value, assets: assetService.value }),
+}));
 
 const { GET: download, HEAD: downloadHead } = await import("@/app/api/storage/download/route");
 const { PUT: upload } = await import("@/app/api/storage/upload/route");
@@ -291,12 +310,150 @@ describe("the signed upload route", () => {
     expect(response.status).toBe(401);
     expect(await local.getObject(MASTER)).toEqual(BYTES);
   });
+});
 
-  it("accepts a customer's upload for a valid token", async () => {
-    const response = await upload(
-      new Request(url("upload", minted(ASSET, "upload")), { method: "PUT", body: new Uint8Array([9]) }),
-    );
-    expect(response.status).toBe(200);
-    expect(await local.getObject(ASSET)).toEqual(new Uint8Array([9]));
+/**
+ * One link, one write (the CTO's decision 1, ADR-0197). The route runs the real AssetService over in-memory
+ * repositories and the in-memory store. Each refusal leaves the stored object as it was: absent stays absent.
+ */
+describe("one link, one write", () => {
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+  const OTHER = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9, 9]);
+  let verdict: ScanVerdict;
+  let f: {
+    readonly orgId: string;
+    readonly ownerId: string;
+    readonly propertyId: string;
+    readonly assets: AssetService;
+    readonly properties: PropertyService;
+    readonly propertyRepo: InMemoryPropertyRepository;
+  };
+
+  beforeEach(async () => {
+    verdict = "CLEAN";
+    const deps = createTestDeps();
+    const auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
+    const owner = await auth.register({ email: "o@e.com", password: "password-123456", name: "Owner" });
+    const { organization } = await new OrganizationService(deps).createOrganization(owner.id, { name: "Acme" });
+    const propertyRepo = new InMemoryPropertyRepository(deps.clock, deps.repos);
+    const assetRepo = new InMemoryMediaAssetRepository(deps.clock);
+    const common = { identity: deps, properties: propertyRepo, assets: assetRepo, clock: deps.clock, ids: deps.ids };
+    const properties = new PropertyService(common);
+    const assets = new AssetService({
+      ...common,
+      storage: local,
+      scanner: { scan: () => Promise.resolve({ verdict }) },
+      images: {
+        process: () =>
+          Promise.resolve({
+            normalized: new Uint8Array([1]),
+            normalizedMimeType: "image/jpeg",
+            thumbnail: new Uint8Array([2]),
+            thumbnailMimeType: "image/webp",
+            width: 1600,
+            height: 1200,
+            perceptualHash: "0f0f0f0f0f0f0f0f",
+          }),
+      },
+      subscriptions: everyOrganizationHasAPlan(),
+      log: noLeftoverOriginal,
+    });
+    assetService.value = assets;
+    const property = await properties.create(owner.id, {
+      organizationId: organization.id,
+      name: "Harbour View",
+      propertyType: "HOUSE",
+      rightsConfirmed: true,
+    });
+    f = { orgId: organization.id, ownerId: owner.id, propertyId: property.id, assets, properties, propertyRepo };
+  });
+
+  const link = (declaredSizeBytes = JPEG.length) =>
+    f.assets.requestUpload(f.ownerId, {
+      organizationId: f.orgId,
+      propertyId: f.propertyId,
+      originalFilename: "room.jpg",
+      declaredSizeBytes,
+    });
+  const put = (signed: string, body: Uint8Array) =>
+    upload(new Request(`http://localhost${signed}`, { method: "PUT", body }));
+  const expiredAnswer = async () =>
+    (await upload(new Request(url("upload", "forged.token"), { method: "PUT", body: JPEG }))).json();
+
+  /** Refused as an expired link is, with the object at the key left as it was. */
+  async function refusedAsExpired(signed: string, key: string): Promise<void> {
+    const before = await local.getObject(key);
+    const response = await put(signed, OTHER);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual(await expiredAnswer());
+    expect(await local.getObject(key)).toEqual(before);
+  }
+
+  it("writes nothing for a valid token whose key no photo waits for", async () => {
+    await refusedAsExpired(url("upload", minted(ASSET, "upload")).slice("http://localhost".length), ASSET);
+    expect(await local.getObject(ASSET)).toEqual(BYTES);
+  });
+
+  it("stores a waiting photo's bytes once; a second PUT is answered 409 and replaces nothing", async () => {
+    const { asset, upload: signed } = await link();
+    expect((await put(signed.url, JPEG)).status).toBe(200);
+    const again = await put(signed.url, OTHER);
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({ error: { code: "VALIDATION_FAILED" } });
+    expect(await local.getObject(asset.storageKey)).toEqual(JPEG);
+  });
+
+  it("refuses a PUT after READY", async () => {
+    const { asset, upload: signed } = await link();
+    await put(signed.url, JPEG);
+    expect((await f.assets.completeUpload(f.ownerId, f.orgId, asset.id)).asset.status).toBe("READY");
+    await refusedAsExpired(signed.url, asset.storageKey);
+    expect(await local.getObject(asset.storageKey)).toEqual(JPEG);
+  });
+
+  it.each([
+    ["REJECTED", "CLEAN", new Uint8Array([1, 2, 3, 4])],
+    ["QUARANTINED", "INFECTED", JPEG],
+  ] as const)("refuses a PUT after %s, so the deleted original stays gone", async (status, scan, bytes) => {
+    verdict = scan;
+    const { asset, upload: signed } = await link();
+    await put(signed.url, bytes);
+    expect((await f.assets.completeUpload(f.ownerId, f.orgId, asset.id)).asset.status).toBe(status);
+    await refusedAsExpired(signed.url, asset.storageKey);
+    expect(await local.getObject(asset.storageKey)).toBeNull();
+  });
+
+  it("refuses a PUT after DELETION_PENDING", async () => {
+    const { asset, upload: signed } = await link();
+    await f.assets.requestDeletion(f.ownerId, f.orgId, asset.id);
+    await refusedAsExpired(signed.url, asset.storageKey);
+    expect(await local.getObject(asset.storageKey)).toBeNull();
+  });
+
+  it("refuses a PUT to a deleted Property, even one whose photos were not yet marked", async () => {
+    const { asset, upload: signed } = await link();
+    // The status alone, as a delete loop that stopped after its first write leaves it.
+    expect(await f.propertyRepo.markDeleted(f.orgId, f.propertyId)).toBe(true);
+    await refusedAsExpired(signed.url, asset.storageKey);
+    expect(await local.getObject(asset.storageKey)).toBeNull();
+  });
+
+  it("answers a body larger than declared 413 and stores nothing; the declared size itself is stored", async () => {
+    const { asset, upload: signed } = await link(JPEG.length - 1);
+    const response = await put(signed.url, JPEG);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: { code: "VALIDATION_FAILED" } });
+    expect(await local.getObject(asset.storageKey)).toBeNull();
+    expect((await put(signed.url, JPEG.slice(1))).status).toBe(200);
+  });
+
+  it("lets a retried link write: the retry removes the stored original before it signs", async () => {
+    const { asset, upload: first } = await link();
+    await put(first.url, OTHER);
+    const { upload: second } = await f.assets.retryUpload(f.ownerId, f.orgId, asset.id);
+    expect(await local.getObject(asset.storageKey)).toBeNull();
+    expect((await put(second.url, JPEG)).status).toBe(200);
+    expect(await local.getObject(asset.storageKey)).toEqual(JPEG);
+    expect((await f.assets.completeUpload(f.ownerId, f.orgId, asset.id)).asset.status).toBe("READY");
   });
 });

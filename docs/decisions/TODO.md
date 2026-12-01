@@ -2721,6 +2721,10 @@ into on 2026-11-17.
       PT-10's release procedure and G2's rollout: PT-1 (an earlier build
       lets an organization with no plan upload), and PT-2c, PT-3b1 and
       PT-3b2 when they merge.
+      *Amended in PT-2c2: PT-2c has merged. The release not to roll back
+      past is PT-2c2's: an earlier build lets one upload link write many
+      times, more than declared, and after a refusal (ADR-0197, Risks).
+      PT-2c1 alone changes no behaviour.*
 
 ## Open in PT-2a — what the stored sizes leave open
 
@@ -2777,6 +2781,24 @@ into on 2026-11-17.
       no original. That fails closed, but the same check is to cover it.
       To be checked under the product owner's approval of that
       deployment.
+      *Amended in PT-2c2: the storage `PUT` now writes through it
+      (ADR-0197), so PT-11's item reads: the real bucket refuses a
+      second `PUT` (`412`).*
+
+## Open in PT-2c2 — what one link, one write leaves open
+
+- [ ] **An original re-created after its photo was refused.** A `PUT`
+      that passed the waiting-row check can land after a completion
+      made the photo `REJECTED` or `QUARANTINED` and deleted its
+      original, re-creating one object, no larger than the declared
+      size, that nothing counts (ADR-0197 Decision 6; it needs the
+      `PUT`'s gap to span a whole completion, inferred). The row's
+      `storageKey` names the object, so the data-lifecycle plan's
+      operator reconciliation, the command PT-2b's leftover needs
+      ("Open in PT-2b"), is to find and delete these too; none exists
+      yet. The same gap can store an original under a photo whose
+      deletion was requested (inferred); that one goes with the photo's
+      other files when physical deletion is built.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -2790,6 +2812,13 @@ into on 2026-11-17.
       `PUT` still writes with `putObject`; PT-2c2 is to make it write
       only for a waiting photo, no more than declared, and never over a
       stored object (the CTO's decision 1, ADR-0197).*
+      *Amended in PT-2c2: done for the link (ADR-0197). The `PUT` writes
+      only for a `PENDING_UPLOAD` photo with no deletion requested and a
+      Property not deleted, answering any other case as an expired link;
+      no more than the declared size (`413`); and never over a stored
+      object (`409`). A retry deletes the stored original before it
+      signs. Open: the `PUT` still reads the whole body, up to 32 MiB,
+      before it checks a size; and the residue in "Open in PT-2c2".*
 - [ ] **Organization and Property creation are not limited**
       (`api/organizations/route.ts`, `POST /api/properties`); product
       owner: whether an organization without a plan may upload.
