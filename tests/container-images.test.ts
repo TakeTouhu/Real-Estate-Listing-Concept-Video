@@ -476,6 +476,7 @@ const STAND_IN_JOBS = [
     builds: [
       ["apps/web/Dockerfile", ""],
       ["packages/database/Dockerfile", ""],
+      ["apps/ops/Dockerfile", ""],
     ],
     actions: ["actions/checkout@v4", "pnpm/action-setup@v4", "actions/setup-node@v4", "actions/upload-artifact@v4"],
     guarded: [
@@ -1020,8 +1021,8 @@ describe("production-mode's migrations", () => {
     ]);
     // Each image run here is built here, by the tag it runs.
     const tags = all.filter((c) => c.startsWith("docker buildx build ")).map((c) => / --tag (\S+) \.$/.exec(c)?.[1]);
-    expect(tags).toEqual(["vtavision-web:ci", "vtavision-migrate:ci"]);
-    // The runner keeps its DATABASE_URL for the browser spec's own reads; nothing on it migrates.
+    expect(tags).toEqual(["vtavision-web:ci", "vtavision-migrate:ci", "vtavision-ops:ci"]);
+    // The runner keeps its DATABASE_URL to make the provisioning role (PT-9c1); nothing on it migrates.
     expect(all.filter((c) => c.includes("@app/database"))).toEqual(["pnpm --filter @app/database run db:generate"]);
     expect(all.filter((c) => /db:migrate|\bprisma (?:migrate|db)\b|\bmigrate (?:deploy|resolve|reset|dev)\b/.test(c)))
       .toEqual([]);
@@ -1080,6 +1081,93 @@ describe("production-mode's migrations", () => {
     const others = job.steps.filter((s) => s.fields.get("name") !== APPLY);
     const reads = /migrate(?:-again|-status)?\.log|\bdocker logs\b[^|;>]*\bmigrate\b/;
     expect(others.flatMap((s) => commands(s.fields.get("run") ?? "")).filter((c) => reads.test(c))).toEqual([]);
+  });
+});
+
+/**
+ * production-mode gives the browser's plan through the ops image, as a role of the run alone that holds the grants
+ * file's privileges and nothing else (PT-9c1, ADR-0206 Decision 4): the grants are the CTO's table, in the one file
+ * CI and PT-10 apply, with no role made and no credential in it; the role is made after the migrations, its password
+ * masked and listed; and the spec runs the image by one pinned argument list from the job's own folder (call C12).
+ */
+describe("production-mode's provisioning", () => {
+  const job = readJob(raw(WORKFLOW), "production-mode");
+  const step = (name: string): Step | undefined => job.steps.find((s) => s.fields.get("name") === name);
+  const run = (name: string): string[] => commands(step(name)?.fields.get("run") ?? "");
+  const all = job.steps.flatMap((s) => commands(s.fields.get("run") ?? ""));
+  const ROLE = "Make the provisioning role";
+  const GRANTS = "infra/database/provision-subscription-grants.sql";
+  const HELPER = "tests/production/support/ops.ts";
+  const SPEC = "tests/production/sign-up-to-storage.spec.ts";
+
+  it("grants exactly the CTO's table, in one file that makes no role and names no credential", () => {
+    const text = raw(GRANTS);
+    const statements = text.split("\n").filter((line) => line !== "" && !line.startsWith("-- "));
+    expect(statements).toEqual([
+      'GRANT USAGE ON SCHEMA public TO :"role";',
+      'GRANT SELECT, INSERT ON TABLE public.organization_subscriptions TO :"role";',
+      'GRANT SELECT (id) ON TABLE public.organizations TO :"role";',
+      'GRANT INSERT ON TABLE public.audit_logs TO :"role";',
+      'GRANT SELECT (id) ON TABLE public.audit_logs TO :"role";',
+    ]);
+    // No psql command, even in a comment, and no word that would make a role or hold its secret.
+    expect(text).not.toMatch(/\\|password|secret|create\s+(?:role|user)/i);
+  });
+
+  it("makes the role after the migrations and before the browser, its password masked, listed and in one file", () => {
+    const names = job.steps.map((s) => s.fields.get("name"));
+    expect(names.indexOf(ROLE)).toBeGreaterThan(names.indexOf("Apply the migrations from their image"));
+    expect(names[names.indexOf(ROLE) + 1]).toBe("Run the browser through the front");
+    // A line holding an address is compared as a boolean alone, so it is never printed.
+    const address = 'echo "DATABASE_URL=postgresql://$role:$secret@db.rd11.test:5432/rd11" > "$dir/ops.env"';
+    const lines = run(ROLE).map((c) => (c.includes("DATABASE_URL=") ? `the env file: ${c === address}` : c));
+    expect([step(ROLE)?.fields.get("timeout-minutes"), ...lines]).toEqual([
+      "2",
+      "umask 077",
+      'dir="$RUNNER_TEMP/rd11"',
+      'set -a; . "$dir/runner.env"; set +a',
+      "role=rd11_provisioning",
+      'secret="$(openssl rand -hex 32)"',
+      'echo "::add-mask::$secret"',
+      'echo "$secret" >> "$dir/all-values"',
+      'sql() { psql -X -w -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" "$@"; }',
+      `printf "CREATE ROLE %s LOGIN PASSWORD '%s';\\n" "$role" "$secret" | sql -f -`,
+      `sql -1 -v role="$role" -f ${GRANTS}`,
+      "the env file: true",
+      'test "$(stat -c %a "$dir/ops.env")" = 600',
+    ]);
+    // Nothing else in the job runs psql, names the grants file or writes the env file.
+    expect(all.filter((c) => /\bpsql\b|provision-subscription-grants|ops\.env/.test(c))).toHaveLength(4);
+  });
+
+  it("runs the image from the spec by one pinned argument list, from the job's own folder, three times", () => {
+    const helper = raw(HELPER).split("\n");
+    const pinned = [
+      'const CONFINED = "run --rm --network rd11-int --read-only --cap-drop ALL ' +
+        '--security-opt no-new-privileges".split(" ");',
+      '  return [...CONFINED, "--env-file", join(run.folder, "ops.env"), "vtavision-ops:ci", ...options];',
+      '    execFile("docker", opsArguments(run, options), (error, out, err) => {',
+    ];
+    for (const line of pinned) expect(helper.filter((l) => l === line)).toHaveLength(1);
+    expect(helper.filter((l) => /CONFINED|opsArguments\(|execFile\(/.test(l))).toHaveLength(4);
+    const folder = raw("tests/production/support/run.ts").split("\n");
+    expect(folder).toContain('  const { BUCKET: bucket, RUNNER_TEMP: temporary } = source;');
+    expect(folder).toContain('  const folder = join(temporary, "rd11");');
+    // The browser's own files and every file the spec imports: Docker in the helper alone, and no flag that would
+    // widen a run, override its entrypoint, set its environment or join another network.
+    const own = readdirSync(join(REPO_ROOT, "tests/production"), { recursive: true })
+      .map((name) => `tests/production/${String(name)}`)
+      .filter((name) => /\.[cm]?[jt]sx?$/.test(name));
+    const widening = /docker|--privileged|--entrypoint|--env(?![\w-])|(?:^|[\s"'`])-e(?=[\s"'`]|$)|--net(?:work)?\b/;
+    const found = [...new Set([...own, ...reached(SPEC)])].flatMap((file) =>
+      raw(file).split("\n").filter((line) => widening.test(line)).map((line) => `${file}: ${line}`),
+    );
+    expect(found).toEqual([`${HELPER}: ${pinned[0]}`, `${HELPER}: ${pinned[2]}`]);
+    // No other process from the spec's own files, and no address of the database read by them.
+    const browser = [...reached(SPEC)].filter((file) => file.startsWith("tests/production/"));
+    expect(browser.filter((file) => /child_process|DATABASE_URL/.test(raw(file)))).toEqual([HELPER]);
+    expect(raw(HELPER)).not.toContain("DATABASE_URL");
+    expect(raw(SPEC).match(/await provisionThroughImage\(run, /g)).toHaveLength(3);
   });
 });
 

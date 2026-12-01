@@ -3134,12 +3134,33 @@ into on 2026-11-17.
       a refused run holding the principal, the arguments and the exit
       code, kept 7 years (call C-7); and an audit mechanism for any
       break-glass SQL.
+      *Amended in PT-9c1: the database grants are proved in CI, not
+      in production: `production-mode` runs the image as a role of
+      the run alone holding exactly
+      `infra/database/provision-subscription-grants.sql`, which PT-10
+      applies to its own role, to a first write, a replay and a
+      conflict. The other lines stay PT-10's and G1's.*
 - [ ] **The bundle's inputs are not checked** (ADR-0206, Risks). A new
       dependency of `apps/ops` grows the bundle without a guard
       failing, and third-party code inlined into it (`zod` today)
       leaves no manifest in the image, so it is outside the SBOM and
       Grype's scan. How to close that gap (a check of esbuild's
       metafile, or a list of bundled packages) is the CTO's call.
+
+## Open in PT-9c1 — what the provisioning role leaves open
+
+- [ ] **The role keeps PostgreSQL's defaults for `PUBLIC`.** The
+      grants file adds only the CTO's five grants (ADR-0206
+      Decision 4); like any role, the one it is applied to also holds
+      what `PUBLIC` holds: `CONNECT` and `TEMPORARY` on the database,
+      `USAGE` on schema `public`, `EXECUTE` on functions and `USAGE`
+      on types. Measured locally on PostgreSQL 16, the file's own
+      `USAGE` on `public` is therefore redundant, and each of its
+      five other privileges, revoked alone, makes the command exit 3.
+      Whether PT-10 revokes `TEMPORARY` (temporary tables are the
+      one table creation left) from `PUBLIC` on the production
+      database is PT-10's call, with the CTO; PT-9c1 changes no
+      default.
 
 ## Open in RD-8 — what the work limits leave open
 

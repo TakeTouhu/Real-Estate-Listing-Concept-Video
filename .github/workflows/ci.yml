@@ -1285,6 +1285,15 @@ jobs:
           --label "org.opencontainers.image.revision=$REVISION"
           --tag vtavision-migrate:ci .
 
+      - name: Build the ops image
+        # The ops-image job's image, built here too: the browser spec gives its plan through it (PT-9c1, ADR-0206).
+        timeout-minutes: 15
+        run: >-
+          docker buildx build --provenance=false --load --platform linux/amd64
+          -f apps/ops/Dockerfile
+          --label "org.opencontainers.image.revision=$REVISION"
+          --tag vtavision-ops:ci .
+
       - name: Make this run's authority, leaves and settings
         # Files only this user reads, each value masked too. The authority's key is deleted once it has signed the
         # three leaves; each leaf is readable by the one stand-in that mounts it.
@@ -1516,9 +1525,28 @@ jobs:
             if grep -qF "$word" "$dir/web.log"; then echo "The log holds $word" >&2; exit 1; fi
           done
 
+      - name: Make the provisioning role
+        # A role of this run alone, holding the grants file's privileges and nothing else, as which the spec runs the
+        # ops image (PT-9c1, ADR-0206 Decision 4). Its password is masked, listed and written to that env file alone.
+        timeout-minutes: 2
+        run: |
+          umask 077
+          dir="$RUNNER_TEMP/rd11"
+          set -a; . "$dir/runner.env"; set +a
+          role=rd11_provisioning
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          echo "$secret" >> "$dir/all-values"
+          sql() { psql -X -w -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" "$@"; }
+          printf "CREATE ROLE %s LOGIN PASSWORD '%s';\n" "$role" "$secret" | sql -f -
+          sql -1 -v role="$role" -f infra/database/provision-subscription-grants.sql
+          echo "DATABASE_URL=postgresql://$role:$secret@db.rd11.test:5432/rd11" > "$dir/ops.env"
+          test "$(stat -c %a "$dir/ops.env")" = 600
+
       - name: Run the browser through the front
-        # Mailpit, the emulator and the database are read on loopback, from runner.env; no value is printed. The spec
-        # lists the values it uses in browser-values, which the server's log is checked against too.
+        # Mailpit and the emulator are read on loopback, from runner.env, the database only through the ops image; no
+        # value is printed. The spec lists the values it uses in browser-values, which the server's log is checked
+        # against too.
         id: browser
         timeout-minutes: 20
         run: |
