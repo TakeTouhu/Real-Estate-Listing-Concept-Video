@@ -4586,3 +4586,17 @@ above its cap is refused new starts.
 **Rolling back.** To PT-3c2's build: nothing to undo in the database.
 Starts are no longer refused for space; `generation.start_refused`
 rows stay.
+
+## PT-5a — The storage usage figure on the Units page
+
+**No migration** (ADR-0204); no setting, image or dependency changes.
+The Units page reads the existing usage statement outside a
+transaction and writes nothing. No "Safe with the previous build" line
+is due, since no migration is added.
+
+**What changes at deploy.** An `OWNER`, `ADMIN` or `BILLING` member
+sees the organization's storage figure on the Units page, at one usage
+read per render.
+
+**Rolling back.** To PT-4's build: nothing to undo in the database.
+The figure is no longer shown.

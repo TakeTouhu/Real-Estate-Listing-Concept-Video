@@ -1,10 +1,18 @@
 import { redirect } from "next/navigation";
-import type { UnitsOverview, UnitsOverviewPurchase } from "@app/domain";
+import type { StorageStandingView, UnitsOverview, UnitsOverviewPurchase } from "@app/domain";
 import { AppError } from "@app/shared";
 import { getCurrentUser } from "@/lib/auth";
 import { getIdentityServices } from "@/lib/identity";
-import { getUnitsOverviewService } from "@/lib/units";
-import { CHANNEL_NAMES, PLAN_NAMES, QUALITY_NAMES, formatJst, formatYenExTax, packageName } from "@/lib/units-view";
+import { getStorageStandingService, getUnitsOverviewService } from "@/lib/units";
+import {
+  CHANNEL_NAMES,
+  PLAN_NAMES,
+  QUALITY_NAMES,
+  formatJst,
+  formatStorageFigure,
+  formatYenExTax,
+  packageName,
+} from "@/lib/units-view";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +20,9 @@ export const dynamic = "force-dynamic";
  * An organization's plan and what it has left to generate with this period
  * (ADR-0066 Decision 3). A holder of `unit.view` sees the Units; how the plan is
  * paid, its price and the period's purchases need `billing.view` too (ADR-0069),
- * and buying more `billing.manage` (ADR-0068). Viewing writes nothing.
+ * and buying more `billing.manage` (ADR-0068). The storage usage figure is
+ * shown to an `OWNER`, `ADMIN` or `BILLING` member, by role (PT-5a, ADR-0204).
+ * Viewing writes nothing.
  */
 export default async function UnitsPage({
   params,
@@ -27,8 +37,11 @@ export default async function UnitsPage({
   const purchased = (await searchParams)?.purchased === "1";
 
   let overview: UnitsOverview;
+  let storage: StorageStandingView;
   try {
     overview = await getUnitsOverviewService().overview(current.user.id, organizationId);
+    // One usage read per render, for a role that sees the figure; a member it is hidden from causes none.
+    storage = await getStorageStandingService().standing(current.user.id, organizationId);
   } catch (error) {
     if (!(error instanceof AppError) || error.code !== "FORBIDDEN") throw error;
     return (
@@ -57,10 +70,20 @@ export default async function UnitsPage({
         </p>
       ) : null}
       <Overview overview={overview} organizationId={organizationId} />
+      <Storage storage={storage} />
       <p>
         <a href="/">Back to organizations</a>
       </p>
     </section>
+  );
+}
+
+function Storage({ storage }: { storage: StorageStandingView }) {
+  if (storage.kind !== "STANDING") return null;
+  return (
+    <div className="card">
+      <p>Storage: {formatStorageFigure(storage.usedBytes, storage.capBytes)}</p>
+    </div>
   );
 }
 
