@@ -61,3 +61,28 @@ describe("the in-memory store's streamed read", () => {
     expect(await bytesOf(await storage.readObject(KEY, null))).toEqual(new Uint8Array([1, 2, 3]));
   });
 });
+
+describe("the in-memory store's create-only write (PT-2c1)", () => {
+  it("stores where nothing is stored, and keeps what is stored, after a write of either kind", async () => {
+    const storage = new LocalObjectStorage({ secret: "s" });
+    const data = new Uint8Array([1, 2]);
+    expect(await storage.putObjectIfAbsent(KEY, data)).toEqual({ kind: "CREATED" });
+    data.fill(0);
+    expect(await storage.putObjectIfAbsent(KEY, new Uint8Array([9]))).toEqual({ kind: "ALREADY_EXISTS" });
+    expect(await storage.getObject(KEY)).toEqual(new Uint8Array([1, 2]));
+    await storage.putObject(KEY, new Uint8Array([3]));
+    expect(await storage.putObjectIfAbsent(KEY, new Uint8Array([9]))).toEqual({ kind: "ALREADY_EXISTS" });
+    expect(await storage.getObject(KEY)).toEqual(new Uint8Array([3]));
+    await storage.deleteObject(KEY);
+    expect(await storage.putObjectIfAbsent(KEY, new Uint8Array([4]))).toEqual({ kind: "CREATED" });
+  });
+
+  it("lets exactly one of many racing writers store", async () => {
+    const storage = new LocalObjectStorage({ secret: "s" });
+    const kinds = await Promise.all(
+      [1, 2, 3, 4, 5].map(async (n) => (await storage.putObjectIfAbsent(KEY, new Uint8Array([n]))).kind),
+    );
+    expect(kinds.filter((kind) => kind === "CREATED")).toHaveLength(1);
+    expect(await storage.getObject(KEY)).toEqual(new Uint8Array([kinds.indexOf("CREATED") + 1]));
+  });
+});

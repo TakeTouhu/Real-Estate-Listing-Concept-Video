@@ -456,6 +456,58 @@ describe("the web app's view", () => {
   });
 });
 
+describe("the web app's create-only write (PT-2c1)", () => {
+  it("stores only where nothing is stored, for this user alone, and keeps what is stored", async () => {
+    const view = store.objectStorage;
+    expect(await view.putObjectIfAbsent(ASSET, bytes(1, 2))).toEqual({ kind: "CREATED" });
+    expect((await stat(join(root, "objects", ASSET))).mode & 0o777).toBe(0o600);
+    const second = createSharedFolderStorage({ root, secret: SECRET, nodeEnv: "test" }).objectStorage;
+    expect(await second.putObjectIfAbsent(ASSET, bytes(9))).toEqual({ kind: "ALREADY_EXISTS" });
+    expect(await view.getObject(ASSET)).toEqual(bytes(1, 2));
+    await view.putObject(ASSET, bytes(3));
+    expect(await view.putObjectIfAbsent(ASSET, bytes(9))).toEqual({ kind: "ALREADY_EXISTS" });
+    expect(await view.getObject(ASSET)).toEqual(bytes(3));
+    await view.deleteObject(ASSET);
+    expect(await view.putObjectIfAbsent(ASSET, bytes(4))).toEqual({ kind: "CREATED" });
+    expect(await view.getObject(ASSET)).toEqual(bytes(4));
+    expect(await readdir(join(root, "staging"))).toEqual([]);
+  });
+
+  it("lets exactly one of many racing writers store", async () => {
+    const kinds = await Promise.all(
+      [1, 2, 3, 4, 5, 6, 7, 8].map(async (n) => (await store.objectStorage.putObjectIfAbsent(ASSET, bytes(n))).kind),
+    );
+    expect(kinds.filter((kind) => kind === "CREATED")).toHaveLength(1);
+    expect(await store.objectStorage.getObject(ASSET)).toEqual(bytes(kinds.indexOf("CREATED") + 1));
+    expect(await readdir(join(root, "staging"))).toEqual([]);
+  });
+
+  it("refuses a key that holds longer keys rather than calling an object stored there", async () => {
+    await store.objectStorage.putObject(`${ASSET}/below`, bytes(1));
+    expect(await appRefusal(store.objectStorage.putObjectIfAbsent(ASSET, bytes(2)))).toBe(
+      "The shared storage folder could not store an object (NOT_AN_OBJECT)",
+    );
+    expect(await store.objectStorage.getObject(ASSET)).toBeNull();
+    expect(await store.objectStorage.getObject(`${ASSET}/below`)).toEqual(bytes(1));
+    expect(await readdir(join(root, "staging"))).toEqual([]);
+  });
+
+  it("refuses a key that is not canonical, naming no path, and writes nothing", async () => {
+    for (const key of NOT_CANONICAL) {
+      expect(await appRefusal(store.objectStorage.putObjectIfAbsent(key, bytes(1)))).toBe(
+        "A stored object's key must be canonical",
+      );
+    }
+    expect(await readdir(join(root, "objects"))).toEqual([]);
+    const long = `org/org_1/${"x".repeat(300)}`;
+    expect(await appRefusal(store.objectStorage.putObjectIfAbsent(long, bytes(1)))).toBe(
+      "The shared storage folder could not store an object (ENAMETOOLONG)",
+    );
+    expect(await readdir(join(root, "objects", "org", "org_1"))).toEqual([]);
+    expect(await readdir(join(root, "staging"))).toEqual([]);
+  });
+});
+
 /** Every chunk a read hands over, in order. */
 async function chunksOf(read: ObjectRead): Promise<Uint8Array[]> {
   if (read.kind !== "READ") throw new Error(`expected a read, got ${read.kind}`);

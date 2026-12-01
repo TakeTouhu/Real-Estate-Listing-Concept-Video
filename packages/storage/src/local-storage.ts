@@ -1,5 +1,6 @@
 import {
   resolveObjectByteRange,
+  type CreateOnlyWrite,
   type ObjectByteRange,
   type ObjectRead,
   type ObjectStorage,
@@ -72,6 +73,13 @@ export class LocalObjectStorage implements ObjectStorage {
   putObject(key: string, data: Uint8Array): Promise<void> {
     this.objects.set(key, Uint8Array.from(data));
     return Promise.resolve();
+  }
+
+  // One process, one map: the check and the set run with nothing between them, so the first write wins.
+  putObjectIfAbsent(key: string, data: Uint8Array): Promise<CreateOnlyWrite> {
+    if (this.objects.has(key)) return Promise.resolve({ kind: "ALREADY_EXISTS" });
+    this.objects.set(key, Uint8Array.from(data));
+    return Promise.resolve({ kind: "CREATED" });
   }
 
   getObject(key: string): Promise<Uint8Array | null> {

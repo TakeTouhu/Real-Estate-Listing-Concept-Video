@@ -1881,6 +1881,15 @@ deleted (Q17); a failed delete still returns the photo, logs the code
 `originalDeleted: false`. `READY` originals stay (Q4); `FAILED`
 originals and a review-rejected photo's files stay until Owner call 2
 is answered. Run locally on PostgreSQL 16: the database suite.*
+*Amended in PT-2c1 — the storage port's create-only write (no ADR, no
+migration; `docs/api-changes-pt-2c1.md`), the first half of PT-2c, split
+from the route because the whole would pass about 500 lines. Every
+store gains `putObjectIfAbsent`: Cloud Storage with
+`ifGenerationMatch=0`, the shared folder by an exclusive link, the
+in-memory store by one map check. An object already stored is kept and
+answered `ALREADY_EXISTS`. Nothing calls it yet; PT-2c2 routes the
+storage `PUT` through it, with ADR-0197. Not run locally: the emulator
+suite, which needs Docker (CI's `test:gcs` runs it).*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

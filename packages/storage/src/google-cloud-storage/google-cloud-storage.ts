@@ -6,6 +6,7 @@ import { Gaxios, type GaxiosOptions, type GaxiosResponse } from "gaxios";
 import {
   isCanonicalStorageKey,
   resolveObjectByteRange,
+  type CreateOnlyWrite,
   type ObjectByteRange,
   type ObjectRead,
   type ObjectStorage,
@@ -600,6 +601,23 @@ export function createGoogleCloudStorageViews(options: GoogleCloudStorageOptions
       });
       if (response.status === 200) return;
       // An upload names no object that could be missing.
+      if (response.status === 404) throw new GoogleCloudStorageError("STORAGE_BUCKET_MISSING");
+      throw statusFailure(response.status);
+    },
+
+    async putObjectIfAbsent(key: string, data: Uint8Array): Promise<CreateOnlyWrite> {
+      const name = nameOf(key);
+      const response = await ask({
+        method: "POST",
+        // Generation 0 is no object: the store writes only where none is stored, and answers 412 otherwise.
+        url: `${uploadUrl}?uploadType=media&name=${escape(name)}&ifGenerationMatch=0`,
+        headers: { "content-type": "application/octet-stream" },
+        data: Buffer.from(data),
+        responseType: "text",
+      });
+      if (response.status === 200) return { kind: "CREATED" };
+      // Not a failure: what is stored stays as it was.
+      if (response.status === 412) return { kind: "ALREADY_EXISTS" };
       if (response.status === 404) throw new GoogleCloudStorageError("STORAGE_BUCKET_MISSING");
       throw statusFailure(response.status);
     },

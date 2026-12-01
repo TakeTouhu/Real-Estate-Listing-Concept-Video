@@ -4329,3 +4329,19 @@ before the deploy are not touched.
 **Rolling back.** To PT-2a's build: safe, and nothing to undo. That
 build keeps the originals of photos it refuses, as before; an original
 this build deleted cannot be brought back (ADR-0196 Decision 5).
+
+## PT-2c1 — The storage port's create-only write
+
+**No migration**; no setting, image, route or dependency changes. The
+web app's storage port gains `putObjectIfAbsent` on every store
+(`docs/api-changes-pt-2c1.md`), and nothing calls it yet. No "Safe with
+the previous build" line is due, since no migration is added.
+
+**What changes at deploy.** Nothing a request reaches. When PT-2c2
+routes the storage `PUT` through it, the web app's account needs only
+`storage.objects.create`, which it already has; a create-only write
+replaces nothing, so it needs no `storage.objects.delete` (inferred
+from Google's documents, which ask that permission only of an
+overwrite).
+
+**Rolling back.** To PT-2b's build: safe, and nothing to undo.
