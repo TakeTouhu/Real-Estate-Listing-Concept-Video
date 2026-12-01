@@ -43,13 +43,14 @@ so nothing is written or audited, as before.
    `parseArgs` reads anything, every raw argument, option names and
    inline values included, is matched against two patterns, ignoring
    case: `[a-z][a-z0-9+.-]*://[^/\s]*@` (an address with a user part)
-   and `(^|[?&;\s])(password|passwd|pwd|sslpassword)=` (a password
-   key at the start, after `?`, `&` or `;`, or after a space, as in
-   libpq's `host=db password=x`; the CTO widened decisions.md's
-   `[?&;]` after review). A
-   match prints `An argument holds an address with a user or password;
-   it is not shown.` An address with no user or password is accepted,
-   because a reason may cite an order link (the CTO's call C-12).
+   and `\b(password|passwd|pwd|sslpassword)=` (a password key
+   wherever it starts a word, as in `?password=x`, libpq's
+   `host=db password=x` or the inline `--contract=password=x`, but
+   not inside `newpassword=`; the CTO widened the design's `[?&;]`
+   after review). A match prints `An argument holds an address with
+   a user or password; it is not shown.` An address with no user or
+   password is accepted, because a reason may cite an order link (the
+   CTO's call C-12).
 2. **What `parseArgs` cannot read** maps by the error's `code` to fixed
    text:
    - `ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL`: `Positional arguments are
@@ -192,7 +193,9 @@ Planned, not built:
   in one of the shapes Decision 1 names, is refused and never printed,
   whatever its case. The shapes that pass are under Risks.
 - A printed receipt or audit entry cannot hold a line break or one of
-  the bidirectional controls Decision 1 names. U+061C passes (Risks).
+  the bidirectional controls Decision 1 names from the command line;
+  a conflict's receipt also prints the stored contract reference,
+  which this check never saw. U+061C passes (Risks).
 - An organization id outside `[A-Za-z0-9_-]` is refused before the
   database is read. The product's own ids are all within it: `org_`
   and base64url (`randomId` in `packages/shared/src/crypto.ts`).

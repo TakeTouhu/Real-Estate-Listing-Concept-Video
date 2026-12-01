@@ -165,9 +165,16 @@ describe("refusing input without showing it (ADR-0205 Decision 1)", () => {
     ["an sslpassword key", replacing("--reason", "x&sslpassword=s3cr3t")],
     ["a password key at the start", replacing("--contract", "password=s3cr3t")],
     ["a keyword/value string", replacing("--reason", "host=db.internal password=s3cr3t")],
+    ["an inline contract", [...without("--contract"), "--contract=password=s3cr3t"]],
+    ["an inline operator", [...without("--operator"), "--operator=pwd=s3cr3t"]],
+    ["a comma-joined key", replacing("--reason", "host=db.internal,password=s3cr3t")],
   ])("refuses an address with a user or password in %s, before reading anything", (_, argv) => {
     expect(refusalWithout(argv, "s3cr3t")).toBe(CREDENTIAL_REFUSAL);
     expect(errorOf(argv).toLowerCase()).not.toContain("db.internal");
+  });
+
+  it("accepts a password key's name inside a longer word", () => {
+    expect(parseProvisionArguments(replacing("--reason", "Reset newpassword=pending")).ok).toBe(true);
   });
 
   it("accepts an address with no user or password, as a reason may cite an order", () => {

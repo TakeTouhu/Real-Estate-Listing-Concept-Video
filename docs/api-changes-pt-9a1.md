@@ -13,7 +13,7 @@ written to the database.
 
 | Input | Printed |
 | --- | --- |
-| Any argument holding an address with a user or password (`x://u:p@h`, `https://u@h`, any case), or a `password=`, `passwd=`, `pwd=` or `sslpassword=` key at the start, after a space, or after `?`, `&` or `;` | `An argument holds an address with a user or password; it is not shown.` |
+| Any argument holding an address with a user or password (`x://u:p@h`, `https://u@h`, any case), or a `password=`, `passwd=`, `pwd=` or `sslpassword=` key wherever it starts a word (`?password=`, `host=db password=`, `--contract=password=`), but not inside `newpassword=` | `An argument holds an address with a user or password; it is not shown.` |
 | A stray argument, or one after `--` | `Positional arguments are not accepted.` |
 | An unknown option such as `--channel` | `An unknown option was given: --channel.` |
 | An unknown option not matching `^--[a-z-]+$` | `An unknown option was given.` |

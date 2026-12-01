@@ -46,7 +46,7 @@ const KNOWN: ReadonlySet<string> = new Set(Object.keys(OPTIONS));
  * A user or a password inside an address, in any argument (ADR-0205 Decision 1). It is
  * looked for in the raw arguments, before anything reads them, and is never shown.
  */
-const CREDENTIAL = [/[a-z][a-z0-9+.-]*:\/\/[^/\s]*@/i, /(^|[?&;\s])(password|passwd|pwd|sslpassword)=/i] as const;
+const CREDENTIAL = [/[a-z][a-z0-9+.-]*:\/\/[^/\s]*@/i, /\b(password|passwd|pwd|sslpassword)=/i] as const;
 
 export const CREDENTIAL_REFUSAL = "An argument holds an address with a user or password; it is not shown.";
 
