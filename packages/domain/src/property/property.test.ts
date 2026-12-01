@@ -741,6 +741,18 @@ describe("the sizes a photo keeps (ADR-0195)", () => {
     expect(rewritten?.declaredSizeBytes).toBe(3000);
   });
 
+  it("the in-memory repository refuses a size that is not above 0, as migration 36's CHECKs do", async () => {
+    const { asset } = await request(3000);
+    await ctx.storage.putObject(asset.storageKey, jpegBytes(2048));
+    const { asset: ready } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id);
+    const check = /size check violated/;
+    await expect(ctx.assetRepo.updateIfCurrent({ ...ready, thumbnailSizeBytes: 0 }, "READY")).rejects.toThrow(check);
+    await expect(ctx.assetRepo.updateIfCurrent({ ...ready, originalSizeBytes: -1 }, "READY")).rejects.toThrow(check);
+    await expect(ctx.assetRepo.create({ ...ready, id: "ast_zero", declaredSizeBytes: 0 })).rejects.toThrow(check);
+    expect(sizes(await stored(asset.id))).toEqual([3000, 2048, 4, 2]);
+    expect(await stored("ast_zero")).toBeNull();
+  });
+
   it.each([1.5, 0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
     "refuses a declared size of %s, making no row and signing nothing",
     async (declared) => {

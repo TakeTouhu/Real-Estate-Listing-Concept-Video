@@ -59,7 +59,11 @@ The migration writes no data. Every existing row keeps NULL in all
 three columns, which counts as 0: a `READY` photo from before counts
 its normalized size only (Q12), and an in-progress one counts nothing
 until it completes. A row the previous build makes during a rolling
-deploy has no declared size either. There is no production data yet
+deploy has no declared size either. A completion the previous build
+handles during that deploy, whichever build made the row, writes
+neither the original's nor the thumbnail's size, so that photo keeps
+NULL in both for good and counts its normalized size only, an
+undercount like Q12's. There is no production data yet
 (the CTO's Q12 note), so this is development data and the length of a
 rollout; `TODO.md` holds the item.
 

@@ -2705,12 +2705,16 @@ into on 2026-11-17.
 
 ## Open in PT-2a — what the stored sizes leave open
 
-- [ ] **A photo linked by the previous build during a rollout has no
-      declared size**, so once PT-3a counts it counts nothing while in
-      progress, and its original's size is written only at completion
-      (ADR-0195 Decision 3). There is no production data yet, so this
-      matters only if a rollout of PT-2a overlaps open uploads; PT-10's
-      release procedure and G2's rollout are to say how they handle it.
+- [ ] **A photo the previous build handles during a rollout misses
+      sizes.** One whose link that build signed has no declared size, so
+      once PT-3a counts it counts nothing while in progress. One whose
+      completion that build handles, whichever build signed its link,
+      reaches `READY` or a failure with NULL original and thumbnail
+      sizes and keeps them for good: it counts its normalized size only,
+      an undercount like Q12's (ADR-0195 Decision 3). There is no
+      production data yet, so this matters only if a rollout of PT-2a
+      overlaps open uploads; PT-10's release procedure and G2's rollout
+      are to say how they handle both cases.
 
 ## Open in RD-8 — what the work limits leave open
 

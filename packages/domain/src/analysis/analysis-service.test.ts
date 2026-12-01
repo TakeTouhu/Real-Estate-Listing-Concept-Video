@@ -998,6 +998,18 @@ describe("reject", () => {
     expect((await fx.assets.findById(fx.orgId, fx.assetId))?.status).toBe("REJECTED");
   });
 
+  it("keeps the photo's declared, original and thumbnail sizes (ADR-0195 Decision 1)", async () => {
+    const seeded = fx.assets.snapshot();
+    const row = seeded.get(fx.assetId)!;
+    const sized = { declaredSizeBytes: 3000, originalSizeBytes: 5000, thumbnailSizeBytes: 300 };
+    fx.assets.restore(new Map([...seeded, [fx.assetId, { ...row, ...sized }]]));
+    await fx.service.analyzeAsset(fx.ownerId, fx.orgId, fx.assetId);
+    await fx.service.reject(fx.ownerId, fx.orgId, fx.assetId, { reason: "Too blurry" });
+
+    const stored = await fx.assets.findById(fx.orgId, fx.assetId);
+    expect(stored).toMatchObject({ status: "REJECTED", sizeBytes: row.sizeBytes, ...sized });
+  });
+
   it("requires a non-blank reason", async () => {
     await fx.service.analyzeAsset(fx.ownerId, fx.orgId, fx.assetId);
     await expect(
