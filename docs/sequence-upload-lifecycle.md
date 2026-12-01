@@ -190,3 +190,53 @@ sequenceDiagram
     end
   end
 ```
+
+## Amended in PT-3b1 — the storage cap at the upload link
+
+*Since PT-3b1 (ADR-0200), the "create asset" step of the happy path,
+and a `FAILED` photo's retry, are admitted against the plan's storage
+cap in one READ COMMITTED transaction under the organization's row
+lock. The plan and the cap are read before it. A `PENDING_UPLOAD`
+photo's retry is not admitted again. Completing a `FAILED` photo and
+the admission at `READY` are PT-3b2's.*
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Creator (browser)
+  participant W as upload-url or retry route
+  participant AS as AssetService
+  participant SUB as Subscriptions and catalog
+  participant DB as PostgreSQL (one transaction)
+  participant S as ObjectStorage
+  participant AL as AuditLog
+
+  U->>W: POST upload-url {sizeBytes}, or POST retry
+  W->>W: same origin; body; UPLOAD limit
+  W->>AS: requestUpload, or retryUpload of a FAILED photo
+  AS->>AS: asset.upload; Property's reach
+  AS->>SUB: subscription (none: NO_PLAN)
+  SUB-->>AS: plan, so cap = includedStorageBytes
+  AS->>AS: declared size; 25 MiB; 20 places
+  AS->>DB: BEGIN, READ COMMITTED
+  AS->>DB: organizations row FOR NO KEY UPDATE
+  Note over DB: a second link or FAILED retry<br/>of this organization waits here
+  AS->>DB: usage read (ADR-0198)
+  alt usage + declared > cap
+    DB-->>AS: STORAGE_FULL, nothing written, COMMIT
+    AS->>AL: asset.upload_refused {reason, propertyId, declaredSizeBytes}
+    AS-->>W: VALIDATION_FAILED, reason STORAGE_FULL
+    W-->>U: 422, the message, no figure
+  else fits
+    AS->>DB: insert PENDING_UPLOAD, or FAILED to PENDING_UPLOAD
+    DB-->>AS: row, COMMIT
+    AS->>S: retry only: delete stored original
+    AS->>S: createSignedUploadUrl(key, 600 s)
+    AS->>AL: asset.upload_requested
+    AS-->>W: {assetId, uploadUrl, expiresAt}
+    W-->>U: 200
+  end
+```
+
+*The upload panel asks for each chosen file's link once the one before
+has answered; the `PUT`s and the checks may overlap.*

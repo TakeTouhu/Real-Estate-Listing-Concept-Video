@@ -1,8 +1,9 @@
 import { AppError, sha256Hex } from "@app/shared";
-import type { SubscriptionRepository } from "../entitlement/subscription";
+import type { OrganizationSubscription, SubscriptionRepository } from "../entitlement/subscription";
 import { recordAudit } from "../identity/audit";
 import { authorizeOrganization, type AuthContext } from "../identity/authorization";
 import type { Clock, IdentityServiceDeps, IdGenerator } from "../identity/ports";
+import { createCustomerPlanCatalog } from "../pricing/customer-plan-catalog";
 import { PropertyAuditAction } from "./audit";
 import {
   buildAssetStorageKey,
@@ -20,6 +21,7 @@ import type {
   PropertyRepository,
   SignedUrl,
 } from "./ports";
+import { STORAGE_FULL } from "./ports";
 import { findReachableProperty } from "./reach";
 import { DEFAULT_UPLOAD_LIMITS, type MediaAsset, type UploadLimits } from "./types";
 
@@ -77,6 +79,14 @@ export const NO_PLAN_UPLOAD_MESSAGE =
   "This organization has no plan yet, so photos cannot be uploaded. VTaVision sets it up when your contract starts.";
 
 /**
+ * The text an upload is refused with when it would take its organization past its storage cap (ADR-0200); the
+ * `VALIDATION_FAILED` carries `details.reason` `STORAGE_FULL` and no usage figure, which a member who uploads may not
+ * see (Q10).
+ */
+export const STORAGE_FULL_UPLOAD_MESSAGE =
+  "This photo would take the organization past its storage limit, so it was not uploaded.";
+
+/**
  * What the signed storage `PUT` did with a body (ADR-0197). `STORED`: the bytes are the photo's original.
  * `NOT_WAITING`: no photo waits for this key, so the `PUT` answers as for an expired link. `LARGER_THAN_DECLARED`:
  * the body is larger than the size the link was asked for. `ALREADY_STORED`: an object is stored at the key, and it
@@ -127,7 +137,7 @@ export class AssetService {
     if (!property || property.status === "DELETED") {
       throw new AppError("NOT_FOUND", "Property not found");
     }
-    await this.assertPlan(actorUserId, input.organizationId, input.propertyId, {
+    const plan = await this.assertPlan(actorUserId, input.organizationId, input.propertyId, {
       operation: "request",
       resourceType: "property",
       resourceId: input.propertyId,
@@ -152,7 +162,8 @@ export class AssetService {
       variant: "original",
       extension: "bin",
     });
-    const asset = await this.deps.assets.create({
+    // Admitted against the cap under the organization's lock, which only the sum and the write hold (ADR-0200).
+    const asset = await this.deps.assets.createWithinCap({
       id: assetId,
       organizationId: input.organizationId,
       propertyId: input.propertyId,
@@ -173,7 +184,13 @@ export class AssetService {
       createdBy: actorUserId,
       deletionRequestedAt: null,
       retentionExpiresAt: null,
-    });
+    }, capBytes(plan));
+    if (asset === STORAGE_FULL) {
+      return this.refuseStorageFull(actorUserId, input.organizationId, input.propertyId, input.declaredSizeBytes, {
+        resourceType: "property",
+        resourceId: input.propertyId,
+      });
+    }
     const upload = await this.deps.storage.createSignedUploadUrl(storageKey, UPLOAD_URL_TTL_SECONDS);
     await recordAudit(this.deps.identity, {
       organizationId: input.organizationId,
@@ -457,7 +474,7 @@ export class AssetService {
     if (asset.status !== "PENDING_UPLOAD" && asset.status !== "FAILED") {
       throw new AppError("VALIDATION_FAILED", "Only pending or failed uploads can be retried");
     }
-    await this.assertPlan(actorUserId, organizationId, asset.propertyId, {
+    const plan = await this.assertPlan(actorUserId, organizationId, asset.propertyId, {
       operation: "retry",
       resourceType: "media_asset",
       resourceId: asset.id,
@@ -473,18 +490,32 @@ export class AssetService {
     });
     // Guarded before the upload URL is minted: an upload credential for an
     // asset this call no longer owns is worse than a refusal.
-    const reset = this.mustOwnLifecycle(
-      await this.deps.assets.updateIfCurrent(
-        {
-          ...asset,
-          storageKey: originalKey,
-          status: "PENDING_UPLOAD",
-          failureReason: null,
-          updatedAt: this.deps.clock.now(),
-        },
-        asset.status,
-      ),
-    );
+    const pending: MediaAsset = {
+      ...asset,
+      storageKey: originalKey,
+      status: "PENDING_UPLOAD",
+      failureReason: null,
+      updatedAt: this.deps.clock.now(),
+    };
+    // A pending photo already counts its declared size, so its retry adds nothing and is never refused for space. A
+    // failed one counts nothing, so going back to pending is admitted against the cap like a new link (ADR-0200): by
+    // its declared size, or by the largest file accepted where a row from before PT-2a has none.
+    const admitted =
+      asset.status === "FAILED"
+        ? await this.deps.assets.updateIfCurrentWithinCap(
+            pending,
+            "FAILED",
+            asset.declaredSizeBytes ?? this.limits.maxFileSizeBytes,
+            capBytes(plan),
+          )
+        : await this.deps.assets.updateIfCurrent(pending, asset.status);
+    if (admitted === STORAGE_FULL) {
+      return this.refuseStorageFull(actorUserId, organizationId, asset.propertyId, asset.declaredSizeBytes, {
+        resourceType: "media_asset",
+        resourceId: asset.id,
+      });
+    }
+    const reset = this.mustOwnLifecycle(admitted);
     // A retried link can write (the CTO's decision 1(d), ADR-0197): the storage `PUT` never replaces an object, so
     // an original an earlier link stored goes first. A delete that fails fails the retry, and nothing is signed.
     await this.deps.storage.deleteObject(originalKey);
@@ -820,8 +851,9 @@ export class AssetService {
       readonly resourceType: "property" | "media_asset";
       readonly resourceId: string;
     },
-  ): Promise<void> {
-    if ((await this.deps.subscriptions.findByOrganization(organizationId)) !== null) return;
+  ): Promise<OrganizationSubscription> {
+    const subscription = await this.deps.subscriptions.findByOrganization(organizationId);
+    if (subscription !== null) return subscription;
     await recordAudit(this.deps.identity, {
       organizationId,
       actorUserId,
@@ -831,6 +863,29 @@ export class AssetService {
       metadata: { reason: "NO_PLAN", propertyId, operation: refused.operation },
     });
     throw new AppError("VALIDATION_FAILED", NO_PLAN_UPLOAD_MESSAGE, { details: { reason: "NO_PLAN" } });
+  }
+
+  /**
+   * An upload refused for space (ADR-0200): audited once the refused transaction has returned, having written
+   * nothing (Q13). The metadata holds no usage or cap figure, since `audit.view` is grantable (the CTO's NIT T11);
+   * the declared size is the one the request named, NULL for a row from before PT-2a.
+   */
+  private async refuseStorageFull(
+    actorUserId: string,
+    organizationId: string,
+    propertyId: string,
+    declaredSizeBytes: number | null,
+    refused: { readonly resourceType: "property" | "media_asset"; readonly resourceId: string },
+  ): Promise<never> {
+    await recordAudit(this.deps.identity, {
+      organizationId,
+      actorUserId,
+      action: PropertyAuditAction.AssetUploadRefused,
+      resourceType: refused.resourceType,
+      resourceId: refused.resourceId,
+      metadata: { reason: STORAGE_FULL, propertyId, declaredSizeBytes },
+    });
+    throw new AppError("VALIDATION_FAILED", STORAGE_FULL_UPLOAD_MESSAGE, { details: { reason: STORAGE_FULL } });
   }
 
   /**
@@ -870,6 +925,13 @@ export class AssetService {
     });
     return updated;
   }
+}
+
+/** The plan's storage cap in bytes (ADR-0198 Decision 2); a plan the catalog does not hold is a defect. */
+function capBytes(subscription: OrganizationSubscription): number {
+  const plan = createCustomerPlanCatalog().find(subscription.planKey);
+  if (plan === undefined) throw new AppError("INTERNAL_ERROR", "The organization's plan is not in the catalog");
+  return plan.includedStorageBytes;
 }
 
 /** Strip path components and control characters from a client filename. */

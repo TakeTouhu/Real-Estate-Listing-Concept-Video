@@ -229,3 +229,33 @@ describe("the upload panel's Retry", () => {
     expect(await screen.findByRole("button", { name: "Retry upload" })).toBeTruthy();
   });
 });
+
+/** The links are asked for one at a time, as the server admits each under the organization's lock (ADR-0200). */
+describe("the upload panel's links", () => {
+  const second = new File([new Uint8Array([0xff, 0xd8, 0xff])], "hall.jpg", { type: "image/jpeg" });
+  const full = "This photo would take the organization past its storage limit, so it was not uploaded.";
+
+  it("asks for the next file's link only once the one before has answered, and shows a refusal for space", async () => {
+    let answerFirst = (_: Response): void => undefined;
+    const links = [
+      new Promise<Response>((resolve) => (answerFirst = resolve)),
+      Promise.resolve(respond(422, { error: { message: full, details: { reason: "STORAGE_FULL" } } })),
+    ];
+    fetchMock.mockImplementation((url: string) =>
+      url.endsWith("/upload-url") ? links.shift()! : Promise.resolve(respond(200, { status: "READY" })),
+    );
+    const { container } = render(<UploadPanel organizationId={ORG} propertyId={PROPERTY} remainingSlots={20} />);
+    await userEvent.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, [file, second]);
+    await waitFor(() => expect(asked()).toHaveLength(1));
+    await Promise.resolve();
+    expect(asked()).toEqual([`/api/properties/${PROPERTY}/assets/upload-url`]);
+
+    answerFirst(started());
+    await screen.findByText(full);
+    await screen.findByText("ready");
+    expect(asked().filter((url) => url.endsWith("/upload-url"))).toHaveLength(2);
+    expect(puts.map(({ url }) => url)).toEqual(["/signed/first"]);
+    // The refused file has no photo to try again.
+    expect(screen.queryByRole("button", { name: "Retry upload" })).toBeNull();
+  });
+});

@@ -1921,6 +1921,20 @@ to 122 to 162 ms. The video part, now the larger, and any time bound
 stay open in TODO. Run locally on PostgreSQL 16: the measurement with
 and without the index, cold and warm, the migration checks and the
 database suite.*
+*Amended in PT-3b1 — the storage cap at the upload link and a failed
+photo's retry (ADR-0200, no migration; `docs/api-changes-pt-3b1.md`).
+Each is admitted in one READ COMMITTED transaction: the organization's
+row `FOR NO KEY UPDATE`, the usage read, `admitsUpload`, the write. Past
+the cap the answer is `VALIDATION_FAILED` with `details.reason`
+`STORAGE_FULL` and no figure, audited as `asset.upload_refused` with
+the reason, the Property and the declared size. A pending photo's retry
+is never refused for space. The upload panel asks for links one at a
+time. The race test's wait moved to `tests/integration/support/`; no
+timer was added. Twenty links at once on the large organization all
+wrote within 3.2 s, under Prisma's defaults. Completing a `FAILED`
+photo and the admission at `READY` are PT-3b2's. Run locally on
+PostgreSQL 16: the database suite, the measurement, and the four
+browser tests that upload, with the machine's Chrome for Testing 153.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

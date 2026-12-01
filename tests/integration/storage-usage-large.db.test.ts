@@ -1,6 +1,7 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createStorageUsageReader } from "@app/database";
+import { createCustomerPlanCatalog, STORAGE_FULL } from "@app/domain";
+import { createPrismaPropertyRepositories, createStorageUsageReader } from "@app/database";
 // From the module, not the package index: only this measurement runs the statement outside the reader
 // (ADR-0199 Decision 3).
 import { storageUsageStatement } from "../../packages/database/src/storage-usage-reader";
@@ -16,6 +17,10 @@ import { storageUsageStatement } from "../../packages/database/src/storage-usage
  * per Property (ADR-0173 Decision 1), and one video project per Property holding two delivered jobs; twenty other
  * organizations of 1,000 Properties each, seeded alike. Properties of every organization are written interleaved,
  * each one's photos together, as uploads arrive a Property at a time; keys are as long as the service makes them.
+ *
+ * PT-3b1 (ADR-0200) adds twenty upload links asked at once of the large organization, each admitted under its lock
+ * through Prisma's defaults: no pool size and no transaction limit is set. Each call's time and outcome is printed,
+ * a Prisma limit's code included, and recorded, not asserted (`docs/migration-notes.md`, "PT-3b1").
  */
 const MEASURE = Boolean(process.env.DATABASE_URL) && process.env.MEASURE_LARGE_ORGANIZATION === "1";
 
@@ -148,5 +153,52 @@ describe.skipIf(!MEASURE)("the storage usage read on a large organization (measu
     }
     console.log(`usageOf(${LARGE}), ten reads through Prisma, ms: ${times.join(", ")}`);
     expect(await reader.usageOf(OTHERS[0]!)).toBe(990 * PER_PROPERTY);
+  });
+});
+
+describe.skipIf(!MEASURE)("twenty upload links of the large organization admitted at once (measured, PT-3b1)", () => {
+  it("prints each call's time and outcome under Prisma's default pool and transaction limits", async () => {
+    const assets = createPrismaPropertyRepositories(prisma).assets;
+    const cap = createCustomerPlanCatalog().find("standard")?.includedStorageBytes ?? 0;
+    const link = async (i: number): Promise<string> => {
+      const id = `ast_itest_large_link_${i}`;
+      const propertyId = `prp_${LARGE}_${i}`;
+      const start = performance.now();
+      try {
+        const written = await assets.createWithinCap(
+          {
+            id,
+            organizationId: LARGE,
+            propertyId,
+            storageKey: `org/${LARGE}/properties/${propertyId}/assets/${id}/original.bin`,
+            originalFilename: "link.jpg",
+            mimeType: null,
+            sizeBytes: null,
+            declaredSizeBytes: 1_000,
+            originalSizeBytes: null,
+            thumbnailSizeBytes: null,
+            width: null,
+            height: null,
+            sha256: null,
+            perceptualHash: null,
+            status: "PENDING_UPLOAD",
+            failureReason: null,
+            thumbnailKey: null,
+            createdBy: USER,
+            deletionRequestedAt: null,
+            retentionExpiresAt: null,
+          },
+          cap,
+        );
+        return `${(performance.now() - start).toFixed(0)} ${written === STORAGE_FULL ? STORAGE_FULL : "WRITTEN"}`;
+      } catch (error) {
+        const code = (error as { code?: unknown }).code;
+        return `${(performance.now() - start).toFixed(0)} ${typeof code === "string" ? code : "ERROR"}`;
+      }
+    };
+    const start = performance.now();
+    const outcomes = await Promise.all(Array.from({ length: 20 }, (_, i) => link(i + 1)));
+    console.log(`twenty links at once, ms and outcome: ${outcomes.join(", ")}`);
+    console.log(`twenty links at once, all settled in ${(performance.now() - start).toFixed(0)} ms`);
   });
 });

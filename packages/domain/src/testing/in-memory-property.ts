@@ -9,8 +9,11 @@ import type {
   PropertyReassignment,
   PropertyRepository,
 } from "../property/ports";
+import { STORAGE_FULL } from "../property/ports";
 import { reaches, type Reach } from "../property/reach";
 import type { MediaAsset, MediaAssetStatus, Property } from "../property/types";
+import { admitsUpload, countedPhotoBytes } from "../storage-quota/quota";
+import type { StorageUsageReader } from "../storage-quota/ports";
 import type { TestRepositories } from "./in-memory";
 
 const ACTIVE_STATUSES: readonly MediaAsset["status"][] = [
@@ -159,6 +162,22 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
     return [...this.byId.values()].filter((a) => a.organizationId === organizationId);
   }
 
+  /**
+   * What the capped writes sum (ADR-0200): by default this repository's own photos, each Property taken as live;
+   * a test that needs Properties or videos counted hands in an `InMemoryStorageUsageReader`.
+   */
+  private usage: StorageUsageReader = {
+    usageOf: (organizationId) =>
+      Promise.resolve(this.rowsOf(organizationId).reduce((sum, a) => sum + countedPhotoBytes(a, "ACTIVE"), 0)),
+  };
+  /** The organization lock's stand-in: capped writes run one at a time, each seeing the one before. */
+  private admissions: Promise<unknown> = Promise.resolve();
+
+  /** Test-only: sum usage with `reader` from now on. */
+  measureUsageWith(reader: StorageUsageReader): void {
+    this.usage = reader;
+  }
+
   create(input: Omit<MediaAsset, "createdAt" | "updatedAt">): Promise<MediaAsset> {
     const violation = sizeCheckViolation(input);
     if (violation) return Promise.reject(violation);
@@ -212,6 +231,37 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
     if (violation) return Promise.reject(violation);
     this.byId.set(updated.id, updated);
     return Promise.resolve(updated);
+  }
+
+  createWithinCap(
+    input: Omit<MediaAsset, "createdAt" | "updatedAt">,
+    capBytes: number,
+  ): Promise<MediaAsset | typeof STORAGE_FULL> {
+    return this.withinCap(input.organizationId, input.declaredSizeBytes ?? 0, capBytes, () => this.create(input));
+  }
+
+  updateIfCurrentWithinCap(
+    asset: MediaAsset,
+    expectedStatus: MediaAssetStatus,
+    admittedBytes: number,
+    capBytes: number,
+  ): Promise<MediaAsset | null | typeof STORAGE_FULL> {
+    return this.withinCap(asset.organizationId, admittedBytes, capBytes, () =>
+      this.updateIfCurrent(asset, expectedStatus),
+    );
+  }
+
+  private withinCap<T>(
+    organizationId: string,
+    admittedBytes: number,
+    capBytes: number,
+    write: () => Promise<T>,
+  ): Promise<T | typeof STORAGE_FULL> {
+    const admitted = this.admissions.then(async () =>
+      admitsUpload(await this.usage.usageOf(organizationId), admittedBytes, capBytes) ? write() : STORAGE_FULL,
+    );
+    this.admissions = admitted.catch(() => undefined);
+    return admitted;
   }
 
   requestDeletion(
