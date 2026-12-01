@@ -8,6 +8,7 @@ import type {
 import {
   CREDENTIAL_REFUSAL,
   USAGE,
+  parseFailure,
   parseProvisionArguments,
   runProvisionSubscription,
 } from "./provision-subscription";
@@ -186,6 +187,19 @@ describe("refusing input without showing it (ADR-0205 Decision 1)", () => {
   it("names an option given no value, and never the argument that followed it", () => {
     expect(errorOf([...without("--reason"), "--reason"])).toBe("--reason needs a value.");
     expect(refusalWithout([...without("--reason"), "--reason", "-s3cr3t"], "s3cr3t")).toBe("--reason needs a value.");
+    // A lone "-" is a value to Node, so the option missing one is the last.
+    expect(errorOf(replacing("--contract", "-").slice(0, -1))).toBe("--reason needs a value.");
+  });
+
+  it("falls back to fixed text, never Node's message, when no option can be named", () => {
+    const failure = (code: string) => Object.assign(new Error("s3cr3t-message"), { code });
+    for (const message of [
+      parseFailure(failure("ERR_SOMETHING_NEW"), VALID),
+      parseFailure(failure("ERR_PARSE_ARGS_INVALID_OPTION_VALUE"), VALID),
+      parseFailure("s3cr3t-message", VALID),
+    ]) {
+      expect(message).toBe("Unreadable arguments.");
+    }
   });
 
   // C0 and C1 controls with DEL between them, the two line separators, then the bidirectional controls.
@@ -198,6 +212,7 @@ describe("refusing input without showing it (ADR-0205 Decision 1)", () => {
       for (const option of ["--organization", "--contract", "--operator", "--reason"]) {
         const value = `org_1${character}Provisioned`;
         expect(refusalWithout(replacing(option, value), value)).toBe(`${option} holds a character that is not allowed`);
+        expect(errorOf(replacing(option, value))).not.toContain("Provisioned");
       }
     },
   );

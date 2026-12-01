@@ -3,12 +3,13 @@
 Amends ADR-0066 Decision 1 (exit codes; input refusals).
 
 Status: Accepted (PT-9a1, 2026-12-01). A milestone of production
-readiness, part 2, approved by the product owner on 2026-11-26
-(`docs/production-readiness-part2-gap-analysis.md`), row PT-9: the ops
-image, so an operator can set up a customer's plan in production. No
-migration. PT-9a1 builds Decision 1. PT-9a2 takes no ADR of its own
-(the CTO's split, call C-2): what it is to build is recorded here as
-"Built in PT-9a2", planned, not built. ADR-0066 itself is not edited.
+readiness, part 2, approved by the product owner on 2026-11-26 (the
+plan named in `docs/production-readiness-part2-gap-analysis.md`, its
+row PT-9: the ops image, so an operator can set up a customer's plan
+in production). No migration. PT-9a1 builds Decision 1. PT-9a2 takes
+no ADR of its own (the CTO's split, call C-2): what it is to build is
+recorded here as "Built in PT-9a2", planned, not built. ADR-0066 itself
+is not edited.
 
 ## Context
 
@@ -23,9 +24,11 @@ of ADR-0053 Decision 7's audit retention. Before this ADR:
   `--postgresql://u:p@h/d` are both printed whole. The CTO's review
   (S6 and F1) found this.
 - A free-text value was only trimmed and length-checked. A line break
-  in `--contract` or `--operator` reaches the printed receipt, and one
-  in `--operator` or `--reason` the audit entry's metadata, so a value
-  could add a forged line to the log (S7).
+  in any of the four free-text options reached the printed receipt or
+  the audit entry's metadata: `--organization`, `--contract` and
+  `--operator` the receipt, and `--contract`, `--operator` and
+  `--reason` the audit entry. So a value could add a forged line to
+  the log (S7).
 - An unreachable database exited 1, the same code as "refused", and
   printed a stack and the database host (measured in the CTO's lab).
 - The usage line named `pnpm`, which the image will not hold (F10).
@@ -109,11 +112,15 @@ above stands.` Before a result, it is exit 3. A stack is never printed.
 
 ## Decision 4 — The start check is a misconfiguration check (built in PT-9a2)
 
-Before any database client exists, where `NODE_ENV` is production, the
-command refuses a non-empty `NODE_DEBUG`, `NODE_TLS_REJECT_UNAUTHORIZED`,
-`NODE_OPTIONS`, `NODE_USE_SYSTEM_CA` or `OPENSSL_CONF` with ADR-0184's
-reasons, and a missing `DATABASE_URL`, naming the variable only. The
-five-name rule moves verbatim out of `serverEnvSchema` into
+Before any database client exists, the command refuses:
+
+- where `NODE_ENV` is production, as in the web app, a non-empty
+  `NODE_DEBUG`, `NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_OPTIONS`,
+  `NODE_USE_SYSTEM_CA` or `OPENSSL_CONF`, with ADR-0184's reasons;
+- whatever `NODE_ENV` is, a missing `DATABASE_URL`, naming the
+  variable only (the PT-9 plan's PT-9a tests).
+
+The five-name rule moves verbatim out of `serverEnvSchema` into
 `trustWideningProblems(env)`, so the web app's refusals keep their
 messages.
 
@@ -191,6 +198,13 @@ Planned, not built:
   for example `--hunter-two`, because the decided rule names an option
   matching `^--[a-z-]+$`. The user and password patterns do not see a
   bare word.
+- **Some pasted credentials pass the two decided patterns**: a user
+  part's password holding an unencoded `/` or a space
+  (`postgresql://u:pa/ss@h/d`), a password key at the start of the
+  value or after a space (`password=x`, `host=db password=x`). Such a
+  value is accepted, so `--contract` would print it, and `--contract`,
+  `--operator` or `--reason` would store it in the audit entry.
+  Widening the patterns is open (`TODO.md`).
 - **Other invisible characters pass**, such as U+200B (zero width
   space) and U+061C (the Arabic letter mark, a bidirectional mark the
   decided list does not name). They cannot start a new log line.

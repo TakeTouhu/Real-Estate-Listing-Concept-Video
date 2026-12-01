@@ -82,8 +82,9 @@ function optionTokens(argv: readonly string[]) {
 /**
  * Node's own message quotes the argument it could not read, so it is never shown: each
  * failure becomes fixed text that names at most an option (ADR-0205 Decision 1).
+ * Exported for its tests only.
  */
-function parseFailure(error: unknown, argv: readonly string[]): string {
+export function parseFailure(error: unknown, argv: readonly string[]): string {
   const code = error instanceof Error && "code" in error ? error.code : undefined;
   switch (code) {
     case "ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL":
@@ -95,7 +96,10 @@ function parseFailure(error: unknown, argv: readonly string[]): string {
     case "ERR_PARSE_ARGS_INVALID_OPTION_VALUE": {
       const missing = optionTokens(argv).find(
         (token) =>
-          KNOWN.has(token.name) && (token.value === undefined || (!token.inlineValue && token.value.startsWith("-"))),
+          KNOWN.has(token.name) &&
+          // Node's rule: a value is missing when it is longer than one character and starts with "-".
+          (token.value === undefined ||
+            (!token.inlineValue && token.value.length > 1 && token.value.startsWith("-"))),
       );
       return missing === undefined ? "Unreadable arguments." : `--${missing.name} needs a value.`;
     }

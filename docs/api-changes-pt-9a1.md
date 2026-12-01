@@ -17,7 +17,7 @@ written to the database.
 | A stray argument, or one after `--` | `Positional arguments are not accepted.` |
 | An unknown option such as `--channel` | `An unknown option was given: --channel.` |
 | An unknown option not matching `^--[a-z-]+$` | `An unknown option was given.` |
-| An option with no value, or followed by one starting with `-` | `--<name> needs a value.` |
+| An option with no value, or followed by one starting with `-` (other than a lone `-`) | `--<name> needs a value.` |
 | Anything else `parseArgs` refuses | `Unreadable arguments.` |
 | A control character (C0, DEL, C1), U+2028, U+2029 or a bidirectional control in `--organization`, `--contract`, `--operator` or `--reason` | `--<name> holds a character that is not allowed` |
 | `--organization` outside `^[A-Za-z0-9_-]+$` | `--organization may hold only letters, digits, "_" and "-"` |
@@ -49,7 +49,8 @@ plan names and the start's checks. Exit codes 3 and 4 are PT-9a2's.
 above, in a stray argument, an unquoted reason, an option name, an
 inline value and an upper-case scheme; an address without a user
 accepted; a stray argument; unknown options named and not named; a
-missing and an ambiguous value; 21 characters in each of the four
-options; five organization ids refused and one accepted; the usage's
-first line. Each refusal is asserted to hold none of the refused
-value.
+missing and an ambiguous value, and a lone `-` taken as a value; the
+fixed fallback for a failure with no option to name; 21 characters in
+each of the four options; five organization ids refused and one
+accepted; the usage's first line. Each refusal is asserted to hold
+none of the refused value.
