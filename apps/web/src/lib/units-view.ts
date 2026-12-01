@@ -63,8 +63,8 @@ function gigabytesCut(bytes: bigint): string {
  * The storage usage figure (PT-5a, ADR-0204): "41.2 GB of 50 GB used (82%)".
  * Usage and its percentage are cut, never rounded up, so neither reaches the
  * cap's number or 100% before usage reaches the cap; a small usage reads
- * "0.0 GB" and "0%". The cap is the catalog's whole GB. Past the cap, by
- * videos already admitted (Q16), the percentage passes 100.
+ * "0.0 GB" and "0%". The cap is the catalog's whole GB. Usage can pass the
+ * cap through work already admitted (Q16, ADR-0198); the percentage then passes 100.
  */
 export function formatStorageFigure(usedBytes: number, capBytes: number): string {
   const used = BigInt(usedBytes);

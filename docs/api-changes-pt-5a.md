@@ -44,6 +44,9 @@ no OpenAPI file; this summary is the API change record.
 - The Units page asks for the figure after the overview, in the same
   refusal handling: a `FORBIDDEN` from either shows the page's
   refusal, and any other failure is not passed off as one.
+- For a member who sees the figure, each render reads the membership,
+  its grants and the subscription twice, once per service, and the
+  usage statement once.
 
 ## Audit
 
@@ -61,11 +64,17 @@ None. Showing the figure is not audited (Q13).
   0.1 GB, 1%, 80%, 100% and past the cap, and each plan's cap.
 - `.../units/units-page.test.tsx`: the card for each of the three
   roles, none for a `MANAGER`, a `CREATOR` (granted `billing.view` or
-  not) or a refused member, a plan not yet started, no plan, usage
-  past the cap, and a failed usage read surfacing as a failure.
+  not), a `VIEWER` granted `unit.view`, a refused member or the
+  `OWNER` of another organization, a plan not yet started, no plan,
+  usage past the cap, and a failed usage read surfacing as a failure.
 - `tests/e2e/sign-up-and-upload.spec.ts`: no figure before the plan,
   then "Storage: 0.0 GB of 200 GB used (0%)" once the Premium plan is
   given. The plan's "non-zero figure after the upload" is not
   asserted: the spec's three photos come to well under 0.1 GB, so the
   figure still reads 0.0 GB and 0%. Seeding usage in the browser test
   is PT-5c's helper.
+- No database test runs `StorageStandingService` with the Prisma
+  subscription repository and usage reader together; each is tested
+  on its own (the usage reader in `storage-usage.db.test.ts`), and the
+  e2e spec covers the wiring at zero usage. A non-zero figure through
+  the real reader is left to PT-5c's seeding helper.

@@ -85,9 +85,9 @@ exactly when uploads and starts are refused (`FULL`). The shown
 percentage also crosses 80 and 90 at exactly the levels'
 thresholds, since `floor(usage * 100 / cap) >= 80` holds exactly when
 `usage * 100 >= cap * 80`. The cost is at the low end: usage under
-0.1 GB reads "0.0 GB", and under 1% reads "0%". Usage past the cap,
-reached only through videos already admitted (Q16), is shown as it
-is: "51.3 GB of 50 GB used (102%)".
+0.1 GB reads "0.0 GB", and under 1% reads "0%". Usage can pass the
+cap through work already admitted (Q16, ADR-0198 Decision 3); it is
+shown as it is: "51.3 GB of 50 GB used (102%)".
 
 ## Decision 4 — Viewing writes nothing
 
@@ -103,7 +103,8 @@ The figure is on the Units page only (CTO call C10). Built in PT-5c
 
 - the 80%, 90% and full notices on the dashboard and the Property
   page, computed on each render (Q9), with no figure in them, to the
-  audiences of CTO calls C14 and C16;
+  audiences of Q10 (90%), CTO call C16 (80%) and CTO call C14
+  (Full);
 - the upload panel blocked with no plan or at 100%, while the server
   still refuses on its own.
 
@@ -139,10 +140,15 @@ answers.
 ## Risks
 
 - **One usage read per Units page render** for a member who sees the
-  figure. PT-3a2 measured the read on a large organization: 122 to
-  162 ms through Prisma with its index (`migration-notes.md`,
-  "PT-3a2"); the video part's cost is open in `TODO.md`. The page is
-  not cached.
+  figure. PT-3a2 measured the read on a large organization: 102 to
+  175 ms through Prisma with its index (ADR-0199 Decision 2), 122 to
+  162 ms once a connection settles on the generic plan, and up to
+  910 ms cold (`migration-notes.md`, "PT-3a2"); the video part's cost
+  is open in `TODO.md`. The page is not cached.
+- **The membership, its grants and the subscription are read twice
+  per render** for such a member, once by the Units overview and once
+  by `StorageStandingService`, each authorizing on its own. These are
+  key lookups; the usage statement is read once.
 - **The figure is read without the lock,** so an upload committing at
   the same instant may not be in it yet. It is a display; every
   admission reads usage again under its own rules.

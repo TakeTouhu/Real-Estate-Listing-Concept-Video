@@ -273,6 +273,29 @@ describe("the storage usage figure (PT-5a)", () => {
     expect(container.textContent).not.toContain("Storage");
   });
 
+  it("shows a VIEWER granted unit.view the Units, but no figure", async () => {
+    subscribe("standard");
+    const viewerId = await signInAs("VIEWER");
+    await new PermissionGrantService(deps).grant(ownerId, orgId, viewerId, "unit.view");
+    const { container } = render(
+      (await UnitsPage({ params: Promise.resolve({ organizationId: orgId }) })) as ReactElement,
+    );
+    expect(container.textContent).toContain("15 of 15 left.");
+    expect(container.textContent).not.toContain("Storage");
+  });
+
+  it("gives the OWNER of another organization nothing of this one's", async () => {
+    subscribe("standard");
+    const outsiderId = await signInAs(null);
+    await new OrganizationService(deps).createOrganization(outsiderId, { name: "Studio Ueno" });
+    const { container } = render(
+      (await UnitsPage({ params: Promise.resolve({ organizationId: orgId }) })) as ReactElement,
+    );
+    expect(screen.getByRole("alert").textContent).toBe("You cannot view this organization's Units.");
+    expect(container.textContent).not.toContain("Storage");
+    expect(container.textContent).not.toContain("GB");
+  });
+
   it("shows the cap of the plan, before it starts", async () => {
     subscribe("premium");
     usedBytes = 0;
