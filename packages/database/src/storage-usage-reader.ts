@@ -20,9 +20,12 @@
  * `outputSizeBytes` (Q8). An older version, the Clean Master and scene media
  * have columns of their own that this never reads (ADR-0052 Decision 17).
  *
- * Every sum is `bigint`; the domain takes it as a safe integer or fails
- * closed (CTO call C9). It takes a transaction client, so PT-3b1 can read it
- * under the organization's lock.
+ * The total is cast to `bigint` (PostgreSQL's SUM of a `bigint` is
+ * `numeric`, so no sum overflows before the cast); the domain takes it as a
+ * safe integer or fails closed (CTO call C9). `countedPhotoBytes` restates
+ * the photo rule for the in-memory reader: a change to one is a change to
+ * both. It takes a transaction client, so PT-3b1 can read it under the
+ * organization's lock.
  */
 
 import type { Prisma } from "@prisma/client";

@@ -72,4 +72,14 @@ describe("the in-memory storage usage reader", () => {
     expect(await reader.usageOf("org_b")).toBe(1_220 + 11_000);
     expect(await reader.usageOf("org_none")).toBe(0);
   });
+
+  it("counts a row filed under another organization than its Property's for neither organization", async () => {
+    const assets = new InMemoryMediaAssetRepository(new TestClock());
+    await assets.create(ready("ast_misfiled", "org_b", "prp_a"));
+    const reader = new InMemoryStorageUsageReader(assets, properties);
+    reader.currentVideos.set("vpr_misfiled", { organizationId: "org_b", propertyId: "prp_a", sizeBytes: 5_000 });
+
+    expect(await reader.usageOf("org_a")).toBe(0);
+    expect(await reader.usageOf("org_b")).toBe(0);
+  });
 });

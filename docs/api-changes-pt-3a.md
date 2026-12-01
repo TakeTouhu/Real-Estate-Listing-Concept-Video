@@ -16,8 +16,10 @@ migration**, no setting, no route and no response shape change.
   answers `UNDER`, `WARN_80`, `WARN_90` or `FULL`;
   `admitsUpload(usage, declared, cap)` answers whether a photo fits;
   `storageUsageFromSum(bigint)` and `countedPhotoBytes(photo, status)`
-  serve the two readers; `StorageUsageReader` is the port. Each throws
-  `INTERNAL_ERROR` on a byte count it cannot trust.
+  serve the two readers; `StorageUsageReader` is the port.
+  `storageStanding`, `admitsUpload` and `storageUsageFromSum` throw
+  `INTERNAL_ERROR` on a byte count they cannot trust;
+  `countedPhotoBytes` validates nothing.
 - **`@app/database`.** `createStorageUsageReader(db)` reads one
   organization's usage in one statement (ADR-0198 Decision 1).
 - **`@app/domain/testing`.** `InMemoryStorageUsageReader`, and
@@ -37,11 +39,14 @@ migration**, no setting, no route and no response shape change.
   and a byte over; every invalid count failing closed; what each photo
   status counts.
 - `packages/domain/src/testing/in-memory-storage-usage.test.ts`: the
-  in-memory reader's sum, a deleted Property and another organization.
+  in-memory reader's sum, a deleted Property, another organization and
+  a row filed under another organization than its Property's.
 - `tests/integration/storage-usage.db.test.ts`, on PostgreSQL: each
   photo status, both kinds of `REJECTED`, a requested deletion, a
   deleted Property's `READY` photo and an archived one's, NULL sizes
   (Q12), two delivered jobs on one project counting the newer one's
   current version only, an old version, a Clean Master and a scene
   output not counted, tenant isolation through photos and through
-  `video_projects`, and a sum past 2^31.
+  `video_projects`, a photo and a project filed under another
+  organization than their Property's counting for neither, and a sum
+  past 2^31.

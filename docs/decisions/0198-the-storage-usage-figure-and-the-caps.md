@@ -27,7 +27,9 @@ Photos: each `media_assets` row of the organization whose
 `deletionRequestedAt` is NULL, joined to its Property by id and
 organization, where the Property is not `DELETED` (Q6). The join keeps
 out a deleted Property's photos even where its delete loop stopped
-half-way (CTO call C8). An `ARCHIVED` Property is not trash and counts.
+half-way (CTO call C8), and a row filed under another organization
+than its Property's counts for neither. An `ARCHIVED` Property is not
+trash and counts.
 
 | Photo | Counts |
 | --- | --- |
@@ -40,7 +42,9 @@ half-way (CTO call C8). An `ARCHIVED` Property is not trash and counts.
 
 A NULL size counts 0, so a photo from before PT-2a counts its normalized
 size only (Q12). Q5 is the thumbnail term alone: dropping thumbnails
-changes that term (ADR-0194 Decision 5).
+changes that term (ADR-0194 Decision 5). The photo rule is written
+twice, in the Prisma reader's SQL and in `countedPhotoBytes`, which the
+in-memory reader uses; a change to it, Q5's included, edits both.
 
 Videos: for each `video_projects` row of the organization whose
 Property is not `DELETED`, one video: the newest `generation_jobs` row,
@@ -77,11 +81,13 @@ cap through work already admitted (Q16); the standing stays `FULL`.
 
 ## Decision 4 — Numbers fail closed
 
-The statement sums in `bigint` (CTO call C9). The domain takes the sum
-as a safe integer or throws `INTERNAL_ERROR`, never rounding; a missing
-result row throws too. The comparisons throw `INTERNAL_ERROR` on a
-usage that is not a safe integer of 0 or more, and on a cap or a
-declared size that is not a safe integer of 1 or more.
+The statement's total is cast to `bigint` (CTO call C9); PostgreSQL
+sums a `bigint` as `numeric`, so no sum overflows before that cast. The
+domain takes the total as a safe integer or throws `INTERNAL_ERROR`,
+never rounding; a missing result row throws too. The comparisons throw
+`INTERNAL_ERROR` on a usage that is not a safe integer of 0 or more,
+and on a cap or a declared size that is not a safe integer of 1 or
+more.
 
 ## Decision 5 — Owner calls 1 and 2 are unanswered
 
@@ -113,6 +119,10 @@ current video set directly. Each reads one organization only.
 ## Not decided here
 
 - **Refusing and showing.** No path reads the figure yet.
+- **The review-rejection cycle test.** The CTO's decision 4 asks for a
+  DB test of upload near the cap, rejection in analysis review, then
+  the next upload refused. It needs a refusal, so it is PT-3b1's, the
+  first milestone that refuses an upload.
 - **The cost on a large organization.** Measuring it, and an index if
   the measurement needs one, are PT-3a2's (the CTO's NIT R9).
 - **Owner calls 1 and 2**, as Decision 5 says.

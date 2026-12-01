@@ -259,6 +259,15 @@ describe.skipIf(!HAS_DB)("an organization's storage usage, in PostgreSQL", () =>
     expect(await usage("org_itest_usage_none")).toBe(0);
   });
 
+  it("counts a row filed under another organization than its Property's for neither organization", async () => {
+    // The foreign keys are on `propertyId` alone, so a misfiled row can exist; the join's organization match drops it.
+    const propA = await property(ORG_A);
+    await photo(ORG_B, propA, { status: "READY" });
+    await job(await project(ORG_B, propA), new Date("2026-11-01T00:00:00Z"), [3_000]);
+    expect(await usage(ORG_A)).toBe(0);
+    expect(await usage(ORG_B)).toBe(0);
+  });
+
   it("keeps a sum past 2^31 exact (CTO call C9)", async () => {
     const prop = await property(ORG_A);
     for (let i = 0; i < 3; i += 1) await job(await project(ORG_A, prop), new Date(), [1_500_000_000]);

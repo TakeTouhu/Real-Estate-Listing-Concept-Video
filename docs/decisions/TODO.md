@@ -2824,6 +2824,10 @@ into on 2026-11-17.
       add an index only if the plan needs one, with its own ADR. PT-3b1
       reads the figure under the organization's lock, so its time is
       how long that organization's uploads wait (ADR-0198, Risks).
+- [ ] **Test the review-rejection cycle** (PT-3b1): upload near the
+      cap, reject the photo in analysis review, then the next upload is
+      refused (the CTO's decision 4). It needs the refusal PT-3b1
+      builds (ADR-0198, Not decided here).
 
 ## Open in RD-8 — what the work limits leave open
 
