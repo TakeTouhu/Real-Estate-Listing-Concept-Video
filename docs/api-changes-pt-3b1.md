@@ -11,12 +11,16 @@ part 2, a launch-gate milestone. No migration and no setting.
   cap: `422`, `VALIDATION_FAILED`, `details.reason` `STORAGE_FULL`,
   message "This photo would take the organization past its storage
   limit, so it was not uploaded." No row is made and no link signed.
-  `NO_PLAN`, a bad size, the 25 MiB limit and the Property's 20 places
-  are still checked first, in that order.
+  The route still refuses a malformed `sizeBytes` before the service is
+  reached; the service then checks `NO_PLAN`, the size, the 25 MiB
+  limit and the Property's 20 places first, in that order.
 - **`POST /api/assets/{assetId}/retry`.** The same refusal for a
   `FAILED` photo, by its declared size (25 MiB for a row from before
-  PT-2a, which has none). The row is left as it was. A
-  `PENDING_UPLOAD` photo's retry is never refused for space.
+  PT-2a, which has none, checked but not held). The row is left as it
+  was. A `PENDING_UPLOAD` photo's retry is never refused for space.
+  The upload panel's Retry of a `FAILED` photo does not call this
+  route: it re-runs `POST /api/assets/{assetId}/complete`, which is
+  admitted in PT-3b2.
 - **No figure in any answer.** Neither the usage nor the cap is sent.
 - **Audit.** Each refusal writes `asset.upload_refused` with metadata
   exactly `{ reason: "STORAGE_FULL", propertyId, declaredSizeBytes }`;
@@ -44,7 +48,8 @@ part 2, a launch-gate milestone. No migration and no setting.
   organization links while this one is full.
 - `tests/integration/storage-admission.db.test.ts`, on PostgreSQL: a
   link and a `FAILED` retry raced near the cap write one row; the lock
-  leaves an audit entry and a Property insert unblocked; another
+  leaves an audit entry and a Property insert unblocked, and is taken
+  while another transaction's audit entry is open; another
   organization's figure is not counted; a photo rejected in analysis
   review still counts and the next upload is refused.
 - `tests/integration/support/contend.ts`: `until` and `contend` moved

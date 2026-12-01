@@ -1931,8 +1931,8 @@ the reason, the Property and the declared size. A pending photo's retry
 is never refused for space. The upload panel asks for links one at a
 time. The race test's wait moved to `tests/integration/support/`; no
 timer was added. Twenty links at once on the large organization all
-wrote within 3.2 s, under Prisma's defaults. Completing a `FAILED`
-photo and the admission at `READY` are PT-3b2's. Run locally on
+wrote, the last after 3.1 s, under Prisma's defaults. Completing a
+`FAILED` photo and the admission at `READY` are PT-3b2's. Run locally on
 PostgreSQL 16: the database suite, the measurement, and the four
 browser tests that upload, with the machine's Chrome for Testing 153.*
 

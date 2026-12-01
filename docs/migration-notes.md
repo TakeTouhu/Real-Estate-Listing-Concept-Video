@@ -4509,7 +4509,13 @@ The calls finish about 120 to 210 ms apart: one usage read each, one
 at a time. No call failed, so neither Prisma's wait for a connection nor
 its transaction limit (inferred: 2 s and 5 s) was hit, and no new
 deadline goes to the owner. The last call waited for nineteen reads;
-at PT-3a2's cold time, 671 ms, it would pass both (inferred, not run).
+were each read as slow as PT-3a2's first read after a cold start,
+671 ms, it would pass both (inferred, not run). The nearer limit was
+the wait for a connection (inferred): Prisma's default pool here is 9
+(4 CPUs x 2 + 1), so 11 of the 20 calls wait for one, and at about
+150 ms a read the last gets one after about 1.6 s, against 2 s. The
+default pool scales with the host's CPUs, so on a smaller web host
+that wait is the first limit reached (inferred).
 The upload panel now asks one link at a time, so twenty at once needs
 twenty members or tabs, or a client other than the panel.
 

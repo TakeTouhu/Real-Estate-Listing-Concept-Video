@@ -11,7 +11,7 @@ ADR-0053 Decision 4 blocks new uploads at 100% of the plan's storage.
 The product owner's Q3 (ADR-0194 Decision 4) refuses an upload when
 usage plus its declared size passes the cap. ADR-0198 built the usage
 read, the caps and `admitsUpload`, and refused nothing. ADR-0199 gave
-the read an index, measured at 122 to 162 ms through Prisma on a large
+the read an index, measured at 102 to 175 ms through Prisma on a large
 organization.
 
 A check made by reading the sum and then writing lets two requests near
@@ -71,18 +71,24 @@ size, the Property's places, then the locked write.
 - **A `PENDING_UPLOAD` photo's retry** is never refused for space: it
   already counts, and the retry adds nothing.
 
-A `FAILED` photo with no declared size, from before PT-2a, is admitted
-by the largest file accepted (`maxFileSizeBytes`, 25 MiB). Its link can
-store no more than that and still complete; the plan names no figure
-for it, and this one never admits more than the photo can add.
+A `FAILED` photo with no declared size, from before PT-2a, is checked
+against 25 MiB (`maxFileSizeBytes`), the most its link can store and
+still complete; the plan names no figure for it. The 25 MiB is checked,
+not held: the retried row still has no declared size, so it counts 0
+while in progress (ADR-0198 Decision 1) and is counted only once
+`READY`, when its normalized copy and thumbnail may take it past
+25 MiB.
 
 ## Decision 4 — The refusal
 
 `VALIDATION_FAILED` (422) with `details.reason` `STORAGE_FULL` and the
 message "This photo would take the organization past its storage limit,
 so it was not uploaded." No usage figure is in the answer: a member who
-uploads may not see it (Q10). No sentence about deleting photos, since
-no customer can delete one before PT-3c.
+uploads may not see it (Q10). The refusal itself still tells that
+member the space left is below the size declared, so near the cap a few
+requests can narrow it down (inferred), bounded by the `UPLOAD` limit,
+the audit trail and the Property's places (`TODO.md`). No sentence
+about deleting photos, since no customer can delete one before PT-3c.
 
 The refusal is audited as `asset.upload_refused` (Q13, CTO call C5),
 after the refused transaction has returned, having written nothing. Its
@@ -115,7 +121,7 @@ lock's wait stays the owner's (`TODO.md`, "Open in PT-3a2").
 ## Decision 7 — Owner calls 1 and 2 are unanswered
 
 The usage read is ADR-0198's: a photo rejected in analysis review
-counts as `READY`, so its Property's next upload near the cap is
+counts as `READY`, so the organization's next upload near the cap is
 refused (the CTO's decision 4, tested on PostgreSQL); a `FAILED` photo
 counts 0.
 
@@ -142,17 +148,26 @@ Also open:
 ## Consequences
 
 - An organization at its cap gets no new upload link and no retry of a
-  `FAILED` photo; another organization is unaffected.
+  `FAILED` photo through `POST /retry`; another organization is
+  unaffected. The panel's Retry of a `FAILED` photo does not call it:
+  it re-runs the completion, which is admitted in PT-3b2.
 - One organization's links and `FAILED` retries are serialized for the
-  length of the usage read. Its other writes are not.
+  length of the usage read. Its audit entries, Properties and other
+  rows that only refer to it are not; an invitation, which takes the
+  same lock (ADR-0135), and an update of the organization's own row
+  wait for the usage read.
 
 ## Risks
 
 - **Rolling the app back past PT-3b1** reopens uploads past the cap.
   PT-10's release procedure and G2's rollout are to name it (`TODO.md`).
-- **A slower read lengthens every wait.** A cold cache took 671 ms per
-  read in PT-3a2; twenty links at once would then pass Prisma's limits
-  (inferred), and the calls past them fail as `INTERNAL_ERROR`, writing
-  nothing.
+- **A slower read lengthens every wait.** The first read after a cold
+  start took 671 ms in PT-3a2; were twenty links at once to wait on
+  reads that slow, they would pass Prisma's limits (inferred), and the
+  calls past them fail as `INTERNAL_ERROR`, writing nothing.
+- **A smaller host reaches a limit sooner.** Prisma's default pool
+  scales with the host's CPUs, so on a smaller web host the 2 s wait
+  for a connection is the first limit reached (inferred); this feeds
+  the owner's bound (`TODO.md`, "Open in PT-3a2").
 - **Until PT-3b2**, completing a `FAILED` photo and a photo's final
   size can still take usage past the cap.

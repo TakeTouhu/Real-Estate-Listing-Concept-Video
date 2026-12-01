@@ -2860,7 +2860,10 @@ into on 2026-11-17.
       limit is set (ADR-0200 Decision 6). Twenty links at once on the
       PT-3a2 seed, warm, all wrote, the last after 3.1 s, inside
       Prisma's defaults (inferred: 2 s for a connection, 5 s per
-      transaction); at a cold read they would not be (inferred).
+      transaction); were every read as slow as the first after a cold
+      start, they would not be (inferred). The nearer limit is the
+      connection wait, about 1.6 s against 2 s at this host's default
+      pool of 9, which shrinks on a host with fewer CPUs (inferred).
       Figures in `migration-notes.md`, "PT-3b1".*
 - [ ] **The older index `(organizationId, propertyId, status)`** on
       `media_assets` is now a prefix of `media_assets_usage_idx` and
@@ -2883,7 +2886,16 @@ into on 2026-11-17.
       largest file accepted, as it has no declared size (ADR-0200
       Decision 3). The plan named no figure for it; there is no
       production data yet, so this is development data and a rollout's
-      length.
+      length. The CTO confirms the bound or replaces it. The 25 MiB is
+      checked, not held: the retried row still counts 0 while in
+      progress, its declared size NULL (ADR-0198 Decision 1), so the
+      admission (25 MiB) and the count (0) differ until it is `READY`.
+- [ ] **Whether Q10 covers what a refusal tells.** A member with
+      `asset.upload` is shown no figure, but a refusal says the space
+      left is below the size declared, so near the cap a few requests
+      can narrow it down (inferred; ADR-0200 Decision 4). The owner
+      says whether Q10 is meant to prevent that; nothing changes until
+      then.
 
 ## Open in RD-8 — what the work limits leave open
 

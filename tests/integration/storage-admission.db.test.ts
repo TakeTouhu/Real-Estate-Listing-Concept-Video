@@ -183,9 +183,35 @@ describe.skipIf(!HAS_DB)("admitting a photo against the storage cap under the or
     }
   });
 
+  it("takes its own lock while another transaction writes a row that refers to the organization", async () => {
+    let release = (): void => undefined;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let signalHeld = (): void => undefined;
+    const held = new Promise<void>((resolve) => (signalHeld = resolve));
+    const holder = prisma.$transaction(async (tx) => {
+      // The audit entry's foreign key holds KEY SHARE on the organization's row until this transaction ends.
+      await tx.auditLog.create({
+        data: { organizationId: ORG, action: "itest.audit", resourceType: "x", resourceId: "x" },
+      });
+      signalHeld();
+      await released;
+    });
+    await held;
+    try {
+      // The repository's NO KEY UPDATE does not conflict with KEY SHARE. FOR UPDATE would wait for the holder, which
+      // waits for this call, and the holder would then fail at Prisma's transaction limit.
+      expect(await assets.createWithinCap(photo(1), CAP)).toMatchObject({ status: "PENDING_UPLOAD" });
+    } finally {
+      release();
+      await holder;
+    }
+  });
+
   it("counts a photo rejected in analysis review, so the next upload near the cap is refused", async () => {
     const near = await ready(6_000, [6_000, 2_000, 100]);
-    // The review's write (`analysis-service.ts`): the status alone, in the review's transaction. Its files stay.
+    // The review's write (`analysis-service.ts`, `reject`: `{ ...asset, status: "REJECTED" }`), in the review's
+    // transaction. Its files and `thumbnailKey` stay, so it counts as READY (ADR-0198 Decision 1); were that write to
+    // clear `thumbnailKey`, the photo would count 0 and this test would have to follow it.
     await createPrismaReviewTransaction(prisma).run(async (repos) => {
       expect(await repos.assets.updateIfCurrent({ ...near, status: "REJECTED" }, "READY")).not.toBeNull();
     });
