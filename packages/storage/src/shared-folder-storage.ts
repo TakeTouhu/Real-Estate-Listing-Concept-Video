@@ -26,6 +26,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import {
   isCanonicalStorageKey,
   resolveObjectByteRange,
+  type CreateOnlyWrite,
   type ObjectByteRange,
   type ObjectRead,
   type ObjectStorage,
@@ -519,6 +520,21 @@ function createObjectStorageView(
           writeFile(path, data, { flag: "wx", mode: 0o600 }),
         );
         await folder.replace(file, staged);
+      } catch (error) {
+        throw failed("store", error);
+      }
+    },
+
+    // Linked into place, which the file system refuses where the key is taken: what is stored stays.
+    async putObjectIfAbsent(key: string, data: Uint8Array): Promise<CreateOnlyWrite> {
+      const file = fileOf(key);
+      try {
+        const staged = await folder.stage((path) => writeFile(path, data, { flag: "wx", mode: 0o600 }));
+        if (await folder.publishIfAbsent(file, staged)) return { kind: "CREATED" };
+        // Taken, but by a folder of longer keys (or a file deleted since) is no object stored at this key:
+        // refused, never answered as one, by `openRead`'s rules.
+        if (await folder.holds(file)) return { kind: "ALREADY_EXISTS" };
+        throw failure("NOT_AN_OBJECT");
       } catch (error) {
         throw failed("store", error);
       }

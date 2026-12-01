@@ -22,6 +22,7 @@ import { createEmulatorBucket, emulatorEndpoint, emulatorObjectNames } from "./e
 
 const SECRET = "google-cloud-storage-signing-secret";
 const ASSET = "org/org_1/properties/prp_1/assets/ast_1/normalized.jpg";
+const SECOND_ASSET = "org/org_1/properties/prp_1/assets/ast_2/original.bin";
 const MASTER = managedCleanMasterKey({ organizationId: "org_1", deliverableVersionId: "gdv_1" });
 
 const bytes = (...values: number[]): Uint8Array => new Uint8Array(values);
@@ -60,6 +61,23 @@ describe("the web app's view, in Cloud Storage", () => {
     expect(await store.getObject(ASSET)).toBeNull();
     expect(await store.exists(ASSET)).toBe(false);
     expect(await emulatorObjectNames(endpoint, bucket)).toEqual([]);
+  });
+
+  it("creates an object only where none is stored, and keeps what is stored (PT-2c1)", async () => {
+    expect(await store.putObjectIfAbsent(ASSET, bytes(1, 2))).toEqual({ kind: "CREATED" });
+    expect(await store.putObjectIfAbsent(ASSET, bytes(9))).toEqual({ kind: "ALREADY_EXISTS" });
+    expect(await store.getObject(ASSET)).toEqual(bytes(1, 2));
+    await store.putObject(ASSET, bytes(3));
+    expect(await store.putObjectIfAbsent(ASSET, bytes(9))).toEqual({ kind: "ALREADY_EXISTS" });
+    expect(await store.getObject(ASSET)).toEqual(bytes(3));
+    await store.deleteObject(ASSET);
+    expect(await store.putObjectIfAbsent(ASSET, bytes(4))).toEqual({ kind: "CREATED" });
+    const kinds = await Promise.all(
+      [1, 2, 3, 4, 5, 6, 7, 8].map(async (n) => (await store.putObjectIfAbsent(SECOND_ASSET, bytes(n))).kind),
+    );
+    expect(kinds.filter((kind) => kind === "CREATED")).toHaveLength(1);
+    expect(await store.getObject(SECOND_ASSET)).toEqual(bytes(kinds.indexOf("CREATED") + 1));
+    expect(await emulatorObjectNames(endpoint, bucket)).toEqual([ASSET, SECOND_ASSET].sort());
   });
 
   it("keeps its own copy of what it stores and hands out copies", async () => {
@@ -133,6 +151,7 @@ describe("the web app's view, in Cloud Storage", () => {
       "org/\uD800x",
     ]) {
       await expect(store.putObject(key, bytes(1))).rejects.toBeInstanceOf(AppError);
+      await expect(store.putObjectIfAbsent(key, bytes(1))).rejects.toBeInstanceOf(AppError);
       await expect(store.getObject(key)).rejects.toBeInstanceOf(AppError);
       await expect(store.deleteObject(key)).rejects.toBeInstanceOf(AppError);
       await expect(store.exists(key)).rejects.toBeInstanceOf(AppError);
@@ -148,6 +167,7 @@ describe("the web app's view, in Cloud Storage", () => {
       () => missing.getObject(ASSET),
       () => missing.deleteObject(ASSET),
       () => missing.putObject(ASSET, bytes(1)),
+      () => missing.putObjectIfAbsent(ASSET, bytes(1)),
       () => missing.readObject(ASSET, null),
     ]) {
       const error = await ask().then(

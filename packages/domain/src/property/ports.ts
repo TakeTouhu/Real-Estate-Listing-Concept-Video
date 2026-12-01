@@ -198,6 +198,11 @@ export interface SignedDownloadOptions {
   readonly attachmentFilename: string;
 }
 
+/** What a create-only write did: stored the bytes, or found an object at the key and changed nothing. */
+export interface CreateOnlyWrite {
+  readonly kind: "CREATED" | "ALREADY_EXISTS";
+}
+
 /**
  * Object-storage abstraction. Keys are opaque, organization-prefixed paths.
  * Signed URLs are short-lived and single-purpose (upload XOR download).
@@ -206,6 +211,13 @@ export interface ObjectStorage {
   createSignedUploadUrl(key: string, ttlSeconds: number): Promise<SignedUrl>;
   createSignedDownloadUrl(key: string, ttlSeconds: number, options?: SignedDownloadOptions): Promise<SignedUrl>;
   putObject(key: string, data: Uint8Array): Promise<void>;
+  /**
+   * A create-only write: the bytes are stored only where no object is stored
+   * at the key. An object already there is kept unchanged and answered
+   * `ALREADY_EXISTS`, never replaced, so of writers racing for one key exactly
+   * one creates it.
+   */
+  putObjectIfAbsent(key: string, data: Uint8Array): Promise<CreateOnlyWrite>;
   getObject(key: string): Promise<Uint8Array | null>;
   /**
    * The object's bytes, or a range of them, as a stream (ADR-0115): how a

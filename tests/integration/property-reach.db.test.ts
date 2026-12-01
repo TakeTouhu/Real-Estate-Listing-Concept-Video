@@ -66,6 +66,9 @@ class NullStorage implements ObjectStorage {
   putObject() {
     return Promise.resolve();
   }
+  putObjectIfAbsent() {
+    return Promise.resolve({ kind: "CREATED" as const });
+  }
   getObject() {
     return Promise.resolve(null);
   }

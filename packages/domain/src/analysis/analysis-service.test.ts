@@ -57,6 +57,11 @@ class MapStorage implements ObjectStorage {
     this.objects.set(key, data);
     return Promise.resolve();
   }
+  putObjectIfAbsent(key: string, data: Uint8Array) {
+    if (this.objects.has(key)) return Promise.resolve({ kind: "ALREADY_EXISTS" as const });
+    this.objects.set(key, data);
+    return Promise.resolve({ kind: "CREATED" as const });
+  }
   getObject(key: string) {
     return Promise.resolve(this.objects.get(key) ?? null);
   }

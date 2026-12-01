@@ -2759,6 +2759,25 @@ into on 2026-11-17.
       Owner call 2(a) is answered (the CTO's decision 4). If the owner
       says Q17 covers it, deleting its files is a PR of its own.
 
+## Open in PT-2c1 — what the create-only write leaves open
+
+- [ ] **Check that the real bucket refuses a second create-only write
+      with `412`, at the first deployment (PT-11).** The emulator refuses
+      the same request from the worker, and one of eight racing writers
+      wins there (`google-cloud-storage-worker.gcs.test.ts`); the web
+      view's own emulator test runs in CI's `test:gcs`. Whether Google
+      checks `ifGenerationMatch=0` on a media upload the same way is
+      read from its documents, not measured. Once PT-2c2 routes the
+      storage `PUT` through this write, a store that ignored the
+      precondition would let a second `PUT` replace the bytes a
+      completion read. The adapter also reads any `412` as an object
+      already stored, though Google's documents name another cause, an
+      organization's policy (ADR-0160): such a `412` would make the `PUT`
+      answer `409` and store nothing, and the completion would then find
+      no original. That fails closed, but the same check is to cover it.
+      To be checked under the product owner's approval of that
+      deployment.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
@@ -2766,6 +2785,11 @@ into on 2026-11-17.
 - [ ] **One upload link may be PUT many times within its 600 s**, and the
       PUT reads the whole body before checking its size
       (`storage/upload/route.ts:29-35`).
+      *Amended in PT-2c1: the storage port has a create-only write on
+      every store (`putObjectIfAbsent`), which nothing calls yet. The
+      `PUT` still writes with `putObject`; PT-2c2 is to make it write
+      only for a waiting photo, no more than declared, and never over a
+      stored object (the CTO's decision 1, ADR-0197).*
 - [ ] **Organization and Property creation are not limited**
       (`api/organizations/route.ts`, `POST /api/properties`); product
       owner: whether an organization without a plan may upload.

@@ -483,6 +483,53 @@ describe("what it makes of a refusal", () => {
   });
 });
 
+describe("the web app's create-only write (PT-2c1)", () => {
+  it("asks one upload that only creates, with the bytes, and reads a 200 as stored and a 412 as kept", async () => {
+    let answer = 200;
+    const store = await standIn(() => ({ status: answer, body: "{}" }));
+    const storage = storeAt(store.origin);
+    expect(await storage.putObjectIfAbsent(ASSET, new Uint8Array([1, 2, 3]))).toEqual({ kind: "CREATED" });
+    answer = 412;
+    expect(await storage.putObjectIfAbsent(ASSET, new Uint8Array([9]))).toEqual({ kind: "ALREADY_EXISTS" });
+    expect(store.seen.map(({ method, url }) => `${method} ${url}`)).toEqual(
+      Array(2).fill(`POST /upload/storage/v1/b/${BUCKET}/o?uploadType=media&name=${ESCAPED_ASSET}&ifGenerationMatch=0`),
+    );
+    expect(store.seen.map(({ body }) => [...body])).toEqual([[1, 2, 3], [9]]);
+    expect(store.seen[0]!.headers["content-type"]).toBe("application/octet-stream");
+  });
+
+  it("turns any other refusal into its code alone, a 404 into the bucket's, and asks once", async () => {
+    for (const [status, code] of [
+      [404, "STORAGE_BUCKET_MISSING"],
+      [403, "STORAGE_FORBIDDEN"],
+      [409, "STORAGE_REFUSED"],
+      [429, "STORAGE_RATE_LIMITED"],
+      [503, "STORAGE_UNAVAILABLE"],
+      [302, "STORAGE_REFUSED"],
+    ] as const) {
+      const body = JSON.stringify({ error: { code: status, message: `${BUCKET} ${ASSET} secret-word` } });
+      const store = await standIn(() => ({ status, body }));
+      const error = await failureOf(() => storeAt(store.origin).putObjectIfAbsent(ASSET, new Uint8Array([1])));
+      expect(error).toBeInstanceOf(GoogleCloudStorageError);
+      expect(error).toMatchObject({ code, message: code });
+      expect(JSON.stringify(error)).not.toMatch(/vtavision|org_1|secret-word|127\.0\.0\.1/);
+      expect(store.seen).toHaveLength(1);
+    }
+  });
+
+  it("sends nothing for a key that is not canonical, and names no key", async () => {
+    const store = await standIn(() => ({ status: 200, body: "{}" }));
+    for (const key of ["", "../x", "org//x", "org/a\nb", "org/\uD800x"]) {
+      const error = await failureOf(() => storeAt(store.origin).putObjectIfAbsent(key, new Uint8Array([1])));
+      expect(error).toMatchObject({
+        code: "INTERNAL_ERROR",
+        message: "A stored object's key must be canonical, and one Cloud Storage can name",
+      });
+    }
+    expect(store.seen).toEqual([]);
+  });
+});
+
 describe("how long it waits", () => {
   it("gives a question its limit, by gaxios's own setting, and asks it once", async () => {
     const store = await standIn(() => "SILENT");
