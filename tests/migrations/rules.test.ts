@@ -225,6 +225,8 @@ describe("a set of migrations", () => {
 
   it("passes the repository's own migrations and notes, judging migration 36 on (PT-2a's is the first)", () => {
     expect(judgedNames(realNames())).toContain("00000000000036_media_asset_byte_facts");
+    // PT-3a2's CONCURRENTLY index, alone in its file.
+    expect(judgedNames(realNames())).toContain("00000000000037_media_asset_usage_index");
     expect(checkMigrations(realNames().map(real), NOTES)).toEqual([]);
   });
 });

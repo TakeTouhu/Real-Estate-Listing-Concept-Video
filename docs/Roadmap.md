@@ -1910,6 +1910,17 @@ requested deletions and deleted Properties. Pure `storageStanding` and
 a photo rejected in analysis review counts as `READY`, a `FAILED` one
 counts 0. Nothing refuses or shows yet; the measurement is PT-3a2's.
 Run locally on PostgreSQL 16: the database suite.*
+*Amended in PT-3a2 — the usage read measured on a large organization,
+and its index (ADR-0199, migration 37; `docs/api-changes-pt-3a2.md`).
+An opt-in database test seeds 10,000 Properties of 20 photos among
+twenty smaller organizations and prints the read's plan and times.
+Table reads dominated the photo part, so `media_assets_usage_idx`
+holds every column the read takes from a photo and is built
+`CONCURRENTLY`; through Prisma the settled read went from 239 to 288 ms
+to 122 to 162 ms. The video part, now the larger, and any time bound
+stay open in TODO. Run locally on PostgreSQL 16: the measurement with
+and without the index, cold and warm, the migration checks and the
+database suite.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

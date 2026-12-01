@@ -2819,15 +2819,33 @@ into on 2026-11-17.
 
 ## Open in PT-3a — what the usage figure leaves open
 
-- [ ] **Measure the usage read on a large organization** (PT-3a2):
+- [x] **Measure the usage read on a large organization** (PT-3a2):
       seed one, record `EXPLAIN (ANALYZE, BUFFERS)` and the time, and
       add an index only if the plan needs one, with its own ADR. PT-3b1
       reads the figure under the organization's lock, so its time is
       how long that organization's uploads wait (ADR-0198, Risks).
+      *Amended in PT-3a2: done (ADR-0199, migration 37). Table reads
+      dominated the photo part; `media_assets_usage_idx` lets it read
+      the index alone. Through Prisma the read took 239 to 288 ms once
+      planned generically, 122 to 162 ms with the index; the plans and
+      times are in `migration-notes.md`, "PT-3a2".*
 - [ ] **Test the review-rejection cycle** (PT-3b1): upload near the
       cap, reject the photo in analysis review, then the next upload is
       refused (the CTO's decision 4). It needs the refusal PT-3b1
       builds (ADR-0198, Not decided here).
+
+## Open in PT-3a2 — what the usage read's measurement leaves open
+
+- [ ] **The video part of the usage read** costs as much as the photo
+      part with the index, or more: on the PT-3a2 seed, 85 to 111 ms
+      warm and up to 355 ms cold, from sequential scans of
+      `generation_jobs` and `generation_deliverable_compositions` and
+      a sort that spills to disk at the default `work_mem`. PT-3b1 reads
+      it under the organization's lock. Whether to index it or reshape
+      it is open; ADR-0198's statement stays as it is until then
+      (ADR-0199, Not decided here).
+- [ ] **No bound on the read's time or on PT-3b1's lock wait** is set.
+      A value would be the owner's, from measured production evidence.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -3384,6 +3402,8 @@ them is **built**. Each item below records the settled decision and what remains
       integers. Enforcement (PT-3b1, PT-3b2, PT-4), the figure and the
       notices (PT-5a, PT-5c) and the large-organization measurement
       (PT-3a2) are open.*
+      *Amended in PT-3a2 (ADR-0199, migration 37): measured on a large
+      organization; the usage read has an index of its own.*
 - [ ] **Produce and store a durable overlay-free Clean Master** at final
       composition (ADR-0052 Decision 17) and produce every customer deliverable
       from it by applying the disclosure/logo layer. Retain and delete it with

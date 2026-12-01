@@ -388,6 +388,10 @@ model MediaAsset {
   @@unique([id, propertyId])
   @@index([organizationId, propertyId, status])
   @@index([organizationId, sha256])
+  // Every column the storage usage read takes from a photo, so it reads this
+  // index alone and no table page (PT-3a2, ADR-0199; migration 37 builds it
+  // CONCURRENTLY).
+  @@index([organizationId, propertyId, status, deletionRequestedAt, thumbnailKey, declaredSizeBytes, originalSizeBytes, sizeBytes, thumbnailSizeBytes], map: "media_assets_usage_idx")
   @@map("media_assets")
 }
 

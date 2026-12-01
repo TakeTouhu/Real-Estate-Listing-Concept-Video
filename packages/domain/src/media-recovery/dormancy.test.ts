@@ -430,8 +430,9 @@ describe("no new durable shape", () => {
     // migration 34 for one pending invitation per address, and by RD-7b
     // (ADR-0169), which is authorized to add migration 35 for abuse-limit counters,
     // and by PT-2a (ADR-0195), which is authorized to add migration 36 for the
-    // sizes a photo keeps.
-    expect(dirs.at(-1)).toBe("00000000000036_media_asset_byte_facts");
+    // sizes a photo keeps, and by PT-3a2 (ADR-0199), which is authorized to add
+    // migration 37 for the storage usage read's index.
+    expect(dirs.at(-1)).toBe("00000000000037_media_asset_usage_index");
     // "6b" here means Phase 4C-3B-2H-3B-6B. The top-level Phase 6B's subscription
     // migration shares the substring and is the one authorized exception.
     expect(
