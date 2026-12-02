@@ -62,14 +62,28 @@ describe("the infrastructure preflight", () => {
     ['resource terraform_data x {}\n', "resource terraform_data, of another provider"],
     ['provider "aws" {}\n', "provider aws"],
     ['resource "google_project_service" "x" {\n  provider = google-beta\n}\n', "a provider meta-argument"],
+    ['resource "google_project_service" "x" {\n  connection {}\n}\n', "a connection block"],
+    ['ephemeral "random_password" "x" {}\n', "ephemeral random_password, of another provider"],
+    ['module"x"{\n  source = "git::https://example.invalid/x"\n}\n', "a module block"],
+    ["module {\n}\n", "a module block"],
+    ['resource "google_project_service" "x" {\n  provisioner"local-exec"{}\n}\n', "a provisioner block"],
+    ['resource"null_resource""x"{}\n', "resource null_resource, of another provider"],
+    ['provider"aws"{}\n', "provider aws"],
+    ['data "\\u0065xternal" "x" {}\n', "data \\u0065xternal, of another provider"],
+    ['data "google_project" "x\\u0020" {\n}\n', "a data header, not plain"],
+    ['resource "google_project_service" "x" { provider = aws }\n', "a resource header, not plain"],
+    ['resource "google_project_service" "x" {provider=aws}\n', "a provider meta-argument"],
     ["terraform {\n}\n", "a terraform block outside versions.tf"],
+    ['terraform{\n}\n', "a terraform block outside versions.tf"],
     ['/* module "x" {} */\n', "a block comment; use #"],
   ])("refuses %j in another root file", (text, problem) => {
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toContain(`${ROOT}/extra.tf: ${problem}`);
   });
 
-  it("reads a comment as no code, and a # inside a string as part of it", () => {
-    const text = '# module "x" {}\n// backend "gcs" {}\noutput "x" {\n  value = "a # b // c"\n}\n';
+  it("reads a comment as no code, a # inside a string as part of it, and an argument as no block", () => {
+    const text =
+      '# module "x" {}\n// backend "gcs" {}\noutput "x" {\n  value = "a # b // c provider = x"\n}\n' +
+      'locals {\n  module = {}\n  data   = "x"\n}\n';
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([]);
   });
 
@@ -79,6 +93,7 @@ describe("the infrastructure preflight", () => {
     `${ROOT}/main.tofu`,
     `${ROOT}/main.tf.json`,
     `${ROOT}/fake.auto.tfvars`,
+    `${ROOT}/terraform.tfvars`,
     `${ROOT}/terraform.tfstate`,
     `${ROOT}/sub/main.tf`,
     `${ROOT}/.terraform/modules/x/main.tf`,

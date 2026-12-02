@@ -31,10 +31,13 @@ check, and measures whether a plan can run with no network at all
   issued to `opentofu/opentofu`'s `release.yml` on `refs/heads/v1.13`.
   One pinned zip, not a container image (the CTO's S12 decision).
 - **The provider `registry.opentofu.org/hashicorp/google`, exactly
-  8.12.0** (2026-11-17), the only one. **Measured:** OpenTofu's
-  registry serves OpenTofu's own signed build of it
+  8.12.0** (2026-11-17), the only one. **Read from the registry's
+  metadata** (`opentofu/registry`, `providers/h/hashicorp/google.json`,
+  version 8.12.0), not from the registry itself: OpenTofu's registry
+  serves OpenTofu's own signed build of it
   (`opentofu/terraform-provider-google`), whose zips differ from
-  HashiCorp's. The lock file holds that build's hashes: the `h1:`
+  HashiCorp's, and its 15 targets' SHA-256 values are the lock file's
+  15 `zh:` hashes. The lock file holds that build's hashes: the `h1:`
   hash OpenTofu computed installing its `linux_amd64` zip (SHA-256
   `3d9eee56…7eb5c`, matching the build's `SHA256SUMS`, which OpenTofu's
   key signs), and a `zh:` hash for each zip that list names.
@@ -76,23 +79,32 @@ and gives `tofu init` the bucket (Q13) and a prefix through
 override file, `.tofu` file, JSON-syntax file or `.tf` file outside
 `infra/tofu/` is allowed (Decision 4).
 
-## Decision 4 — The preflight, before anything is fetched
+## Decision 4 — The preflight, before the provider is fetched
 
 `infra/policy/preflight.ts` reads the repository as text, with no
-network, before `tofu init` (the CTO's call C-3, step 2). It refuses:
+network, before `tofu init` (the CTO's call C-3, step 2); only the
+checkout and the tool's download come before it. It refuses:
 a `terraform` block other than `versions.tf`'s pinned one, word for
 word; a `module`, `backend`, `cloud`, `provisioner`, `connection` or
 `import` block; a resource, data or ephemeral type not starting
 `google_`, a provider other than `google`, or a `provider` meta-
-argument, each of which would make `init` fetch another provider; a
+argument anywhere outside a string, each of which would make `init`
+fetch another provider; a resource, data, ephemeral or provider
+header in any form but plain quoted labels and `{` ending the line,
+so no escape in a label, which HCL decodes, and no body beside it; a
 block comment, which could hide a line from its reading; a lock file
 holding anything but the one provider at 8.12.0 with its hashes; any
 file in `infra/tofu/` but its listed kinds (`override.tf` and
 `*_override.tf` included) or any subfolder; and any OpenTofu file,
-state or plan elsewhere. It imports only `node:` built-ins, so the
-pinned Node.js image runs it by type stripping (on by default from
-Node.js 22.18, inferred; run locally on 22.23.4). Vitest runs it on
-the repository and on copies with one change each.
+state or plan elsewhere. A header is any line whose keyword is
+followed by a space, a quote, `{` or the line's end, as HCL allows,
+so `module"x"{` is one; HCL puts no line break inside a header
+(measured with the pinned tool). It imports only `node:` built-ins,
+so the pinned Node.js image runs it by type stripping, on by default
+from Node.js 22.18: ADR-0192 measured Node.js v22.23.5 in an image
+built in CI from this same base digest, and it ran locally on
+22.23.4. Vitest runs it on the repository and on copies with one
+change each.
 
 ## Decision 5 — The offline check
 
@@ -118,7 +130,9 @@ a 108-character temp path stopped it (measured), so the path is
 `disable_on_destroy = false`. No scheduler, event, task, workflow,
 function, build or messaging API is **enabled by this code**; a new
 project may have others on, so G1 compares the project's enabled
-services with the output `enabled_services` (the CTO's call C-22).
+services against `apis.json` (the CTO's call C-22). Until `apis.json`
+exists (the plan puts it in PT-10a2), the output `enabled_services`,
+this milestone's own addition, names the same list for it.
 
 ## Decision 7 — The eleventh check and its limits
 
@@ -156,7 +170,7 @@ is chosen; each later milestone's CI plan still proves its own types.
 
 - A pull request shows 11 checks. A pull request that adds a second
   provider, a module, a backend, an override file or OpenTofu code
-  outside `infra/tofu/` fails before anything is fetched; one whose
+  outside `infra/tofu/` fails before the provider is fetched; one whose
   code does not plan offline fails in the offline step.
 - `tsconfig.json` includes `infra/**/*.ts`.
 

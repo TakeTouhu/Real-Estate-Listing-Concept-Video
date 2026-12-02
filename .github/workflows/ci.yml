@@ -1689,7 +1689,7 @@ jobs:
 
   infrastructure:
     # The infrastructure code (ADR-0212): OpenTofu and its one provider, pinned by checksum and the lock file's
-    # hashes, checked with no network and no credential. The preflight reads the code before anything is fetched;
+    # hashes, checked with no network and no credential. The preflight reads the code before the provider is fetched;
     # only the tool's download and the provider's init reach the network, on the runner, with no credential. Nothing
     # is applied: no backend, state, login, secret or cache. The limits are the CTO's default, pending PT-10 Q1.
     runs-on: ubuntu-24.04
@@ -1718,7 +1718,7 @@ jobs:
           unzip -q -d "$dir" "$dir/tofu.zip" tofu
           rm "$dir/tofu.zip"
 
-      - name: Check the code before anything is fetched
+      - name: Check the code before the provider is fetched
         # infra/policy/preflight.ts: exactly the pinned provider in the code and the lock file, no module, backend,
         # provisioner or override file, and no OpenTofu file outside infra/tofu.
         timeout-minutes: 3

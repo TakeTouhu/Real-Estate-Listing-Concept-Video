@@ -37,33 +37,46 @@ const VERSIONS = [
 /** The lock file's one provider, then its hashes, each `h1:` or `zh:`. */
 const LOCKED = ['provider "registry.opentofu.org/hashicorp/google" {', 'version = "8.12.0"', 'constraints = "8.12.0"'];
 const HASH = /^"(?:h1:[A-Za-z0-9+/]{43}=|zh:[0-9a-f]{64})",$/;
-/** A block that fetches or runs other code, or holds state elsewhere, at the start of a line. */
-const BANNED_BLOCK = /^(module|backend|cloud|provisioner|connection|import)(?:\s+"?[\w.-]*"?)*\s*\{/;
-/** A block whose type names its provider, or that names one. */
-const TYPED_BLOCK = /^(resource|data|ephemeral|provider)\s+"?([\w-]+)"?/;
+/**
+ * A header: the keyword starts the line and a space, a quote, `{` or the line's end follows it, as HCL allows, so
+ * `module"x"{` is one. `module = {` is an argument, not a block. HCL puts no line break inside a header.
+ */
+const header = (keywords: string): RegExp => new RegExp(`^(${keywords})(?=[\\s"{]|$)(?!\\s*=)`);
+/** A block that fetches or runs other code, or holds state elsewhere. */
+const BANNED_BLOCK = header("module|backend|cloud|provisioner|connection|import");
+/** A block whose type names its provider, or that names one, with its first label as written. */
+const TYPED_BLOCK = new RegExp(`${header("resource|data|ephemeral|provider").source} ?"?([^\\s"{]*)`);
+/**
+ * The one form a typed block's header may take: plain quoted labels, then `{` ending the line. So no escape in a
+ * label, which HCL decodes, and no body on the header's line, where a provider meta-argument could sit.
+ */
+const PLAIN_HEADER = /^(?:(?:resource|data|ephemeral) "google_[a-z0-9_]+" "[A-Za-z_][\w-]*"|provider "google") \{$/;
+/** A provider meta-argument anywhere in a line's code outside its strings. */
+const META_ARGUMENT = /(?<![\w-])providers?\s*=(?!=)/;
 
 /**
  * A file's code, line by line: each line trimmed, spacing collapsed, and a `#` or `//` comment cut where it starts
  * outside a string. A cut can only shorten a line, never hide one, so a header at a line's start is always read.
  */
 function codeLines(text: string): string[] {
-  const lines: string[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    let quoted = false;
-    let end = line.length;
-    for (let i = 0; i < line.length; i += 1) {
-      const c = line[i];
-      if (c === "\\") i += 1;
-      else if (c === '"') quoted = !quoted;
-      else if (!quoted && (c === "#" || (c === "/" && line[i + 1] === "/"))) {
-        end = i;
-        break;
-      }
-    }
-    const code = line.slice(0, end).trim().replace(/\s+/g, " ");
-    if (code !== "") lines.push(code);
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.slice(0, scan(line).end).trim().replace(/\s+/g, " "))
+    .filter((code) => code !== "");
+}
+
+/** Where a line's code ends, at a comment outside a string, and its code with every string's content left out. */
+function scan(line: string): { end: number; unquoted: string } {
+  let quoted = false;
+  let unquoted = "";
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i];
+    if (c === "\\") i += 1;
+    else if (c === '"') quoted = !quoted;
+    else if (!quoted && (c === "#" || (c === "/" && line[i + 1] === "/"))) return { end: i, unquoted };
+    if (!quoted && c !== '"') unquoted += c;
   }
-  return lines;
+  return { end: line.length, unquoted };
 }
 
 /** Each root `.tf` file's own refusals: its blocks, its providers and the one `terraform` block. */
@@ -77,14 +90,14 @@ function checkCode(path: string, name: string, text: string): string[] {
     if (banned !== undefined) problems.push(`${path}: a ${banned} block`);
     const [, kind, type = ""] = TYPED_BLOCK.exec(line) ?? [];
     if (kind === "provider" && type !== "google") problems.push(`${path}: provider ${type}`);
-    if (kind !== undefined && kind !== "provider" && !type.startsWith("google_")) {
+    else if (kind !== undefined && kind !== "provider" && !type.startsWith("google_")) {
       problems.push(`${path}: ${kind} ${type}, of another provider`);
-    }
-    if (/^providers?\s*=/.test(line)) problems.push(`${path}: a provider meta-argument`);
+    } else if (kind !== undefined && !PLAIN_HEADER.test(line)) problems.push(`${path}: a ${kind} header, not plain`);
+    if (META_ARGUMENT.test(scan(line).unquoted)) problems.push(`${path}: a provider meta-argument`);
   }
   if (name === "versions.tf") {
     if (JSON.stringify(lines) !== JSON.stringify(VERSIONS)) problems.push(`${path}: not the pinned terraform block`);
-  } else if (lines.some((line) => /^terraform\s*\{/.test(line))) {
+  } else if (lines.some((line) => header("terraform").test(line))) {
     problems.push(`${path}: a terraform block outside versions.tf`);
   }
   return problems;

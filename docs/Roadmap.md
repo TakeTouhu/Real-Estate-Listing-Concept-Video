@@ -2118,7 +2118,7 @@ OpenTofu 1.13.11 and `registry.opentofu.org/hashicorp/google` 8.12.0
 by checksum and lock-file hashes, has no backend, enables ten Google
 APIs in code and plans on fake inputs. `infra/policy/preflight.ts`
 refuses a second provider, a module, a backend, an override file or
-OpenTofu code outside `infra/tofu/` before anything is fetched. The
+OpenTofu code outside `infra/tofu/` before the provider is fetched. The
 new `infrastructure` job plans with no network and no credential;
 its limits are the CTO's default pending PT-10 Q1. Measured locally:
 the root and a throwaway probe of every resource type PT-10 plans,

@@ -21,15 +21,16 @@ the root outside the repository:
 
 ```bash
 node infra/policy/preflight.ts .
-cp -R infra/tofu /tmp/root && cd /tmp/root
+root="$(mktemp -d)" && cp -R infra/tofu/. "$root" && cd "$root"
 tofu init -backend=false -input=false -lockfile=readonly
 GOOGLE_OAUTH_ACCESS_TOKEN=offline-plan-not-a-token tofu plan \
   -refresh=false -lock=false -input=false \
   -var-file=ci-fixture.tfvars -out=ci.tfplan
 ```
 
-The token is a fixed dummy that reaches nothing; CI's plan runs with
-no network at all.
+The token is a fixed dummy that reaches nothing. Only CI's plan runs
+with no network at all; this local plan is not cut off from it, so
+"checked offline" holds for CI's step alone.
 
 ## The CI job
 
@@ -45,12 +46,16 @@ owner's answer to PT-10 Q1**, not approved.
 
 - `tests/infra/preflight.test.ts`: the repository passes; a copy of
   the root fails with a second provider, another version, source or
-  tool, a backend or cloud block, a module, provisioner or import
-  block, another provider's type or block, a provider meta-argument,
-  a second `terraform` block, a block comment, an override, `.tofu`
-  or JSON file, a subfolder, OpenTofu outside `infra/tofu/`, and a
-  lock file that is not the one provider with its hashes. Git tracks
-  no state, plan or input file but the fixture, and ignores them.
+  tool, a backend or cloud block, a module, provisioner, connection
+  or import block, written with or without spaces, another
+  provider's resource, data, ephemeral or provider block, a label
+  holding an escape, a header with a body beside it, a provider
+  meta-argument, a second `terraform` block, a block comment, an
+  override, `.tofu`, JSON or input file, a subfolder, OpenTofu
+  outside `infra/tofu/`, and a lock file that is not the one
+  provider with its hashes; an argument named like a block passes.
+  Git tracks no state, plan or input file but the fixture, and
+  ignores them.
 - `tests/container-images.test.ts`: the `TOOL_JOBS` kind holds the
   job's keys, env and steps word for word, every `docker run`
   offline, confined and the runner's user, the OpenTofu subcommands

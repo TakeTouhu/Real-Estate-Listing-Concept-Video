@@ -597,7 +597,7 @@ const TOOL_JOBS = [
         ),
       ],
       [
-        "Check the code before anything is fetched",
+        "Check the code before the provider is fetched",
         "3",
         joined(
           `docker run ${CONFINED.replace("--rm", "--rm --network none")} \\`,

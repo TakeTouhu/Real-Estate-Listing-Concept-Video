@@ -3281,16 +3281,18 @@ into on 2026-11-17.
 - [ ] **Confirm that the registry serves the locked build.** The build
       environment could not reach `registry.opentofu.org`; the lock
       file holds the hashes of OpenTofu's signed build, read from its
-      release (ADR-0212, Risks). The first CI run of `init
-      -lockfile=readonly` proves it, or fails closed.
+      release, and the registry's metadata names the same 15 hashes
+      (ADR-0212 Decision 1, Risks). The first CI run of `init
+      -lockfile=readonly` proves the bytes, or fails closed.
 - [ ] **How often OpenTofu and the provider are re-pinned.** Not
       decided (ADR-0212); PT-10 Q8 names ClamAV's and the Node.js
       base's cadence only.
 - [ ] **G1 gives the state backend from outside the repository**
       (ADR-0212 Decision 3), in a copy of the root, with the bucket of
       PT-10 Q13 by `-backend-config`; and compares the project's
-      enabled services with the output `enabled_services` (Decision
-      6; the CTO's call C-22).
+      enabled services against `apis.json` (the CTO's call C-22),
+      which until it exists the output `enabled_services` lists
+      (ADR-0212 Decision 6).
 
 ## Open in RD-8 — what the work limits leave open
 

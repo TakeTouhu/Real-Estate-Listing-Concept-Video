@@ -46,7 +46,7 @@ pinned with the lock file's hashes, no backend, inputs with no
 default, ten Google APIs enabled in code, and `ci-fixture.tfvars`,
 whose values are all fake. Later PT-10 milestones add the resources;
 nothing applies them before G1. `infra/policy/preflight.ts` reads the
-code as text before anything is fetched and refuses a second
+code as text before the provider is fetched and refuses a second
 provider, a module, a backend, an override file or OpenTofu code
 outside `infra/tofu/`. CI's `infrastructure` job runs it, then plans
 the root with no network and no credential. To plan locally, work in

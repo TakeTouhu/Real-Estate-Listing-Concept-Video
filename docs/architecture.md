@@ -231,3 +231,14 @@ sequenceDiagram
     R->>W: start behind the front
     W->>D: readiness, then the browser test
 ```
+
+## Infrastructure code: written, not deployed
+
+*Added in PT-10a1 (ADR-0212).* `infra/tofu/` is OpenTofu code for the
+platform, written and checked, not deployed: it pins OpenTofu 1.13.11
+and the Google provider 8.12.0, has no backend, and enables ten
+Google APIs in code. CI's `infrastructure` job, the eleventh check,
+runs `infra/policy/preflight.ts` before the provider is fetched, then
+plans the root on fake inputs with no network and no credential.
+Nothing applies it before G1; later PT-10 milestones add the
+resources.

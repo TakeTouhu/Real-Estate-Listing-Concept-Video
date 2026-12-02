@@ -4785,8 +4785,8 @@ since no migration is added.
 **What changes.** A new OpenTofu root, `infra/tofu/`, pins OpenTofu
 1.13.11 and the Google provider 8.12.0 by checksum and lock-file
 hashes, enables ten Google APIs in code and has no backend. The new
-`infrastructure` job runs `infra/policy/preflight.ts` before anything
-is fetched, fetches the provider on the runner, then formats,
+`infrastructure` job runs `infra/policy/preflight.ts` before the
+provider is fetched, fetches it on the runner, then formats,
 validates and plans it on fake inputs with no network and no
 credential (`docs/api-changes-pt-10a1.md`).
 
