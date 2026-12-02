@@ -114,8 +114,12 @@ causes.
   Retry cannot, as it appears only once the completion has answered.
   It is recoverable: the next completion answers "Uploaded object was
   not found in storage", nothing is charged, and a further Retry sends
-  the file again. A refused upload has no such gap, as a `REJECTED` or
-  `QUARANTINED` photo cannot be retried.
+  the file again. If instead a slow delete lands after that second
+  completion, the photo is `READY` with its kept original gone and
+  still counted: extra storage counted, the photo still works from its
+  derivatives, and nothing leaks or is charged. Both need a second
+  retry inside the gap. A refused upload has no such gap, as a
+  `REJECTED` or `QUARANTINED` photo cannot be retried.
 - **Rolling back past PT-2d** keeps the original of each photo that
   fails processing again, uncounted, the bound Owner call 2(b) closed
   (`TODO.md`, "Name the releases production must not roll back
