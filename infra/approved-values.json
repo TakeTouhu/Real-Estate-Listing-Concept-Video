@@ -209,7 +209,7 @@
     "name": "cloudsql.enable_pgaudit",
     "kind": "value",
     "value": "on",
-    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:85"
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:89"
   },
   {
     "id": "V29c",
@@ -218,7 +218,7 @@
     "name": "pgaudit.log",
     "kind": "value",
     "value": "none",
-    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:86"
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:90"
   },
   {
     "id": "V29",
@@ -226,7 +226,7 @@
     "path": "retention_days",
     "kind": "value",
     "value": 2557,
-    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:82"
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:86"
   },
   {
     "id": "V30",
@@ -234,7 +234,7 @@
     "path": "locked",
     "kind": "value",
     "value": false,
-    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:84"
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:88"
   },
   {
     "id": "V29b",
@@ -242,7 +242,7 @@
     "path": "retention_days",
     "kind": "value",
     "value": 30,
-    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:83"
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:87"
   },
   {
     "id": "V30",
@@ -250,6 +250,6 @@
     "path": "locked",
     "kind": "value",
     "value": false,
-    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:84"
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:88"
   }
 ]

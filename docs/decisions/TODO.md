@@ -3511,6 +3511,13 @@ into on 2026-11-17.
       carry `token` in the query string, so Cloud Run's request logs
       record it; the exclusions drop those entries (ADR-0217 Decision
       6). Moving the token out of the URL is later application work.
+- [ ] **A token in a request's `Referer`** (C-14): the exclusions read
+      `httpRequest.requestUrl` alone. A request a token page's browser
+      starts before it reads the page's `strict-origin` tag may carry
+      the page's full address in `Referer` and be kept 30 days in
+      `vtv-app-logs` (inferred). G1 checks a token page's own requests
+      for it; widening the filter to `httpRequest.referer` is the
+      CTO's call (ADR-0217 Decision 6).
 - [ ] **G1 proves every logging filter** (ADR-0217, Risks): the
       record keeps each job's runs, the audit entries that start,
       change or delete either job, every secret read and every
@@ -3518,32 +3525,43 @@ into on 2026-11-17.
       bucket and leave `_Default`; no entry holding `token=` is kept;
       a sink into its own project's bucket needs no grant; and
       `cloudsql.googleapis.com` is the service whose data reads and
-      pgaudit entries are recorded. PT-10a13 puts each on G1's list.
+      pgaudit entries are recorded; and the sinks' destinations, built
+      as the bucket's id form, are taken. PT-10a13 puts each on G1's
+      list.
 - [ ] **pgaudit on the break-glass role at G1** (C-24): a person
       creates the extension and sets `pgaudit.log = 'all'` on that
-      role alone, then proves a statement and the setting change are
-      both recorded (ADR-0217 Decision 3).
+      role alone, then proves the setting change, a `SELECT`, a write
+      (`INSERT`, `UPDATE` or `DELETE`) and a DDL statement are each
+      recorded with `DATA_READ` alone. If a write is not, `DATA_WRITE`
+      goes back to the CTO; it is not turned on before that (ADR-0217
+      Decision 3).
 - [ ] **The jobs' names and the runners' view (PT-10a12).** The
       record's filter names the jobs `vtv-migrate-job` and
       `vtv-ops-job`, their accounts' ids; PT-10a12 names its jobs so,
       or changes the filter and `logging.json` in the same PR, and
       binds the runners' `roles/logging.viewAccessor` to `vtv-ops`.
-- [ ] **The ops view shows both jobs.** A view's filter cannot name
-      one job, so the runners also read the migrate job's entries;
-      limiting it to the ops job takes a bucket of its own, which P16
-      refuses today: the CTO's call (ADR-0217 Decision 7).
+- [ ] **The ops view shows both jobs: the CTO decides before
+      PT-10a12 binds the runners to it.** A view's filter cannot name
+      one job, so the runners would also read the migrate job's
+      output and the audit entries about both jobs, wider than plan
+      6.10 and C-23. Either a record accepts the wider view, or the
+      ops job's entries get a sink and a bucket of their own, which
+      needs P16's one record bucket changed (ADR-0217 Decision 7).
 - [ ] **Break-glass records also stay in `_Default`.** Secret reads
       and pgaudit entries are kept 30 days in Google's global store
       too, readable by anyone with the project's log access, and
       `_Required` keeps Admin Activity entries 400 days there, which
       no project can route out (inferred). Whether `_Default` also
       drops them is the CTO's call (ADR-0217, "Not decided here").
+- [ ] **Cloud SQL's database logs stay in `_Default`** (Q5(b)).
+      Only Cloud Run's entries are routed to the region. PostgreSQL's
+      own log (`cloudsql_database`) can hold a customer's email
+      address in a `DETAIL` line, such as on a unique-key conflict,
+      and is kept 30 days in Google's global store (inferred).
+      Whether it also moves to the region is the CTO's call against
+      the owner's Q5(b) answer (ADR-0217 Decision 5).
 - [ ] **The cost of the record and the Data Access logs** (T4): 7
       years of entries and every secret read; G1 and the owner.
-- [ ] **P16 reads a destination by reference.** It sees which bucket
-      a sink or view names, not the constant text a function wraps it
-      in; a planned destination is compared whole when known, which
-      CI's offline plan never is (ADR-0217, Risks).
 
 ## Open in RD-8 — what the work limits leave open
 

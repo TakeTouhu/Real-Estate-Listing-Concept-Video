@@ -541,11 +541,11 @@ const filterOf = (parts: unknown): string => list(parts).map(text).join(" ");
 /**
  * P16 (PT-10a7, ADR-0217): exactly the log buckets, sinks, `_Default` exclusions and log views `logging.json` lists,
  * each at its address, in the project, and neither destroyed nor replaced. A bucket has its listed id, is planned in
- * the region and unlocked, and the record bucket's deletion policy is `PREVENT`; a sink and a view reference their
- * listed bucket alone, and a sink's destination, when known, is that bucket's; each has its listed name and filter;
- * a sink or an exclusion is not disabled, and a sink has no writer of its own; and every sink, listed or not,
- * excludes exactly the request logs whose URL holds a token, by an exclusion not disabled (C-14). A filter is
- * compared, never printed.
+ * the region and unlocked, and the record bucket's deletion policy is `PREVENT`; a sink's destination and a view's
+ * bucket reference their listed bucket and no other resource, and are planned known as that bucket's; each has its
+ * listed name and filter; a sink or an exclusion is not disabled, and a sink has no writer of its own; and every
+ * sink, listed or not, excludes exactly the request logs whose URL holds a token, by an exclusion not disabled
+ * (C-14). A filter is compared, never printed.
  */
 function p16(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -588,15 +588,17 @@ function p16(plan: unknown): Refusal[] {
       }
       if (values.disabled === true) refuse(address, "disabled");
       if (type === EXCLUSION) continue;
-      // The bucket is named by reference alone: its id is known only at apply (P15 reads the network so).
+      // Built from the project, the region and the bucket's id, so the plan knows it and it is compared whole; the
+      // bucket's reference orders the apply. An unknown one, such as a function of the bucket's `id`, is refused.
       const bucket = text(listed.get("bucket"));
       const field = type === SINK ? "destination" : "bucket";
       const refs = list(object(written[field]).references).map(text);
+      const ours = (ref: string): boolean => ref === bucket || ref.startsWith(`${bucket}.`);
       const where = `projects/${project}/locations/${region}/buckets/${text(own(buckets.get(bucket)).get("id"))}`;
       const target = type === SINK ? `logging.googleapis.com/${where}` : where;
       const known = values[field];
-      if (refs.length === 0 || !refs.every((ref) => ref === bucket || ref.startsWith(`${bucket}.`)) ||
-        (typeof known === "string" && known.toLowerCase() !== target.toLowerCase())) {
+      if (!refs.some(ours) || !refs.every((ref) => ours(ref) || ref === "var.project_id" || ref === "var.region") ||
+        typeof known !== "string" || known.toLowerCase() !== target.toLowerCase()) {
         refuse(address, `${field}, not ${bucket}`);
       }
       if (type === VIEW) continue;

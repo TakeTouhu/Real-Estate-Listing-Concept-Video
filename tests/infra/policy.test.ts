@@ -92,6 +92,9 @@ const instanceOutside = ["P13 google_sql_database_instance.main: region, planned
 const LOG_BUCKETS = ["app_logs", "records"].map((name) => `google_logging_project_bucket_config.${name}`);
 const logsOutside = [...LOG_BUCKETS.map((b) => `P13 ${b}: location, planned outside the region`),
   ...LOG_BUCKETS.map((b) => `P16 ${b}: location, not planned as the region`)];
+/** With no region, no sink's destination or view's bucket is planned as its bucket's (PT-10a7 review). */
+const logsUnplaced = [...LOG_BUCKETS.map((b) => `P16 ${b.replace("bucket_config", "sink")}: destination, not ${b}`),
+  `P16 google_logging_log_view.ops: bucket, not ${LOG_BUCKETS[1] ?? ""}`];
 const noAccount = (type: string): string => `P6 ${type}.x: a Cloud Run resource without service_account`;
 const unknownSecret = "P2 google_secret_manager_secret.x: a secret container not known when planned";
 /** The instance's fields the owner's answers to PT-10 Q3 write (PT-10a6, ADR-0216 Decision 4), in the list's order. */
@@ -253,7 +256,7 @@ describe("the infrastructure policy engine", () => {
         "P13 google_artifact_registry_repository.images: location, planned outside the region",
         "P13 google_compute_subnetwork.run: region, planned outside the region",
         `P13 ${BUCKET}: location, planned outside the region`, ...replicasOutside, ...instanceOutside.slice(0, 2),
-        ...logsOutside.slice(0, 2), ...instanceOutside.slice(2), ...logsOutside.slice(2)]],
+        ...logsOutside.slice(0, 2), ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
     ["the bucket in US", (p) => {
       const declared = p.configuration.root_module.resources.find((r) => r.address === BUCKET);
       if (declared !== undefined) declared.expressions.location = { constant_value: "US" };
@@ -571,7 +574,7 @@ describe("P5, the one private bucket", () => {
       "P13 google_artifact_registry_repository.images: location, planned outside the region",
       "P13 google_compute_subnetwork.run: region, planned outside the region", ...replicasOutside,
       ...instanceOutside.slice(0, 2), ...logsOutside.slice(0, 2), ...instanceOutside.slice(2),
-      ...logsOutside.slice(2)]],
+      ...logsOutside.slice(2), ...logsUnplaced]],
     ["a bucket read as data, beside the one bucket, as P1's alone", (p) => {
       const address = "data.google_storage_bucket.x";
       p.configuration.root_module.resources.push({ address, mode: "data", type: "google_storage_bucket",
@@ -1218,6 +1221,15 @@ describe("P16, the logs", () => {
     ["the record's destination planned as another project's", set(SINK, { destination:
       "logging.googleapis.com/projects/other-project-1/locations/zz-offline1/buckets/vtv-records" }),
     [refused(SINK, `destination, not ${RECORDS}`)]],
+    ["the record's destination written as the right text, ordered after no bucket", (p) => Object.assign(written(p,
+      SINK), { destination: { constant_value: planned(p, SINK).destination } }),
+    [refused(SINK, `destination, not ${RECORDS}`)]],
+    ["the record's destination unknown, as a function of the bucket's id", (p) => {
+      Object.assign(written(p, SINK), { destination: { references: [`${RECORDS}.id`, RECORDS] } });
+      delete planned(p, SINK).destination;
+    }, [refused(SINK, `destination, not ${RECORDS}`)]],
+    ["the ops view's bucket unknown", (p) => void delete planned(p, VIEW).bucket,
+      [refused(VIEW, `bucket, not ${RECORDS}`)]],
     ["the record's filter changed", set(SINK, { filter: "resource.type = \"cloud_run_job\"" }),
       [refused(SINK, "filter, not logging.json's")]],
     ["the record's sink disabled", set(SINK, { disabled: true }), [refused(SINK, "disabled")]],
@@ -1226,6 +1238,8 @@ describe("P16, the logs", () => {
     ["a sink keeping token URLs", set(APP_SINK, { exclusions: [] }), [refused(APP_SINK, NOT_TOKEN)]],
     ["a sink's token exclusion disabled", set(APP_SINK, { exclusions: [{ name: "vtv-token-urls", filter: token,
       disabled: true }] }), [refused(APP_SINK, NOT_TOKEN)]],
+    ["a sink's one exclusion not the token URLs'", set(APP_SINK, { exclusions: [{ name: "vtv-token-urls",
+      filter: "httpRequest.requestUrl : \"tokn=\"", disabled: false }] }), [refused(APP_SINK, NOT_TOKEN)]],
     ["a sink dropping break-glass records too", set(SINK, { exclusions: [{ name: "vtv-token-urls", filter: token,
       disabled: false }, { name: "x", filter: "protoPayload.serviceName = \"secretmanager.googleapis.com\"",
       disabled: false }] }), [refused(SINK, NOT_TOKEN)]],

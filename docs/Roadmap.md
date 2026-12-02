@@ -2188,8 +2188,9 @@ a log bucket kept 7 years and unlocked, with a sink keeping the
 migrate and ops jobs' entries and the Data Access audit entries of
 Secret Manager and Cloud SQL; pgaudit on, recording nothing until G1
 sets it on the break-glass role; a view of the jobs' entries for the
-runners; ordinary app logs kept 30 days in a regional bucket and
-dropped from `_Default`; and no request log whose address holds a
+runners, wider than planned and open for the CTO; Cloud Run's logs
+kept 30 days in a regional bucket and dropped from `_Default`, Cloud
+SQL's own logs still there; and no request log whose address holds a
 token kept anywhere. P16 refuses anything else, P6 any other audit
 config, and P7 now reads a database flag by its name. The owner's Q4
 and Q5(b) values are on the list. Measured locally, offline. Still 11

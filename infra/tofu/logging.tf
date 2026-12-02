@@ -18,8 +18,11 @@ resource "google_logging_project_bucket_config" "records" {
 }
 
 resource "google_logging_project_sink" "records" {
-  name        = "vtv-records"
-  destination = format("logging.googleapis.com/%s", google_logging_project_bucket_config.records.id)
+  name = "vtv-records"
+  destination = join("/", [
+    "logging.googleapis.com/projects", var.project_id, "locations", var.region,
+    "buckets", google_logging_project_bucket_config.records.bucket_id,
+  ])
   filter = join(" ", [
     "(resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"vtv-migrate-job\" OR \"vtv-ops-job\"))",
     "OR (log_id(\"cloudaudit.googleapis.com/data_access\") AND",
@@ -45,17 +48,22 @@ resource "google_project_iam_audit_config" "data_read" {
 }
 
 # What the ops job's runners may read (6.10): a view's filter names only a
-# source, a resource type and a log, so the view shows the jobs' entries and
-# none of the break-glass records. The runners' binding is PT-10a12's.
+# source, a resource type and a log, so the view shows both jobs' entries and
+# none of the break-glass records, wider than planned: the CTO's call before
+# PT-10a12 binds the runners (ADR-0217 Decision 7).
 resource "google_logging_log_view" "ops" {
-  name   = "vtv-ops"
-  bucket = google_logging_project_bucket_config.records.id
+  name = "vtv-ops"
+  bucket = join("/", [
+    "projects", var.project_id, "locations", var.region,
+    "buckets", google_logging_project_bucket_config.records.bucket_id,
+  ])
   filter = "resource.type = \"cloud_run_job\""
 }
 
-# Ordinary app logs, which hold email and client addresses, kept 30 days in
+# Cloud Run's logs, which hold email and client addresses, kept 30 days in
 # the region (Q5(b)), not in Google's global _Default bucket: the same filter
-# routes them here and excludes them from _Default.
+# routes them here and excludes them from _Default. Cloud SQL's own logs are
+# not routed (ADR-0217 Decision 5).
 resource "google_logging_project_bucket_config" "app_logs" {
   project        = var.project_id
   location       = var.region
@@ -65,9 +73,12 @@ resource "google_logging_project_bucket_config" "app_logs" {
 }
 
 resource "google_logging_project_sink" "app_logs" {
-  name        = "vtv-app-logs"
-  destination = format("logging.googleapis.com/%s", google_logging_project_bucket_config.app_logs.id)
-  filter      = "resource.type = \"cloud_run_revision\" OR resource.type = \"cloud_run_job\""
+  name = "vtv-app-logs"
+  destination = join("/", [
+    "logging.googleapis.com/projects", var.project_id, "locations", var.region,
+    "buckets", google_logging_project_bucket_config.app_logs.bucket_id,
+  ])
+  filter = "resource.type = \"cloud_run_revision\" OR resource.type = \"cloud_run_job\""
 
   exclusions {
     name   = "vtv-token-urls"
@@ -80,7 +91,7 @@ resource "google_logging_project_exclusion" "app_logs" {
   filter = "resource.type = \"cloud_run_revision\" OR resource.type = \"cloud_run_job\""
 }
 
-# No request log whose address holds a signed token is kept (C-14).
+# No request log whose own address holds a signed token is kept (C-14).
 resource "google_logging_project_exclusion" "token_urls" {
   name   = "vtv-token-urls"
   filter = "httpRequest.requestUrl : \"token=\""

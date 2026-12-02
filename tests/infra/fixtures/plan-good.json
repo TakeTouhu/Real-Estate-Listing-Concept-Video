@@ -738,10 +738,11 @@
       "change": {
         "actions": ["create"],
         "after": {
-          "description": null, "filter": "resource.type = \"cloud_run_job\"", "name": "vtv-ops", "timeouts": null
+          "bucket": "projects/offline-google-ci/locations/zz-offline1/buckets/vtv-records", "description": null,
+          "filter": "resource.type = \"cloud_run_job\"", "name": "vtv-ops", "timeouts": null
         },
         "after_unknown": {
-          "bucket": true, "create_time": true, "deletion_policy": true, "id": true, "location": true, "parent": true,
+          "create_time": true, "deletion_policy": true, "id": true, "location": true, "parent": true,
           "update_time": true
         }
       }
@@ -812,7 +813,9 @@
       "change": {
         "actions": ["create"],
         "after": {
-          "custom_writer_identity": null, "deletion_policy": "DELETE", "description": null, "disabled": null,
+          "custom_writer_identity": null, "deletion_policy": "DELETE", "description": null,
+          "destination": "logging.googleapis.com/projects/offline-google-ci/locations/zz-offline1/buckets/vtv-app-logs",
+          "disabled": null,
           "exclusions": [
             {
               "description": null, "disabled": false, "filter": "httpRequest.requestUrl : \"token=\"",
@@ -823,8 +826,7 @@
           "name": "vtv-app-logs", "unique_writer_identity": true
         },
         "after_unknown": {
-          "bigquery_options": true, "destination": true, "exclusions": [{}], "id": true, "project": true,
-          "writer_identity": true
+          "bigquery_options": true, "exclusions": [{}], "id": true, "project": true, "writer_identity": true
         }
       }
     },
@@ -834,7 +836,9 @@
       "change": {
         "actions": ["create"],
         "after": {
-          "custom_writer_identity": null, "deletion_policy": "DELETE", "description": null, "disabled": null,
+          "custom_writer_identity": null, "deletion_policy": "DELETE", "description": null,
+          "destination": "logging.googleapis.com/projects/offline-google-ci/locations/zz-offline1/buckets/vtv-records",
+          "disabled": null,
           "exclusions": [
             {
               "description": null, "disabled": false, "filter": "httpRequest.requestUrl : \"token=\"",
@@ -845,8 +849,7 @@
           "name": "vtv-records", "unique_writer_identity": true
         },
         "after_unknown": {
-          "bigquery_options": true, "destination": true, "exclusions": [{}], "id": true, "project": true,
-          "writer_identity": true
+          "bigquery_options": true, "exclusions": [{}], "id": true, "project": true, "writer_identity": true
         }
       }
     },
@@ -1127,7 +1130,9 @@
           "expressions": {
             "bucket": {
               "references": [
-                "google_logging_project_bucket_config.records.id",
+                "var.project_id",
+                "var.region",
+                "google_logging_project_bucket_config.records.bucket_id",
                 "google_logging_project_bucket_config.records"
               ]
             },
@@ -1174,7 +1179,9 @@
           "expressions": {
             "destination": {
               "references": [
-                "google_logging_project_bucket_config.app_logs.id",
+                "var.project_id",
+                "var.region",
+                "google_logging_project_bucket_config.app_logs.bucket_id",
                 "google_logging_project_bucket_config.app_logs"
               ]
             },
@@ -1194,7 +1201,9 @@
           "expressions": {
             "destination": {
               "references": [
-                "google_logging_project_bucket_config.records.id",
+                "var.project_id",
+                "var.region",
+                "google_logging_project_bucket_config.records.bucket_id",
                 "google_logging_project_bucket_config.records"
               ]
             },

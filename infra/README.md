@@ -154,10 +154,11 @@ destroyed by an apply, and the sink that keeps in it the migrate and
 ops jobs' entries and the Data Access audit entries of Secret Manager
 and Cloud SQL, which the two audit configs turn on: every read of a
 secret's value, and every statement pgaudit records once G1 sets it
-on the break-glass role. The view `vtv-ops` shows the runners the
-jobs' entries, never a break-glass record. Ordinary app logs go to
-`vtv-app-logs`, in the region, 30 days, and are dropped from
-`_Default`; no sink and not `_Default` keeps a request log whose
+on the break-glass role. The view `vtv-ops` shows the runners both
+jobs' entries, never a break-glass record; that width is open for the
+CTO before PT-10a12. Cloud Run's logs go to `vtv-app-logs`, in the
+region, 30 days, and are dropped from `_Default`; Cloud SQL's own
+logs stay there. No sink and not `_Default` keeps a request log whose
 address holds `token=`. The values are the owner's answers to PT-10
 Q4 and Q5(b), listed in `approved-values.json`; every filter is
 inferred and proved at G1. `policy/logging.json` holds each bucket,
