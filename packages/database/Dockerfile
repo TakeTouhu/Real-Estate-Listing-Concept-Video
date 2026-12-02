@@ -34,6 +34,14 @@ RUN e=/out/node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/engines; \
  || { echo "refusing to build: no debian-openssl-3.0.x engines alone (build linux/amd64)" >&2; exit 1; }
 
 FROM node:22-trixie-slim@sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6 AS runtime
+# No npm, npx or corepack at run time (ADR-0213): nothing here runs them, and
+# the base image's own npm carried GHSA-ghv9-86vm-4v8m. As root, first; the
+# build fails if any of them is still reachable.
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+ && for c in npm npx corepack; do \
+      if command -v "$c"; then echo "refusing to build: $c is still reachable" >&2; exit 1; fi; \
+    done \
+ && test ! -e /usr/local/lib/node_modules
 # For a verified TLS connection to the database, if one is chosen.
 RUN apt-get -o Acquire::Retries=3 update \
  && apt-get -o Acquire::Retries=3 install --yes --no-install-recommends \

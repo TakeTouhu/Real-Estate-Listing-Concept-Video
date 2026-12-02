@@ -3271,6 +3271,36 @@ into on 2026-11-17.
       production image and job and the export's destination is decided
       (ADR-0207, Q7; ADR-0210 Decision 5).
 
+## Open in PT-10a1 — what the infrastructure check and npm removal leave open
+
+- [x] **The `infrastructure` job's time limits: the owner's PT-10 Q1
+      (T14).** The job at most 20 minutes, its steps 3 to 5 each
+      (ADR-0212 Decision 7). *Answered by the owner on 2026-12-02 at
+      08:48Z: all PT-10 questions as recommended. The owner approved
+      the 20-minute job limit with step limits inside it; the step
+      values are the CTO's.*
+- [ ] **Confirm that the registry serves the locked build.** The build
+      environment could not reach `registry.opentofu.org`; the lock
+      file holds the hashes of OpenTofu's signed build, read from its
+      release, and the registry's metadata names the same 15 hashes
+      (ADR-0212 Decision 1, Risks). The first CI run of `init
+      -lockfile=readonly` proves the bytes, or fails closed.
+- [ ] **How often OpenTofu and the provider are re-pinned.** Not
+      decided (ADR-0212); PT-10 Q8 names ClamAV's and the Node.js
+      base's cadence only.
+- [ ] **G1 gives the state backend from outside the repository**
+      (ADR-0212 Decision 3), in a copy of the root, with the bucket of
+      PT-10 Q13 by `-backend-config`; and compares the project's
+      enabled services against `apis.json` (the CTO's call C-22),
+      which until it exists the output `enabled_services` lists
+      (ADR-0212 Decision 6).
+- [ ] **Check the npm removal again after the next base digest
+      refresh.** The runtime images remove the base image's npm, npx
+      and corepack (ADR-0213) because GHSA-ghv9-86vm-4v8m had no fixed
+      base on 2026-12-02. With a new digest, read the build's own
+      check, the image jobs and the scans again for this finding. Who
+      may accept a critical finding stays open ("Open in PT-6b").
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

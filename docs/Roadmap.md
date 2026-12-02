@@ -2111,6 +2111,21 @@ original is kept. Neither counts. Such a photo is not completed again:
 the answer's `sendAgain` sends the panel's Retry through a new link
 with the kept file. Run locally on PostgreSQL 16: the database suite.
 Still 10 checks.*
+*Amended in PT-10a1 — pinned OpenTofu and Google provider, offline
+infrastructure check and preflight (ADR-0212; no migration, no
+application code; `docs/api-changes-pt-10a1.md`). `infra/tofu/` pins
+OpenTofu 1.13.11 and `registry.opentofu.org/hashicorp/google` 8.12.0
+by checksum and lock-file hashes, has no backend, enables ten Google
+APIs in code and plans on fake inputs. `infra/policy/preflight.ts`
+refuses a second provider, a module, a backend, an override file or
+OpenTofu code outside `infra/tofu/` before the provider is fetched. The
+new `infrastructure` job plans with no network and no credential;
+its 20-minute limit is the owner's answer to PT-10 Q1. Measured locally:
+the root and a throwaway probe of every resource type PT-10 plans,
+32 types, plan with no network (C-4). Nothing is applied before G1.
+The four runtime images no longer carry npm, npx or corepack, whose
+base copy of `cross-spawn` turned the scans red (GHSA-ghv9-86vm-4v8m,
+ADR-0213). Now 11 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

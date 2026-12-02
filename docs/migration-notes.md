@@ -4774,3 +4774,28 @@ raw insert that breaks it.
 never reads. Removing it would lose the only record of an Enterprise
 plan's agreed amount, so it is fixed forward instead (ADR-0193): a
 later migration, never an edit of this one.
+
+## PT-10a1 — Pinned OpenTofu, its provider and the offline check
+
+**Not applicable: no migration** (ADR-0212); no application, database
+code, setting or route changes, nothing applied, deployed or pushed;
+**now 11 checks**. No "Safe with the previous build" line is due,
+since no migration is added.
+
+**What changes.** A new OpenTofu root, `infra/tofu/`, pins OpenTofu
+1.13.11 and the Google provider 8.12.0 by checksum and lock-file
+hashes, enables ten Google APIs in code and has no backend. The new
+`infrastructure` job runs `infra/policy/preflight.ts` before the
+provider is fetched, fetches it on the runner, then formats,
+validates and plans it on fake inputs with no network and no
+credential (`docs/api-changes-pt-10a1.md`).
+
+**What changes at deploy.** Nothing: nothing applies the code until
+G1, under the owner's authorization A2.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: `infra/tofu/`, `infra/policy/` and `tests/infra/` go, the
+job leaves `ci.yml`, `container-images.test.ts`, `.gitignore` and
+`tsconfig.json` return to their text before PT-10a1, and ADR-0212,
+`api-changes-pt-10a1.md` and the PT-10a1 lines of this file, the
+Roadmap, `infra/README.md`, the part 2 gap analysis and `TODO.md` go.

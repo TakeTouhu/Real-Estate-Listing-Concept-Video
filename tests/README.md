@@ -200,6 +200,19 @@ env file in the job's folder from `productionRun().folder`, no other
 Docker flag in any file the spec reaches, no `DATABASE_URL` in the
 spec's own files, none of them naming the e2e specs' `pnpm` path
 (`provisionPremiumPlan`), and three runs.*
+*Amended in PT-10a1 (ADR-0212): a third kind, `TOOL_JOBS`, holds the
+`infrastructure` job, which runs pinned tools and builds no image: its
+keys, `contents: read`, env and every step's name, time limit and
+whole `run:` text word for word; every `docker run` is the pinned
+Node.js image, offline, confined and the runner's user, given only
+the temp folder and the dummy token; only the listed OpenTofu
+subcommands run, `init` on one line, and nothing aims a plan or
+reaches a backend, an input or a cloud identity. The no-`docker`-
+elsewhere rule now names the tool jobs too. A new suite,
+`tests/infra/preflight.test.ts`, runs the infrastructure preflight on
+the repository and on copies of `infra/tofu/` with one change each,
+and checks that Git tracks and ignores no state, plan or input file
+but the fixture.*
 
 ## Unit tests
 
