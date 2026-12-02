@@ -2158,6 +2158,16 @@ The owner's answers to PT-10 Q2 are on the list: soft delete 7 days,
 no versioning, no lifecycle rule, no retention, no registry cleanup.
 The preflight refuses a `dynamic` block, which the plan does not
 show. Measured locally, offline. Still 11 checks.*
+*Amended in PT-10a5 — the secret containers, the accounts and the
+bucket role (ADR-0215, "Built in PT-10a5"; no migration, no
+application code; `docs/api-changes-pt-10a5.md`). `infra/tofu/` plans
+nine secret containers with no value, three accounts with no key and
+no project role, a custom role giving the web account the bucket's
+objects alone, each account's secrets, and the default accounts
+deprivileged. P2 refuses a secret value, key or leak; P6 refuses any
+account, role or binding not listed. The owner's V28 is on the list:
+no expiry, no delayed destroy. Measured locally, offline. Still 11
+checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

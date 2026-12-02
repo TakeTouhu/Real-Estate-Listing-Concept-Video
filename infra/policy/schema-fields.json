@@ -152,6 +152,28 @@
     "timeouts.delete",
     "timeouts.update"
   ],
+  "google_project_default_service_accounts": [
+    "action",
+    "id",
+    "project",
+    "restore_policy",
+    "service_accounts",
+    "timeouts.create",
+    "timeouts.delete",
+    "timeouts.read"
+  ],
+  "google_project_iam_custom_role": [
+    "deleted",
+    "deletion_policy",
+    "description",
+    "id",
+    "name",
+    "permissions",
+    "project",
+    "role_id",
+    "stage",
+    "title"
+  ],
   "google_project_service": [
     "deletion_policy",
     "disable_dependent_services",
@@ -163,6 +185,61 @@
     "timeouts.delete",
     "timeouts.read",
     "timeouts.update"
+  ],
+  "google_secret_manager_secret": [
+    "annotations",
+    "create_time",
+    "deletion_policy",
+    "deletion_protection",
+    "effective_annotations",
+    "effective_labels",
+    "expire_time",
+    "id",
+    "labels",
+    "name",
+    "project",
+    "replication.auto.customer_managed_encryption.kms_key_name",
+    "replication.user_managed.replicas.customer_managed_encryption.kms_key_name",
+    "replication.user_managed.replicas.location",
+    "rotation.next_rotation_time",
+    "rotation.rotation_period",
+    "secret_id",
+    "secret_type",
+    "tags",
+    "terraform_labels",
+    "timeouts.create",
+    "timeouts.delete",
+    "timeouts.update",
+    "topics.name",
+    "ttl",
+    "version_aliases",
+    "version_destroy_ttl"
+  ],
+  "google_secret_manager_secret_iam_member": [
+    "condition.description",
+    "condition.expression",
+    "condition.title",
+    "etag",
+    "id",
+    "member",
+    "project",
+    "role",
+    "secret_id"
+  ],
+  "google_service_account": [
+    "account_id",
+    "create_ignore_already_exists",
+    "deletion_policy",
+    "description",
+    "disabled",
+    "display_name",
+    "email",
+    "id",
+    "member",
+    "name",
+    "project",
+    "timeouts.create",
+    "unique_id"
   ],
   "google_service_networking_connection": [
     "deletion_policy",
@@ -250,5 +327,16 @@
     "versioning.enabled",
     "website.main_page_suffix",
     "website.not_found_page"
+  ],
+  "google_storage_bucket_iam_member": [
+    "bucket",
+    "condition.description",
+    "condition.expression",
+    "condition.title",
+    "etag",
+    "id",
+    "member",
+    "role",
+    "timeouts.create"
   ]
 }

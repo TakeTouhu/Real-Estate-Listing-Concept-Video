@@ -1979,6 +1979,11 @@ into on 2026-11-17.
       delete 7 days (V23) and versioning off (V24); a deleted object
       stays restorable, and billed, for 7 days. The least-privilege
       check stays open.*
+      *Amended in PT-10a5 (ADR-0215 Decision 11): the web account's
+      custom role holds exactly `get`, `list`, `create` and `delete` on
+      objects, on the bucket alone, and P6 refuses any
+      `storage.buckets.*`, `setIamPolicy` or `iam.serviceAccounts.*`
+      permission. What Google answers under it stays to be checked.*
 - [ ] **Decide how long a put, a delete and a whole object's read may
       take.** The adapter gives them no limit (ADR-0156 Decision 3): a put
       or a delete given up leaves its caller not knowing whether it
@@ -2069,6 +2074,10 @@ into on 2026-11-17.
       `metadata.google.internal` up through search domains first. Google
       advises a user-managed service account over the default one. To be
       checked under the product owner's approval of that deployment.
+      *Amended in PT-10a5 (ADR-0215 Decisions 11 and 12): the web
+      service's own account, `vtv-web-run`, exists, and the default
+      accounts lose Editor; the service runs as it from PT-10a10. The
+      token checks stay open.*
 - [ ] **Decide whether Google's regional or Private Service Connect endpoints
       may be sent a token.** Only `https://storage.googleapis.com` is
       (ADR-0158 Decision 2): another of Google's endpoints is sent none, and
@@ -3371,6 +3380,9 @@ into on 2026-11-17.
       *Amended in PT-10a4: its six types were read; the bucket's
       `autoclass` leaves and `default_event_based_hold` are listed
       as time fields, and `rpo` is not one (ADR-0215 Decision 6).*
+      *Amended in PT-10a5: its six types were read; a binding's
+      `condition` could hold a time and is refused by P6 instead of
+      classified (ADR-0215 Decision 15).*
 
 ## Open in PT-10a4 — what the network, bucket and registry leave open
 
@@ -3385,6 +3397,10 @@ into on 2026-11-17.
       `allAuthenticatedUsers` in any written or planned string fails;
       a member known only after apply is not seen. The bindings come
       with the accounts (PT-10a5).
+      *Amended in PT-10a5 (ADR-0215 Decision 14): the bindings came. P5
+      reads their members too, and P6 refuses on every binding any
+      member but a listed account of the project, and a member not
+      known when planned.*
 - [ ] **Nothing waits for its API on the first apply.** No resource
       references `google_project_service.this`, so on a new project
       G1's first apply could create the network, the bucket or the
@@ -3392,6 +3408,33 @@ into on 2026-11-17.
       registry API is enabled. G1 orders them after the APIs, by
       PT-10a13's bootstrap order (F13) or a `depends_on`; nothing is
       applied before G1 (ADR-0215, "Not decided here").
+      *Amended in PT-10a5: the secrets, accounts, role and bindings are
+      in the same case and stay with PT-10a13's order; only the default
+      accounts' deprivileging `depends_on` the APIs, since run first it
+      would miss the Compute Engine account (ADR-0215 Decision 12).*
+
+## Open in PT-10a5 — what the secrets and accounts leave open
+
+- [ ] **Whether an apply may destroy a secret container.** Its
+      `deletion_policy` is left at Google's `DELETE`, so a destroy
+      takes its versions at once (V28: no delayed destroy), and losing
+      `mfa-secret-key` locks every MFA user out (ADR-0065). A guard
+      like the bucket's `PREVENT` needs its own decision (ADR-0215,
+      "Not decided here").
+- [ ] **Grants made outside the code are not seen offline.** P6 reads
+      the code's bindings: a binding added by hand, or an Editor grant
+      made after the deprivileging, passes. G1 reads the project's,
+      the bucket's and each secret's IAM policy against `iam.json`
+      (PT-10a13's G1 list).
+- [ ] **What Cloud Run needs, proved at G1**: that its service agent
+      pulls images from the project's registry with no grant to a
+      workload account, and whether a private-IP Cloud SQL connection
+      needs `roles/cloudsql.client`. Either found needed is a reviewed
+      change to `iam.json` (ADR-0215 Decision 11).
+- [ ] **The default accounts after the first apply.** G1 checks that
+      the default Compute Engine account holds no Editor; ordering the
+      deprivileging after the APIs is inferred to be enough (ADR-0215
+      Decision 12). Organization policies are Q13's.
 
 ## Open in RD-8 — what the work limits leave open
 

@@ -195,6 +195,446 @@
           "updated": true, "url": true, "versioning": [{}], "website": true
         }
       }
+    },
+    {
+      "address": "google_project_default_service_accounts.this", "mode": "managed",
+      "type": "google_project_default_service_accounts", "name": "this",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {"action": "DEPRIVILEGE", "project": "offline-google-ci", "restore_policy": "NONE", "timeouts": null},
+        "after_unknown": {"id": true, "service_accounts": true}
+      }
+    },
+    {
+      "address": "google_project_iam_custom_role.web_objects", "mode": "managed",
+      "type": "google_project_iam_custom_role", "name": "web_objects",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "deletion_policy": "DELETE", "description": null,
+          "permissions": [
+            "storage.objects.create",
+            "storage.objects.delete",
+            "storage.objects.get",
+            "storage.objects.list"
+          ],
+          "project": "offline-google-ci", "role_id": "vtvWebObjects", "stage": "GA",
+          "title": "Web service content objects"
+        },
+        "after_unknown": {"deleted": true, "id": true, "name": true, "permissions": [false, false, false, false]}
+      }
+    },
+    {
+      "address": "google_secret_manager_secret.this[\"database-url-migrate\"]", "mode": "managed",
+      "type": "google_secret_manager_secret", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "annotations": null, "deletion_policy": "DELETE", "deletion_protection": false,
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "labels": null, "project": "offline-google-ci",
+          "replication": [
+            {
+              "auto": [],
+              "user_managed": [{"replicas": [{"customer_managed_encryption": [], "location": "zz-offline1"}]}]
+            }
+          ],
+          "rotation": [], "secret_id": "database-url-migrate", "secret_type": null, "tags": null,
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null, "topics": [], "ttl": null,
+          "version_aliases": null, "version_destroy_ttl": null
+        },
+        "after_unknown": {
+          "create_time": true, "effective_annotations": true, "effective_labels": {}, "expire_time": true, "id": true,
+          "name": true,
+          "replication": [{"auto": [], "user_managed": [{"replicas": [{"customer_managed_encryption": []}]}]}],
+          "rotation": [], "terraform_labels": {}, "topics": []
+        }
+      }
+    },
+    {
+      "address": "google_secret_manager_secret.this[\"database-url-ops\"]", "mode": "managed",
+      "type": "google_secret_manager_secret", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "annotations": null, "deletion_policy": "DELETE", "deletion_protection": false,
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "labels": null, "project": "offline-google-ci",
+          "replication": [
+            {
+              "auto": [],
+              "user_managed": [{"replicas": [{"customer_managed_encryption": [], "location": "zz-offline1"}]}]
+            }
+          ],
+          "rotation": [], "secret_id": "database-url-ops", "secret_type": null, "tags": null,
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null, "topics": [], "ttl": null,
+          "version_aliases": null, "version_destroy_ttl": null
+        },
+        "after_unknown": {
+          "create_time": true, "effective_annotations": true, "effective_labels": {}, "expire_time": true, "id": true,
+          "name": true,
+          "replication": [{"auto": [], "user_managed": [{"replicas": [{"customer_managed_encryption": []}]}]}],
+          "rotation": [], "terraform_labels": {}, "topics": []
+        }
+      }
+    },
+    {
+      "address": "google_secret_manager_secret.this[\"database-url-web\"]", "mode": "managed",
+      "type": "google_secret_manager_secret", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "annotations": null, "deletion_policy": "DELETE", "deletion_protection": false,
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "labels": null, "project": "offline-google-ci",
+          "replication": [
+            {
+              "auto": [],
+              "user_managed": [{"replicas": [{"customer_managed_encryption": [], "location": "zz-offline1"}]}]
+            }
+          ],
+          "rotation": [], "secret_id": "database-url-web", "secret_type": null, "tags": null,
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null, "topics": [], "ttl": null,
+          "version_aliases": null, "version_destroy_ttl": null
+        },
+        "after_unknown": {
+          "create_time": true, "effective_annotations": true, "effective_labels": {}, "expire_time": true, "id": true,
+          "name": true,
+          "replication": [{"auto": [], "user_managed": [{"replicas": [{"customer_managed_encryption": []}]}]}],
+          "rotation": [], "terraform_labels": {}, "topics": []
+        }
+      }
+    },
+    {
+      "address": "google_secret_manager_secret.this[\"healthcheck-api-token\"]", "mode": "managed",
+      "type": "google_secret_manager_secret", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "annotations": null, "deletion_policy": "DELETE", "deletion_protection": false,
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "labels": null, "project": "offline-google-ci",
+          "replication": [
+            {
+              "auto": [],
+              "user_managed": [{"replicas": [{"customer_managed_encryption": [], "location": "zz-offline1"}]}]
+            }
+          ],
+          "rotation": [], "secret_id": "healthcheck-api-token", "secret_type": null, "tags": null,
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null, "topics": [], "ttl": null,
+          "version_aliases": null, "version_destroy_ttl": null
+        },
+        "after_unknown": {
+          "create_time": true, "effective_annotations": true, "effective_labels": {}, "expire_time": true, "id": true,
+          "name": true,
+          "replication": [{"auto": [], "user_managed": [{"replicas": [{"customer_managed_encryption": []}]}]}],
+          "rotation": [], "terraform_labels": {}, "topics": []
+        }
+      }
+    },
+    {
+      "address": "google_secret_manager_secret.this[\"mfa-secret-key\"]", "mode": "managed",
+      "type": "google_secret_manager_secret", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "annotations": null, "deletion_policy": "DELETE", "deletion_protection": false,
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "labels": null, "project": "offline-google-ci",
+          "replication": [
+            {
+              "auto": [],
+              "user_managed": [{"replicas": [{"customer_managed_encryption": [], "location": "zz-offline1"}]}]
+            }
+          ],
+          "rotation": [], "secret_id": "mfa-secret-key", "secret_type": null, "tags": null,
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null, "topics": [], "ttl": null,
+          "version_aliases": null, "version_destroy_ttl": null
+        },
+        "after_unknown": {
+          "create_time": true, "effective_annotations": true, "effective_labels": {}, "expire_time": true, "id": true,
+          "name": true,
+          "replication": [{"auto": [], "user_managed": [{"replicas": [{"customer_managed_encryption": []}]}]}],
+          "rotation": [], "terraform_labels": {}, "topics": []
+        }
+      }
+    },
+    {
+      "address": "google_secret_manager_secret.this[\"session-secret\"]", "mode": "managed",
+      "type": "google_secret_manager_secret", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "annotations": null, "deletion_policy": "DELETE", "deletion_protection": false,
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "labels": null, "project": "offline-google-ci",
+          "replication": [
+            {
+              "auto": [],
+              "user_managed": [{"replicas": [{"customer_managed_encryption": [], "location": "zz-offline1"}]}]
+            }
+          ],
+          "rotation": [], "secret_id": "session-secret", "secret_type": null, "tags": null,
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null, "topics": [], "ttl": null,
+          "version_aliases": null, "version_destroy_ttl": null
+        },
+        "after_unknown": {
+          "create_time": true, "effective_annotations": true, "effective_labels": {}, "expire_time": true, "id": true,
+          "name": true,
+          "replication": [{"auto": [], "user_managed": [{"replicas": [{"customer_managed_encryption": []}]}]}],
+          "rotation": [], "terraform_labels": {}, "topics": []
+        }
+      }
+    },
+    {
+      "address": "google_secret_manager_secret.this[\"smtp-password\"]", "mode": "managed",
+      "type": "google_secret_manager_secret", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "annotations": null, "deletion_policy": "DELETE", "deletion_protection": false,
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "labels": null, "project": "offline-google-ci",
+          "replication": [
+            {
+              "auto": [],
+              "user_managed": [{"replicas": [{"customer_managed_encryption": [], "location": "zz-offline1"}]}]
+            }
+          ],
+          "rotation": [], "secret_id": "smtp-password", "secret_type": null, "tags": null,
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null, "topics": [], "ttl": null,
+          "version_aliases": null, "version_destroy_ttl": null
+        },
+        "after_unknown": {
+          "create_time": true, "effective_annotations": true, "effective_labels": {}, "expire_time": true, "id": true,
+          "name": true,
+          "replication": [{"auto": [], "user_managed": [{"replicas": [{"customer_managed_encryption": []}]}]}],
+          "rotation": [], "terraform_labels": {}, "topics": []
+        }
+      }
+    },
+    {
+      "address": "google_secret_manager_secret.this[\"smtp-user\"]", "mode": "managed",
+      "type": "google_secret_manager_secret", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "annotations": null, "deletion_policy": "DELETE", "deletion_protection": false,
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "labels": null, "project": "offline-google-ci",
+          "replication": [
+            {
+              "auto": [],
+              "user_managed": [{"replicas": [{"customer_managed_encryption": [], "location": "zz-offline1"}]}]
+            }
+          ],
+          "rotation": [], "secret_id": "smtp-user", "secret_type": null, "tags": null,
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null, "topics": [], "ttl": null,
+          "version_aliases": null, "version_destroy_ttl": null
+        },
+        "after_unknown": {
+          "create_time": true, "effective_annotations": true, "effective_labels": {}, "expire_time": true, "id": true,
+          "name": true,
+          "replication": [{"auto": [], "user_managed": [{"replicas": [{"customer_managed_encryption": []}]}]}],
+          "rotation": [], "terraform_labels": {}, "topics": []
+        }
+      }
+    },
+    {
+      "address": "google_secret_manager_secret.this[\"storage-signing-secret\"]", "mode": "managed",
+      "type": "google_secret_manager_secret", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "annotations": null, "deletion_policy": "DELETE", "deletion_protection": false,
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "labels": null, "project": "offline-google-ci",
+          "replication": [
+            {
+              "auto": [],
+              "user_managed": [{"replicas": [{"customer_managed_encryption": [], "location": "zz-offline1"}]}]
+            }
+          ],
+          "rotation": [], "secret_id": "storage-signing-secret", "secret_type": null, "tags": null,
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null, "topics": [], "ttl": null,
+          "version_aliases": null, "version_destroy_ttl": null
+        },
+        "after_unknown": {
+          "create_time": true, "effective_annotations": true, "effective_labels": {}, "expire_time": true, "id": true,
+          "name": true,
+          "replication": [{"auto": [], "user_managed": [{"replicas": [{"customer_managed_encryption": []}]}]}],
+          "rotation": [], "terraform_labels": {}, "topics": []
+        }
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.migrate", "mode": "managed",
+      "type": "google_secret_manager_secret_iam_member", "name": "migrate",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "condition": [], "member": "serviceAccount:vtv-migrate-job@offline-google-ci.iam.gserviceaccount.com",
+          "role": "roles/secretmanager.secretAccessor", "secret_id": "database-url-migrate"
+        },
+        "after_unknown": {"condition": [], "etag": true, "id": true, "project": true}
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.ops", "mode": "managed",
+      "type": "google_secret_manager_secret_iam_member", "name": "ops",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "condition": [], "member": "serviceAccount:vtv-ops-job@offline-google-ci.iam.gserviceaccount.com",
+          "role": "roles/secretmanager.secretAccessor", "secret_id": "database-url-ops"
+        },
+        "after_unknown": {"condition": [], "etag": true, "id": true, "project": true}
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.web[\"database-url-web\"]", "mode": "managed",
+      "type": "google_secret_manager_secret_iam_member", "name": "web",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "condition": [], "member": "serviceAccount:vtv-web-run@offline-google-ci.iam.gserviceaccount.com",
+          "role": "roles/secretmanager.secretAccessor", "secret_id": "database-url-web"
+        },
+        "after_unknown": {"condition": [], "etag": true, "id": true, "project": true}
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.web[\"healthcheck-api-token\"]", "mode": "managed",
+      "type": "google_secret_manager_secret_iam_member", "name": "web",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "condition": [], "member": "serviceAccount:vtv-web-run@offline-google-ci.iam.gserviceaccount.com",
+          "role": "roles/secretmanager.secretAccessor", "secret_id": "healthcheck-api-token"
+        },
+        "after_unknown": {"condition": [], "etag": true, "id": true, "project": true}
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.web[\"mfa-secret-key\"]", "mode": "managed",
+      "type": "google_secret_manager_secret_iam_member", "name": "web",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "condition": [], "member": "serviceAccount:vtv-web-run@offline-google-ci.iam.gserviceaccount.com",
+          "role": "roles/secretmanager.secretAccessor", "secret_id": "mfa-secret-key"
+        },
+        "after_unknown": {"condition": [], "etag": true, "id": true, "project": true}
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.web[\"session-secret\"]", "mode": "managed",
+      "type": "google_secret_manager_secret_iam_member", "name": "web",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "condition": [], "member": "serviceAccount:vtv-web-run@offline-google-ci.iam.gserviceaccount.com",
+          "role": "roles/secretmanager.secretAccessor", "secret_id": "session-secret"
+        },
+        "after_unknown": {"condition": [], "etag": true, "id": true, "project": true}
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.web[\"smtp-password\"]", "mode": "managed",
+      "type": "google_secret_manager_secret_iam_member", "name": "web",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "condition": [], "member": "serviceAccount:vtv-web-run@offline-google-ci.iam.gserviceaccount.com",
+          "role": "roles/secretmanager.secretAccessor", "secret_id": "smtp-password"
+        },
+        "after_unknown": {"condition": [], "etag": true, "id": true, "project": true}
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.web[\"smtp-user\"]", "mode": "managed",
+      "type": "google_secret_manager_secret_iam_member", "name": "web",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "condition": [], "member": "serviceAccount:vtv-web-run@offline-google-ci.iam.gserviceaccount.com",
+          "role": "roles/secretmanager.secretAccessor", "secret_id": "smtp-user"
+        },
+        "after_unknown": {"condition": [], "etag": true, "id": true, "project": true}
+      }
+    },
+    {
+      "address": "google_secret_manager_secret_iam_member.web[\"storage-signing-secret\"]", "mode": "managed",
+      "type": "google_secret_manager_secret_iam_member", "name": "web",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "condition": [], "member": "serviceAccount:vtv-web-run@offline-google-ci.iam.gserviceaccount.com",
+          "role": "roles/secretmanager.secretAccessor", "secret_id": "storage-signing-secret"
+        },
+        "after_unknown": {"condition": [], "etag": true, "id": true, "project": true}
+      }
+    },
+    {
+      "address": "google_service_account.migrate", "mode": "managed", "type": "google_service_account",
+      "name": "migrate", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "account_id": "vtv-migrate-job", "create_ignore_already_exists": null, "deletion_policy": "DELETE",
+          "description": null, "disabled": false, "display_name": "Migrate job",
+          "email": "vtv-migrate-job@offline-google-ci.iam.gserviceaccount.com",
+          "member": "serviceAccount:vtv-migrate-job@offline-google-ci.iam.gserviceaccount.com",
+          "project": "offline-google-ci", "timeouts": null
+        },
+        "after_unknown": {"id": true, "name": true, "unique_id": true}
+      }
+    },
+    {
+      "address": "google_service_account.ops", "mode": "managed", "type": "google_service_account", "name": "ops",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "account_id": "vtv-ops-job", "create_ignore_already_exists": null, "deletion_policy": "DELETE",
+          "description": null, "disabled": false, "display_name": "Ops job",
+          "email": "vtv-ops-job@offline-google-ci.iam.gserviceaccount.com",
+          "member": "serviceAccount:vtv-ops-job@offline-google-ci.iam.gserviceaccount.com",
+          "project": "offline-google-ci", "timeouts": null
+        },
+        "after_unknown": {"id": true, "name": true, "unique_id": true}
+      }
+    },
+    {
+      "address": "google_service_account.web", "mode": "managed", "type": "google_service_account", "name": "web",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "account_id": "vtv-web-run", "create_ignore_already_exists": null, "deletion_policy": "DELETE",
+          "description": null, "disabled": false, "display_name": "Web service",
+          "email": "vtv-web-run@offline-google-ci.iam.gserviceaccount.com",
+          "member": "serviceAccount:vtv-web-run@offline-google-ci.iam.gserviceaccount.com",
+          "project": "offline-google-ci", "timeouts": null
+        },
+        "after_unknown": {"id": true, "name": true, "unique_id": true}
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.web_objects", "mode": "managed",
+      "type": "google_storage_bucket_iam_member", "name": "web_objects",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "bucket": "offline-google-ci-content", "condition": [],
+          "member": "serviceAccount:vtv-web-run@offline-google-ci.iam.gserviceaccount.com",
+          "role": "projects/offline-google-ci/roles/vtvWebObjects", "timeouts": null
+        },
+        "after_unknown": {"condition": [], "etag": true, "id": true}
+      }
     }
   ],
   "configuration": {
@@ -272,6 +712,113 @@
             "soft_delete_policy": [{"retention_duration_seconds": {"constant_value": 604800}}],
             "uniform_bucket_level_access": {"constant_value": true},
             "versioning": [{"enabled": {"constant_value": false}}]
+          }
+        },
+        {
+          "address": "google_project_default_service_accounts.this", "mode": "managed",
+          "type": "google_project_default_service_accounts", "name": "this", "provider_config_key": "google",
+          "expressions": {
+            "action": {"constant_value": "DEPRIVILEGE"}, "project": {"references": ["var.project_id"]},
+            "restore_policy": {"constant_value": "NONE"}
+          }
+        },
+        {
+          "address": "google_project_iam_custom_role.web_objects", "mode": "managed",
+          "type": "google_project_iam_custom_role", "name": "web_objects", "provider_config_key": "google",
+          "expressions": {
+            "permissions": {
+              "constant_value": [
+                "storage.objects.create",
+                "storage.objects.delete",
+                "storage.objects.get",
+                "storage.objects.list"
+              ]
+            },
+            "role_id": {"constant_value": "vtvWebObjects"}, "stage": {"constant_value": "GA"},
+            "title": {"constant_value": "Web service content objects"}
+          }
+        },
+        {
+          "address": "google_secret_manager_secret.this", "mode": "managed", "type": "google_secret_manager_secret",
+          "name": "this", "provider_config_key": "google",
+          "expressions": {
+            "replication": [{"user_managed": [{"replicas": [{"location": {"references": ["var.region"]}}]}]}],
+            "secret_id": {"references": ["each.value"]}
+          }
+        },
+        {
+          "address": "google_secret_manager_secret_iam_member.migrate", "mode": "managed",
+          "type": "google_secret_manager_secret_iam_member", "name": "migrate", "provider_config_key": "google",
+          "expressions": {
+            "member": {"references": ["google_service_account.migrate.member", "google_service_account.migrate"]},
+            "role": {"constant_value": "roles/secretmanager.secretAccessor"},
+            "secret_id": {
+              "references": [
+                "google_secret_manager_secret.this[\"database-url-migrate\"].secret_id",
+                "google_secret_manager_secret.this[\"database-url-migrate\"]",
+                "google_secret_manager_secret.this"
+              ]
+            }
+          }
+        },
+        {
+          "address": "google_secret_manager_secret_iam_member.ops", "mode": "managed",
+          "type": "google_secret_manager_secret_iam_member", "name": "ops", "provider_config_key": "google",
+          "expressions": {
+            "member": {"references": ["google_service_account.ops.member", "google_service_account.ops"]},
+            "role": {"constant_value": "roles/secretmanager.secretAccessor"},
+            "secret_id": {
+              "references": [
+                "google_secret_manager_secret.this[\"database-url-ops\"].secret_id",
+                "google_secret_manager_secret.this[\"database-url-ops\"]",
+                "google_secret_manager_secret.this"
+              ]
+            }
+          }
+        },
+        {
+          "address": "google_secret_manager_secret_iam_member.web", "mode": "managed",
+          "type": "google_secret_manager_secret_iam_member", "name": "web", "provider_config_key": "google",
+          "expressions": {
+            "member": {"references": ["google_service_account.web.member", "google_service_account.web"]},
+            "role": {"constant_value": "roles/secretmanager.secretAccessor"},
+            "secret_id": {"references": ["google_secret_manager_secret.this", "each.value"]}
+          }
+        },
+        {
+          "address": "google_service_account.migrate", "mode": "managed", "type": "google_service_account",
+          "name": "migrate", "provider_config_key": "google",
+          "expressions": {
+            "account_id": {"constant_value": "vtv-migrate-job"}, "display_name": {"constant_value": "Migrate job"}
+          }
+        },
+        {
+          "address": "google_service_account.ops", "mode": "managed", "type": "google_service_account", "name": "ops",
+          "provider_config_key": "google",
+          "expressions": {
+            "account_id": {"constant_value": "vtv-ops-job"}, "display_name": {"constant_value": "Ops job"}
+          }
+        },
+        {
+          "address": "google_service_account.web", "mode": "managed", "type": "google_service_account", "name": "web",
+          "provider_config_key": "google",
+          "expressions": {
+            "account_id": {"constant_value": "vtv-web-run"}, "display_name": {"constant_value": "Web service"}
+          }
+        },
+        {
+          "address": "google_storage_bucket_iam_member.web_objects", "mode": "managed",
+          "type": "google_storage_bucket_iam_member", "name": "web_objects", "provider_config_key": "google",
+          "expressions": {
+            "bucket": {"references": ["google_storage_bucket.content.name", "google_storage_bucket.content"]},
+            "member": {"references": ["google_service_account.web.member", "google_service_account.web"]},
+            "role": {
+              "references": [
+                "var.project_id",
+                "google_project_iam_custom_role.web_objects.role_id",
+                "google_project_iam_custom_role.web_objects"
+              ]
+            }
           }
         }
       ],

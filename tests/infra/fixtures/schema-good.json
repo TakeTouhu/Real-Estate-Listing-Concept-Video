@@ -374,6 +374,44 @@
             }
           }
         },
+        "google_project_default_service_accounts": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "action": {"type": "string", "required": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "project": {"type": "string", "required": true}, "restore_policy": {"type": "string", "optional": true},
+              "service_accounts": {"type": ["map", "string"], "computed": true}
+            },
+            "block_types": {
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "read": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_project_iam_custom_role": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "deleted": {"type": "bool", "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "name": {"type": "string", "computed": true},
+              "permissions": {"type": ["set", "string"], "required": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "role_id": {"type": "string", "required": true}, "stage": {"type": "string", "optional": true},
+              "title": {"type": "string", "required": true}
+            }
+          }
+        },
         "google_project_service": {
           "version": 0,
           "block": {
@@ -394,6 +432,133 @@
                     "read": {"type": "string", "optional": true}, "update": {"type": "string", "optional": true}
                   }
                 }
+              }
+            }
+          }
+        },
+        "google_secret_manager_secret": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "annotations": {"type": ["map", "string"], "optional": true},
+              "create_time": {"type": "string", "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "deletion_protection": {"type": "bool", "optional": true},
+              "effective_annotations": {"type": ["map", "string"], "computed": true},
+              "effective_labels": {"type": ["map", "string"], "computed": true},
+              "expire_time": {"type": "string", "optional": true, "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "labels": {"type": ["map", "string"], "optional": true}, "name": {"type": "string", "computed": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "secret_id": {"type": "string", "required": true}, "secret_type": {"type": "string", "optional": true},
+              "tags": {"type": ["map", "string"], "optional": true},
+              "terraform_labels": {"type": ["map", "string"], "computed": true},
+              "ttl": {"type": "string", "optional": true},
+              "version_aliases": {"type": ["map", "string"], "optional": true},
+              "version_destroy_ttl": {"type": "string", "optional": true}
+            },
+            "block_types": {
+              "replication": {
+                "nesting_mode": "list",
+                "block": {
+                  "block_types": {
+                    "auto": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "block_types": {
+                          "customer_managed_encryption": {
+                            "nesting_mode": "list",
+                            "block": {"attributes": {"kms_key_name": {"type": "string", "required": true}}}
+                          }
+                        }
+                      }
+                    },
+                    "user_managed": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "block_types": {
+                          "replicas": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {"location": {"type": "string", "required": true}},
+                              "block_types": {
+                                "customer_managed_encryption": {
+                                  "nesting_mode": "list",
+                                  "block": {"attributes": {"kms_key_name": {"type": "string", "required": true}}}
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "rotation": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "next_rotation_time": {"type": "string", "optional": true},
+                    "rotation_period": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "topics": {
+                "nesting_mode": "list", "block": {"attributes": {"name": {"type": "string", "required": true}}}
+              }
+            }
+          }
+        },
+        "google_secret_manager_secret_iam_member": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "etag": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "member": {"type": "string", "required": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "role": {"type": "string", "required": true}, "secret_id": {"type": "string", "required": true}
+            },
+            "block_types": {
+              "condition": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "description": {"type": "string", "optional": true},
+                    "expression": {"type": "string", "required": true}, "title": {"type": "string", "required": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_service_account": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "account_id": {"type": "string", "required": true},
+              "create_ignore_already_exists": {"type": "bool", "optional": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true}, "disabled": {"type": "bool", "optional": true},
+              "display_name": {"type": "string", "optional": true}, "email": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "member": {"type": "string", "computed": true}, "name": {"type": "string", "computed": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "unique_id": {"type": "string", "computed": true}
+            },
+            "block_types": {
+              "timeouts": {
+                "nesting_mode": "single", "block": {"attributes": {"create": {"type": "string", "optional": true}}}
               }
             }
           }
@@ -622,6 +787,30 @@
                     "not_found_page": {"type": "string", "optional": true}
                   }
                 }
+              }
+            }
+          }
+        },
+        "google_storage_bucket_iam_member": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "bucket": {"type": "string", "required": true}, "etag": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "member": {"type": "string", "required": true}, "role": {"type": "string", "required": true}
+            },
+            "block_types": {
+              "condition": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "description": {"type": "string", "optional": true},
+                    "expression": {"type": "string", "required": true}, "title": {"type": "string", "required": true}
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single", "block": {"attributes": {"create": {"type": "string", "optional": true}}}
               }
             }
           }

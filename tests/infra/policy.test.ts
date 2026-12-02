@@ -3,8 +3,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { serverEnvSchema } from "@app/shared";
 import { checkPlan, fieldList, LISTS, type Lists, RULES, TIME_LIKE } from "../../infra/policy/check-plan";
 import notTime from "../../infra/policy/not-time.json";
+import secrets from "../../infra/policy/secrets.json";
 import timeFields from "../../infra/policy/time-fields.json";
 
 /**
@@ -12,7 +14,8 @@ import timeFields from "../../infra/policy/time-fields.json";
  * one change, is refused by its rule with the message the engine prints. A change that also adds a type the
  * allowlist does not hold is refused by P1 as well, and the list says so. Since PT-10a3 the engine also reads the
  * provider's schema, cut to the types the code plans in `schema-good.json`, for P7. Since PT-10a4 both fixtures hold
- * the network, the bucket and the registry, read from the offline plan and schema with their descriptions dropped.
+ * the network, the bucket and the registry, read from the offline plan and schema with their descriptions dropped;
+ * since PT-10a5 also the secret containers, the accounts, the custom role, the bindings and the default accounts.
  */
 const REPO = join(__dirname, "..", "..");
 const ENGINE = "infra/policy/check-plan.ts";
@@ -71,10 +74,16 @@ const own = (target: object, key: string, value: unknown): void =>
 const printed = (plan: unknown, schema = SCHEMA, lists = LISTS): string[] =>
   checkPlan(plan, schema, lists).map((r) => `${r.rule} ${r.address}: ${r.problem}`);
 const notListed = (type: string): string => `P1 ${type}.x: ${type}, not on resource-types.json`;
+/** Each of the nine secret containers' planned address (PT-10a5). */
+const SECRETS = secrets.containers.map((id) => `google_secret_manager_secret.this["${id}"]`);
+const replicasOutside = SECRETS.map((s) =>
+  `P13 ${s}: replication.user_managed.replicas.location, planned outside the region`);
+const noAccount = (type: string): string => `P6 ${type}.x: a Cloud Run resource without service_account`;
+const unknownSecret = "P2 google_secret_manager_secret.x: a secret container not known when planned";
 
 describe("the infrastructure policy engine", () => {
-  it("has the rules of PT-10a2 to PT-10a4 and passes the good plan", () => {
-    expect(Object.keys(RULES)).toEqual(["P1", "P5", "P7", "P12", "P13"]);
+  it("has the rules of PT-10a2 to PT-10a5 and passes the good plan", () => {
+    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P5", "P6", "P7", "P12", "P13"]);
     expect(printed(GOOD)).toEqual([]);
   });
 
@@ -90,14 +99,13 @@ describe("the infrastructure policy engine", () => {
     ["a job with an execution token", (p) => add(p, "google_cloud_run_v2_job", { location: REGION,
       start_execution_token: { constant_value: "x" } }, { start_execution_token: "x" }),
     [notListed("google_cloud_run_v2_job"), "P1 google_cloud_run_v2_job.x: start_execution_token, which starts or " +
-      "triggers work"]],
+      "triggers work", noAccount("google_cloud_run_v2_job")]],
     ["an execution token written, not known when planned", (p) => add(p, "google_cloud_run_v2_job",
       { location: REGION, run_execution_token: { references: ["var.domain"] } }, { location: "zz-offline1" }),
     [notListed("google_cloud_run_v2_job"), "P1 google_cloud_run_v2_job.x: run_execution_token, which starts or " +
-      "triggers work"]],
+      "triggers work", noAccount("google_cloud_run_v2_job")]],
     ["a secret with rotation", (p) => add(p, "google_secret_manager_secret", {}, { rotation: [{}] }),
-      [notListed("google_secret_manager_secret"), "P1 google_secret_manager_secret.x: rotation, which starts or " +
-        "triggers work"]],
+      ["P1 google_secret_manager_secret.x: rotation, which starts or triggers work", unknownSecret]],
     ["a provisioner", (p) => {
       const [declared] = p.configuration.root_module.resources;
       if (declared !== undefined) declared.provisioners = [{ type: "local-exec" }];
@@ -192,7 +200,7 @@ describe("the infrastructure policy engine", () => {
         "P13 var.region: no planned region",
         "P13 google_artifact_registry_repository.images: location, planned outside the region",
         "P13 google_compute_subnetwork.run: region, planned outside the region",
-        `P13 ${BUCKET}: location, planned outside the region`]],
+        `P13 ${BUCKET}: location, planned outside the region`, ...replicasOutside]],
     ["the bucket in US", (p) => {
       const declared = p.configuration.root_module.resources.find((r) => r.address === BUCKET);
       if (declared !== undefined) declared.expressions.location = { constant_value: "US" };
@@ -201,12 +209,10 @@ describe("the infrastructure policy engine", () => {
       `P13 ${BUCKET}: location, planned outside the region`]],
     ["a secret replicated automatically", (p) => add(p, "google_secret_manager_secret",
       { replication: [{ auto: [{}] }] }, { replication: [{ auto: [{}], user_managed: [] }] }),
-    [notListed("google_secret_manager_secret"),
-      "P13 google_secret_manager_secret.x: replication.auto, replicated outside the region"]],
+    [unknownSecret, "P13 google_secret_manager_secret.x: replication.auto, replicated outside the region"]],
     ["a replica's location from a local", (p) => add(p, "google_secret_manager_secret",
       { replication: [{ user_managed: [{ replicas: [{ location: { references: ["local.region"] } }] }] }] }, {}),
-    [notListed("google_secret_manager_secret"),
-      "P13 google_secret_manager_secret.x: replication.user_managed.replicas.location, not var.region"]],
+    [unknownSecret, "P13 google_secret_manager_secret.x: replication.user_managed.replicas.location, not var.region"]],
   ])("P13 refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
   });
@@ -312,7 +318,8 @@ describe("P7, the owner's list", () => {
     ["an owner's list that is no list", GOOD, { ...owner(), approved: {} },
       ["P7 approved-values.json: not a list", ...["written", "written", "planned", "planned"].map((how, i) =>
         `P7 ${BUCKET}: ${i % 2 === 0 ? "soft_delete_policy.retention_duration_seconds" : "versioning.enabled"}, ` +
-        `a time field ${how}, not listed`)]],
+        `a time field ${how}, not listed`),
+      ...SECRETS.map((s) => `P7 ${s}: expire_time, a time field planned, not listed`)]],
     ["OpenTofu's wait classified", GOOD, { ...owner([]), time: { ...timeFields, google_project_service:
       ["deletion_policy", "timeouts.create"] } },
     ["P7 google_project_service: timeouts.create, OpenTofu's own wait, classified"]],
@@ -412,8 +419,13 @@ describe("P5, the one private bucket", () => {
   };
   const unlisted = (how: string): string[] => ["soft_delete_policy.retention_duration_seconds", "versioning.enabled"]
     .map((path) => `P7 google_storage_bucket.x: ${path}, a time field ${how}, not listed`);
+  /** P6's refusals when the web account's bucket binding finds no bucket, or another one (PT-10a5). */
+  const OBJECTS = "vtvWebObjects for vtv-web-run on";
+  const unbound = (problem: string): string[] => [`P6 google_storage_bucket_iam_member.web_objects: ${problem}`,
+    `P6 iam.json: ${OBJECTS} ${BUCKET}, not planned`];
+  const publicMember = "P6 google_storage_bucket_iam_member.x: a member not a workload account on iam.json";
 
-  it("holds the owner's answers to PT-10 Q2 on the list, each cited in ADR-0215", () => {
+  it("holds the owner's answers to PT-10 Q2 on the list, each cited in ADR-0215 (V28 since PT-10a5)", () => {
     const entries = LISTS.approved as Record<string, unknown>[];
     const listed = entries.map((e) => [e.id, e.address, e.path, e.kind, e.value]);
     expect(listed).toEqual([
@@ -423,6 +435,8 @@ describe("P5, the one private bucket", () => {
       ["V26", BUCKET, "retention_policy.retention_period", "absent", undefined],
       ["V26", BUCKET, "enable_object_retention", "absent", undefined],
       ["V27", "google_artifact_registry_repository.images", "cleanup_policies.id", "absent", undefined],
+      ...["ttl", "expire_time", "version_destroy_ttl"].map((path) =>
+        ["V28", "google_secret_manager_secret.this", path, "absent", undefined]),
     ]);
     expect(printed(GOOD)).toEqual([]);
   });
@@ -454,9 +468,12 @@ describe("P5, the one private bucket", () => {
     ["a replacement", (p) => Object.assign(bucket(p)?.change ?? {}, { actions: ["delete", "create"] }),
       [refused("destroyed or replaced by this plan")]],
     ["a destroy", (p) => Object.assign(bucket(p)?.change ?? {}, { actions: ["delete"], after: null }),
-      [refused("destroyed or replaced by this plan"), `P7 ${BUCKET}: soft_delete_policy.retention_duration_seconds, ` +
-        "not planned as listed", `P7 ${BUCKET}: versioning.enabled, not planned as listed`]],
+      [refused("destroyed or replaced by this plan"), ...unbound("a binding on no planned bucket or secret"),
+        `P7 ${BUCKET}: soft_delete_policy.retention_duration_seconds, not planned as listed`,
+        `P7 ${BUCKET}: versioning.enabled, not planned as listed`]],
     ["a second bucket", second, ["P5 google_storage_bucket: 2 planned, not exactly one bucket",
+      // Both buckets plan the same name, so the binding is read as the second's.
+      ...unbound(`${OBJECTS} google_storage_bucket.x, not on iam.json`),
       `P7 google_storage_bucket.x: soft_delete_policy.retention_duration_seconds, a time field written, not listed`,
       "P7 google_storage_bucket.x: versioning.enabled, a time field written, not listed", ...unlisted("planned")]],
     ["no bucket", (p) => {
@@ -464,29 +481,29 @@ describe("P5, the one private bucket", () => {
       const { root_module: root } = p.configuration;
       root.resources = root.resources.filter((r) => r.address !== BUCKET);
     }, ["P5 google_storage_bucket: 0 planned, not exactly one bucket",
+      ...unbound("a binding on no planned bucket or secret"),
       // V26's two entries print one line: each refusal is printed once.
       ...["V23", "V24", "V25", "V26"].map((id) => `P7 ${id}: ${BUCKET}, not in the plan`)]],
     ["a public member in a later binding", (p) => add(p, "google_storage_bucket_iam_member",
       { member: { constant_value: "allUsers" } }, { member: "allUsers", role: "roles/storage.objectViewer" }),
-    [notListed("google_storage_bucket_iam_member"),
-      "P5 google_storage_bucket_iam_member.x: allUsers, a public member"]],
+    ["P5 google_storage_bucket_iam_member.x: allUsers, a public member", publicMember]],
     ["a public member in a policy document", (p) => add(p, "google_storage_bucket_iam_policy", {},
       { policy_data: '{"bindings":[{"members":["allAuthenticatedUsers"],"role":"roles/storage.objectViewer"}]}' }),
     [notListed("google_storage_bucket_iam_policy"),
-      "P5 google_storage_bucket_iam_policy.x: allAuthenticatedUsers, a public member"]],
+      "P5 google_storage_bucket_iam_policy.x: allAuthenticatedUsers, a public member",
+      "P6 google_storage_bucket_iam_policy.x: google_storage_bucket_iam_policy, an IAM type P6 does not allow"]],
     ["a public member written, its planned value not known", (p) => {
       add(p, "google_storage_bucket_iam_member", { member: { constant_value: "allUsers" } },
         { role: "roles/storage.objectViewer" });
       Object.assign(p.resource_changes.at(-1)?.change ?? {}, { after_unknown: { member: true } });
-    }, [notListed("google_storage_bucket_iam_member"),
-      "P5 google_storage_bucket_iam_member.x: allUsers, a public member"]],
+    }, ["P5 google_storage_bucket_iam_member.x: allUsers, a public member", publicMember]],
     ["an empty region and an empty location", (p) => {
       p.variables.region = { value: "" };
       set("location", "")(p);
     }, [refused("location, not planned as the region"), "P12 var.region: not the fixture's fixed fake value",
       "P13 var.region: no planned region",
       "P13 google_artifact_registry_repository.images: location, planned outside the region",
-      "P13 google_compute_subnetwork.run: region, planned outside the region"]],
+      "P13 google_compute_subnetwork.run: region, planned outside the region", ...replicasOutside]],
     ["a bucket read as data, beside the one bucket, as P1's alone", (p) => {
       const address = "data.google_storage_bucket.x";
       p.configuration.root_module.resources.push({ address, mode: "data", type: "google_storage_bucket",
@@ -496,6 +513,214 @@ describe("P5, the one private bucket", () => {
     }, [`P1 data.google_storage_bucket.x: data.google_storage_bucket, not on resource-types.json`]],
   ])("refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
+  });
+});
+
+/**
+ * P2 (PT-10a5, ADR-0215 Decision 13): no secret value, key or leak anywhere. Each leak this file names is built from
+ * pieces, so the scan of `tests/infra` does not find it here.
+ */
+describe("P2, no secret value", () => {
+  const container = (p: Plan, id: string): Change | undefined =>
+    p.resource_changes.find((c) => c.address === `google_secret_manager_secret.this["${id}"]`);
+  /** A tenth container, the first copied under `id`, with its expiry planned unknown as Google's is. */
+  const tenth = (id: string) => (p: Plan): void => {
+    const copy = structuredClone(container(p, "smtp-user"));
+    if (copy === undefined) return;
+    Object.assign(copy, { address: `google_secret_manager_secret.this["${id}"]` });
+    copy.change.after.secret_id = id;
+    p.resource_changes.push(copy);
+  };
+  /** A Cloud Run service run as an account, its one container with the given environment. */
+  const service = (env: Record<string, unknown>[]) => (p: Plan): void =>
+    add(p, "google_cloud_run_v2_service", {}, { template: [{ service_account: "x", containers: [{ env }] }] });
+  const fromSecret = (name: string): Record<string, unknown> =>
+    ({ name, value: null, value_source: [{ secret_key_ref: [{ secret: "x", version: "1" }] }] });
+  const plain = (name: string): Record<string, unknown> => ({ name, value: "x", value_source: [] });
+  const SERVICE = notListed("google_cloud_run_v2_service");
+  const env = (problem: string): string[] => [SERVICE, `P2 google_cloud_run_v2_service.x: ${problem}`];
+  const LEAKS: [string, string][] = [
+    [["-----BEGIN", "PRIVATE KEY-----"].join(" "), "a PEM block"],
+    ["https://negative" + ":negative@example.invalid/", "a URL with a password"],
+    ["postgres" + "ql://example.invalid/negative", "a PostgreSQL URL"],
+    ["AI" + "za" + "x".repeat(35), "a Google API key"],
+    ["ya" + "29.negative", "an OAuth access token"],
+    ['{"private' + '_key": "x"}', "an account's key file"],
+  ];
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a secret version with its value", (p) => add(p, "google_secret_manager_secret_version",
+      { secret_data: { constant_value: "negative" } }, { secret_data: "negative" }),
+    [notListed("google_secret_manager_secret_version"), "P2 google_secret_manager_secret_version.x: " +
+      "google_secret_manager_secret_version, which holds a value or a key",
+    "P2 google_secret_manager_secret_version.x: secret_data, a value"]],
+    ["a database user", (p) => add(p, "google_sql_user", {}, {}),
+      [notListed("google_sql_user"), "P2 google_sql_user.x: google_sql_user, which holds a value or a key"]],
+    ["a root password planned", (p) => add(p, "google_sql_database_instance", {}, { root_password: "negative" }),
+      [notListed("google_sql_database_instance"), "P2 google_sql_database_instance.x: root_password, a value"]],
+    ["an input marked sensitive", (p) => Object.assign(p.configuration.root_module.variables.domain ?? {},
+      { sensitive: true }), ["P2 var.domain: an input marked sensitive"]],
+    ["a container named for a provider", tenth("wavespeed-api-key"),
+      ['P2 google_secret_manager_secret.this["wavespeed-api-key"]: a secret container named for a provider']],
+    ["a container named for a provider, in capitals", tenth("Stripe_Webhook"),
+      ['P2 google_secret_manager_secret.this["Stripe_Webhook"]: a secret container named for a provider']],
+    ["a tenth container", tenth("api-token"),
+      ['P2 google_secret_manager_secret.this["api-token"]: a secret container not on secrets.json']],
+    ["a listed container not planned", (p) => {
+      p.resource_changes = p.resource_changes.filter((c) => c !== container(p, "smtp-user"));
+    }, ["P2 google_secret_manager_secret: smtp-user, on secrets.json but not planned",
+      'P6 google_secret_manager_secret_iam_member.web["smtp-user"]: a binding on no planned bucket or secret',
+      "P6 iam.json: roles/secretmanager.secretAccessor for vtv-web-run on " +
+        'google_secret_manager_secret.this["smtp-user"], not planned']],
+    ["a secret's name as a plain value", service([plain("DATABASE_URL")]),
+      env("DATABASE_URL, a secret's name as a plain value")],
+    ["a banned name as a plain value", service([plain("NODE_OPTIONS")]),
+      env("NODE_OPTIONS, a banned name as a plain value")],
+    ["a provider's key from a secret", service([fromSecret("WAVESPEED_API_KEY")]),
+      env("WAVESPEED_API_KEY, a provider's setting")],
+    ["the video provider set", service([plain("VIDEO_PROVIDER")]), env("VIDEO_PROVIDER, a provider's setting")],
+    ["a name from a secret not listed", service([fromSecret("API_TOKEN")]),
+      env("API_TOKEN, from a secret, not on secrets.json")],
+    ["a job's plain secret name", (p) => add(p, "google_cloud_run_v2_job", {},
+      { template: [{ template: [{ service_account: "x", containers: [{ env: [plain("SMTP_PASSWORD")] }] }] }] }),
+    [notListed("google_cloud_run_v2_job"), "P2 google_cloud_run_v2_job.x: SMTP_PASSWORD, a secret's name as a " +
+      "plain value"]],
+    ["a token in an input's value, read anywhere in the plan", (p) => (p.variables.domain = { value: LEAKS[4]?.[0] }),
+      ["P2 plan: an OAuth access token", "P12 var.domain: not the fixture's fixed fake value"]],
+  ])("refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it("passes a secret name from a secret and a plain setting", () => {
+    expect(printed(bad(service([fromSecret("SESSION_SECRET"), plain("LOG_LEVEL")])))).toEqual([SERVICE]);
+  });
+
+  it.each(LEAKS)("refuses %j in a written and planned string and in a scanned file, unprinted", (leak, kind) => {
+    const network = (p: Plan): Record<string, unknown>[] => [p.resource_changes, p.configuration.root_module.resources]
+      .flat().filter((r) => r.address === "google_compute_network.this")
+      .map((r) => ("change" in r ? r.change.after : r.expressions));
+    const plan = bad((p) => {
+      const [after, expressions] = network(p);
+      Object.assign(after ?? {}, { description: leak });
+      Object.assign(expressions ?? {}, { description: { constant_value: leak } });
+    });
+    expect(printed(plan)).toEqual([`P2 google_compute_network.this: ${kind}`]);
+    const files = (): ReadonlyMap<string, string> => new Map([["infra/tofu/x.tf", `# ${leak}\n`]]);
+    expect(printed(GOOD, SCHEMA, { ...LISTS, files })).toEqual([`P2 infra/tofu/x.tf: ${kind}`]);
+  });
+
+  it("scans infra and tests/infra, but the negative fragments, and holds the image guard's banned names", () => {
+    const scanned = [...LISTS.files().keys()];
+    expect(scanned).toEqual(expect.arrayContaining(["infra/tofu/secrets.tf", "infra/policy/check-plan.ts",
+      "tests/infra/policy.test.ts", "tests/infra/fixtures/plan-good.json"]));
+    const skipped = /^tests\/infra\/negative\/|(?:^|\/)\.terraform\//;
+    expect(scanned.filter((path) => skipped.test(path))).toEqual([]);
+    const banned = new RegExp(secrets.bannedEnv.join("|"), "i");
+    const names = ["HTTPS_PROXY", "NODE_OPTIONS", "NODE_USE_SYSTEM_CA", "GCE_METADATA_HOST",
+      "PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK", ...secrets.env.filter((n) => !["DATABASE_URL", "SMTP_USER"].includes(n))];
+    expect(names.filter((name) => !banned.test(name))).toEqual([]);
+    expect(secrets.env.filter((name) => !(name in serverEnvSchema.shape))).toEqual([]);
+  });
+});
+
+/**
+ * P6 (PT-10a5, ADR-0215 Decision 14): exactly the listed accounts, custom role and bindings, none on the never list,
+ * and the default accounts deprivileged. Each case is the good plan with one change.
+ */
+describe("P6, least privilege", () => {
+  const at = (p: Plan, address: string): Change | undefined => p.resource_changes.find((c) => c.address === address);
+  const values = (p: Plan, address: string): Record<string, unknown> => at(p, address)?.change.after ?? {};
+  const ROLE = "google_project_iam_custom_role.web_objects";
+  const DEFAULTS = "google_project_default_service_accounts.this";
+  const OPS = "google_secret_manager_secret_iam_member.ops";
+  /** A copy of the ops job's binding as `.x`, with `change` made to its planned values. */
+  const binding = (change: Record<string, unknown>) => (p: Plan): void => {
+    const copy = structuredClone(at(p, OPS));
+    if (copy !== undefined) p.resource_changes.push({ ...copy, address: `${OPS.replace(/\.ops$/, ".x")}`,
+      change: { ...copy.change, after: { ...copy.change.after, ...change } } });
+  };
+  const X = "P6 google_secret_manager_secret_iam_member.x";
+  const notAccount = `${X}: a member not a workload account on iam.json`;
+  const notDeprived = "P6 google_project_default_service_accounts: the default accounts not deprivileged once, " +
+    "restoring nothing";
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a fourth account", (p) => {
+      const copy = structuredClone(at(p, "google_service_account.ops"));
+      if (copy !== undefined) p.resource_changes.push({ ...copy, address: "google_service_account.x",
+        change: { ...copy.change, after: { ...copy.change.after, account_id: "vtv-extra-acct" } } });
+    }, ["P6 google_service_account.x: an account not on iam.json"]],
+    ["a listed account not planned", (p) => {
+      p.resource_changes = p.resource_changes.filter((c) => c.address !== "google_service_account.ops");
+    }, ["P6 google_service_account: vtv-ops-job, not planned"]],
+    ["a bucket permission in the role", (p) => Object.assign(values(p, ROLE), { permissions: ["storage.buckets.get",
+      "storage.objects.create", "storage.objects.delete", "storage.objects.get", "storage.objects.list"] }),
+    [`P6 ${ROLE}: storage.buckets.get, a permission no account may hold`, `P6 ${ROLE}: permissions not iam.json's`]],
+    ["a role able to sign as an account", (p) => Object.assign(values(p, ROLE), { permissions: [
+      "iam.serviceAccounts.signBlob", "storage.objects.create", "storage.objects.delete", "storage.objects.get",
+      "storage.objects.list"] }), [`P6 ${ROLE}: iam.serviceAccounts.signBlob, a permission no account may hold`,
+      `P6 ${ROLE}: permissions not iam.json's`]],
+    ["a role without delete", (p) => Object.assign(values(p, ROLE), { permissions: ["storage.objects.create",
+      "storage.objects.get", "storage.objects.list"] }), [`P6 ${ROLE}: permissions not iam.json's`]],
+    ["a role not listed", (p) => Object.assign(values(p, ROLE), { role_id: "vtvOther" }),
+      [`P6 ${ROLE}: a custom role not on iam.json`, "P6 google_project_iam_custom_role: vtvWebObjects, not planned"]],
+    ["Editor on a secret", binding({ role: "roles/editor" }), [`${X}: roles/editor, a role no account may hold`,
+      `${X}: roles/editor for vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not on iam.json`]],
+    ["an admin role", binding({ role: "roles/secretmanager.admin" }), [`${X}: roles/secretmanager.admin, a role no ` +
+      "account may hold", `${X}: roles/secretmanager.admin for vtv-ops-job on ` +
+      'google_secret_manager_secret.this["database-url-ops"], not on iam.json']],
+    ["acting as an account", binding({ role: "roles/iam.serviceAccountUser" }),
+      [`${X}: roles/iam.serviceAccountUser, a role no account may hold`, `${X}: roles/iam.serviceAccountUser for ` +
+        'vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not on iam.json']],
+    ["a person reading a secret, never printed", binding({ member: "user:runner@example.com" }), [notAccount]],
+    ["a group reading a secret", binding({ member: "group:ops@example.com" }), [notAccount]],
+    ["another project's account",
+      binding({ member: "serviceAccount:vtv-ops-job@other-project.iam.gserviceaccount.com" }), [notAccount]],
+    ["the ops account reading the web secret", binding({ secret_id: "database-url-web" }),
+      [`${X}: roles/secretmanager.secretAccessor for vtv-ops-job on ` +
+        'google_secret_manager_secret.this["database-url-web"], not on iam.json']],
+    ["a binding on no planned secret", binding({ secret_id: "gone" }),
+      [`${X}: a binding on no planned bucket or secret`]],
+    ["a binding with a condition", binding({ condition: [{ expression: "request.time < timestamp(\"2027-01-01\")",
+      title: "x" }] }), [`${X}: a binding with a condition`]],
+    ["a listed binding not planned", (p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== OPS)),
+      ["P6 iam.json: roles/secretmanager.secretAccessor for vtv-ops-job on " +
+        'google_secret_manager_secret.this["database-url-ops"], not planned']],
+    ["a project-level binding", (p) => add(p, "google_project_iam_member", {}, { role: "roles/run.invoker" }),
+      [notListed("google_project_iam_member"), "P6 google_project_iam_member.x: a project-level binding"]],
+    ["a binding on an account", (p) => add(p, "google_service_account_iam_member", {}, {}),
+      [notListed("google_service_account_iam_member"), "P6 google_service_account_iam_member.x: " +
+        "google_service_account_iam_member, an IAM type P6 does not allow"]],
+    ["an account key", (p) => add(p, "google_service_account_key", {}, {}),
+      [notListed("google_service_account_key"), "P2 google_service_account_key.x: google_service_account_key, which " +
+        "holds a value or a key", "P6 google_service_account_key.x: an account key"]],
+    ["the default accounts disabled, not deprivileged", (p) => Object.assign(values(p, DEFAULTS),
+      { action: "DISABLE" }), [notDeprived]],
+    ["the default accounts restored on destroy", (p) => Object.assign(values(p, DEFAULTS),
+      { restore_policy: "REVERT" }), [notDeprived]],
+    ["the default accounts of another project", (p) => Object.assign(values(p, DEFAULTS),
+      { project: "other-project" }), [notDeprived]],
+    ["the default accounts left alone", (p) => {
+      p.resource_changes = p.resource_changes.filter((c) => c.address !== DEFAULTS);
+    }, [notDeprived]],
+    ["a Cloud Run service with no account", (p) => add(p, "google_cloud_run_v2_service", {}, { template: [{}] }),
+      [notListed("google_cloud_run_v2_service"), noAccount("google_cloud_run_v2_service")]],
+  ])("refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it("passes a Cloud Run service whose account is known only after apply", () => {
+    const plan = bad((p) => {
+      add(p, "google_cloud_run_v2_service", {}, { template: [{}] });
+      const unknown = { after_unknown: { template: [{ service_account: true }] } };
+      Object.assign(p.resource_changes.at(-1)?.change ?? {}, unknown);
+    });
+    expect(printed(plan)).toEqual([notListed("google_cloud_run_v2_service")]);
+  });
+
+  it("refuses a public member on a secret by P5 as well", () => {
+    expect(printed(bad(binding({ member: "allAuthenticatedUsers" })))).toEqual([
+      "P5 google_secret_manager_secret_iam_member.x: allAuthenticatedUsers, a public member", notAccount]);
   });
 });
 
@@ -515,7 +740,7 @@ describe("the engine as CI runs it", () => {
   };
 
   it("runs by type stripping, passing the good plan and refusing a bad one with exit 1", () => {
-    expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P5, P7, P12, P13.\n" });
+    expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P2, P5, P6, P7, P12, P13.\n" });
     const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
     expect(run(domain)).toEqual({ status: 1, out: "Refused: P12 var.domain: not the fixture's fixed fake value\n" });
   });
@@ -539,8 +764,8 @@ describe("the engine as CI runs it", () => {
     const imports = [...readFileSync(join(REPO, ENGINE), "utf8").matchAll(/^import .* from (.*);$/gm)];
     const json = (file: string): string => `"${file}" with { type: "json" }`;
     expect(imports.map(([, from]) => from)).toEqual(['"node:fs"', '"node:url"', json("../approved-values.json"),
-      json("./apis.json"), json("./inputs.json"), json("./not-time.json"), json("./resource-types.json"),
-      json("./schema-fields.json"), json("./time-fields.json")]);
+      json("./apis.json"), json("./iam.json"), json("./inputs.json"), json("./not-time.json"),
+      json("./resource-types.json"), json("./schema-fields.json"), json("./secrets.json"), json("./time-fields.json")]);
   });
 
   it("lists the APIs apis.tf enables", () => {
@@ -556,7 +781,8 @@ describe("the negative fragments", () => {
   const fragments = readdirSync(folder);
 
   it("are fragments alone, each naming the one rule that must refuse it", () => {
-    expect(fragments).toEqual(expect.arrayContaining(["timeouts.tf.fragment", "trigger.tf.fragment"]));
+    expect(fragments).toEqual(expect.arrayContaining(["database-url.tf.fragment", "timeouts.tf.fragment",
+      "trigger.tf.fragment"]));
     for (const name of fragments) {
       expect(name).toMatch(/^[a-z][a-z-]*\.tf\.fragment$/);
       const [first = ""] = readFileSync(join(folder, name), "utf8").split("\n");

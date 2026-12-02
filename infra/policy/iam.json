@@ -1,0 +1,26 @@
+{
+  "accounts": ["vtv-migrate-job", "vtv-ops-job", "vtv-web-run"],
+  "roles": {
+    "vtvWebObjects": ["storage.objects.create", "storage.objects.delete", "storage.objects.get", "storage.objects.list"]
+  },
+  "bindings": {
+    "vtv-migrate-job": {
+      "roles/secretmanager.secretAccessor": ["google_secret_manager_secret.this[\"database-url-migrate\"]"]
+    },
+    "vtv-ops-job": {
+      "roles/secretmanager.secretAccessor": ["google_secret_manager_secret.this[\"database-url-ops\"]"]
+    },
+    "vtv-web-run": {
+      "roles/secretmanager.secretAccessor": [
+        "google_secret_manager_secret.this[\"database-url-web\"]",
+        "google_secret_manager_secret.this[\"healthcheck-api-token\"]",
+        "google_secret_manager_secret.this[\"mfa-secret-key\"]",
+        "google_secret_manager_secret.this[\"session-secret\"]",
+        "google_secret_manager_secret.this[\"smtp-password\"]",
+        "google_secret_manager_secret.this[\"smtp-user\"]",
+        "google_secret_manager_secret.this[\"storage-signing-secret\"]"
+      ],
+      "vtvWebObjects": ["google_storage_bucket.content"]
+    }
+  }
+}

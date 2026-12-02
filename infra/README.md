@@ -105,3 +105,17 @@ Their delete settings are the owner's answers to PT-10 Q2, listed in
 `approved-values.json`. P5 refuses a second bucket, one not private,
 not in the region or destroyable, and any public member. A root file
 holds no `dynamic` block, which the plan's JSON does not show.
+
+## Secrets, accounts and the bucket role (PT-10a5)
+
+*Added in PT-10a5 (ADR-0215, "Built in PT-10a5").* `tofu/secrets.tf`
+holds the nine secret containers of `policy/secrets.json`, each in
+the region, with no version or value: a person adds each value at G1,
+outside the repository. `tofu/iam.tf` holds the three workload
+accounts, with no key and no project-level role; the custom role
+`vtvWebObjects`, the web account's object permissions on the bucket
+alone; each account's secret accessor bindings; and the default
+accounts deprivileged. `policy/iam.json` holds that set exactly: P6
+refuses anything else, and P2 refuses a secret value, a key or a leak
+in the plan or under `infra` and `tests/infra`. The image guard's
+banned environment names live in `policy/secrets.json` too.

@@ -19,9 +19,21 @@
     "secondary_ip_range.reserved_internal_range": "An address range's reservation: no time",
     "send_secondary_ip_range_if_empty": "Whether an empty range list is sent: no time"
   },
+  "google_project_iam_custom_role": {
+    "deleted": "Whether Google reports the role deleted: no setting",
+    "deletion_policy": "Whether OpenTofu may destroy the role: no time or retention value"
+  },
   "google_project_service": {
     "deletion_policy": "Whether OpenTofu may destroy an API's record: no time or retention value",
     "disable_on_destroy": "Whether destroying the code turns an API off: no time; P1 holds it false"
+  },
+  "google_secret_manager_secret": {
+    "create_time": "When Google made the container, reported: no setting",
+    "deletion_policy": "Whether OpenTofu may destroy the container: no time or retention value",
+    "deletion_protection": "Whether an apply may destroy the container: no time or retention value"
+  },
+  "google_service_account": {
+    "deletion_policy": "Whether OpenTofu may destroy the account: no time or retention value"
   },
   "google_service_networking_connection": {
     "deletion_policy": "Whether OpenTofu may destroy the peering: no time or retention value"

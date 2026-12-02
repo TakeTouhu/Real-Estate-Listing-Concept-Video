@@ -9,21 +9,26 @@
  * by type stripping with no network: `node infra/policy/check-plan.ts <plan.json> <schema.json>`. It prints each
  * refusal and exits 1; a file it cannot read as JSON is refused with one fixed line, never a piece of it.
  * `--fields <schema.json>` prints the field list `schema-fields.json` holds (PT-10a3). Vitest imports the same rules.
+ * Since PT-10a5 P2 also reads the repository's `infra` and `tests/infra` folders as text.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import approved from "../approved-values.json" with { type: "json" };
 import apis from "./apis.json" with { type: "json" };
+import iam from "./iam.json" with { type: "json" };
 import inputs from "./inputs.json" with { type: "json" };
 import notTime from "./not-time.json" with { type: "json" };
 import types from "./resource-types.json" with { type: "json" };
 import schemaFields from "./schema-fields.json" with { type: "json" };
+import secrets from "./secrets.json" with { type: "json" };
 import timeFields from "./time-fields.json" with { type: "json" };
 
 /** Each rule's id and what it holds. */
 export const RULES = {
   P1: "No scheduler, trigger or other provider, and nothing OpenTofu itself runs (ADR-0054 Decision 7)",
+  P2: "No secret value or key anywhere: containers alone, the nine listed; secret names only by reference",
   P5: "Exactly one bucket: private, in the region, never destroyed by an apply; no public member anywhere",
+  P6: "Exactly the listed accounts, custom role and bindings; no project role or key; default accounts deprivileged",
   P7: "Every time, retry, backup, retention and lifecycle value the owner's, as listed; no OpenTofu timeouts",
   P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values",
   P13: "Every location referencing var.region alone and planned in that region",
@@ -171,6 +176,192 @@ function p5(plan: unknown): Refusal[] {
   return found;
 }
 
+/** The types that hold a secret's value or an account's key, in the plan and the state (P2). */
+const SECRET_TYPES = new Set(["google_secret_manager_secret_version", "google_service_account_key", "google_sql_user"]);
+/** The fields that hold a value no plan may carry (P2). */
+const SECRET_FIELDS = ["root_password", "secret_data"];
+/**
+ * What no planned or written string and no scanned file may hold (P2, C-9): a PEM block, a URL with a password, a
+ * PostgreSQL URL, a Google API key, an OAuth access token or an account's key file. No pattern matches its own text.
+ */
+const LEAKS: readonly (readonly [RegExp, string])[] = [
+  [/-----BEGIN [A-Z0-9 ]+-----/, "a PEM block"],
+  [/[a-z][a-z0-9+.-]*:\/\/[^\s/?#@"'`]*:[^\s/?#@"'`]*@/i, "a URL with a password"],
+  [/postgres(?:ql)?:\/\//i, "a PostgreSQL URL"],
+  [/AIza[0-9A-Za-z_-]{35}/, "a Google API key"],
+  [/ya29\.[0-9A-Za-z_-]+/, "an OAuth access token"],
+  [/"private_key"\s*:/, "an account's key file"],
+];
+const BANNED_ENV = new RegExp(secrets.bannedEnv.join("|"), "i");
+const PROVIDER_ENV = new RegExp(secrets.providerEnv, "i");
+const leaks = (node: unknown): string[] =>
+  LEAKS.filter(([pattern]) => strings(node).some((s) => pattern.test(s))).map(([, kind]) => kind);
+
+/** Each environment entry of each container below `node`, at any depth: a service's and a job's (P2). */
+function environment(node: unknown): Record<string, unknown>[] {
+  if (Array.isArray(node)) return node.flatMap(environment);
+  return [...own(node)].flatMap(([key, value]) =>
+    key === "containers" ? list(value).flatMap((item) => list(object(item).env).map(object)) : environment(value),
+  );
+}
+
+/**
+ * P2 (PT-10a5, C-9): no type or field that holds a secret's value or a key; no input marked sensitive; the secret
+ * containers are exactly the nine of `secrets.json`, none named for a provider; a container's secret name comes only
+ * from a secret, and a plain value never has a secret's or a banned name; no provider's setting in either form; and
+ * no planned or written string, and no file under `infra` or `tests/infra` but the negative fragments, holds a leak.
+ * It prints a file's path, an address or an environment name, never what matched.
+ */
+function p2(plan: unknown, lists: Lists): Refusal[] {
+  const found: Refusal[] = [];
+  const refuse = (address: string, problem: string): void => void found.push({ rule: "P2", address, problem });
+  for (const resource of [...declared(plan), ...changes(plan)]) {
+    const address = text(resource.address);
+    if (SECRET_TYPES.has(text(resource.type))) refuse(address, `${kindOf(resource)}, which holds a value or a key`);
+    for (const field of SECRET_FIELDS) {
+      if (field in object(resource.expressions) || isSet(after(resource)[field])) refuse(address, `${field}, a value`);
+    }
+    for (const kind of leaks([resource.expressions, after(resource)])) refuse(address, kind);
+  }
+  for (const kind of leaks(plan).filter((k) => !found.some((refusal) => refusal.problem === k))) refuse("plan", kind);
+  for (const [name, variable] of own(rootModule(plan).variables)) {
+    if (object(variable).sensitive === true) refuse(`var.${name}`, "an input marked sensitive");
+  }
+
+  const planned = new Set<string>();
+  for (const change of changes(plan).filter((c) => c.type === "google_secret_manager_secret" && c.mode === "managed")) {
+    const [address, id] = [text(change.address), after(change).secret_id];
+    if (typeof id !== "string") refuse(address, "a secret container not known when planned");
+    else if (id.split(/[^A-Za-z0-9]+/).some((word) => secrets.providers.includes(word.toLowerCase()))) {
+      refuse(address, "a secret container named for a provider");
+    } else if (!secrets.containers.includes(id)) refuse(address, "a secret container not on secrets.json");
+    else planned.add(id);
+  }
+  for (const id of secrets.containers.filter((name) => !planned.has(name))) {
+    refuse("google_secret_manager_secret", `${id}, on secrets.json but not planned`);
+  }
+
+  for (const change of changes(plan)) {
+    for (const entry of environment(after(change))) {
+      const [address, name] = [text(change.address), text(entry.name)];
+      const secret = list(entry.value_source).some((source) => isSet(object(source).secret_key_ref));
+      if (PROVIDER_ENV.test(name)) refuse(address, `${name}, a provider's setting`);
+      else if (secret && !secrets.env.includes(name)) refuse(address, `${name}, from a secret, not on secrets.json`);
+      else if (!secret && secrets.env.includes(name)) refuse(address, `${name}, a secret's name as a plain value`);
+      else if (!secret && BANNED_ENV.test(name)) refuse(address, `${name}, a banned name as a plain value`);
+    }
+  }
+  for (const [file, content] of lists.files()) {
+    for (const [pattern, kind] of LEAKS) if (pattern.test(content)) refuse(file, kind);
+  }
+  return found;
+}
+
+/** The two binding types P6 reads, both adding one member to one resource; any other IAM type is refused. */
+const BINDINGS = new Set(["google_secret_manager_secret_iam_member", "google_storage_bucket_iam_member"]);
+const IAM_TYPE = /_iam_(?:member|binding|policy|audit_config)$/;
+/** A workload account's member: its id, then the project's id. */
+const ACCOUNT =
+  /^serviceAccount:([a-z][a-z0-9-]{4,28}[a-z0-9])@([a-z][a-z0-9-]{4,28}[a-z0-9])\.iam\.gserviceaccount\.com$/;
+/** Roles and permissions no account may hold, whatever iam.json says (plan section 10, P6). */
+const NEVER_ROLE = /^roles\/(?:owner|editor|viewer|iam\.serviceAccount(?:User|TokenCreator))$|admin/i;
+const NEVER_PERMISSION = /^storage\.buckets\.|\.setIamPolicy$|^iam\.serviceAccounts\./;
+/** A role as it may be printed: a predefined role or a custom role's id, never a project's id. */
+const shown = (role: string): string => (/^(?:roles\/)?[A-Za-z0-9_.]+$/.test(role) ? role : "a role");
+
+/**
+ * P6 (PT-10a5, C-15, C-20): the workload accounts, the custom role's permissions and the bindings are exactly
+ * `iam.json`'s; each binding adds one listed account to one planned bucket or secret, with no condition; no role or
+ * permission on the never list; no key, project-level binding or other IAM type; the project's default accounts
+ * deprivileged once, restoring nothing; and every Cloud Run service or job runs as an account. It never prints a
+ * member.
+ */
+function p6(plan: unknown): Refusal[] {
+  const found: Refusal[] = [];
+  const refuse = (address: string, problem: string): void => void found.push({ rule: "P6", address, problem });
+  const project = text(object(object(object(plan).variables).project_id).value);
+  const managed = (type: string): Record<string, unknown>[] =>
+    changes(plan).filter((c) => c.type === type && c.mode === "managed");
+  for (const resource of [...declared(plan), ...changes(plan)].filter((r) => r.mode === "managed")) {
+    const [address, type] = [text(resource.address), text(resource.type)];
+    if (type === "google_service_account_key") refuse(address, "an account key");
+    else if (type.startsWith("google_project_iam_") && IAM_TYPE.test(type)) refuse(address, "a project-level binding");
+    else if (IAM_TYPE.test(type) && !BINDINGS.has(type)) refuse(address, `${type}, an IAM type P6 does not allow`);
+  }
+
+  const accounts = new Set<string>();
+  for (const change of managed("google_service_account")) {
+    const id = after(change).account_id;
+    if (typeof id === "string" && iam.accounts.includes(id)) accounts.add(id);
+    else refuse(text(change.address), "an account not on iam.json");
+  }
+  for (const id of iam.accounts.filter((a) => !accounts.has(a))) refuse("google_service_account", `${id}, not planned`);
+
+  const roles = own(iam.roles);
+  const custom = new Set<string>();
+  for (const change of managed("google_project_iam_custom_role")) {
+    const [address, id] = [text(change.address), text(after(change).role_id)];
+    const permissions = list(after(change).permissions).map(text).sort();
+    for (const permission of permissions.filter((p) => NEVER_PERMISSION.test(p))) {
+      refuse(address, `${permission}, a permission no account may hold`);
+    }
+    if (!roles.has(id)) refuse(address, "a custom role not on iam.json");
+    else if (!same(permissions, list(roles.get(id)).map(text).sort())) refuse(address, "permissions not iam.json's");
+    custom.add(id);
+  }
+  for (const id of [...roles.keys()].filter((r) => !custom.has(r))) {
+    refuse("google_project_iam_custom_role", `${id}, not planned`);
+  }
+
+  // Each planned bucket and secret by the name a binding gives it, and each listed binding as one line.
+  const targets = new Map<string, string>([
+    ...managed(BUCKET).map((c): [string, string] => [`bucket ${text(after(c).name)}`, text(c.address)]),
+    ...managed("google_secret_manager_secret").map((c): [string, string] =>
+      [`secret ${text(after(c).secret_id)}`, text(c.address)]),
+  ]);
+  const listed = [...own(iam.bindings)].flatMap(([account, granted]) =>
+    [...own(granted)].flatMap(([role, on]) => list(on).map((target) => `${role} for ${account} on ${text(target)}`)),
+  );
+  const bound = new Set<string>();
+  for (const change of changes(plan).filter((c) => c.mode === "managed" && BINDINGS.has(text(c.type)))) {
+    const [address, values] = [text(change.address), after(change)];
+    const [, id = "", owner = ""] = ACCOUNT.exec(text(values.member)) ?? [];
+    const role = text(values.role).replace(`projects/${project}/roles/`, "");
+    const named = change.type === "google_storage_bucket_iam_member" ? `bucket ${text(values.bucket)}` :
+      `secret ${text(values.secret_id).replace(`projects/${project}/secrets/`, "")}`;
+    const target = targets.get(named);
+    if (NEVER_ROLE.test(role)) refuse(address, `${shown(role)}, a role no account may hold`);
+    if (isSet(values.condition)) refuse(address, "a binding with a condition");
+    if (owner !== project || !iam.accounts.includes(id)) refuse(address, "a member not a workload account on iam.json");
+    else if (target === undefined) refuse(address, "a binding on no planned bucket or secret");
+    else {
+      const binding = `${shown(role)} for ${id} on ${target}`;
+      if (!listed.includes(binding)) refuse(address, `${binding}, not on iam.json`);
+      bound.add(binding);
+    }
+  }
+  for (const binding of listed.filter((b) => !bound.has(b))) refuse("iam.json", `${binding}, not planned`);
+
+  const defaults = managed("google_project_default_service_accounts");
+  const deprived = defaults.filter((c) => {
+    const values = after(c);
+    const kept = !list(object(c.change).actions).includes("delete");
+    return kept && values.action === "DEPRIVILEGE" && values.restore_policy === "NONE" && values.project === project;
+  });
+  if (defaults.length !== 1 || deprived.length !== 1) {
+    refuse("google_project_default_service_accounts", "the default accounts not deprivileged once, restoring nothing");
+  }
+
+  for (const change of changes(plan).filter((c) => /^google_cloud_run_v2_(?:service|job)$/.test(text(c.type)))) {
+    const path = change.type === "google_cloud_run_v2_job" ? ["template", "template", "service_account"] :
+      ["template", "service_account"];
+    const unknown = at(object(change.change).after_unknown, path, (v) => v === true).includes(true);
+    const set = at(after(change), path).some((v) => typeof v === "string" && v !== "");
+    if (!set && !unknown) refuse(text(change.address), "a Cloud Run resource without service_account");
+  }
+  return found;
+}
+
 /** P12: the declared inputs are exactly the fixed set, none has a default, and each value is the fixture's. */
 function p12(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -256,9 +447,24 @@ export interface Lists {
   readonly notTime: unknown;
   readonly fields: unknown;
   readonly cite: (file: string) => string | undefined;
+  /** What P2's text scan reads (PT-10a5): each file's path from the repository's root, and its text. */
+  readonly files: () => ReadonlyMap<string, string>;
 }
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
-/** The repository's own lists, and its decision records read from the repository's root. */
+/** The folders P2 reads, and what it skips by name: dependencies, a local provider, the negative fragments (F20). */
+const SCANNED = ["infra", "tests/infra"];
+const UNSCANNED = new Set(["node_modules", ".terraform", "tests/infra/negative"]);
+/** Each file below `dir`, read once. */
+function tree(dir: string): [string, string][] {
+  return readdirSync(`${REPO}${dir}`, { withFileTypes: true }).flatMap((entry): [string, string][] => {
+    const path = `${dir}/${entry.name}`;
+    if (UNSCANNED.has(entry.name) || UNSCANNED.has(path)) return [];
+    if (entry.isDirectory()) return tree(path);
+    return entry.isFile() ? [[path, readFileSync(`${REPO}${path}`, "utf8")]] : [];
+  });
+}
+let scanned: ReadonlyMap<string, string> | undefined;
+/** The repository's own lists, its decision records and its scanned files, read from the repository's root. */
 export const LISTS: Lists = {
   approved,
   time: timeFields,
@@ -271,6 +477,7 @@ export const LISTS: Lists = {
       return undefined;
     }
   },
+  files: () => (scanned ??= new Map(SCANNED.flatMap(tree))),
 };
 
 /**
@@ -492,7 +699,8 @@ function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
 
 /** Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. */
 export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS): Refusal[] {
-  const all = [...p1(plan), ...p5(plan), ...p7(plan, schema, lists), ...p12(plan), ...p13(plan)];
+  const all = [...p1(plan), ...p2(plan, lists), ...p5(plan), ...p6(plan), ...p7(plan, schema, lists), ...p12(plan),
+    ...p13(plan)];
   const seen = new Set<string>();
   return all.filter((refusal) => {
     const key = `${refusal.rule} ${refusal.address}: ${refusal.problem}`;

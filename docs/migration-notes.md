@@ -4879,3 +4879,32 @@ migration: `network.tf`, `storage.tf`, `registry.tf`, ADR-0215 and
 the `dynamic` refusal leaves `preflight.ts` and `preflight.test.ts`,
 and the PT-10a4 lines of this file, the Roadmap, `infra/README.md`,
 `tests/README.md`, the part 2 gap analysis and `TODO.md` go.
+
+## PT-10a5 — Secret containers, accounts and the bucket role
+
+**Not applicable: no migration** (ADR-0215, "Built in PT-10a5"); no
+application, database code, setting or route changes, nothing
+applied, deployed or pushed, and no secret value anywhere; **still 11
+checks**. No "Safe with the previous build" line is due, since no
+migration is added.
+
+**What changes.** `infra/tofu/` plans nine secret containers, three
+accounts, a custom role on the bucket, ten bindings and the default
+accounts deprivileged; P2 and P6 in the policy engine; the owner's
+V28 on `infra/approved-values.json`; a third negative fragment
+(`docs/api-changes-pt-10a5.md`).
+
+**What changes at deploy.** Nothing: nothing applies the code until
+G1, under the owner's authorization A2. At G1 a person adds each
+secret's value by hand.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: `secrets.tf`, `iam.tf`, `iam.json`, `secrets.json`,
+`database-url.tf.fragment` and `api-changes-pt-10a5.md` go, the image
+guard's `BANNED_ENV` returns to its own text, the six types leave
+`resource-types.json`, `schema-fields.json`, `time-fields.json`,
+`not-time.json` and the fixtures, the V28 entries leave
+`approved-values.json`, P2 and P6 leave the engine and
+`policy.test.ts`, and the PT-10a5 lines of ADR-0215, this file, the
+Roadmap, `infra/README.md`, `tests/README.md`, the part 2 gap
+analysis and `TODO.md` go.

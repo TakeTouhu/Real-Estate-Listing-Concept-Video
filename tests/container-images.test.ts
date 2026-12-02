@@ -17,6 +17,7 @@ import { join, posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DISCLOSURE_LAYER_ASSETS } from "@app/domain";
 import { serverEnvSchema } from "@app/shared";
+import secrets from "../infra/policy/secrets.json";
 
 /**
  * The rules every container image's recipe keeps (RD-10a, ADR-0175), read as
@@ -38,19 +39,12 @@ const DIGEST = "sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e
 
 /** An outside image: repository, tag and index digest. */
 const PINNED = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
-/** Proxies, secrets, and the names the repository bans or production refuses. */
-const BANNED_ENV = new RegExp(
-  [
-    "PROXY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL|_KEY$",
-    "^GCS_|S3_BUCKET|^AWS_|^R2_|^AZURE_STORAGE|^FAL_KEY$|^FFPROBE_PATH$|^FX_API_",
-    "^NODE_DEBUG$|^NODE_TLS_REJECT_UNAUTHORIZED$|^NODE_OPTIONS$|^NODE_EXTRA_CA_CERTS$|^OPENSSL_CONF$",
-    "^NODE_USE_SYSTEM_CA$",
-    "^GOOGLE_APPLICATION_CREDENTIALS$|^GCE_METADATA_HOST$|^STORAGE_EMULATOR_HOST$",
-    // It would let two migration runs proceed at once (ADR-0192 Decision 3).
-    "^PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK$",
-  ].join("|"),
-  "i",
-);
+/**
+ * Proxies, secrets, and the names the repository bans or production refuses; the last,
+ * `PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK`, would let two migration runs proceed at once (ADR-0192 Decision 3). The list
+ * lives in `infra/policy/secrets.json`, which P2 reads for a container's plain values too (PT-10a5, ADR-0215).
+ */
+const BANNED_ENV = new RegExp(secrets.bannedEnv.join("|"), "i");
 /** No setting the app reads is baked in; `NODE_ENV` is the image's own, which `server.js` fixes anyway. */
 const SETTINGS = Object.keys(serverEnvSchema.shape).filter((name) => name !== "NODE_ENV");
 /** Every line of the ignore file: a later edit may add a line, never drop one. */

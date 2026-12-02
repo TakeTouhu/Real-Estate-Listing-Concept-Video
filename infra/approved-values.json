@@ -46,5 +46,29 @@
     "kind": "absent",
     "google": "No cleanup policy: the registry deletes no image",
     "decision": "docs/decisions/0215-the-network-one-private-bucket-and-the-image-registry.md:91"
+  },
+  {
+    "id": "V28",
+    "address": "google_secret_manager_secret.this",
+    "path": "ttl",
+    "kind": "absent",
+    "google": "No time to live: a secret never expires",
+    "decision": "docs/decisions/0215-the-network-one-private-bucket-and-the-image-registry.md:225"
+  },
+  {
+    "id": "V28",
+    "address": "google_secret_manager_secret.this",
+    "path": "expire_time",
+    "kind": "absent",
+    "google": "No expiry time: a secret never expires",
+    "decision": "docs/decisions/0215-the-network-one-private-bucket-and-the-image-registry.md:225"
+  },
+  {
+    "id": "V28",
+    "address": "google_secret_manager_secret.this",
+    "path": "version_destroy_ttl",
+    "kind": "absent",
+    "google": "No delayed destroy: a version destroyed is destroyed at once",
+    "decision": "docs/decisions/0215-the-network-one-private-bucket-and-the-image-registry.md:225"
   }
 ]

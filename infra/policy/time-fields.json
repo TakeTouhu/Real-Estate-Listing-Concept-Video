@@ -15,7 +15,18 @@
   "google_compute_global_address": [],
   "google_compute_network": [],
   "google_compute_subnetwork": ["log_config.aggregation_interval"],
+  "google_project_default_service_accounts": [],
+  "google_project_iam_custom_role": [],
   "google_project_service": [],
+  "google_secret_manager_secret": [
+    "expire_time",
+    "rotation.next_rotation_time",
+    "rotation.rotation_period",
+    "ttl",
+    "version_destroy_ttl"
+  ],
+  "google_secret_manager_secret_iam_member": [],
+  "google_service_account": [],
   "google_service_networking_connection": [],
   "google_storage_bucket": [
     "autoclass.enabled",
@@ -46,5 +57,6 @@
     "retention_policy.retention_period",
     "soft_delete_policy.retention_duration_seconds",
     "versioning.enabled"
-  ]
+  ],
+  "google_storage_bucket_iam_member": []
 }
