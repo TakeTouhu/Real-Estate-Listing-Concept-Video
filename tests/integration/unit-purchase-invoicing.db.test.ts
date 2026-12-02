@@ -37,7 +37,7 @@ const auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
 const subscriptions = createSubscriptionRepository(prisma);
 const ledger = createUnitEntitlementRepository(prisma);
 const purchases = createUnitPurchaseRepository(prisma);
-const service = new UnitPurchaseService({ identity: deps, subscriptions, ledger, purchases });
+const service = new UnitPurchaseService({ identity: deps, subscriptions, ledger, purchases, sales: "OPEN" });
 const overview = new UnitsOverviewService({ identity: deps, subscriptions, ledger, purchases });
 const invoicing = createUnitPurchaseInvoicingRepository(prisma);
 

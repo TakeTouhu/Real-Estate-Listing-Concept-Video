@@ -84,3 +84,14 @@ result.
 - Left to later plans: the +50 GB blocks (Q11), email notices (Q9),
   Enterprise per-contract caps (Q15), a contract's end (Q2), and the
   releases not to roll back past in PT-10 and G2 (`TODO.md`).
+
+## Amended in PT-9e — a further gate before G3
+
+*Added in PT-9e (ADR-0210), outside PT-1 to PT-5.* Additional Unit
+purchases are closed in production until generation is activated
+(ADR-0207, Q7): the purchase service refuses every approval and
+offers nothing where the configured or the ambient `NODE_ENV` is
+`production`, and the buy page and the Units page say so with no form
+or link. No setting or break-glass reopens it. Like PT-1, it is a
+release not to roll back past (`TODO.md`, "Name the releases
+production must not roll back past").

@@ -7,9 +7,11 @@ import {
 } from "@app/database";
 import { createLogger, type Logger } from "@app/observability";
 import { AppError } from "@app/shared";
+import { getServerEnv } from "./env";
 import { getIdentityServices } from "./identity";
 import { getRateLimiter } from "./rate-limit";
 import { PURCHASE_NOT_CONFIRMED } from "./unit-purchase-form";
+import { unitPurchaseSales } from "./unit-purchase-sales";
 
 let purchases: UnitPurchaseService | undefined;
 let logger: Logger | undefined;
@@ -18,6 +20,7 @@ let logger: Logger | undefined;
  * Buying an additional Unit package (ADR-0067, ADR-0068). Server-only. It writes
  * through the purchase repository's one transaction and calls no payment
  * processor: an invoice-paid organization is invoiced under its contract.
+ * In production it sells nothing until generation is activated (ADR-0210).
  */
 export function getUnitPurchaseService(): UnitPurchaseService {
   if (purchases) return purchases;
@@ -27,6 +30,7 @@ export function getUnitPurchaseService(): UnitPurchaseService {
     subscriptions: createSubscriptionRepository(prisma),
     ledger: createUnitEntitlementRepository(prisma),
     purchases: createUnitPurchaseRepository(prisma),
+    sales: unitPurchaseSales(getServerEnv()),
   });
   return purchases;
 }

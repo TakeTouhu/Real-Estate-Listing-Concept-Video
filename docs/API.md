@@ -146,3 +146,15 @@ seconds and `details.retryAfterSeconds` (ADR-0173).*
 - `subscription.updated`
 
 Events and webhooks require replay protection and idempotent consumers.
+
+## Additional Unit purchases in production
+
+*Added in PT-9e (ADR-0210).* `POST
+/api/organizations/{organizationId}/unit-purchases`, the form post of
+the purchase confirmation step (`docs/api-changes-up-3.md`), refuses
+every approval in production until generation is activated (ADR-0207,
+Q7). A holder of `billing.manage` is sent back, `303`, to the buy page
+with "Additional Units are not sold yet. Nothing was bought.", audited
+as `unit_purchase.refused` with reason `SALES_CLOSED`; anyone else
+gets the existing refusal. Nothing is bought; see
+`docs/api-changes-pt-9e.md`.

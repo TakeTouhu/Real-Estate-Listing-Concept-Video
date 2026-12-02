@@ -69,7 +69,13 @@ beforeEach(async () => {
   auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
   reader = new InMemoryUnitsReader();
   store = new InMemoryUnitPurchases(reader, deps);
-  const service = new UnitPurchaseService({ identity: deps, subscriptions: reader, ledger: store, purchases: store });
+  const service = new UnitPurchaseService({
+    identity: deps,
+    subscriptions: reader,
+    ledger: store,
+    purchases: store,
+    sales: "OPEN",
+  });
   approvals = vi.spyOn(service, "approve");
   held.deps = deps;
   held.service = service;
@@ -229,5 +235,51 @@ describe("the purchase approval limit per account (ADR-0173)", () => {
     expect(approvals).not.toHaveBeenCalled();
     expect(store.purchases).toEqual([]);
     expect(reported.errors).toEqual([["A purchase approval could not be counted", { code: "UNEXPECTED" }]]);
+  });
+});
+
+describe("in production, until generation is activated (PT-9e, ADR-0210)", () => {
+  const CLOSED = "Additional Units are not sold yet. Nothing was bought.";
+
+  beforeEach(async () => {
+    const { unitPurchaseSales } = await import("@/lib/unit-purchase-sales");
+    const sales = unitPurchaseSales({ NODE_ENV: "production" });
+    const service = new UnitPurchaseService({
+      identity: deps,
+      subscriptions: reader,
+      ledger: store,
+      purchases: store,
+      sales,
+    });
+    approvals = vi.spyOn(service, "approve");
+    held.service = service;
+  });
+
+  it("refuses a holder of billing.manage back to the buy page, buying nothing", async () => {
+    expect(landing(await approve())).toEqual(refusedWith(CLOSED));
+    await account("BILLING");
+    expect(landing(await approve())).toEqual(refusedWith(CLOSED));
+    expect(store.purchases).toEqual([]);
+    expect(store.blocks).toEqual([]);
+    expect(reader.periods).toEqual([]);
+    expect(audits().map((entry) => entry.metadata?.reason)).toEqual(["SALES_CLOSED", "SALES_CLOSED"]);
+  });
+
+  it("refuses a non-member and a member without billing.manage as before, telling them nothing of sales", async () => {
+    const outsider = await account();
+    expect(landing(await approve())).toEqual(refusedWith(FORBIDDEN));
+    await account("VIEWER");
+    expect(landing(await approve())).toEqual(refusedWith(FORBIDDEN));
+    expect(audits().map((entry) => [entry.actorUserId === outsider, entry.metadata?.reason])).toEqual([
+      [false, "LACKS_BILLING_MANAGE"],
+    ]);
+    expect(store.purchases).toEqual([]);
+  });
+
+  it("still counts the approval first (ADR-0173)", async () => {
+    limitedTo(1);
+    expect(landing(await approve())).toEqual(refusedWith(CLOSED));
+    expect(landing(await approve())).toEqual(refusedWith(REFUSED));
+    expect(approvals).toHaveBeenCalledTimes(1);
   });
 });

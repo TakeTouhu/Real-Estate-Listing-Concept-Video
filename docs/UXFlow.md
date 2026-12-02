@@ -459,3 +459,13 @@ plan. Never present Sev1 monitoring as 24/7 staffed support.
 Upload, status monitoring, source-photo analysis review, and delivered-video
 preview must work on mobile. Advanced scene editing may use a simplified mobile
 layout.
+
+## Additional Unit purchases before generation is activated
+
+*Added in PT-9e (ADR-0210).* In production, until generation is
+activated (ADR-0207, Q7), additional Units are not sold. A holder of
+`billing.manage` sees "Additional Units are not sold yet." on the
+Units page, where the "Buy additional Units" link was, and on the buy
+page, which shows no package, price or form. Other members see no
+change. The words name no provider or model and promise no date.
+Outside production the purchase flow is unchanged (ADR-0068).

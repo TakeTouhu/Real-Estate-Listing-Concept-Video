@@ -1,8 +1,11 @@
 import { redirect } from "next/navigation";
-import type { StorageStandingView, UnitsOverview, UnitsOverviewPurchase } from "@app/domain";
+import type { StorageStandingView, UnitPurchaseSales, UnitsOverview, UnitsOverviewPurchase } from "@app/domain";
 import { AppError } from "@app/shared";
 import { getCurrentUser } from "@/lib/auth";
+import { getServerEnv } from "@/lib/env";
 import { getIdentityServices } from "@/lib/identity";
+import { SALES_CLOSED } from "@/lib/unit-purchase-form";
+import { unitPurchaseSales } from "@/lib/unit-purchase-sales";
 import { getStorageStandingService, getUnitsOverviewService } from "@/lib/units";
 import {
   CHANNEL_NAMES,
@@ -22,6 +25,8 @@ export const dynamic = "force-dynamic";
  * paid, its price and the period's purchases need `billing.view` too (ADR-0069),
  * and buying more `billing.manage` (ADR-0068). The storage usage figure is
  * shown to an `OWNER`, `ADMIN` or `BILLING` member, by role (PT-5a, ADR-0204).
+ * Where this build sells no additional Units, as in production until
+ * generation is activated, the link to buy them is not shown (ADR-0210).
  * Viewing writes nothing.
  */
 export default async function UnitsPage({
@@ -69,7 +74,7 @@ export default async function UnitsPage({
           Your purchase is approved. Its Units are ready to use, and VTaVision will invoice it.
         </p>
       ) : null}
-      <Overview overview={overview} organizationId={organizationId} />
+      <Overview overview={overview} organizationId={organizationId} sales={unitPurchaseSales(getServerEnv())} />
       <Storage storage={storage} />
       <p>
         <a href="/">Back to organizations</a>
@@ -125,7 +130,15 @@ function Purchases({ purchases }: { purchases: readonly UnitsOverviewPurchase[] 
   );
 }
 
-function Overview({ overview, organizationId }: { overview: UnitsOverview; organizationId: string }) {
+function Overview({
+  overview,
+  organizationId,
+  sales,
+}: {
+  overview: UnitsOverview;
+  organizationId: string;
+  sales: UnitPurchaseSales;
+}) {
   if (overview.kind === "NO_PLAN") {
     return (
       <div className="card">
@@ -196,11 +209,13 @@ function Overview({ overview, organizationId }: { overview: UnitsOverview; organ
         {overview.highQualityAddOnAvailable ? null : (
           <p className="muted">The {plan} plan does not sell HQ additional Units.</p>
         )}
-        {overview.mayBuyUnits ? (
+        {!overview.mayBuyUnits ? null : sales === "CLOSED" ? (
+          <p>{SALES_CLOSED}</p>
+        ) : (
           <p>
             <a href={`/organizations/${encodeURIComponent(organizationId)}/units/buy`}>Buy additional Units</a>
           </p>
-        ) : null}
+        )}
       </div>
 
       {overview.purchases === null ? null : <Purchases purchases={overview.purchases} />}

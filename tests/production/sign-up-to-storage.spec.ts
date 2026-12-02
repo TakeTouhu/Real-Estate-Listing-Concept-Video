@@ -75,6 +75,32 @@ test("a customer signs up, stores photos, has a file quarantined, invites a coll
     err: `${refused} Nothing was written.\n`,
   });
 
+  // Additional Units are not sold in production until generation is activated (PT-9e, ADR-0210): no link, a buy page
+  // with no form, and an approval posted anyway refused back to it.
+  const closed = "Additional Units are not sold yet.";
+  await expect(page.getByText(closed)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Buy additional Units" })).toHaveCount(0);
+  await page.goto(`/organizations/${organization}/units/buy?package=NORMAL`);
+  await expect(page.getByText(closed)).toBeVisible();
+  await expect(page.locator('form[action$="/unit-purchases"]')).toHaveCount(0);
+  const posted = await page.request.post(`/api/organizations/${organization}/unit-purchases`, {
+    headers: { origin: APP_BASE_URL },
+    form: {
+      quality: "NORMAL",
+      units: "10",
+      priceYenExTax: "35900",
+      periodEndsAt: new Date().toISOString(),
+      idempotencyKey: `PT-9e-${organization}`,
+    },
+    maxRedirects: 0,
+  });
+  const back = new URL(posted.headers().location ?? "", APP_BASE_URL);
+  expect([posted.status(), back.pathname, back.searchParams.get("error")]).toEqual([
+    303,
+    `/organizations/${organization}/units/buy`,
+    `${closed} Nothing was bought.`,
+  ]);
+
   // 3 and 4. Three photos to READY, then a JPEG with the EICAR file in a ZIP behind it, quarantined.
   await page.goto("/");
   await page.getByText("Add a property").click();

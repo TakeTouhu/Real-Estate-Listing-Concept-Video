@@ -84,6 +84,7 @@ beforeEach(async () => {
     subscriptions: reader,
     ledger: store,
     purchases: store,
+    sales: "OPEN",
   });
   env.value = { NODE_ENV: "test", MFA_SECRET_KEY: KEY };
   limits.value = new WebRateLimits(
@@ -473,5 +474,58 @@ describe("approving the purchase", () => {
     await renderBuy({ package: "NORMAL" });
     purchasing.value = { approve: () => Promise.reject(new TypeError("bug")) };
     await expect(approve(confirmationFields())).rejects.toThrow("bug");
+  });
+});
+
+describe("in production, until generation is activated (PT-9e, ADR-0210)", () => {
+  beforeEach(async () => {
+    // Production refuses every change without the site's address (ADR-0174 Decision 2).
+    env.value = { ...env.value, NODE_ENV: "production", APP_BASE_URL: SITE };
+    const { unitPurchaseSales } = await import("@/lib/unit-purchase-sales");
+    purchasing.value = new UnitPurchaseService({
+      identity: deps,
+      subscriptions: reader,
+      ledger: store,
+      purchases: store,
+      sales: unitPurchaseSales({ NODE_ENV: "production" }),
+    });
+    subscribe();
+  });
+
+  it.each(["OWNER", "BILLING"] as const)("tells %s they are not sold yet, offering no form", async (role) => {
+    await signInAs(role);
+    for (const query of [{}, { package: "NORMAL" }, { package: "HIGH_QUALITY" }]) {
+      const text = await renderBuy(query);
+      expect(text).toContain("Additional Units are not sold yet.");
+      expect(text).not.toContain("¥");
+      expect(document.querySelector("form")).toBeNull();
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(screen.queryByRole("link", { name: "Review purchase" })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("tells anyone else only that they cannot buy Units", async () => {
+    await signInAs("MANAGER");
+    const text = await renderBuy();
+    expect(screen.getByRole("alert").textContent).toBe("You cannot buy Units for this organization.");
+    expect(text).not.toContain("not sold yet");
+  });
+
+  it("refuses an approval posted anyway, buying nothing", async () => {
+    await signInAs("OWNER");
+    const fields = {
+      quality: "NORMAL",
+      units: "10",
+      priceYenExTax: "35900",
+      periodEndsAt: PERIOD_END.toISOString(),
+      idempotencyKey: "posted-anyway",
+    };
+    expect(landing(await approve(fields))).toEqual({
+      path: `/organizations/${orgId}/units/buy`,
+      error: "Additional Units are not sold yet. Nothing was bought.",
+      purchased: null,
+    });
+    expect(store.purchases).toEqual([]);
   });
 });

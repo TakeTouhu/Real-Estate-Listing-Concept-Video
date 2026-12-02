@@ -2770,6 +2770,8 @@ into on 2026-11-17.
       start (ADR-0111), so no production build has a start to lose the
       block. Whether the production start (G5) names PT-4 is open;
       an earlier build starts videos past the cap (ADR-0203).*
+      *Amended in PT-9e: add PT-9e once it merges. An earlier build
+      sells additional Units in production (ADR-0210, Consequences).*
 
 ## Open in PT-2a — what the stored sizes leave open
 
@@ -3196,10 +3198,13 @@ into on 2026-11-17.
 
 ## Open in PT-9c2 — what the owner's answers of 2026-12-02 leave open
 
-- [ ] **Close the purchase page in production until generation exists**
+- [x] **Close the purchase page in production until generation exists**
       (Q7, ADR-0207; PT-9e): a small launch-gate PR, with no break-glass
       fallback. A provisioned plan reaches the page, so it is a
       precondition of `docs/operator-procedures.md`.
+      *Amended in PT-9e: built (ADR-0210). The purchase service, the
+      buy page and the Units page close in production, configured or
+      ambient; `production-mode` checks it.*
 - [ ] **Restate ADR-0053's self-service terms in the sales contract
       template** (Decision 1A's term, Decision 3A's cancellation and
       refund; Q8, ADR-0207), before a Standard or Premium contract is
@@ -3212,6 +3217,7 @@ into on 2026-11-17.
       are PT-10's job, G1's run and S9 proof, the break-glass audit
       mechanism (the CTO's call C-10), PT-9e and A4's authorization of
       G3. Until all hold, it stays a target.
+      *Amended in PT-9e: PT-9e is built (ADR-0210).*
 
 ## Open in PT-9d1 — what the Enterprise agreed monthly amount leaves open
 
@@ -3241,6 +3247,14 @@ into on 2026-11-17.
       Such a row exists only in development, staging or a test
       fixture, since PT-9d1 requires the amount. The other option the
       question offered is no price.
+
+## Open in PT-9e — what closing additional Unit purchases leaves open
+
+- [ ] **Reopen sales only by a later PR**, with the owner's yes once
+      Paid Provider Activation (A6) is authorized, and after
+      `cancel-unit-purchase` and `export-unit-purchases` each have a
+      production image and job and the export's destination is decided
+      (ADR-0207, Q7; ADR-0210 Decision 5).
 
 ## Open in RD-8 — what the work limits leave open
 

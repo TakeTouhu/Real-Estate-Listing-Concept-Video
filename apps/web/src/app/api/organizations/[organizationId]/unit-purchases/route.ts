@@ -22,6 +22,8 @@ export const dynamic = "force-dynamic";
  * Fields: `quality`, `units`, `priceYenExTax`, `periodEndsAt` and
  * `idempotencyKey`, as the step showed them. Only a holder of `billing.manage`
  * may; the purchase service decides, and audits every refusal of a member.
+ * Where this build sells no additional Units, as in production until generation
+ * is activated, it refuses every approval of such a holder (ADR-0210).
  * Each approval is counted per account first, so refused ones are bounded too.
  */
 export async function POST(
