@@ -121,6 +121,7 @@ describe("the infrastructure preflight", () => {
     ['locals {\n  x = { (<<EOT\nlocation${""~}\nEOT\n) = "US" }\n}\n', [interpolation, strip, heredoc]],
     ['locals {\n  x = { "loc${ # c\n  "a"}tion" = "US" }\n}\n', [interpolation, quoted]],
     ['locals {\n  x = { "reg${ // c\n  "i"}on" = "US" }\n}\n', [interpolation, quoted]],
+    // Once [quoted, located], when a template of literals was read as its text; the outright refusal replaced that.
     ['locals {\n  x = { "${\n    "reg"}ion" = "US" }\n}\n', [interpolation, quoted]],
     ['output "x" {\n  value = "${upper(\n    "a")}"\n}\n', [interpolation, quoted]],
     [bucket('"${var.region}"'), [interpolation, located]],
@@ -134,6 +135,41 @@ describe("the infrastructure preflight", () => {
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual(problems);
   });
 
+  it.each([`${ROOT}/ci-fixture.tfvars`, `${ROOT}/.terraform.lock.hcl`])("refuses a template in %s too", (path) => {
+    const text = `${readFileSync(join(REPO, path), "utf8")}# \${x}\n`;
+    expect(preflight(copy({ [path]: text }))).toEqual([`${path}: a template interpolation`]);
+  });
+
+  // HCL reads a line break inside a for expression as a space (PT-10a3): in OpenTofu 1.13.11 each makes a `location`
+  // or `region` key. So `=>` may not start a line, and a key on its arrow's line is read, as in the last.
+  const arrow = extra("a for expression's => not on its key's line");
+  it.each([
+    ['locals {\n  x = { for k in ["x"] :\n    "location"\n    => "US" }\n}\n', [arrow]],
+    ['locals {\n  x = { for k in ["x"] : "region"\n    => "asia" }\n}\n', [arrow]],
+    ['locals {\n  x = { for k in ["x"] : (\n    "location"\n  )\n    # c\n    => "US" }\n}\n', [arrow]],
+    ['locals {\n  x = { for k in ["x"] : "loc\\u0061tion"\n    => "US" }\n}\n', [arrow]],
+    ['locals {\n  x = { for k in ["x"] : "location" =>\n    "US" }\n}\n', [located]],
+  ])("refuses a for expression's key apart from its arrow, %j", (text, problems) => {
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual(problems);
+  });
+
+  // The check reads the text `var.region`, which an iterator named `var` shadows (PT-10a3). In OpenTofu 1.13.11 the
+  // for expressions set a location from the iterator, also with a line break before it; in the dynamic block
+  // `var.region` is the iterator's attribute too, which it lacks, so that one fails validation.
+  const iterator = extra("an iterator named var");
+  const shadowed = 'zipmap(["region"], ["EU"])';
+  it.each([
+    `locals {\n  x = [for var in [${shadowed}] : {\n    location = var.region\n  }][0]\n}\n`,
+    `locals {\n  x = { for k, var in { a = ${shadowed} } : k => {\n    location = var.region\n  } }\n}\n`,
+    `locals {\n  x = [for\n    var in [${shadowed}] : {\n    location = var.region\n  }][0]\n}\n`,
+    `locals {\n  x = [for k,\n    var in [${shadowed}] : {\n    location = var.region\n  }][0]\n}\n`,
+    'resource "google_secret_manager_secret" "x" {\n  replication {\n    user_managed {\n' +
+      '      dynamic "replicas" {\n        for_each = [1]\n        iterator = var\n' +
+      "        content {\n          location = var.region\n        }\n      }\n    }\n  }\n}\n",
+  ])("refuses an iterator named var, %j", (text) => {
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([iterator]);
+  });
+
   it("passes code spanning lines whose every line closes its strings", () => {
     const text =
       'locals {\n  x = merge(\n    { "a" = "b-x" }, # "an odd quote in a comment\n' +
@@ -145,7 +181,8 @@ describe("the infrastructure preflight", () => {
     const text =
       'resource "google_secret_manager_secret" "x" {\n  replication {\n    user_managed {\n' +
       '      replicas { location = var.region }\n    }\n  }\n  annotations = { note = "region = US" }\n}\n' +
-      'locals {\n  x = { "loc\\u0061tion" = var.region }\n  w = { "\\u0024{x}" = "US" }\n}\n' +
+      'locals {\n  x = { "loc\\u0061tion" = var.region }\n  w = { "\\u0024{x}" = "US" }\n' +
+      '  v = "for var in x, iterator = var"\n}\n' +
       'locals {\n  y = merge(\n    { z = 1 },\n    { location = var.region }\n  )\n}\n';
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([]);
   });

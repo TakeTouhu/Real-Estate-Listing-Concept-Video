@@ -227,9 +227,11 @@ on the good plan with one change and a list and record of the test's
 own; a second fragment names P7. The preflight's suite refuses a
 location key spelled with an escape or parentheses, on one line or
 across lines, each template and heredoc form by kind, comments
-included, and a code line ending inside a string, and passes code
-spanning lines whose every line closes its strings. A key computed
-by an expression is not read (TODO).*
+included, also in the fixture and the lock file, a code line ending
+inside a string, a for expression's `=>` on a line after its key and
+an iterator named `var`, and passes code spanning lines whose every
+line closes its strings. A key computed by an expression is not read
+(TODO).*
 
 ## Unit tests
 

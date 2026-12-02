@@ -259,7 +259,8 @@ literal (`("location")`) and a partial template (`"${"loc"}ation"`)
 passed it, and two rechecks then found templates spelling a key past
 each fix: a nested `${` open across a line break, and the strip
 markers. No root file uses a template or a heredoc, so the CTO's call
-is to refuse them outright, on a root file's raw text, comments
+is to refuse them outright, on the raw text of every root file (its
+`.tf` files, its lock file and `ci-fixture.tfvars`), comments
 included: any `${` (so also `$${` and `${~`), any `%{` (so also
 `%%{`), any `~}` and any `<<`, each refused as a template
 interpolation, a template directive, a template strip marker or a
@@ -272,9 +273,23 @@ literal, and a `location` or `region` key found there must hold
 `var.region` alone. HCL reads a line break inside parentheses as a
 space, so a line that leaves a `(` open is also read joined to the
 next, until it closes, and the same check applies to the joined
-text. **Still not read:** a key computed by an expression, such as
-`(local.k)` or `lower("LOCATION")`, as the Risks say (TODO). The
-reading fails closed: a function of a literal
+text. HCL reads a line break inside a for expression as a space too,
+so a third recheck put a for expression's key on one line and its
+`=>` on the next. A code line starting with `=>`, after comments are
+cut, is refused ("a for expression's => not on its key's line"), so
+a key and its arrow share a line, where the key is read with the
+`=` of its `=>`. A quoted key and its `=` or `:` cannot be split by
+a line break: an object constructor reads line breaks again, inside
+a tuple, a call or a for expression too. The check reads the text
+`var.region`, not the input it names, so an iterator named `var`,
+which would shadow the input, is refused ("an iterator named var"):
+`for var` or `for k, var` in a for expression, also across lines,
+and `iterator = var` in a dynamic block. **Still not read:** a key
+computed by an expression, such as `(local.k)`,
+`lower("LOCATION")`, `zipmap(["location"], ["US"])`, a `jsondecode`,
+an index such as `["location"][0]`, or a conditional spanning lines,
+as the Risks say (TODO). The reading fails closed: a function of a
+literal
 `"region"` before a conditional's `:` is refused too, as is a quoted
 key in a call spanning lines whose remaining text is more than
 `var.region`.
@@ -314,7 +329,28 @@ refuses every one, each case in its test, while the repository's
 own root, which holds none of these marks, still passes. An escape
 starts no template: `"\u0024{local.b}"` is the text `${local.b}`,
 and `\u0025{if true}` the text `%{if true}`, so no escape is
-refused.
+refused. Then the third recheck's for expressions each validate and
+spell `location` or `region` in `tofu console`: a key alone on its
+line with `=>` on the next, a key then `=>` on the next line, a key
+in parentheses across lines with a comment line before `=>`, and
+`"loc\u0061tion"` then `=>` on the next line; the previous commit's
+preflight passed all four, as it did the same nested in a tuple or
+in another for's value, and this section's preflight refuses each as
+an arrow line. A key with its `=>` on its line and the value on the
+next validates too and is refused as a location. `for var`,
+`for k, var` and both with a line break after `for` or the comma
+set a location from the iterator, and with `iterator = var` the
+dynamic block's `var.region` is the iterator's (validation fails:
+"Unsupported attribute"); each is refused as an iterator named
+`var`. Probed and no gap: a quoted key with its `=` or `:` on the
+next line, in an object alone or inside a tuple, parentheses, a
+call, a conditional, a for expression's value or its collection,
+fails to parse, as does a value on the line after `=`; an index or a
+conditional key across lines in a for expression validates and is
+computed, so not read. A template in the fixture or the lock file is
+now refused. The repository's two for expressions
+(`outputs.tf`, `variables.tf`) have no `=>` and its root still
+passes.
 
 **Left open.** Comparing clamd.conf keys and container environment
 values (PT-10a8, PT-10a10); each later type's classification, written

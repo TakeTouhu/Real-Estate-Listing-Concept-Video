@@ -3,11 +3,13 @@
  * network, before `tofu init` fetches anything, so a pull request cannot make the job fetch or run code other than
  * the pinned provider: exactly one provider at its pinned version, in the code and in the lock file; no module,
  * backend, cloud, provisioner or import block; no override file; and no OpenTofu file outside `infra/tofu`. Since
- * PT-10a2 it also holds P13's written half (ADR-0214 Decision 5): each `location` or `region` is `var.region`,
- * since PT-10a3 also when the key is spelled with an escape or parentheses, on one line or across an open `(`. A root
- * file holds no template interpolation, directive or strip marker and no heredoc, comments included, so no quoted
- * string spans lines and quote parity is exact; a code line ending inside a string is refused as a second guard. A key
- * computed by an expression, such as `(local.k)` or `lower("LOCATION")`, is not read.
+ * PT-10a2 it also holds P13's written half (ADR-0214 Decision 5): each `location` or `region` is the text `var.region`,
+ * since PT-10a3 also when the key is spelled with an escape or parentheses, on one line or across an open `(`. No root
+ * file (its `.tf` files, lock file and fixture) holds a template interpolation, directive or strip marker or a
+ * heredoc, comments included, so no quoted string spans lines and quote parity is exact; a code line ending inside a
+ * string is refused as a second guard. A code line starting with `=>` is refused, so a for expression's key and its
+ * arrow share a line, and so is an iterator named `var`, which would shadow `var.region`. A key computed by an
+ * expression, such as `(local.k)`, `lower("LOCATION")`, an index or a conditional, is not read.
  *
  * It imports only `node:` built-ins, so the pinned Node.js image runs it by type stripping, as CI does:
  * `node infra/policy/preflight.ts <repository>`. It prints each refusal with its file and exits 1.
@@ -80,6 +82,12 @@ function spelled(line: string): string {
 }
 /** All a location may hold: `var.region` alone, then only the ends of blocks on its line. */
 const VAR_REGION = /^\s*var\.region\s*(?:\}\s*)*$/;
+/**
+ * An iterator named `var`, in a for expression (`for var`, `for k, var`) or a dynamic block (`iterator = var`): inside
+ * it `var.region` is the iterator's, not the input (PT-10a3). Read on the file's whole code, since HCL reads a line
+ * break inside a for expression as a space.
+ */
+const VAR_ITERATOR = /(?<![\w-])(?:for\s+(?:[A-Za-z_][\w-]*\s*,\s*)?var|iterator\s*=\s*var)(?![\w-])/;
 /** A provider meta-argument anywhere in a line's code outside its strings. */
 const META_ARGUMENT = /(?<![\w-])providers?\s*=(?!=)/;
 
@@ -132,7 +140,7 @@ function joined(lines: readonly string[]): string[] {
   return open === "" ? whole : [...whole, open];
 }
 
-/** What a root file may not hold anywhere in its text, comments included, each with its refusal (PT-10a3). */
+/** What no root file may hold anywhere in its text, comments included, each with its refusal (PT-10a3). */
 const TEMPLATING: readonly (readonly [string, string])[] = [
   ["${", "a template interpolation"],
   ["%{", "a template directive"],
@@ -141,18 +149,24 @@ const TEMPLATING: readonly (readonly [string, string])[] = [
 ];
 
 /**
- * Each root `.tf` file's own refusals: its blocks, its providers and the one `terraform` block. No template or heredoc
- * is allowed in its raw text, so a string cannot span lines and the line-by-line read below sees every quote.
+ * Each root `.tf` file's own refusals: its blocks, its providers and the one `terraform` block. Its raw text holds no
+ * template or heredoc (refused for every root file), so a string cannot span lines and the line read sees every quote.
  */
 function checkCode(path: string, name: string, text: string): string[] {
   const problems: string[] = [];
   // A block comment could hide a header from a line-by-line read, so none is allowed: comments use `#`.
   if (text.includes("/*")) problems.push(`${path}: a block comment; use #`);
-  for (const [mark, kind] of TEMPLATING) if (text.includes(mark)) problems.push(`${path}: ${kind}`);
   const lines = codeLines(text);
   // With no `${` a string cannot run past a line's end, so this is a second guard: a `#` or `//` inside an open `${`
   // starts a comment that this read, cutting one outside a string only, would keep in the joined line (PT-10a3).
   if (lines.some((line) => scan(line).quoted)) problems.push(`${path}: a line ending inside a string`);
+  // HCL reads a line break inside a for expression as a space, so a key could end one line and `=>` start the next;
+  // refusing that keeps them on one line, where QUOTED_LOCATION reads the `=` of `=>` (PT-10a3).
+  const arrow = `${path}: a for expression's => not on its key's line`;
+  if (lines.some((line) => line.startsWith("=>"))) problems.push(arrow);
+  if (VAR_ITERATOR.test(lines.map((line) => scan(line).unquoted).join(" "))) {
+    problems.push(`${path}: an iterator named var`);
+  }
   const located = `${path}: a location not var.region`;
   for (const line of lines) {
     const banned = BANNED_BLOCK.exec(line)?.[1];
@@ -203,9 +217,9 @@ export function preflight(repo: string): string[] {
         const listed = entry.isFile() && (ROOT_FILE.test(entry.name) || [LOCK, FIXTURE].includes(entry.name));
         if (!listed || entry.name === "override.tf") problems.push(`${path}: not a root file this check reads`);
         else seen.add(entry.name);
-        if (listed && entry.name.endsWith(".tf")) {
-          problems.push(...checkCode(path, entry.name, readFileSync(join(repo, path), "utf8")));
-        }
+        const text = listed ? readFileSync(join(repo, path), "utf8") : "";
+        for (const [mark, kind] of TEMPLATING) if (text.includes(mark)) problems.push(`${path}: ${kind}`);
+        if (listed && entry.name.endsWith(".tf")) problems.push(...checkCode(path, entry.name, text));
       } else if (TOFU_NAME.test(entry.name)) {
         problems.push(`${path}: OpenTofu outside ${ROOT}`);
       } else if (entry.isDirectory() && !SKIPPED.has(entry.name)) {

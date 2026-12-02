@@ -52,16 +52,23 @@ then review `fields.json` and copy it over
 
 ## The preflight
 
-A root file may hold no template or heredoc anywhere in its text,
-comments included: any `${` (also `$${` and `${~`), `%{` (also
+No root file (the `.tf` files, the lock file and
+`ci-fixture.tfvars`) may hold a template or heredoc anywhere in its
+text, comments included: any `${` (also `$${` and `${~`), `%{` (also
 `%%{`), `~}` or `<<` is refused as a template interpolation, a
 template directive, a template strip marker or a heredoc. So no
 quoted string spans lines; a code line ending inside a string is
 still refused, as a second guard. A `location` or `region` key
-spelled with a `\u` or `\U` escape or parentheses must hold
-`var.region` alone, on one line or across lines HCL reads as one (an
-open `(`). Not read: a key computed by an expression, such as
-`(local.k)` or `lower("LOCATION")` (TODO).
+spelled with a `\u` or `\U` escape or parentheses must hold the
+text `var.region` alone, on one line or across lines HCL reads as one
+(an open `(`). A code line starting with `=>` is refused as "a for
+expression's => not on its key's line", so a for expression's key
+and its arrow share a line, where the key is read. An iterator named
+`var` (`for var`, `for k, var`, also across lines, or
+`iterator = var`) is refused, since `var.region` inside it is the
+iterator's. Not read: a key computed by an expression, such as
+`(local.k)`, `lower("LOCATION")`, `zipmap`, `jsondecode`, an index
+or a conditional spanning lines (TODO).
 
 ## The CI job
 
@@ -84,7 +91,11 @@ alone. Still 11 checks.
   template and heredoc form is refused by kind (both rechecks' cases,
   the `#` and `//` cases, `$${`, `%{`, `%%{`, heredocs with and
   without a strip marker, a `${` in a comment), with a line ending
-  inside a string where one does; an escaped key holding
+  inside a string where one does, and a template in the fixture or
+  the lock file; a for expression's key apart from its `=>` (key
+  alone on its line, key then `=>` on the next, a parenthesised key
+  with a comment line before `=>`, an escaped key) and each iterator
+  named `var` are refused; an escaped key holding
   `var.region`, an escaped `\u0024{`, a call spanning lines and code
   spanning lines whose every line closes its strings pass.
 - `tests/container-images.test.ts`: the step's new lines, word for

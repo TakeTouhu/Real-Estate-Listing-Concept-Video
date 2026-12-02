@@ -4835,8 +4835,9 @@ build" line is due, since no migration is added.
 **What changes.** `infra/approved-values.json`, empty, and P7 in the
 policy engine, with its field list, classification and citation
 check; P1 refuses an API turned off on destroy; the preflight reads
-disguised location keys and refuses any template or heredoc in the
-root; CI's policy step passes the provider's
+disguised location keys and refuses any template or heredoc in a
+root file, a for expression's `=>` on a line after its key and an
+iterator named `var`; CI's policy step passes the provider's
 schema (`docs/api-changes-pt-10a3.md`).
 
 **What changes at deploy.** Nothing: nothing applies the code until
