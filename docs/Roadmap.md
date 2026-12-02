@@ -2073,6 +2073,13 @@ amount (ADR-0207, Q2(b)) for every caller. The amount is compared on
 replay, audited and stated in the receipt. The grants, the ops image
 and CI are unchanged. Counting it (PT-9d2) and the Units page (PT-9d3)
 are next. Still 10 checks.*
+*Amended in PT-9d2 — the revenue reader counts the Enterprise agreed
+monthly amount (ADR-0208, "Built in PT-9d2"; no migration, no ADR;
+`docs/api-changes-pt-9d2.md`). An Enterprise cycle's revenue is its
+recorded amount plus its non-cancelled Unit purchases; with no amount
+it stays unknown and the Cost Safety Guard keeps pausing. Standard and
+Premium are unchanged. The guard stays dormant (ADR-0054 Decision 7).
+The Units page (PT-9d3) is next. Still 10 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

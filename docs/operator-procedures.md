@@ -203,3 +203,11 @@ required:
   amount is recorded, never the figure.
 - First Enterprise contracts stay at the catalog's 30 users and 500 GB
   (ADR-0194, Q15).
+
+*Amended in PT-9d2: the revenue reader counts the recorded amount
+(ADR-0208, "Built in PT-9d2"), so with PT-9d2 merged Enterprise is
+provisionable in code, as Standard and Premium are. In production it
+still waits on the six preconditions above, among them PT-10's job,
+G1's run and A4's authorization of G3. Until PT-9d3 merges, the
+Units page shows an Enterprise organization the ¥298,000 list price,
+not the agreed amount (ADR-0207, Q2(c)).*

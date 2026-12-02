@@ -3224,6 +3224,8 @@ into on 2026-11-17.
       staging is reset, or each such row corrected under break-glass
       (ADR-0207, Q6), before G1 rehearses an Enterprise provision is
       not decided.
+      *Amended in PT-9d2: the reader now counts amounts, and the
+      database test shows such a row's cycle stays unknown.*
 - [ ] **An agreed amount cannot change during a contract.** No command
       updates it; plan changes are the billing plan's (ADR-0208, "Not
       decided here").
@@ -4784,7 +4786,7 @@ them is **built**. Each item below records the settled decision and what remains
       an open period's revenue (ADR-0091 Decision 4). Where an Enterprise
       contracted price comes from was decided on 2026-10-28 (ADR-0093) and is
       listed next.*
-- [ ] **Record an Enterprise organization's contracted monthly amount, and
+- [x] **Record an Enterprise organization's contracted monthly amount, and
       count it as its cycle's revenue** (ADR-0093 Decision 2). The
       plan-provisioning command (ADR-0066) takes the agreed monthly amount for
       an Enterprise plan and records it with the subscription, audited; the
@@ -4805,6 +4807,13 @@ them is **built**. Each item below records the settled decision and what remains
       command reads, so every caller meets it. The database's own bound
       is 0, a technical one, and the highest is the column's limit.
       Counting it is PT-9d2's, which closes this item.*
+      *Done in PT-9d2 (ADR-0208, "Built in PT-9d2"; no migration):
+      `billingCycleRevenueYen` counts an Enterprise cycle as its
+      recorded amount plus its non-cancelled Unit purchases, and
+      `readBillingCycleRevenueWithin` reads the amount from the
+      subscription of the period's organization. With no amount the
+      cycle stays unknown and the guard keeps pausing. The guard stays
+      dormant (ADR-0054 Decision 7). The Units page is PT-9d3's.*
 
 ### Decision gates — OPEN
 
