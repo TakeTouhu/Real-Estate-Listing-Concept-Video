@@ -3577,7 +3577,10 @@ into on 2026-11-17.
       `infra/clamav/Dockerfile` together; CI checks the user ids, the
       entrypoint's socket wait, the inherited health check and
       clamd's values again (ADR-0218 Decision 1). The CTO re-pins
-      (Q8); from when is applying's.
+      (Q8); from when is applying's. *Amended in PT-10a9 (ADR-0218
+      Decision 7): `production-mode` names no pin now; a re-pin changes
+      the storage service and the Dockerfile's `FROM` together, which
+      the guard requires equal.*
 - [ ] **Whether V31 grows to `BytecodeTimeout`** (10000 ms, ClamAV's
       default, unwritten) and the on-access values, unused: the CTO's
       (ADR-0218 Decision 4).
@@ -3596,7 +3599,22 @@ into on 2026-11-17.
       `CLAMAV_NO_FRESHCLAMD=true`, the web container depends on it and
       sets `CLAMAV_HOST = "127.0.0.1"`. The image's inherited
       `HEALTHCHECK`, asserted by CI, is not what Cloud Run runs
-      (inferred); the startup probe is V5's.
+      (inferred); the startup probe is V5's. *Amended in PT-10a9
+      (ADR-0218 Decisions 7 and 8): `production-mode` half done; it
+      builds our image and runs clamd in the web container's network
+      namespace, and the browser's uploads are scanned on
+      `127.0.0.1:3310`. The sidecar stays PT-10a10's.*
+
+## Open in PT-10a9 — what `production-mode` on our image leaves open
+
+- [ ] **clamd starts after the web app in `production-mode`, before it
+      on Cloud Run.** A container joins only a namespace that exists,
+      so CI starts clamd once the web app answers; the sidecar's order
+      and its startup probe (V5) are PT-10a10's and are proved at G1
+      (C-22), not here (ADR-0218 Decision 7).
+- [ ] **The `storage` job's ClamAV suite still scans with the official
+      image's own configuration**, not our `clamd.conf`; whether it
+      moves to our image is the CTO's (ADR-0218 Decision 7).
 
 ## Open in RD-8 — what the work limits leave open
 

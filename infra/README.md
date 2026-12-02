@@ -182,3 +182,9 @@ time value among them; P7 refuses an owner's value not written as
 listed, or not written at all. CI's `clamav-image` job builds it,
 proves it with no network and scans it, and pushes it nowhere.
 Re-pinning it is a person's step (TODO).
+*Amended in PT-10a9 (ADR-0218 "Built in PT-10a9"): CI's
+`production-mode` job builds this image too and runs clamd in the web
+container's network namespace, with the `clamav-image` job's flags,
+so the web app scans on `127.0.0.1:3310` as it will beside the
+sidecar. The `storage` job's ClamAV service is the official image at
+the pin this Dockerfile's `FROM` names.*

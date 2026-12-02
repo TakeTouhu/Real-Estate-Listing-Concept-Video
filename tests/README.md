@@ -265,6 +265,14 @@ alone, the job's step limits, every run and exec, and its two proof
 steps word for word. The policy suite holds the owner's V31 and V32
 on the list and refuses each P9 case and each file case of P7 on the
 repository's ClamAV files with one change.*
+*Amended in PT-10a9 (ADR-0218 "Built in PT-10a9"): the three rules
+that held `production-mode`'s ClamAV stand-in hold our image: four
+pinned images, `CLAMAV_IMAGE` not among them; four builds, the ClamAV
+Dockerfile last; clamd's run word for word, in the web container's
+network namespace. The ClamAV block reads CI's pin from the `storage`
+job's `clamav:` service, its `FROM` equal to it, and holds the new
+start step whole, the two `web.env` ClamAV lines, the two port checks
+and the stop step's log line.*
 
 ## Unit tests
 

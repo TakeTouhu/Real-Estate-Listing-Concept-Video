@@ -500,6 +500,8 @@ const STAND_IN_JOBS = [
       ["apps/web/Dockerfile", ""],
       ["packages/database/Dockerfile", ""],
       ["apps/ops/Dockerfile", ""],
+      // Our ClamAV image, as the clamav-image job builds it: the web app scans through it (PT-10a9, C-13).
+      [CLAMAV_DOCKERFILE, ""],
     ],
     actions: ["actions/checkout@v4", "pnpm/action-setup@v4", "actions/setup-node@v4", "actions/upload-artifact@v4"],
     guarded: [
@@ -532,11 +534,6 @@ const STAND_IN_JOBS = [
       ],
       [
         "docker run -d",
-        "--name clamav --network rd11-int --ip 172.30.11.13 --network-alias clamav.rd11.test",
-        '-e CLAMAV_NO_FRESHCLAMD=true -e CLAMAV_NO_MILTERD=true "$CLAMAV_IMAGE"',
-      ],
-      [
-        "docker run -d",
         "--name metadata --network rd11-int --ip 172.30.11.11 --network-alias metadata.google.internal",
         '--user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges --env-file "$dir/metadata.env"',
         '-v "$GITHUB_WORKSPACE/tests/production:/srv/rd11:ro" "$NODE_IMAGE" node /srv/rd11/metadata-server.mjs',
@@ -555,6 +552,11 @@ const STAND_IN_JOBS = [
         "--name front --network rd11-edge -p 127.0.0.1:8443:8443 --user 1000:1000 --read-only --cap-drop ALL",
         '--security-opt no-new-privileges -v "$dir/app:/run/rd11/tls:ro"',
         '-v "$GITHUB_WORKSPACE/tests/production:/srv/rd11:ro" "$NODE_IMAGE" node /srv/rd11/tls-front.mjs',
+      ],
+      // Our clamd in the web container's network namespace, with the clamav-image job's flags (PT-10a9, C-13).
+      [
+        "docker run -d --name clamd --network container:web --read-only --tmpfs /tmp --cap-drop ALL",
+        "--security-opt no-new-privileges vtavision-clamav:ci",
       ],
     ].map((words) => words.join(" ")),
     networks: [
@@ -707,7 +709,7 @@ const GOOGLE_NAMED = [
 ];
 /** A stand-in run's options that take a value, then those that take none; any other option is refused. */
 const RUN_OPTIONS = ["--name", "--network", "-p", "-v", "-e", "--env-file", "--ip", "--network-alias", "--user"]
-  .concat(["--cap-drop", "--security-opt"]);
+  .concat(["--cap-drop", "--security-opt", "--tmpfs"]);
 const RUN_FLAGS = ["-d", "--read-only"];
 
 /** What a `docker run` runs: the first word after its options, and the words after it; undefined on another option. */
@@ -887,16 +889,17 @@ describe("the images together", () => {
     expect([...job.keys.keys()].sort()).toEqual(["env", "permissions", "runs-on", "steps", "timeout-minutes"]);
     expect([...job.permissions]).toEqual([["contents", "read"]]);
 
-    // The commit, and every image it runs by tag and index digest: Node.js's is the images' base, and the three
-    // stand-ins the storage job runs are the very pins it runs.
+    // The commit, and every image it runs by tag and index digest: Node.js's is the images' base, and the two
+    // stand-ins the storage job runs are the very pins it runs. ClamAV is no stand-in: it is our image, built here
+    // from the storage job's pin (PT-10a9; "the ClamAV image" below).
     const images = [...job.env].filter(([name]) => name !== "REVISION");
     expect(job.env.get("REVISION")).toBe("${{ github.sha }}");
-    const names = ["PG_IMAGE", "GCS_IMAGE", "CLAMAV_IMAGE", "MAILPIT_IMAGE", "NODE_IMAGE"];
+    const names = ["PG_IMAGE", "GCS_IMAGE", "MAILPIT_IMAGE", "NODE_IMAGE"];
     expect(images.map(([name]) => name)).toEqual(names);
     for (const [name, image] of images) expect(`${name}: ${PINNED.test(image)}`).toBe(`${name}: true`);
     expect(job.env.get("NODE_IMAGE")).toBe(`node:22-trixie-slim@${DIGEST}`);
     expect(job.env.get("PG_IMAGE")).toMatch(/^postgres:16\.\d+-trixie@/);
-    for (const name of ["GCS_IMAGE", "CLAMAV_IMAGE", "MAILPIT_IMAGE"]) {
+    for (const name of ["GCS_IMAGE", "MAILPIT_IMAGE"]) {
       expect(ci.split(/\r?\n/).map((line) => line.trim())).toContain(`image: ${job.env.get(name)}`);
     }
 
@@ -916,14 +919,16 @@ describe("the images together", () => {
       expect(command).not.toMatch(/\bdocker exec -/);
     }
     expect(builds(job)).toEqual(stand.builds);
-    // Every container is the image built here or a pinned one, and each is held word for word: the web image runs
-    // as built, with the web-image job's flags, on the internal network alone. So is each network.
+    // Every container is an image built here or a pinned one, and each is held word for word: the web image runs
+    // as built, with the web-image job's flags, on the internal network alone, and our clamd in its network
+    // namespace, with the clamav-image job's. So is each network.
     const runs = docker.filter(({ sub }) => sub === "run").map(({ command }) => command);
     for (const command of runs) {
       const ran = ranImage(command) ?? { image: "", rest: "" };
       const pinned = /^"\$([A-Z]+_IMAGE)"$/.exec(ran.image)?.[1];
       const migrate = ran.image === "vtavision-migrate:ci";
-      const image = ran.image === "vtavision-web:ci" || migrate || (pinned !== undefined && job.env.has(pinned));
+      const built = ran.image === "vtavision-web:ci" || ran.image === "vtavision-clamav:ci";
+      const image = built || migrate || (pinned !== undefined && job.env.has(pinned));
       // The migration image alone runs in the foreground, its rest one of its three spelled whole; the rest detached.
       const detached = command.startsWith("docker run -d ");
       const node = pinned === "NODE_IMAGE" && /^node \/srv\/rd11\/[\w-]+\.mjs$/.test(ran.rest);
@@ -1230,7 +1235,7 @@ describe("production-mode's migrations", () => {
     ]);
     // Each image run here is built here, by the tag it runs.
     const tags = all.filter((c) => c.startsWith("docker buildx build ")).map((c) => / --tag (\S+) \.$/.exec(c)?.[1]);
-    expect(tags).toEqual(["vtavision-web:ci", "vtavision-migrate:ci", "vtavision-ops:ci"]);
+    expect(tags).toEqual(["vtavision-web:ci", "vtavision-migrate:ci", "vtavision-ops:ci", "vtavision-clamav:ci"]);
     // runner.env keeps the DATABASE_URL: the provisioning role's step alone uses it (PT-9c1), and the bucket and
     // browser steps still export it, unread. Nothing on it migrates.
     expect(all.filter((c) => c.includes("@app/database"))).toEqual(["pnpm --filter @app/database run db:generate"]);
@@ -1243,7 +1248,7 @@ describe("production-mode's migrations", () => {
       expect.stringMatching(bucket),
     ]);
     expect(run("Stop the stand-ins")).toContain(
-      "docker rm -f web front metadata clamav mailpit gcs db migrate || true",
+      "docker rm -f clamd web front metadata mailpit gcs db migrate || true",
     );
   });
 
@@ -2187,7 +2192,14 @@ describe("the ClamAV image", () => {
   const step = (name: string): string[] =>
     commands(job().steps.find((s) => s.fields.get("name") === name)?.fields.get("run") ?? "");
   const confined = "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges";
-  const pin = (): string => readJob(raw(WORKFLOW), "production-mode").env.get("CLAMAV_IMAGE") ?? "none";
+  // CI's pin: the image of the storage job's one ClamAV service, the stand-in no other job runs since PT-10a9.
+  const pin = (): string => {
+    const storage = readJob(raw(WORKFLOW), "storage");
+    const lines = raw(WORKFLOW).split(/\r?\n/).slice(storage.first, storage.last);
+    const at = lines.flatMap((line, i) => (line === "      clamav:" ? [i] : []));
+    const image = at.length === 1 ? /^ {8}image: (\S+)$/.exec(lines[(at[0] ?? 0) + 1] ?? "")?.[1] : undefined;
+    return image ?? "none";
+  };
 
   it("is the pinned image with our clamd.conf, run as its clamav user, unprivileged, and nothing else", () => {
     expect(raw(CLAMAV_DOCKERFILE).split(/\r?\n/)[0]).toBe("# check=error=true");
@@ -2322,5 +2334,51 @@ describe("the ClamAV image", () => {
       'test "$(docker exec clamd pidof clamd)" = "$pid"',
     ]);
     expect(step("Stop clamd")).toEqual(["docker logs clamd || true", "docker rm -f clamd || true"]);
+  });
+
+  it("scans production-mode's uploads on 127.0.0.1, in the web container's network namespace (PT-10a9)", () => {
+    const prod = readJob(raw(WORKFLOW), "production-mode");
+    const named = (name: string): Step | undefined => prod.steps.find((s) => s.fields.get("name") === name);
+    const lines = (name: string): string[] => commands(named(name)?.fields.get("run") ?? "");
+    const START = "Start our clamd in the web app's network namespace";
+    const names = prod.steps.map((s) => s.fields.get("name"));
+    expect(names.slice(names.indexOf(START) - 1, names.indexOf(START) + 2)).toEqual([
+      "Start the web app behind the front",
+      START,
+      "Check liveness, readiness, the names and the way out",
+    ]);
+    // The web app is told 127.0.0.1:3310, as the sidecar's web container will be, and no other ClamAV address.
+    const settings = lines("Make this run's authority, leaves and settings");
+    expect(settings.filter((c) => c.includes("CLAMAV"))).toEqual([
+      'echo "CLAMAV_HOST=127.0.0.1"',
+      'echo "CLAMAV_PORT=3310"',
+    ]);
+    // The clamav-image job's flags, limits and wait (ADR-0218 Decision 6); no other limit or count of tries.
+    const status = `test "$(docker exec clamd grep '^Uid:' "/proc/$pid/status" | tr -s '\\t ' ' ')" = ` +
+      '"Uid: 100 100 100 100"';
+    expect([named(START)?.fields.get("timeout-minutes"), ...lines(START)]).toEqual([
+      "8",
+      "docker run -d --name clamd --network container:web --read-only --tmpfs /tmp --cap-drop ALL --security-opt " +
+        "no-new-privileges vtavision-clamav:ci",
+      ...step("Run clamd with no network, and scan").slice(1, 11),
+      "if docker exec clamd pidof freshclam; then exit 1; fi",
+      'pid="$(docker exec clamd pidof clamd)"',
+      status,
+      'test "$(docker exec clamd readlink /proc/self/ns/net)" = "$(docker exec web readlink /proc/self/ns/net)"',
+    ]);
+    // Answered on loopback, refused on the web app's own address; the browser's uploads, EICAR among them, follow.
+    const check = lines("Check liveness, readiness, the names and the way out");
+    const at = check.findIndex((c) => c.includes("connect(3310, '127.0.0.1')"));
+    expect(check.filter((c) => /^[^#].*(?:3310|clamav|clamd)/i.test(c))).toHaveLength(2);
+    expect(check.slice(at)).toEqual([
+      "docker exec web node -e \"const s = require('node:net').connect(3310, '127.0.0.1'); let a = '';",
+      "s.on('connect', () => s.end('zPING\\0')).on('data', (d) => (a += d))",
+      ".on('end', () => process.exit(a.startsWith('PONG') ? 0 : 1))\"",
+      "docker exec web node -e \"require('node:net').connect(3310, require('node:os').hostname())",
+      ".on('connect', () => process.exit(1))",
+      ".on('error', (e) => { console.log(e.code); process.exit(e.code === 'ECONNREFUSED' ? 0 : 1); })\"",
+    ]);
+    expect(names.indexOf("Run the browser through the front")).toBeGreaterThan(names.indexOf(START));
+    expect(lines("Stop the stand-ins")).toContain("docker logs clamd || true");
   });
 });
