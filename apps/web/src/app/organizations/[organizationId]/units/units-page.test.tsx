@@ -121,7 +121,7 @@ async function renderUnits(role: Role | null): Promise<string> {
   return (container.textContent ?? "").replace(/\s+/g, " ");
 }
 
-function subscribe(planKey: "standard" | "premium" | "enterprise"): void {
+function subscribe(planKey: "standard" | "premium" | "enterprise", agreedMonthlyAmountYenExTax?: number): void {
   reader.subscriptions.set(orgId, {
     id: `sub_${orgId}`,
     organizationId: orgId,
@@ -129,6 +129,7 @@ function subscribe(planKey: "standard" | "premium" | "enterprise"): void {
     channel: "SALES_ASSISTED",
     anchorAt: iso("2026-03-15T00:00:00.000Z"),
     commercialReference: "VT-1",
+    agreedMonthlyAmountYenExTax: agreedMonthlyAmountYenExTax ?? null,
     createdAt: iso("2026-03-01T00:00:00.000Z"),
   });
 }
@@ -190,6 +191,22 @@ describe("the Units page", () => {
     subscribe("standard");
     const text = await renderUnits(role);
     expect(text).toContain("Paid by invoice · ¥49,800 excluding tax per month");
+  });
+
+  it("shows an Enterprise OWNER its agreed monthly amount once recorded, not the list price (ADR-0209)", async () => {
+    subscribe("enterprise", 250_000);
+    const text = await renderUnits("OWNER");
+    expect(screen.getByRole("heading", { name: "Enterprise plan" })).toBeTruthy();
+    expect(text).toContain("Paid by invoice · ¥250,000 excluding tax per month");
+    expect(text).not.toContain("298,000");
+  });
+
+  it("keeps the list price for an Enterprise plan with no amount recorded, and no price for a MANAGER", async () => {
+    subscribe("enterprise");
+    expect(await renderUnits("BILLING")).toContain("Paid by invoice · ¥298,000 excluding tax per month");
+    cleanup();
+    subscribe("enterprise", 250_000);
+    expect(await renderUnits("MANAGER")).not.toContain("¥");
   });
 
   it("lists additional Units by quality, oldest first, with what is left", async () => {

@@ -3226,9 +3226,21 @@ into on 2026-11-17.
       not decided.
       *Amended in PT-9d2: the reader now counts amounts, and the
       database test shows such a row's cycle stays unknown.*
+      *Amended in PT-9d3: the Units page shows such a row the ¥298,000
+      list price, as before (ADR-0209 Decision 2).*
 - [ ] **An agreed amount cannot change during a contract.** No command
       updates it; plan changes are the billing plan's (ADR-0208, "Not
       decided here").
+
+## Open in PT-9d3 — what the Units page's Enterprise price leaves open
+
+- [ ] **What the Units page shows an Enterprise organization with no
+      recorded amount** (for the owner). The owner's answer (ADR-0207,
+      Q2(c)) covers a recorded amount. The CTO default keeps today's
+      ¥298,000 list price with no new message (ADR-0209 Decision 2).
+      Such a row exists only in development, staging or a test
+      fixture, since PT-9d1 requires the amount. The other option the
+      question offered is no price.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -4814,6 +4826,10 @@ them is **built**. Each item below records the settled decision and what remains
       subscription of the period's organization. With no amount the
       cycle stays unknown and the guard keeps pausing. The guard stays
       dormant (ADR-0054 Decision 7). The Units page is PT-9d3's.*
+      *Amended in PT-9d3 (ADR-0209; no migration): the Units page shows
+      an Enterprise organization's holders of `billing.view` its
+      recorded amount in place of the ¥298,000 list price (ADR-0207,
+      Q2(c)).*
 
 ### Decision gates — OPEN
 
