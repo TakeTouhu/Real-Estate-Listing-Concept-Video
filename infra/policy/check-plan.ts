@@ -196,6 +196,11 @@ const BANNED_ENV = new RegExp(secrets.bannedEnv.join("|"), "i");
 const PROVIDER_ENV = new RegExp(secrets.providerEnv, "i");
 const leaks = (node: unknown): string[] =>
   LEAKS.filter(([pattern]) => strings(node).some((s) => pattern.test(s))).map(([, kind]) => kind);
+/** A planned `project` other than `var.project_id`; one unknown when planned is the provider's, so the input's. */
+const elsewhere = (plan: unknown, change: Record<string, unknown>): boolean => {
+  const project = after(change).project;
+  return typeof project === "string" && project !== text(object(object(object(plan).variables).project_id).value);
+};
 
 /** Each environment entry of each container below `node`, at any depth: a service's and a job's (P2). */
 function environment(node: unknown): Record<string, unknown>[] {
@@ -207,10 +212,11 @@ function environment(node: unknown): Record<string, unknown>[] {
 
 /**
  * P2 (PT-10a5, C-9): no type or field that holds a secret's value or a key; no input marked sensitive; the secret
- * containers are exactly the nine of `secrets.json`, none named for a provider; a container's secret name comes only
- * from a secret, and a plain value never has a secret's or a banned name; no provider's setting in either form; and
- * no planned or written string, and no file under `infra` or `tests/infra` but the negative fragments, holds a leak.
- * It prints a file's path, an address or an environment name, never what matched.
+ * containers are exactly the nine of `secrets.json`, in the project, none named for a provider; a container's secret
+ * name comes only from a secret, and a plain value never has a secret's or a banned name; no provider's setting in
+ * either form; and no planned or written string, and no file under `infra` or `tests/infra` but the two skipped
+ * paths, holds a leak, and no entry there is a link. It prints a file's path, an address or an environment name,
+ * never what matched.
  */
 function p2(plan: unknown, lists: Lists): Refusal[] {
   const found: Refusal[] = [];
@@ -231,7 +237,8 @@ function p2(plan: unknown, lists: Lists): Refusal[] {
   const planned = new Set<string>();
   for (const change of changes(plan).filter((c) => c.type === "google_secret_manager_secret" && c.mode === "managed")) {
     const [address, id] = [text(change.address), after(change).secret_id];
-    if (typeof id !== "string") refuse(address, "a secret container not known when planned");
+    if (elsewhere(plan, change)) refuse(address, "a secret container in another project");
+    else if (typeof id !== "string") refuse(address, "a secret container not known when planned");
     else if (id.split(/[^A-Za-z0-9]+/).some((word) => secrets.providers.includes(word.toLowerCase()))) {
       refuse(address, "a secret container named for a provider");
     } else if (!secrets.containers.includes(id)) refuse(address, "a secret container not on secrets.json");
@@ -252,7 +259,8 @@ function p2(plan: unknown, lists: Lists): Refusal[] {
     }
   }
   for (const [file, content] of lists.files()) {
-    for (const [pattern, kind] of LEAKS) if (pattern.test(content)) refuse(file, kind);
+    if (content === null) refuse(file, "a link or other entry that is not a plain file, unread");
+    else for (const [pattern, kind] of LEAKS) if (pattern.test(content)) refuse(file, kind);
   }
   return found;
 }
@@ -271,7 +279,8 @@ const shown = (role: string): string => (/^(?:roles\/)?[A-Za-z0-9_.]+$/.test(rol
 
 /**
  * P6 (PT-10a5, C-15, C-20): the workload accounts, the custom role's permissions and the bindings are exactly
- * `iam.json`'s; each binding adds one listed account to one planned bucket or secret, with no condition; no role or
+ * `iam.json`'s, each in the project; each binding adds one listed account to one planned bucket or secret, never
+ * another project's secret of the same name, with no condition; no role or
  * permission on the never list; no key, project-level binding or other IAM type; the project's default accounts
  * deprivileged once, restoring nothing; and every Cloud Run service or job runs as an account. It never prints a
  * member.
@@ -292,7 +301,8 @@ function p6(plan: unknown): Refusal[] {
   const accounts = new Set<string>();
   for (const change of managed("google_service_account")) {
     const id = after(change).account_id;
-    if (typeof id === "string" && iam.accounts.includes(id)) accounts.add(id);
+    if (elsewhere(plan, change)) refuse(text(change.address), "an account in another project");
+    else if (typeof id === "string" && iam.accounts.includes(id)) accounts.add(id);
     else refuse(text(change.address), "an account not on iam.json");
   }
   for (const id of iam.accounts.filter((a) => !accounts.has(a))) refuse("google_service_account", `${id}, not planned`);
@@ -305,9 +315,12 @@ function p6(plan: unknown): Refusal[] {
     for (const permission of permissions.filter((p) => NEVER_PERMISSION.test(p))) {
       refuse(address, `${permission}, a permission no account may hold`);
     }
-    if (!roles.has(id)) refuse(address, "a custom role not on iam.json");
-    else if (!same(permissions, list(roles.get(id)).map(text).sort())) refuse(address, "permissions not iam.json's");
-    custom.add(id);
+    if (elsewhere(plan, change)) refuse(address, "a custom role in another project");
+    else if (!roles.has(id)) refuse(address, "a custom role not on iam.json");
+    else {
+      if (!same(permissions, list(roles.get(id)).map(text).sort())) refuse(address, "permissions not iam.json's");
+      custom.add(id);
+    }
   }
   for (const id of [...roles.keys()].filter((r) => !custom.has(r))) {
     refuse("google_project_iam_custom_role", `${id}, not planned`);
@@ -316,7 +329,7 @@ function p6(plan: unknown): Refusal[] {
   // Each planned bucket and secret by the name a binding gives it, and each listed binding as one line.
   const targets = new Map<string, string>([
     ...managed(BUCKET).map((c): [string, string] => [`bucket ${text(after(c).name)}`, text(c.address)]),
-    ...managed("google_secret_manager_secret").map((c): [string, string] =>
+    ...managed("google_secret_manager_secret").filter((c) => !elsewhere(plan, c)).map((c): [string, string] =>
       [`secret ${text(after(c).secret_id)}`, text(c.address)]),
   ]);
   const listed = [...own(iam.bindings)].flatMap(([account, granted]) =>
@@ -333,6 +346,7 @@ function p6(plan: unknown): Refusal[] {
     if (NEVER_ROLE.test(role)) refuse(address, `${shown(role)}, a role no account may hold`);
     if (isSet(values.condition)) refuse(address, "a binding with a condition");
     if (owner !== project || !iam.accounts.includes(id)) refuse(address, "a member not a workload account on iam.json");
+    else if (elsewhere(plan, change)) refuse(address, "a binding on another project's secret");
     else if (target === undefined) refuse(address, "a binding on no planned bucket or secret");
     else {
       const binding = `${shown(role)} for ${id} on ${target}`;
@@ -447,23 +461,29 @@ export interface Lists {
   readonly notTime: unknown;
   readonly fields: unknown;
   readonly cite: (file: string) => string | undefined;
-  /** What P2's text scan reads (PT-10a5): each file's path from the repository's root, and its text. */
-  readonly files: () => ReadonlyMap<string, string>;
+  /**
+   * What P2's text scan reads (PT-10a5): each entry's path from the repository's root, and its text; null for a link
+   * or any other entry that is neither a plain file nor a folder, which is refused unread.
+   */
+  readonly files: () => ReadonlyMap<string, string | null>;
 }
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
-/** The folders P2 reads, and what it skips by name: dependencies, a local provider, the negative fragments (F20). */
+/**
+ * The folders P2 reads, and the two it skips, each at its one path: the provider a local `tofu init` fetches into the
+ * root, and the negative fragments (F20). CI's init runs in a copy outside the repository.
+ */
 const SCANNED = ["infra", "tests/infra"];
-const UNSCANNED = new Set(["node_modules", ".terraform", "tests/infra/negative"]);
-/** Each file below `dir`, read once. */
-function tree(dir: string): [string, string][] {
-  return readdirSync(`${REPO}${dir}`, { withFileTypes: true }).flatMap((entry): [string, string][] => {
+const UNSCANNED = new Set(["infra/tofu/.terraform", "tests/infra/negative"]);
+/** Each entry below `dir`, a plain file read once; a link is never followed, so nothing outside is read. */
+function tree(dir: string): [string, string | null][] {
+  return readdirSync(`${REPO}${dir}`, { withFileTypes: true }).flatMap((entry): [string, string | null][] => {
     const path = `${dir}/${entry.name}`;
-    if (UNSCANNED.has(entry.name) || UNSCANNED.has(path)) return [];
+    if (UNSCANNED.has(path)) return [];
     if (entry.isDirectory()) return tree(path);
-    return entry.isFile() ? [[path, readFileSync(`${REPO}${path}`, "utf8")]] : [];
+    return [[path, entry.isFile() ? readFileSync(`${REPO}${path}`, "utf8") : null]];
   });
 }
-let scanned: ReadonlyMap<string, string> | undefined;
+let scanned: ReadonlyMap<string, string | null> | undefined;
 /** The repository's own lists, its decision records and its scanned files, read from the repository's root. */
 export const LISTS: Lists = {
   approved,

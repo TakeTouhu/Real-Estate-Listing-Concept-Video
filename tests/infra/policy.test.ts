@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { serverEnvSchema } from "@app/shared";
 import { checkPlan, fieldList, LISTS, type Lists, RULES, TIME_LIKE } from "../../infra/policy/check-plan";
+import iam from "../../infra/policy/iam.json";
 import notTime from "../../infra/policy/not-time.json";
 import secrets from "../../infra/policy/secrets.json";
 import timeFields from "../../infra/policy/time-fields.json";
@@ -554,6 +555,13 @@ describe("P2, no secret value", () => {
     [notListed("google_secret_manager_secret_version"), "P2 google_secret_manager_secret_version.x: " +
       "google_secret_manager_secret_version, which holds a value or a key",
     "P2 google_secret_manager_secret_version.x: secret_data, a value"]],
+    ["a secret version's value written, planned unknown", (p) => add(p, "google_secret_manager_secret_version",
+      { secret_data: { references: ["var.domain"] } }, {}), [notListed("google_secret_manager_secret_version"),
+      "P2 google_secret_manager_secret_version.x: google_secret_manager_secret_version, which holds a value or a key",
+      "P2 google_secret_manager_secret_version.x: secret_data, a value"]],
+    ["a root password written, planned unknown", (p) => add(p, "google_sql_database_instance",
+      { root_password: { references: ["var.domain"] } }, {}),
+    [notListed("google_sql_database_instance"), "P2 google_sql_database_instance.x: root_password, a value"]],
     ["a database user", (p) => add(p, "google_sql_user", {}, {}),
       [notListed("google_sql_user"), "P2 google_sql_user.x: google_sql_user, which holds a value or a key"]],
     ["a root password planned", (p) => add(p, "google_sql_database_instance", {}, { root_password: "negative" }),
@@ -566,6 +574,14 @@ describe("P2, no secret value", () => {
       ['P2 google_secret_manager_secret.this["Stripe_Webhook"]: a secret container named for a provider']],
     ["a tenth container", tenth("api-token"),
       ['P2 google_secret_manager_secret.this["api-token"]: a secret container not on secrets.json']],
+    ["a listed container in another project", (p) => {
+      const smtp = container(p, "smtp-user");
+      if (smtp !== undefined) smtp.change.after.project = "other-project-1";
+    }, ['P2 google_secret_manager_secret.this["smtp-user"]: a secret container in another project',
+      "P2 google_secret_manager_secret: smtp-user, on secrets.json but not planned",
+      'P6 google_secret_manager_secret_iam_member.web["smtp-user"]: a binding on no planned bucket or secret',
+      "P6 iam.json: roles/secretmanager.secretAccessor for vtv-web-run on " +
+        'google_secret_manager_secret.this["smtp-user"], not planned']],
     ["a listed container not planned", (p) => {
       p.resource_changes = p.resource_changes.filter((c) => c !== container(p, "smtp-user"));
     }, ["P2 google_secret_manager_secret: smtp-user, on secrets.json but not planned",
@@ -609,12 +625,19 @@ describe("P2, no secret value", () => {
     expect(printed(GOOD, SCHEMA, { ...LISTS, files })).toEqual([`P2 infra/tofu/x.tf: ${kind}`]);
   });
 
+  it("refuses a link or other entry that is not a plain file, unread", () => {
+    const files = (): ReadonlyMap<string, string | null> => new Map([["infra/tofu/x.tf", null]]);
+    expect(printed(GOOD, SCHEMA, { ...LISTS, files })).toEqual(["P2 infra/tofu/x.tf: a link or other entry that " +
+      "is not a plain file, unread"]);
+  });
+
   it("scans infra and tests/infra, but the negative fragments, and holds the image guard's banned names", () => {
     const scanned = [...LISTS.files().keys()];
     expect(scanned).toEqual(expect.arrayContaining(["infra/tofu/secrets.tf", "infra/policy/check-plan.ts",
       "tests/infra/policy.test.ts", "tests/infra/fixtures/plan-good.json"]));
     const skipped = /^tests\/infra\/negative\/|(?:^|\/)\.terraform\//;
     expect(scanned.filter((path) => skipped.test(path))).toEqual([]);
+    expect(scanned.filter((path) => LISTS.files().get(path) === null)).toEqual([]);
     const banned = new RegExp(secrets.bannedEnv.join("|"), "i");
     const names = ["HTTPS_PROXY", "NODE_OPTIONS", "NODE_USE_SYSTEM_CA", "GCE_METADATA_HOST",
       "PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK", ...secrets.env.filter((n) => !["DATABASE_URL", "SMTP_USER"].includes(n))];
@@ -662,10 +685,26 @@ describe("P6, least privilege", () => {
       `P6 ${ROLE}: permissions not iam.json's`]],
     ["a role without delete", (p) => Object.assign(values(p, ROLE), { permissions: ["storage.objects.create",
       "storage.objects.get", "storage.objects.list"] }), [`P6 ${ROLE}: permissions not iam.json's`]],
+    ["a role able to change a policy", (p) => Object.assign(values(p, ROLE), { permissions: [
+      "resourcemanager.projects.setIamPolicy", "storage.objects.create", "storage.objects.delete",
+      "storage.objects.get", "storage.objects.list"] }), [`P6 ${ROLE}: resourcemanager.projects.setIamPolicy, a ` +
+      "permission no account may hold", `P6 ${ROLE}: permissions not iam.json's`]],
+    ["the role in another project", (p) => Object.assign(values(p, ROLE), { project: "other-project-1" }),
+      [`P6 ${ROLE}: a custom role in another project`,
+        "P6 google_project_iam_custom_role: vtvWebObjects, not planned"]],
+    ["a listed account in another project", (p) => Object.assign(values(p, "google_service_account.ops"),
+      { project: "other-project-1" }), ["P6 google_service_account.ops: an account in another project",
+      "P6 google_service_account: vtv-ops-job, not planned"]],
     ["a role not listed", (p) => Object.assign(values(p, ROLE), { role_id: "vtvOther" }),
       [`P6 ${ROLE}: a custom role not on iam.json`, "P6 google_project_iam_custom_role: vtvWebObjects, not planned"]],
     ["Editor on a secret", binding({ role: "roles/editor" }), [`${X}: roles/editor, a role no account may hold`,
       `${X}: roles/editor for vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not on iam.json`]],
+    ["Viewer on a secret", binding({ role: "roles/viewer" }), [`${X}: roles/viewer, a role no account may hold`,
+      `${X}: roles/viewer for vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not on iam.json`]],
+    ["signing as an account", binding({ role: "roles/iam.serviceAccountTokenCreator" }),
+      [`${X}: roles/iam.serviceAccountTokenCreator, a role no account may hold`, `${X}: ` +
+        "roles/iam.serviceAccountTokenCreator for vtv-ops-job on " +
+        'google_secret_manager_secret.this["database-url-ops"], not on iam.json']],
     ["an admin role", binding({ role: "roles/secretmanager.admin" }), [`${X}: roles/secretmanager.admin, a role no ` +
       "account may hold", `${X}: roles/secretmanager.admin for vtv-ops-job on ` +
       'google_secret_manager_secret.this["database-url-ops"], not on iam.json']],
@@ -679,6 +718,14 @@ describe("P6, least privilege", () => {
     ["the ops account reading the web secret", binding({ secret_id: "database-url-web" }),
       [`${X}: roles/secretmanager.secretAccessor for vtv-ops-job on ` +
         'google_secret_manager_secret.this["database-url-web"], not on iam.json']],
+    ["a binding on another project's secret of the same name", binding({ project: "other-project-1" }),
+      [`${X}: a binding on another project's secret`]],
+    ["the web binding on another project's secret, the planned one gone", (p) => {
+      const web = at(p, 'google_secret_manager_secret_iam_member.web["smtp-user"]');
+      if (web !== undefined) web.change.after.project = "other-project-1";
+    }, ['P6 google_secret_manager_secret_iam_member.web["smtp-user"]: a binding on another project\'s secret',
+      "P6 iam.json: roles/secretmanager.secretAccessor for vtv-web-run on " +
+        'google_secret_manager_secret.this["smtp-user"], not planned']],
     ["a binding on no planned secret", binding({ secret_id: "gone" }),
       [`${X}: a binding on no planned bucket or secret`]],
     ["a binding with a condition", binding({ condition: [{ expression: "request.time < timestamp(\"2027-01-01\")",
@@ -700,6 +747,10 @@ describe("P6, least privilege", () => {
       { restore_policy: "REVERT" }), [notDeprived]],
     ["the default accounts of another project", (p) => Object.assign(values(p, DEFAULTS),
       { project: "other-project" }), [notDeprived]],
+    ["the default accounts replaced", (p) => {
+      const defaults = at(p, DEFAULTS);
+      if (defaults !== undefined) defaults.change.actions = ["delete", "create"];
+    }, [notDeprived]],
     ["the default accounts left alone", (p) => {
       p.resource_changes = p.resource_changes.filter((c) => c.address !== DEFAULTS);
     }, [notDeprived]],
@@ -707,6 +758,23 @@ describe("P6, least privilege", () => {
       [notListed("google_cloud_run_v2_service"), noAccount("google_cloud_run_v2_service")]],
   ])("refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it("holds iam.json as plan section 6.6's set, so widening it changes this test", () => {
+    const accessor = (ids: string[]): Record<string, string[]> => ({ "roles/secretmanager.secretAccessor":
+      ids.map((id) => `google_secret_manager_secret.this["${id}"]`) });
+    const webSecrets = ["database-url-web", "healthcheck-api-token", "mfa-secret-key", "session-secret",
+      "smtp-password", "smtp-user", "storage-signing-secret"];
+    expect(iam).toEqual({
+      accounts: ["vtv-migrate-job", "vtv-ops-job", "vtv-web-run"],
+      roles: { vtvWebObjects: ["storage.objects.create", "storage.objects.delete", "storage.objects.get",
+        "storage.objects.list"] },
+      bindings: {
+        "vtv-migrate-job": accessor(["database-url-migrate"]),
+        "vtv-ops-job": accessor(["database-url-ops"]),
+        "vtv-web-run": { ...accessor(webSecrets), vtvWebObjects: ["google_storage_bucket.content"] },
+      },
+    });
   });
 
   it("passes a Cloud Run service whose account is known only after apply", () => {

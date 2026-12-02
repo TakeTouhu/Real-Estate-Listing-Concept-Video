@@ -738,6 +738,17 @@ function builds(job: Job): string[][] {
 }
 
 describe("the images together", () => {
+  it("ban exactly the guard's names, so the shared list changes only with this test (PT-10a5)", () => {
+    expect(secrets.bannedEnv).toEqual([
+      "PROXY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL|_KEY$",
+      "^GCS_|S3_BUCKET|^AWS_|^R2_|^AZURE_STORAGE|^FAL_KEY$|^FFPROBE_PATH$|^FX_API_",
+      "^NODE_DEBUG$|^NODE_TLS_REJECT_UNAUTHORIZED$|^NODE_OPTIONS$|^NODE_EXTRA_CA_CERTS$|^OPENSSL_CONF$",
+      "^NODE_USE_SYSTEM_CA$",
+      "^GOOGLE_APPLICATION_CREDENTIALS$|^GCE_METADATA_HOST$|^STORAGE_EMULATOR_HOST$",
+      "^PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK$",
+    ]);
+  });
+
   it("use one base digest", () => {
     const digests = new Set(
       DOCKERFILES.flatMap((file) =>

@@ -3416,11 +3416,19 @@ into on 2026-11-17.
 ## Open in PT-10a5 — what the secrets and accounts leave open
 
 - [ ] **Whether an apply may destroy a secret container.** Its
-      `deletion_policy` is left at Google's `DELETE`, so a destroy
-      takes its versions at once (V28: no delayed destroy), and losing
+      `deletion_policy` is left at the provider's default `DELETE`,
+      with `deletion_protection` off, so a destroy takes its versions
+      at once (V28: no delayed destroy), and losing
       `mfa-secret-key` locks every MFA user out (ADR-0065). A guard
       like the bucket's `PREVENT` needs its own decision (ADR-0215,
       "Not decided here").
+- [ ] **Bind each secret name to its container (C-10, PT-10a10).**
+      P2 checks that an environment name taken from a secret is one of
+      the seven of `secrets.json`, not that its `secret_key_ref` names
+      the container that name belongs to, such as `DATABASE_URL` to
+      `database-url-web` on the web service. The first Cloud Run
+      resource's milestone adds that mapping (ADR-0215, "Not decided
+      here").
 - [ ] **Grants made outside the code are not seen offline.** P6 reads
       the code's bindings: a binding added by hand, or an Editor grant
       made after the deprivileging, passes. G1 reads the project's,
