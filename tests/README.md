@@ -213,6 +213,13 @@ elsewhere rule now names the tool jobs too. A new suite,
 the repository and on copies of `infra/tofu/` with one change each,
 and checks that Git tracks and ignores no state, plan or input file
 but the fixture.*
+*Amended in PT-10a2 (ADR-0214): the `infrastructure` job's offline
+step and its new **Check the policies** step are held word for word
+too. A new suite, `tests/infra/policy.test.ts`, runs the policy engine
+on `tests/infra/fixtures/plan-good.json` and on copies with one change
+each, runs it as CI does with Node.js, and holds each negative
+fragment in `tests/infra/negative/` to name one rule. The preflight's
+suite also refuses a location not written as `var.region` alone.*
 
 ## Unit tests
 

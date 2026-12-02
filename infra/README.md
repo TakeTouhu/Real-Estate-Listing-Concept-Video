@@ -53,3 +53,21 @@ the root with no network and no credential. To plan locally, work in
 a copy of the root outside the repository
 (`docs/api-changes-pt-10a1.md`): the preflight refuses a `.terraform`
 folder or a state file inside it.
+
+## The policy engine (PT-10a2)
+
+*Added in PT-10a2 (ADR-0214).* `infra/policy/check-plan.ts` reads the
+JSON of `tofu show -json` and refuses, each line naming its rule id:
+P1, an unlisted type, a scheduler or trigger, another provider, a
+module, a provisioner, a trigger field or an API other than exactly
+`apis.json`'s; P12, an input other than `inputs.json`'s, a default, or
+a fixture value other than its fake one; P13, a provider region or
+location referencing anything but `var.region`, or one planned outside
+the region. The plan keeps references, not text, so the preflight
+refuses a location written as anything but `var.region` alone, such as
+`upper(var.region)`. `resource-types.json` lists
+the types the code plans; each later milestone adds its own types and
+rules. CI runs it on the plan and on each
+`tests/infra/negative/*.tf.fragment`, which must be refused by the
+rule its first line names. To run it locally on a plan's JSON:
+`node infra/policy/check-plan.ts plan.json`.

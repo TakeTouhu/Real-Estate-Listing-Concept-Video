@@ -1,0 +1,16 @@
+{
+  "allowed": ["google_project_service"],
+  "triggers": [
+    "google_bigquery_data_transfer_",
+    "google_cloud_run_v2_worker_pool",
+    "google_cloud_scheduler_",
+    "google_cloud_tasks_",
+    "google_cloudbuild_trigger",
+    "google_cloudfunctions",
+    "google_composer_",
+    "google_eventarc_",
+    "google_pubsub_",
+    "google_storage_notification",
+    "google_workflows_"
+  ]
+}

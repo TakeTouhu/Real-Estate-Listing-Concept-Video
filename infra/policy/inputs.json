@@ -1,0 +1,7 @@
+{
+  "domain": "app.example.com",
+  "environment": "staging",
+  "ops_runners": ["user:runner@example.com"],
+  "project_id": "offline-google-ci",
+  "region": "zz-offline1"
+}

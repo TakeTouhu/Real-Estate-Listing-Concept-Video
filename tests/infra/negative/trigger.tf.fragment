@@ -1,0 +1,14 @@
+# Refused by P1.
+# CI copies this file into a throwaway copy of infra/tofu as negative.tf,
+# plans it with no network, and requires the policy engine to refuse it with
+# that rule alone (ADR-0214). OpenTofu reads no .fragment file, so this folder
+# is no root. The job is paused, has no timing and targets a reserved name.
+resource "google_cloud_scheduler_job" "negative" {
+  name   = "negative"
+  region = var.region
+  paused = true
+
+  http_target {
+    uri = "https://example.invalid/"
+  }
+}

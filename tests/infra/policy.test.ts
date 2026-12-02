@@ -1,0 +1,256 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { checkPlan, RULES } from "../../infra/policy/check-plan";
+
+/**
+ * The infrastructure policy engine (PT-10a2, ADR-0214): the good plan passes, and each bad plan, the good one with
+ * one change, is refused by its rule with the message the engine prints. A change that also adds a type the
+ * allowlist does not hold is refused by P1 as well, and the list says so.
+ */
+const REPO = join(__dirname, "..", "..");
+const ENGINE = "infra/policy/check-plan.ts";
+
+type Expressions = Record<string, unknown>;
+interface Declared {
+  address: string;
+  mode: string;
+  type: string;
+  provider_config_key: string;
+  expressions: Expressions;
+  provisioners?: { type: string }[];
+}
+interface Change {
+  address: string;
+  mode: string;
+  type: string;
+  provider_name: string;
+  change: { actions: string[]; after: Record<string, unknown> };
+}
+interface Plan {
+  variables: Record<string, { value: unknown }>;
+  resource_changes: Change[];
+  configuration: {
+    provider_config: Record<string, { full_name: string; expressions: Expressions }>;
+    root_module: { resources: Declared[]; variables: Record<string, Record<string, unknown>>; module_calls?: object };
+  };
+}
+
+const GOOD = JSON.parse(readFileSync(join(__dirname, "fixtures", "plan-good.json"), "utf8")) as Plan;
+const PROVIDER = "registry.opentofu.org/hashicorp/google";
+const REGION = { references: ["var.region"] };
+
+/** The good plan with one change. */
+function bad(change: (plan: Plan) => void): Plan {
+  const plan = structuredClone(GOOD);
+  change(plan);
+  return plan;
+}
+
+/** Declares a managed resource and plans one instance of it, as `tofu show -json` writes them. */
+function add(plan: Plan, type: string, expressions: Expressions, after: Record<string, unknown>): void {
+  const address = `${type}.x`;
+  plan.configuration.root_module.resources.push({ address, mode: "managed", type, provider_config_key: "google",
+    expressions });
+  plan.resource_changes.push({ address, mode: "managed", type, provider_name: PROVIDER,
+    change: { actions: ["create"], after } });
+}
+
+/** Sets `key` as an own property, as JSON.parse does, even when it is `__proto__`. */
+const own = (target: object, key: string, value: unknown): void =>
+  void Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+const printed = (plan: unknown): string[] => checkPlan(plan).map((r) => `${r.rule} ${r.address}: ${r.problem}`);
+const notListed = (type: string): string => `P1 ${type}.x: ${type}, not on resource-types.json`;
+
+describe("the infrastructure policy engine", () => {
+  it("has the rules of PT-10a2 and passes the good plan", () => {
+    expect(Object.keys(RULES)).toEqual(["P1", "P12", "P13"]);
+    expect(printed(GOOD)).toEqual([]);
+  });
+
+  const service = (plan: Plan, name: string): Change | undefined =>
+    plan.resource_changes.find((c) => c.address === `google_project_service.this["${name}"]`);
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a scheduler job", (p) => add(p, "google_cloud_scheduler_job", { region: REGION }, { region: "zz-offline1" }),
+      ["P1 google_cloud_scheduler_job.x: google_cloud_scheduler_job, a scheduler, trigger or event type"]],
+    ["a worker pool", (p) => add(p, "google_cloud_run_v2_worker_pool", { location: REGION }, {}),
+      ["P1 google_cloud_run_v2_worker_pool.x: google_cloud_run_v2_worker_pool, a scheduler, trigger or event type"]],
+    ["a type not listed", (p) => add(p, "google_storage_bucket", { location: REGION }, {}),
+      [notListed("google_storage_bucket")]],
+    ["a job with an execution token", (p) => add(p, "google_cloud_run_v2_job", { location: REGION,
+      start_execution_token: { constant_value: "x" } }, { start_execution_token: "x" }),
+    [notListed("google_cloud_run_v2_job"), "P1 google_cloud_run_v2_job.x: start_execution_token, which starts or " +
+      "triggers work"]],
+    ["an execution token written, not known when planned", (p) => add(p, "google_cloud_run_v2_job",
+      { location: REGION, run_execution_token: { references: ["var.domain"] } }, { location: "zz-offline1" }),
+    [notListed("google_cloud_run_v2_job"), "P1 google_cloud_run_v2_job.x: run_execution_token, which starts or " +
+      "triggers work"]],
+    ["a secret with rotation", (p) => add(p, "google_secret_manager_secret", {}, { rotation: [{}] }),
+      [notListed("google_secret_manager_secret"), "P1 google_secret_manager_secret.x: rotation, which starts or " +
+        "triggers work"]],
+    ["a provisioner", (p) => {
+      const [declared] = p.configuration.root_module.resources;
+      if (declared !== undefined) declared.provisioners = [{ type: "local-exec" }];
+    }, ["P1 google_project_service.this: a provisioner"]],
+    ["a module", (p) => (p.configuration.root_module.module_calls = { x: {} }), ["P1 module.x: a module"]],
+    ["an http data source", (p) => {
+      p.configuration.provider_config.http = { full_name: "registry.opentofu.org/hashicorp/http", expressions: {} };
+      p.configuration.root_module.resources.push({ address: "data.http.x", mode: "data", type: "http",
+        provider_config_key: "http", expressions: {} });
+    }, [`P1 provider.http: the provider registry.opentofu.org/hashicorp/http, not ${PROVIDER}`,
+      "P1 data.http.x: data.http, not on resource-types.json"]],
+    ["another provider's instance", (p) => {
+      const run = service(p, "run.googleapis.com");
+      if (run !== undefined) run.provider_name = "registry.opentofu.org/hashicorp/google-beta";
+    }, ["P1 google_project_service.this[\"run.googleapis.com\"]: the provider " +
+      `registry.opentofu.org/hashicorp/google-beta, not ${PROVIDER}`]],
+    ["the scheduler API enabled", (p) => {
+      p.resource_changes.push({ ...structuredClone(p.resource_changes[0] as Change),
+        address: 'google_project_service.this["cloudscheduler.googleapis.com"]',
+        change: { actions: ["create"], after: { service: "cloudscheduler.googleapis.com" } } });
+    }, ["P1 google_project_service.this[\"cloudscheduler.googleapis.com\"]: the API cloudscheduler.googleapis.com, " +
+      "not on apis.json"]],
+    ["an API not named as a Google API, its name not printed", (p) => {
+      p.resource_changes.push({ ...structuredClone(p.resource_changes[0] as Change),
+        address: "google_project_service.y",
+        change: { actions: ["create"], after: { service: "user:runner@example.com" } } });
+    }, ["P1 google_project_service.y: an API, not on apis.json"]],
+    ["a listed API not enabled", (p) => {
+      p.resource_changes = p.resource_changes.filter((c) => c !== service(p, "run.googleapis.com"));
+    }, ["P1 google_project_service: the API run.googleapis.com, on apis.json but not enabled"]],
+    ["an API not known when planned", (p) => {
+      const run = service(p, "run.googleapis.com");
+      if (run !== undefined) run.change.after = {};
+    }, ["P1 google_project_service.this[\"run.googleapis.com\"]: an API not known when planned",
+      "P1 google_project_service: the API run.googleapis.com, on apis.json but not enabled"]],
+  ])("P1 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  const variables = (p: Plan): Plan["configuration"]["root_module"]["variables"] =>
+    p.configuration.root_module.variables;
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["an input with a default", (p) => (variables(p).project_id = { type: "string", default: "offline-google-ci" }),
+      ["P12 var.project_id: a default"]],
+    ["an input with a default, marked required", (p) => (variables(p).project_id = { type: "string",
+      default: "offline-google-ci", required: true }), ["P12 var.project_id: a default"]],
+    ["an input not required, with no default", (p) => (variables(p).project_id = { type: "string", required: false }),
+      ["P12 var.project_id: a default"]],
+    ["a fixture domain not under example.com", (p) => (p.variables.domain = { value: "app.example.org" }),
+      ["P12 var.domain: not the fixture's fixed fake value"]],
+    ["a second runner", (p) => (p.variables.ops_runners = { value: ["user:runner@example.com", "user:b@example.com"] }),
+      ["P12 var.ops_runners: not the fixture's fixed fake value"]],
+    ["an input not listed", (p) => {
+      variables(p).worker_image = { type: "string", required: true };
+      p.variables.worker_image = { value: "x" };
+    }, ["P12 var.worker_image: an input not on inputs.json"]],
+    ["a listed input not declared", (p) => {
+      delete variables(p).environment;
+      delete p.variables.environment;
+    }, ["P12 var.environment: an input on inputs.json, not declared"]],
+  ])("P12 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it.each(["__proto__", "constructor", "toString"])("P12 refuses an input named %s, read as its own key", (name) => {
+    const plan = bad((p) => {
+      own(variables(p), name, { type: ["map", "string"], required: true });
+      own(p.variables, name, { value: {} });
+    });
+    expect(printed(plan)).toEqual([`P12 var.${name}: an input not on inputs.json`]);
+  });
+
+  const google = (p: Plan): Expressions => p.configuration.provider_config.google?.expressions ?? {};
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["the provider's region written as a name", (p) => (google(p).region = { constant_value: "asia-northeast1" }),
+      ["P13 provider.google: region, not var.region"]],
+    ["the provider with no region", (p) => delete google(p).region, ["P13 provider.google: region, not var.region"]],
+    ["an alias of the provider in another region", (p) => (p.configuration.provider_config["google.us"] = {
+      full_name: PROVIDER, expressions: { region: { constant_value: "us-central1" } } }),
+    ["P13 provider.google.us: region, not var.region"]],
+    ["no planned region", (p) => delete p.variables.region,
+      ["P12 var.region: not the fixture's fixed fake value", "P13 var.region: no planned region"]],
+    ["a bucket in US", (p) => add(p, "google_storage_bucket", { location: { constant_value: "US" } },
+      { location: "US" }),
+      [notListed("google_storage_bucket"), "P13 google_storage_bucket.x: location, not var.region",
+        "P13 google_storage_bucket.x: location, planned outside the region"]],
+    ["a secret replicated automatically", (p) => add(p, "google_secret_manager_secret",
+      { replication: [{ auto: [{}] }] }, { replication: [{ auto: [{}], user_managed: [] }] }),
+    [notListed("google_secret_manager_secret"),
+      "P13 google_secret_manager_secret.x: replication.auto, replicated outside the region"]],
+    ["a replica's location from a local", (p) => add(p, "google_secret_manager_secret",
+      { replication: [{ user_managed: [{ replicas: [{ location: { references: ["local.region"] } }] }] }] }, {}),
+    [notListed("google_secret_manager_secret"),
+      "P13 google_secret_manager_secret.x: replication.user_managed.replicas.location, not var.region"]],
+  ])("P13 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it("P13 compares a planned location without case, as the provider upper-cases a bucket's", () => {
+    const plan = bad((p) => add(p, "google_storage_bucket", { location: REGION }, { location: "ZZ-OFFLINE1" }));
+    expect(printed(plan)).toEqual([notListed("google_storage_bucket")]);
+  });
+
+  it("P13 leaves a null planned location, one left to Google's default, to the milestone writing it", () => {
+    const plan = bad((p) => add(p, "google_storage_bucket", {}, { location: null }));
+    expect(printed(plan)).toEqual([notListed("google_storage_bucket")]);
+  });
+
+  it("fails closed on a file that is no plan", () => {
+    expect(checkPlan({}).map((r) => r.rule)).toEqual(expect.arrayContaining(["P1", "P12", "P13"]));
+  });
+});
+
+describe("the engine as CI runs it", () => {
+  const run = (plan: unknown): { status: number | null; out: string } => {
+    const dir = mkdtempSync(join(tmpdir(), "pt10a2-"));
+    try {
+      writeFileSync(join(dir, "plan.json"), typeof plan === "string" ? plan : JSON.stringify(plan));
+      const ran = spawnSync(process.execPath, [ENGINE, join(dir, "plan.json")], { cwd: REPO, encoding: "utf8" });
+      return { status: ran.status, out: `${ran.stdout}${ran.stderr}` };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("runs by type stripping, passing the good plan and refusing a bad one with exit 1", () => {
+    expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P12, P13.\n" });
+    const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
+    expect(run(domain)).toEqual({ status: 1, out: "Refused: P12 var.domain: not the fixture's fixed fake value\n" });
+  });
+
+  it("refuses a file that is not JSON with a fixed line, quoting none of it", () => {
+    const cut = '{"variables":{"domain":{"value":"app.example.org"}}';
+    expect(run(cut)).toEqual({ status: 1, out: "Refused: not a plan's JSON\n" });
+  });
+
+  it("imports only node: built-ins and its own JSON lists", () => {
+    const imports = [...readFileSync(join(REPO, ENGINE), "utf8").matchAll(/^import .* from (.*);$/gm)];
+    expect(imports.map(([, from]) => from)).toEqual(['"node:fs"', '"node:url"', '"./apis.json" with { type: "json" }',
+      '"./inputs.json" with { type: "json" }', '"./resource-types.json" with { type: "json" }']);
+  });
+
+  it("lists the APIs apis.tf enables", () => {
+    const code = readFileSync(join(REPO, "infra/tofu/apis.tf"), "utf8");
+    const enabled = [...code.matchAll(/"([a-z]+\.googleapis\.com)"/g)];
+    const listed: unknown = JSON.parse(readFileSync(join(REPO, "infra/policy/apis.json"), "utf8"));
+    expect(enabled.map(([, api]) => api)).toEqual(listed);
+  });
+});
+
+describe("the negative fragments", () => {
+  const folder = join(__dirname, "negative");
+  const fragments = readdirSync(folder);
+
+  it("are fragments alone, each naming the one rule that must refuse it", () => {
+    expect(fragments).toContain("trigger.tf.fragment");
+    for (const name of fragments) {
+      expect(name).toMatch(/^[a-z][a-z-]*\.tf\.fragment$/);
+      const [first = ""] = readFileSync(join(folder, name), "utf8").split("\n");
+      const rule = /^# Refused by (P\d+)\.$/.exec(first)?.[1] ?? "";
+      expect(`${name}: ${rule in RULES}`).toBe(`${name}: true`);
+    }
+  });
+});
