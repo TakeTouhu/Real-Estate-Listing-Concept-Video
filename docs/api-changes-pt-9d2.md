@@ -2,7 +2,7 @@
 
 The Cost Safety Guard's revenue reader counts an Enterprise
 organization's agreed monthly amount, recorded at provisioning since
-PT-9d1, as its cycle's plan revenue (ADR-0093 Decision 2; built as
+PT-9d1, as its cycle's plan revenue (ADR-0093 Decision 2; as
 ADR-0208's "Built in PT-9d2" planned). **No route, request, response,
 stored value, setting, permission, command, page, image, CI job or
 migration changes, and no ADR is written or edited.** The repository

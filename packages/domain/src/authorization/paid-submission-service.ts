@@ -180,9 +180,9 @@ export function createPaidSubmissionAuthorizationService(
           const authorizationInstant = deps.clock.now();
 
           // Revenue is read on the session, inside the lock, which a purchase
-          // and a cancellation also take (ADR-0091). `null` (Enterprise, or no
-          // period) fails closed inside the gate rather than defaulting to a
-          // number nobody published.
+          // and a cancellation also take (ADR-0091). `null` (an Enterprise
+          // cycle with no recorded amount, or no period) fails closed inside
+          // the gate rather than defaulting to a number nobody published.
           const billingCycleRevenueYen =
             facts.billingCycleKey === null ? null : await session.readBillingCycleRevenue();
 

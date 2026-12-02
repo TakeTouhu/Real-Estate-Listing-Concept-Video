@@ -58,6 +58,8 @@ describe("a billing cycle's revenue (ADR-0091)", () => {
   });
 
   it("reads no agreed amount for Standard or Premium", () => {
+    // The database refuses to store this (organization_subscriptions_agreed_amount_plan_check);
+    // it is tested so the rule does not rely on that CHECK.
     expect(billingCycleRevenueYen(cycle("standard", [bought(19_900)], yen(1_000_000)))).toBe(49_800 + 19_900);
     expect(billingCycleRevenueYen(cycle("premium", [], yen(1_000_000)))).toBe(119_800);
   });
