@@ -89,11 +89,12 @@ with no reference is refused; every such field planned with a value
 must equal the region's, compared without case, since the provider
 upper-cases a bucket's location (F16); and a secret replicated
 automatically is refused. The plan's JSON keeps an expression's
-references, not its text, so `upper(var.region)` or a `lookup` keyed
-on CI's fake region would pass there and plan outside the region at
-G1. **The preflight therefore reads each root file's text** and
-refuses a `location` or `region` argument or object key written as
-anything but `var.region` alone. A location planned null, left
+references, not its text, so a function of `var.region`, such as
+`upper(var.region)` or a `lookup` keyed on CI's fake region, passes
+there; the lookup would plan outside the region at G1. **The
+preflight therefore reads each root file's text** and refuses a
+`location` or `region` argument or object key written as anything but
+`var.region` alone. A location planned null, left
 unwritten for Google's default, is not refused by P13: the milestone
 adding a type with an optional location writes it (TODO). A resource
 with no such field, such as a global one, is not P13's to see; where
@@ -166,3 +167,9 @@ and the preflight refuses both written regions.
 - **The preflight reads text line by line.** It fails closed, so a
   heredoc line holding `region = x` is refused too; a
   location written across lines is refused, never read as one.
+- **A computed object key is not read as a location.** The preflight
+  reads a literal `location` or `region` key, bare, quoted or
+  templated; a key computed from an expression, such as
+  `(local.k)`, is not. No type the code plans today takes an object
+  with such a field, so this is revisited when a milestone allowlists
+  one.
