@@ -289,7 +289,9 @@ workflow guard since PT-10a1, and `variables.tf` already holds
 **Decision 14 — P6: least privilege (C-15, C-20).** P6 refuses a
 planned account, custom role or binding not on `iam.json`, and one on
 it not planned; an account, custom role or secret binding planned in a
-project other than `var.project_id` (one unknown when planned is the
+project other than `var.project_id`, or with a `project` written in
+the code and unknown when planned, since an expression known only at
+apply could name any project (one neither written nor known is the
 provider's, so the input's), so another project's secret of the same
 name never stands in for a planned one; a custom role whose
 permissions are not `iam.json`'s, or that holds a `storage.buckets.*`,

@@ -44,7 +44,8 @@ local `infra/tofu/.terraform` skipped, and a link there refused
 unread.
 As **P6**, it refuses an account, custom role or binding not on
 `infra/policy/iam.json`, and one listed but not planned; an account,
-role or secret binding in another project; a permission on buckets,
+role or secret binding in another project, or with a `project`
+written in the code and known only at apply; a permission on buckets,
 policies or accounts; an owner, editor, viewer, admin, account user or
 token creator role; a binding with a condition, to any member but a
 listed account of the project, or on no planned bucket or secret; an

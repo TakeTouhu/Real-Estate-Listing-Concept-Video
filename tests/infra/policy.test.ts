@@ -726,6 +726,15 @@ describe("P6, least privilege", () => {
     }, ['P6 google_secret_manager_secret_iam_member.web["smtp-user"]: a binding on another project\'s secret',
       "P6 iam.json: roles/secretmanager.secretAccessor for vtv-web-run on " +
         'google_secret_manager_secret.this["smtp-user"], not planned']],
+    ["a binding whose written project is only known at apply", (p) => {
+      const ops = at(p, OPS);
+      if (ops !== undefined) delete ops.change.after.project;
+      const declared = p.configuration.root_module.resources.find((r) => r.address === OPS);
+      if (declared !== undefined) {
+        declared.expressions = { ...declared.expressions, project: { references: ["google_storage_bucket.content"] } };
+      }
+    }, [`P6 ${OPS}: a binding on another project's secret`, "P6 iam.json: roles/secretmanager.secretAccessor for " +
+      'vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not planned']],
     ["a binding on no planned secret", binding({ secret_id: "gone" }),
       [`${X}: a binding on no planned bucket or secret`]],
     ["a binding with a condition", binding({ condition: [{ expression: "request.time < timestamp(\"2027-01-01\")",

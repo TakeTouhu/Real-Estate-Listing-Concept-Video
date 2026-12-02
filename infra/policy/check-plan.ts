@@ -196,10 +196,16 @@ const BANNED_ENV = new RegExp(secrets.bannedEnv.join("|"), "i");
 const PROVIDER_ENV = new RegExp(secrets.providerEnv, "i");
 const leaks = (node: unknown): string[] =>
   LEAKS.filter(([pattern]) => strings(node).some((s) => pattern.test(s))).map(([, kind]) => kind);
-/** A planned `project` other than `var.project_id`; one unknown when planned is the provider's, so the input's. */
+/**
+ * A planned `project` other than `var.project_id`, or one written in the code and still unknown when planned: an
+ * expression only known at apply could name any project. One neither written nor known is the provider's, so the
+ * input's.
+ */
 const elsewhere = (plan: unknown, change: Record<string, unknown>): boolean => {
   const project = after(change).project;
-  return typeof project === "string" && project !== text(object(object(object(plan).variables).project_id).value);
+  if (typeof project === "string") return project !== text(object(object(object(plan).variables).project_id).value);
+  const address = base(text(change.address));
+  return "project" in object(declared(plan).find((resource) => resource.address === address)?.expressions);
 };
 
 /** Each environment entry of each container below `node`, at any depth: a service's and a job's (P2). */
