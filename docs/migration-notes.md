@@ -4853,3 +4853,29 @@ migration: `approved-values.json`, `schema-fields.json`,
 and the PT-10a3 lines of ADR-0214, this file, the Roadmap,
 `infra/README.md`, `tests/README.md`, the part 2 gap analysis and
 `TODO.md` go.
+
+## PT-10a4 — The network, the private bucket and the image registry
+
+**Not applicable: no migration** (ADR-0215); no application, database
+code, setting or route changes, nothing applied, deployed or pushed;
+**still 11 checks**. No "Safe with the previous build" line is due,
+since no migration is added.
+
+**What changes.** `infra/tofu/` plans a VPC, a subnet, a reserved
+range and its peering, one private bucket and one Docker repository;
+P5 in the policy engine; the owner's Q2 values on
+`infra/approved-values.json`; the preflight refuses a `dynamic`
+block (`docs/api-changes-pt-10a4.md`).
+
+**What changes at deploy.** Nothing: nothing applies the code until
+G1, under the owner's authorization A2.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: `network.tf`, `storage.tf`, `registry.tf`, ADR-0215 and
+`api-changes-pt-10a4.md` go, the six types leave
+`resource-types.json`, `schema-fields.json`, `time-fields.json`,
+`not-time.json` and the fixtures, the entries leave
+`approved-values.json`, P5 leaves the engine and `policy.test.ts`,
+the `dynamic` refusal leaves `preflight.ts` and `preflight.test.ts`,
+and the PT-10a4 lines of this file, the Roadmap, `infra/README.md`,
+`tests/README.md`, the part 2 gap analysis and `TODO.md` go.

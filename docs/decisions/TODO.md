@@ -3318,6 +3318,9 @@ into on 2026-11-17.
       unwritten, is not refused (ADR-0214 Decision 5). PT-10a6 and
       each milestone adding a type with an optional location write it
       as `var.region`, or P13 requires it for that type.
+      *Amended in PT-10a4: the subnet's `region` and the registry's
+      `location`, optional in the schema, are written as `var.region`
+      (ADR-0215 Decision 8); P13 still does not require them.*
 
 ## Open in PT-10a3 — what the owner's list and P7 leave open
 
@@ -3341,18 +3344,43 @@ into on 2026-11-17.
       Decision 14).
       Revisited when a milestone allowlists a type taking an object
       with a location field, or needs a template.
-- [ ] **P7 does not see where a `dynamic` block writes a field.** An
+      *Amended in PT-10a4: none of its six types takes an object or
+      nested attribute with a `location` or `region` field (read in
+      the schema; the bucket's `custom_placement_config` is a block
+      P5 refuses), so this stays open for a later type.*
+- [x] **P7 does not see where a `dynamic` block writes a field.** An
       `absent` or `fixed` entry for such a field is not refused when
       written there; only its planned value is read. No time field is
       listed today, so the milestone that first lists one in a nested
       block (such as a bucket's `lifecycle_rule.condition.age`)
       refuses `dynamic` blocks on that type or reads them (ADR-0214,
       "A further risk").
+      *Closed in PT-10a4 (ADR-0215 Decision 7): measured, a `dynamic`
+      block is absent from the plan's configuration, so the preflight
+      refuses one in any root file, whatever its type; the list's
+      first entries, V23 to V27, are mostly in nested blocks.*
 - [ ] **The name lint flags words, not meanings.** A time or lock
       field whose words match no stem is never classified, so each
       milestone adding a type reads its unflagged fields for a time
       value and adds a stem or lists it in `time-fields.json`
       (ADR-0214 Decision 10).
+      *Amended in PT-10a4: its six types were read; the bucket's
+      `autoclass` leaves and `default_event_based_hold` are listed
+      as time fields, and `rpo` is not one (ADR-0215 Decision 6).*
+
+## Open in PT-10a4 — what the network, bucket and registry leave open
+
+- [ ] **The subnet's and the peering range's sizes are inferred.** A
+      `/24` for Direct VPC egress and a `/16` for private services
+      access are the CTO's constants; G1 checks that both are free
+      and large enough (ADR-0215 Decision 1).
+- [ ] **The bucket's `PREVENT` binds from state.** The first apply
+      writes it; removing the bucket later takes a reviewed change of
+      `deletion_policy` first (ADR-0215, Risks).
+- [ ] **P5 reads public members as text.** `allUsers` or
+      `allAuthenticatedUsers` in any written or planned string fails;
+      a member known only after apply is not seen. The bindings come
+      with the accounts (PT-10a5).
 
 ## Open in RD-8 — what the work limits leave open
 

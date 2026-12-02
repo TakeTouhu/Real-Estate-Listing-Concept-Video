@@ -232,6 +232,11 @@ inside a string, a for expression's `=>` on a line after its key and
 an iterator named `var`, and passes code spanning lines whose every
 line closes its strings. A key computed by an expression is not read
 (TODO).*
+*Amended in PT-10a4 (ADR-0215): the policy suite's fixtures hold the
+network, the bucket and the registry, cut from the offline plan and
+schema; each P5 case is refused, and the owner's Q2 values are held
+on the list. The preflight's suite refuses a `dynamic` block, nested
+or not.*
 
 ## Unit tests
 

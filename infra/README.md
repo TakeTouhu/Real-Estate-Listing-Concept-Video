@@ -92,3 +92,16 @@ classify every field the name lint flags. A milestone adding a type
 regenerates the list and classifies its fields. The engine now takes
 the schema too: `node infra/policy/check-plan.ts plan.json
 schema.json`.
+
+## The network, the bucket and the registry (PT-10a4)
+
+*Added in PT-10a4 (ADR-0215).* `tofu/network.tf` holds one VPC, a
+subnet in the region for Cloud Run's Direct VPC egress, and a
+reserved range peered for Cloud SQL's private IP; no firewall rule or
+NAT. `tofu/storage.tf` holds the one bucket, private, in the region,
+with `deletion_policy = "PREVENT"` so no apply destroys it;
+`tofu/registry.tf` holds one Docker repository with immutable tags.
+Their delete settings are the owner's answers to PT-10 Q2, listed in
+`approved-values.json`. P5 refuses a second bucket, one not private,
+not in the region or destroyable, and any public member. A root file
+holds no `dynamic` block, which the plan's JSON does not show.

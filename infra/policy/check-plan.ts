@@ -23,6 +23,7 @@ import timeFields from "./time-fields.json" with { type: "json" };
 /** Each rule's id and what it holds. */
 export const RULES = {
   P1: "No scheduler, trigger or other provider, and nothing OpenTofu itself runs (ADR-0054 Decision 7)",
+  P5: "Exactly one bucket: private, in the region, never destroyed by an apply; no public member anywhere",
   P7: "Every time, retry, backup, retention and lifecycle value the owner's, as listed; no OpenTofu timeouts",
   P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values",
   P13: "Every location referencing var.region alone and planned in that region",
@@ -113,6 +114,59 @@ function p1(plan: unknown): Refusal[] {
   }
   for (const api of apis.filter((name) => !enabled.has(name))) {
     refuse("google_project_service", `the API ${api}, on apis.json but not enabled`);
+  }
+  return found;
+}
+
+/** The one bucket's type, the settings it may not have, and a member that would open anything to the public (P5). */
+const BUCKET = "google_storage_bucket";
+const NOT_ON_BUCKET = ["cors", "website", "custom_placement_config"];
+const PUBLIC = /(?<!\w)all(?:Authenticated)?Users(?!\w)/;
+/** Every string at or below `node`. */
+const strings = (node: unknown): string[] =>
+  typeof node === "string" ? [node] : Array.isArray(node) || isObject(node) ? Object.values(node).flatMap(strings) : [];
+
+/**
+ * P5 (PT-10a4, ADR-0215): exactly one bucket is planned; it has uniform access, public access prevention enforced,
+ * no force destroy and the deletion policy `PREVENT`, is planned in the region and never destroyed or replaced, and
+ * has no CORS, website, custom placement or locked retention, written or planned; and no resource names `allUsers` or
+ * `allAuthenticatedUsers`, written or planned.
+ */
+function p5(plan: unknown): Refusal[] {
+  const found: Refusal[] = [];
+  const refuse = (address: string, problem: string): void => void found.push({ rule: "P5", address, problem });
+  const buckets = changes(plan).filter((c) => c.type === BUCKET && c.mode === "managed");
+  if (buckets.length !== 1) refuse(BUCKET, `${buckets.length} planned, not exactly one bucket`);
+  const region = text(object(object(object(plan).variables).region).value).toLowerCase();
+  for (const change of buckets) {
+    const address = text(change.address);
+    const values = after(change);
+    const written = object(declared(plan).find((resource) => resource.address === base(address))?.expressions);
+    if (list(object(change.change).actions).includes("delete")) refuse(address, "destroyed or replaced by this plan");
+    if (!isObject(object(change.change).after)) continue;
+    const required = [
+      ["uniform_bucket_level_access", true],
+      ["public_access_prevention", "enforced"],
+      ["force_destroy", false],
+      ["deletion_policy", "PREVENT"],
+    ] as const;
+    for (const [field, value] of required) {
+      if (values[field] !== value) refuse(address, `${field}, not ${String(value)}`);
+    }
+    const location = values.location;
+    if (typeof location !== "string" || location.toLowerCase() !== region || region === "") {
+      refuse(address, "location, not planned as the region");
+    }
+    for (const field of NOT_ON_BUCKET) {
+      if (field in written || isSet(values[field])) refuse(address, `${field}, written or planned`);
+    }
+    const lock = ["retention_policy", "is_locked"];
+    const locked = [...at(values, lock), ...at(object(change.change).after_unknown, lock)];
+    if (locked.includes(true)) refuse(address, "a locked retention policy");
+  }
+  for (const resource of [...declared(plan), ...changes(plan)]) {
+    const member = [...strings(resource.expressions), ...strings(after(resource))].find((s) => PUBLIC.test(s));
+    if (member !== undefined) refuse(text(resource.address), `${PUBLIC.exec(member)?.[0] ?? ""}, a public member`);
   }
   return found;
 }
@@ -438,7 +492,7 @@ function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
 
 /** Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. */
 export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS): Refusal[] {
-  const all = [...p1(plan), ...p7(plan, schema, lists), ...p12(plan), ...p13(plan)];
+  const all = [...p1(plan), ...p5(plan), ...p7(plan, schema, lists), ...p12(plan), ...p13(plan)];
   const seen = new Set<string>();
   return all.filter((refusal) => {
     const key = `${refusal.rule} ${refusal.address}: ${refusal.problem}`;

@@ -78,6 +78,123 @@
       "change": {
         "actions": ["create"], "after": {"service": "storage.googleapis.com", "disable_on_destroy": false}
       }
+    },
+    {
+      "address": "google_artifact_registry_repository.images", "mode": "managed",
+      "type": "google_artifact_registry_repository", "name": "images",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "cleanup_policies": [], "cleanup_policy_dry_run": null, "deletion_policy": "DELETE", "description": null,
+          "disallow_unspecified_mode": null, "docker_config": [{"immutable_tags": true}],
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "format": "DOCKER", "kms_key_name": null,
+          "labels": null, "location": "zz-offline1", "maven_config": [], "mode": "STANDARD_REPOSITORY",
+          "platform_logs_config": [], "project": "offline-google-ci", "remote_repository_config": [],
+          "repository_id": "vtv-images", "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null,
+          "virtual_repository_config": []
+        },
+        "after_unknown": {
+          "cleanup_policies": [], "create_time": true, "docker_config": [{}], "effective_labels": {}, "id": true,
+          "maven_config": [], "name": true, "platform_logs_config": [], "registry_uri": true,
+          "remote_repository_config": [], "terraform_labels": {}, "update_time": true, "virtual_repository_config": [],
+          "vulnerability_scanning_config": true
+        }
+      }
+    },
+    {
+      "address": "google_compute_global_address.private_services", "mode": "managed",
+      "type": "google_compute_global_address", "name": "private_services",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "address_type": "INTERNAL", "deletion_policy": "DELETE", "description": null,
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "ip_version": null, "labels": null,
+          "name": "vtv-private-services", "prefix_length": 16, "project": "offline-google-ci", "purpose": "VPC_PEERING",
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null
+        },
+        "after_unknown": {
+          "address": true, "creation_timestamp": true, "effective_labels": {}, "id": true, "label_fingerprint": true,
+          "network": true, "self_link": true, "terraform_labels": {}
+        }
+      }
+    },
+    {
+      "address": "google_compute_network.this", "mode": "managed", "type": "google_compute_network", "name": "this",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "auto_create_subnetworks": false, "delete_bgp_always_compare_med": false,
+          "delete_default_routes_on_create": false, "deletion_policy": "DELETE", "description": null,
+          "enable_ula_internal_ipv6": null, "name": "vtv-network",
+          "network_firewall_policy_enforcement_order": "AFTER_CLASSIC_FIREWALL", "network_profile": null, "params": [],
+          "project": "offline-google-ci", "routing_mode": "REGIONAL", "timeouts": null
+        },
+        "after_unknown": {
+          "bgp_always_compare_med": true, "bgp_best_path_selection_mode": true, "bgp_inter_region_cost": true,
+          "gateway_ipv4": true, "id": true, "internal_ipv6_range": true, "mtu": true, "network_id": true,
+          "numeric_id": true, "params": [], "self_link": true
+        }
+      }
+    },
+    {
+      "address": "google_compute_subnetwork.run", "mode": "managed", "type": "google_compute_subnetwork", "name": "run",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "deletion_policy": "DELETE", "description": null, "ip_cidr_range": "10.8.0.0/24", "ip_collection": null,
+          "ipv6_access_type": null, "log_config": [], "name": "vtv-run-egress", "params": [],
+          "project": "offline-google-ci", "region": "zz-offline1", "reserved_internal_range": null,
+          "resolve_subnet_mask": null, "role": null, "send_secondary_ip_range_if_empty": null, "timeouts": null
+        },
+        "after_unknown": {
+          "allow_subnet_cidr_routes_overlap": true, "creation_timestamp": true, "external_ipv6_prefix": true,
+          "fingerprint": true, "gateway_address": true, "id": true, "internal_ipv6_prefix": true,
+          "ipv6_cidr_range": true, "ipv6_gce_endpoint": true, "log_config": [], "network": true, "params": [],
+          "private_ip_google_access": true, "private_ipv6_google_access": true, "purpose": true,
+          "secondary_ip_range": true, "self_link": true, "stack_type": true, "state": true, "subnetwork_id": true
+        }
+      }
+    },
+    {
+      "address": "google_service_networking_connection.private_services", "mode": "managed",
+      "type": "google_service_networking_connection", "name": "private_services",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "deletion_policy": "DELETE", "reserved_peering_ranges": ["vtv-private-services"],
+          "service": "servicenetworking.googleapis.com", "timeouts": null, "update_on_creation_fail": null
+        },
+        "after_unknown": {"id": true, "network": true, "peering": true, "reserved_peering_ranges": [false]}
+      }
+    },
+    {
+      "address": "google_storage_bucket.content", "mode": "managed", "type": "google_storage_bucket", "name": "content",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "autoclass": [], "cors": [], "custom_placement_config": [], "default_event_based_hold": null,
+          "deletion_policy": "PREVENT", "effective_labels": {"goog-terraform-provisioned": "true"},
+          "enable_object_retention": null, "encryption": [], "force_destroy": false, "hierarchical_namespace": [],
+          "ip_filter": [], "labels": null, "lifecycle_rule": [], "location": "ZZ-OFFLINE1", "logging": [],
+          "name": "offline-google-ci-content", "public_access_prevention": "enforced", "requester_pays": null,
+          "retention_policy": [], "soft_delete_policy": [{"retention_duration_seconds": 604800}],
+          "storage_class": "STANDARD", "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null,
+          "uniform_bucket_level_access": true, "versioning": [{"enabled": false}]
+        },
+        "after_unknown": {
+          "autoclass": [], "cors": [], "custom_placement_config": [], "effective_labels": {}, "encryption": [],
+          "hierarchical_namespace": [], "id": true, "ip_filter": [], "lifecycle_rule": [], "logging": [],
+          "project": true, "project_number": true, "retention_policy": [], "rpo": true, "self_link": true,
+          "soft_delete_policy": [{"effective_time": true}], "terraform_labels": {}, "time_created": true,
+          "updated": true, "url": true, "versioning": [{}], "website": true
+        }
+      }
     }
   ],
   "configuration": {
@@ -95,6 +212,67 @@
           "address": "google_project_service.this",
           "mode": "managed", "type": "google_project_service", "name": "this", "provider_config_key": "google",
           "expressions": {"disable_on_destroy": {"constant_value": false}, "service": {"references": ["each.value"]}}
+        },
+        {
+          "address": "google_artifact_registry_repository.images", "mode": "managed",
+          "type": "google_artifact_registry_repository", "name": "images", "provider_config_key": "google",
+          "expressions": {
+            "docker_config": [{"immutable_tags": {"constant_value": true}}], "format": {"constant_value": "DOCKER"},
+            "location": {"references": ["var.region"]}, "mode": {"constant_value": "STANDARD_REPOSITORY"},
+            "repository_id": {"constant_value": "vtv-images"}
+          }
+        },
+        {
+          "address": "google_compute_global_address.private_services", "mode": "managed",
+          "type": "google_compute_global_address", "name": "private_services", "provider_config_key": "google",
+          "expressions": {
+            "address_type": {"constant_value": "INTERNAL"}, "name": {"constant_value": "vtv-private-services"},
+            "network": {"references": ["google_compute_network.this.id", "google_compute_network.this"]},
+            "prefix_length": {"constant_value": 16}, "purpose": {"constant_value": "VPC_PEERING"}
+          }
+        },
+        {
+          "address": "google_compute_network.this", "mode": "managed", "type": "google_compute_network", "name": "this",
+          "provider_config_key": "google",
+          "expressions": {
+            "auto_create_subnetworks": {"constant_value": false}, "name": {"constant_value": "vtv-network"},
+            "routing_mode": {"constant_value": "REGIONAL"}
+          }
+        },
+        {
+          "address": "google_compute_subnetwork.run", "mode": "managed", "type": "google_compute_subnetwork",
+          "name": "run", "provider_config_key": "google",
+          "expressions": {
+            "ip_cidr_range": {"constant_value": "10.8.0.0/24"}, "name": {"constant_value": "vtv-run-egress"},
+            "network": {"references": ["google_compute_network.this.id", "google_compute_network.this"]},
+            "region": {"references": ["var.region"]}
+          }
+        },
+        {
+          "address": "google_service_networking_connection.private_services", "mode": "managed",
+          "type": "google_service_networking_connection", "name": "private_services", "provider_config_key": "google",
+          "expressions": {
+            "network": {"references": ["google_compute_network.this.id", "google_compute_network.this"]},
+            "reserved_peering_ranges": {
+              "references": [
+                "google_compute_global_address.private_services.name",
+                "google_compute_global_address.private_services"
+              ]
+            },
+            "service": {"constant_value": "servicenetworking.googleapis.com"}
+          }
+        },
+        {
+          "address": "google_storage_bucket.content", "mode": "managed", "type": "google_storage_bucket",
+          "name": "content", "provider_config_key": "google",
+          "expressions": {
+            "deletion_policy": {"constant_value": "PREVENT"}, "force_destroy": {"constant_value": false},
+            "location": {"references": ["var.region"]}, "name": {"references": ["var.project_id"]},
+            "public_access_prevention": {"constant_value": "enforced"},
+            "soft_delete_policy": [{"retention_duration_seconds": {"constant_value": 604800}}],
+            "uniform_bucket_level_access": {"constant_value": true},
+            "versioning": [{"enabled": {"constant_value": false}}]
+          }
         }
       ],
       "variables": {

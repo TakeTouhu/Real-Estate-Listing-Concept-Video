@@ -4,12 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkPlan, fieldList, LISTS, type Lists, RULES, TIME_LIKE } from "../../infra/policy/check-plan";
+import notTime from "../../infra/policy/not-time.json";
+import timeFields from "../../infra/policy/time-fields.json";
 
 /**
  * The infrastructure policy engine (PT-10a2, ADR-0214): the good plan passes, and each bad plan, the good one with
  * one change, is refused by its rule with the message the engine prints. A change that also adds a type the
  * allowlist does not hold is refused by P1 as well, and the list says so. Since PT-10a3 the engine also reads the
- * provider's schema, cut to the types the code plans in `schema-good.json`, for P7.
+ * provider's schema, cut to the types the code plans in `schema-good.json`, for P7. Since PT-10a4 both fixtures hold
+ * the network, the bucket and the registry, read from the offline plan and schema with their descriptions dropped.
  */
 const REPO = join(__dirname, "..", "..");
 const ENGINE = "infra/policy/check-plan.ts";
@@ -44,6 +47,7 @@ const GOOD = fixture("plan-good.json") as Plan;
 const SCHEMA = fixture("schema-good.json");
 const PROVIDER = "registry.opentofu.org/hashicorp/google";
 const REGION = { references: ["var.region"] };
+const BUCKET = "google_storage_bucket.content";
 
 /** The good plan with one change. */
 function bad(change: (plan: Plan) => void): Plan {
@@ -69,8 +73,8 @@ const printed = (plan: unknown, schema = SCHEMA, lists = LISTS): string[] =>
 const notListed = (type: string): string => `P1 ${type}.x: ${type}, not on resource-types.json`;
 
 describe("the infrastructure policy engine", () => {
-  it("has the rules of PT-10a2 and PT-10a3 and passes the good plan", () => {
-    expect(Object.keys(RULES)).toEqual(["P1", "P7", "P12", "P13"]);
+  it("has the rules of PT-10a2 to PT-10a4 and passes the good plan", () => {
+    expect(Object.keys(RULES)).toEqual(["P1", "P5", "P7", "P12", "P13"]);
     expect(printed(GOOD)).toEqual([]);
   });
 
@@ -81,8 +85,8 @@ describe("the infrastructure policy engine", () => {
       ["P1 google_cloud_scheduler_job.x: google_cloud_scheduler_job, a scheduler, trigger or event type"]],
     ["a worker pool", (p) => add(p, "google_cloud_run_v2_worker_pool", { location: REGION }, {}),
       ["P1 google_cloud_run_v2_worker_pool.x: google_cloud_run_v2_worker_pool, a scheduler, trigger or event type"]],
-    ["a type not listed", (p) => add(p, "google_storage_bucket", { location: REGION }, {}),
-      [notListed("google_storage_bucket")]],
+    ["a type not listed", (p) => add(p, "google_compute_instance", { zone: REGION }, {}),
+      [notListed("google_compute_instance")]],
     ["a job with an execution token", (p) => add(p, "google_cloud_run_v2_job", { location: REGION,
       start_execution_token: { constant_value: "x" } }, { start_execution_token: "x" }),
     [notListed("google_cloud_run_v2_job"), "P1 google_cloud_run_v2_job.x: start_execution_token, which starts or " +
@@ -184,11 +188,17 @@ describe("the infrastructure policy engine", () => {
       full_name: PROVIDER, expressions: { region: { constant_value: "us-central1" } } }),
     ["P13 provider.google.us: region, not var.region"]],
     ["no planned region", (p) => delete p.variables.region,
-      ["P12 var.region: not the fixture's fixed fake value", "P13 var.region: no planned region"]],
-    ["a bucket in US", (p) => add(p, "google_storage_bucket", { location: { constant_value: "US" } },
-      { location: "US" }),
-      [notListed("google_storage_bucket"), "P13 google_storage_bucket.x: location, not var.region",
-        "P13 google_storage_bucket.x: location, planned outside the region"]],
+      [`P5 ${BUCKET}: location, not planned as the region`, "P12 var.region: not the fixture's fixed fake value",
+        "P13 var.region: no planned region",
+        "P13 google_artifact_registry_repository.images: location, planned outside the region",
+        "P13 google_compute_subnetwork.run: region, planned outside the region",
+        `P13 ${BUCKET}: location, planned outside the region`]],
+    ["the bucket in US", (p) => {
+      const declared = p.configuration.root_module.resources.find((r) => r.address === BUCKET);
+      if (declared !== undefined) declared.expressions.location = { constant_value: "US" };
+      Object.assign(p.resource_changes.find((c) => c.address === BUCKET)?.change.after ?? {}, { location: "US" });
+    }, [`P5 ${BUCKET}: location, not planned as the region`, `P13 ${BUCKET}: location, not var.region`,
+      `P13 ${BUCKET}: location, planned outside the region`]],
     ["a secret replicated automatically", (p) => add(p, "google_secret_manager_secret",
       { replication: [{ auto: [{}] }] }, { replication: [{ auto: [{}], user_managed: [] }] }),
     [notListed("google_secret_manager_secret"),
@@ -202,44 +212,47 @@ describe("the infrastructure policy engine", () => {
   });
 
   it("P13 compares a planned location without case, as the provider upper-cases a bucket's", () => {
-    const plan = bad((p) => add(p, "google_storage_bucket", { location: REGION }, { location: "ZZ-OFFLINE1" }));
-    expect(printed(plan)).toEqual([notListed("google_storage_bucket")]);
+    expect(GOOD.resource_changes.find((c) => c.address === BUCKET)?.change.after.location).toBe("ZZ-OFFLINE1");
+    expect(printed(GOOD)).toEqual([]);
   });
 
   it("P13 leaves a null planned location, one left to Google's default, to the milestone writing it", () => {
-    const plan = bad((p) => add(p, "google_storage_bucket", {}, { location: null }));
-    expect(printed(plan)).toEqual([notListed("google_storage_bucket")]);
+    const plan = bad((p) => add(p, "google_sql_database_instance", {}, { region: null }));
+    expect(printed(plan)).toEqual([notListed("google_sql_database_instance")]);
   });
 
   it("fails closed on a file that is no plan", () => {
-    expect(checkPlan({}, {}).map((r) => r.rule)).toEqual(expect.arrayContaining(["P1", "P7", "P12", "P13"]));
+    expect(checkPlan({}, {}).map((r) => r.rule)).toEqual(expect.arrayContaining(["P1", "P5", "P7", "P12", "P13"]));
   });
 });
 
 /**
- * P7 (PT-10a3): the owner's list, tried on `deletion_policy` classified as a time field and listed as V90, cited in
- * a record the test gives. The repository's own list is empty and classifies no field of the code as a time field.
+ * P7 (PT-10a3): the owner's list, tried on the APIs' `deletion_policy` classified as a time field and listed as V90,
+ * cited in a record the test gives, beside the repository's own list and classification (PT-10a4).
  */
 describe("P7, the owner's list", () => {
   const RECORD = "# ADR-9999\nThe owner answered on 2026-12-02:\n- V90 `deletion_policy`: **ABANDON**.\n";
   const ENTRY = { id: "V90", address: "google_project_service.this", path: "deletion_policy", kind: "value",
     value: "ABANDON", decision: "docs/decisions/9999-test.md:2-3" };
-  const owner = (approved: object[] = [ENTRY], record = RECORD): Lists => ({ ...LISTS, approved,
-    time: { google_project_service: ["deletion_policy"] },
-    notTime: { google_project_service: { disable_on_destroy: "Not a time" } },
-    cite: (file) => (file === "docs/decisions/9999-test.md" ? record : undefined) });
+  const REAL = LISTS.approved as object[];
+  const owner = (approved: object[] = [ENTRY], record = RECORD): Lists => ({ ...LISTS, approved: [...REAL, ...approved],
+    time: { ...timeFields, google_project_service: ["deletion_policy"] },
+    notTime: { ...notTime, google_project_service: { disable_on_destroy: "Not a time" } },
+    cite: (file) => (file === "docs/decisions/9999-test.md" ? record : LISTS.cite(file)) });
+  const isApi = (change: Change): boolean => change.type === "google_project_service";
   /** The good plan with `deletion_policy` written as `written` (unless undefined) and planned as `planned`. */
   const policy = (written: unknown, planned: unknown): Plan => bad((p) => {
     const [declared] = p.configuration.root_module.resources;
     if (declared !== undefined && written !== undefined) declared.expressions.deletion_policy = written;
-    for (const change of p.resource_changes) change.change.after.deletion_policy = planned;
+    for (const change of p.resource_changes.filter(isApi)) change.change.after.deletion_policy = planned;
   });
-  const each = (problem: string): string[] => GOOD.resource_changes.map((c) => `P7 ${c.address}: ${problem}`);
+  const each = (problem: string): string[] =>
+    GOOD.resource_changes.filter(isApi).map((c) => `P7 ${c.address}: ${problem}`);
   const LISTED = policy({ constant_value: "ABANDON" }, "ABANDON");
   /** `plan` with `deletion_policy` planned unknown, as `after_unknown` marks a value known only after apply. */
   const unknown = (plan: Plan): Plan => {
     const copy = structuredClone(plan);
-    for (const change of copy.resource_changes) {
+    for (const change of copy.resource_changes.filter(isApi)) {
       Object.assign(change.change, { after_unknown: { deletion_policy: true } });
     }
     return copy;
@@ -249,7 +262,6 @@ describe("P7, the owner's list", () => {
 
   it("passes a time field written and planned as its entry, cited in the owner's answer", () => {
     expect(printed(LISTED, SCHEMA, owner())).toEqual([]);
-    expect(LISTS.approved).toEqual([]);
   });
 
   it.each<[string, Plan, Lists, string[]]>([
@@ -274,33 +286,36 @@ describe("P7, the owner's list", () => {
     ["a timeouts block planned", bad((p) => Object.assign(p.resource_changes[0]?.change.after ?? {},
       { timeouts: { create: "30m" } })), LISTS,
     [`P7 ${GOOD.resource_changes[0]?.address ?? ""}: a timeouts block, OpenTofu's own wait`]],
-    ["an unclassified time-like field", GOOD, { ...LISTS, notTime: { google_project_service: {} } },
+    ["an unclassified time-like field", GOOD, { ...LISTS, notTime: { ...notTime, google_project_service: {} } },
       ["P7 google_project_service: deletion_policy, a time-like field not classified",
         "P7 google_project_service: disable_on_destroy, a time-like field not classified"]],
-    ["a field in not-time.json the lint does not flag", GOOD, { ...owner([]), notTime: { google_project_service:
-      { disable_on_destroy: "Not a time", service: "Not a time" } } },
+    ["a field in not-time.json the lint does not flag", GOOD, { ...owner([]), notTime: { ...notTime,
+      google_project_service: { disable_on_destroy: "Not a time", service: "Not a time" } } },
     ["P7 google_project_service: service, in not-time.json, not flagged as time-like"]],
     ["a fixed field written", LISTED, owner([{ ...ENTRY, kind: "fixed" }]),
       ["P7 V90: deletion_policy, written, but listed fixed"]],
     ["a time field planned unknown, with no entry", unknown(GOOD), owner([]),
       each("deletion_policy, a time field planned, not listed")],
     ["a listed field planned unknown", unknown(LISTED), owner(), each(UNPLANNED)],
-    ["a field classified twice", GOOD, { ...owner([]), notTime: { google_project_service:
+    ["a field classified twice", GOOD, { ...owner([]), notTime: { ...notTime, google_project_service:
       { deletion_policy: "Not a time", disable_on_destroy: "Not a time" } } },
     ["P7 google_project_service: deletion_policy, classified twice"]],
-    ["a classified field the field list lacks", GOOD, { ...owner([]), time: { google_project_service:
+    ["a classified field the field list lacks", GOOD, { ...owner([]), time: { ...timeFields, google_project_service:
       ["deletion_policy", "retention_days"] } },
     ["P7 google_project_service: retention_days, classified, not in schema-fields.json"]],
-    ["a field in not-time.json with no reason", GOOD, { ...owner([]), notTime: { google_project_service:
+    ["a field in not-time.json with no reason", GOOD, { ...owner([]), notTime: { ...notTime, google_project_service:
       { disable_on_destroy: "" } } },
     ["P7 google_project_service: disable_on_destroy, in not-time.json with no reason"]],
-    ["a type classified, not on resource-types.json", GOOD, { ...owner([]), time: { google_project_service:
-      ["deletion_policy"], google_storage_bucket: [] } },
-    ["P7 google_storage_bucket: listed or classified, not on resource-types.json"]],
+    ["a type classified, not on resource-types.json", GOOD, { ...owner([]), time: { ...timeFields,
+      google_project_service: ["deletion_policy"], google_sql_database_instance: [] } },
+    ["P7 google_sql_database_instance: listed or classified, not on resource-types.json"]],
     ["an owner's list that is no list", GOOD, { ...owner(), approved: {} },
-      ["P7 approved-values.json: not a list"]],
-    ["OpenTofu's wait classified", GOOD, { ...owner([]), time: { google_project_service: ["deletion_policy",
-      "timeouts.create"] } }, ["P7 google_project_service: timeouts.create, OpenTofu's own wait, classified"]],
+      ["P7 approved-values.json: not a list", ...["written", "written", "planned", "planned"].map((how, i) =>
+        `P7 ${BUCKET}: ${i % 2 === 0 ? "soft_delete_policy.retention_duration_seconds" : "versioning.enabled"}, ` +
+        `a time field ${how}, not listed`)]],
+    ["OpenTofu's wait classified", GOOD, { ...owner([]), time: { ...timeFields, google_project_service:
+      ["deletion_policy", "timeouts.create"] } },
+    ["P7 google_project_service: timeouts.create, OpenTofu's own wait, classified"]],
   ])("refuses %s", (_, plan, lists, refusals) => {
     expect(printed(plan, SCHEMA, lists)).toEqual(refusals);
   });
@@ -331,8 +346,9 @@ describe("P7, the owner's list", () => {
 
   it("lets one id name several fields, each listed once, and refuses an absent entry naming no behaviour", () => {
     const record = `${RECORD}- V90 \`disable_on_destroy\`: **false**.\n`;
-    const both = (approved: object[]): Lists => ({ ...owner(approved, record), notTime: {},
-      time: { google_project_service: ["deletion_policy", "disable_on_destroy"] } });
+    const both = (approved: object[]): Lists => ({ ...owner(approved, record),
+      notTime: { ...notTime, google_project_service: {} },
+      time: { ...timeFields, google_project_service: ["deletion_policy", "disable_on_destroy"] } });
     const second = { ...ENTRY, path: "disable_on_destroy", value: false, decision: "docs/decisions/9999-test.md:2-4" };
     expect(printed(LISTED, SCHEMA, both([ENTRY, second]))).toEqual([]);
     expect(printed(LISTED, SCHEMA, both([ENTRY, second, ENTRY]))).toEqual(["P7 V90: a field listed twice"]);
@@ -374,6 +390,95 @@ describe("P7, the owner's list", () => {
   });
 });
 
+/**
+ * P5 (PT-10a4, ADR-0215): the one bucket is private, in the region and never destroyed by an apply, and no resource
+ * names a public member. Each case is the good plan with the bucket or another resource changed.
+ */
+describe("P5, the one private bucket", () => {
+  const bucket = (p: Plan): Change | undefined => p.resource_changes.find((c) => c.address === BUCKET);
+  const declared = (p: Plan): Declared | undefined =>
+    p.configuration.root_module.resources.find((r) => r.address === BUCKET);
+  const set = (field: string, value: unknown) => (p: Plan): void =>
+    void Object.assign(bucket(p)?.change.after ?? {}, { [field]: value });
+  const unset = (field: string) => (p: Plan): void => void delete bucket(p)?.change.after[field];
+  const refused = (problem: string): string => `P5 ${BUCKET}: ${problem}`;
+  const lockPlanned = `P7 ${BUCKET}: retention_policy.is_locked, a time field planned, not listed`;
+  /** A second bucket, the good one copied under another name, which P7 also finds unlisted. */
+  const second = (p: Plan): void => {
+    const [change, resource] = [structuredClone(bucket(p)), structuredClone(declared(p))];
+    if (change === undefined || resource === undefined) return;
+    p.resource_changes.push({ ...change, address: "google_storage_bucket.x" });
+    p.configuration.root_module.resources.push({ ...resource, address: "google_storage_bucket.x" });
+  };
+  const unlisted = (how: string): string[] => ["soft_delete_policy.retention_duration_seconds", "versioning.enabled"]
+    .map((path) => `P7 google_storage_bucket.x: ${path}, a time field ${how}, not listed`);
+
+  it("holds the owner's answers to PT-10 Q2 on the list, each cited in ADR-0215", () => {
+    const entries = LISTS.approved as Record<string, unknown>[];
+    const listed = entries.map((e) => [e.id, e.address, e.path, e.kind, e.value]);
+    expect(listed).toEqual([
+      ["V23", BUCKET, "soft_delete_policy.retention_duration_seconds", "value", 604800],
+      ["V24", BUCKET, "versioning.enabled", "value", false],
+      ["V25", BUCKET, "lifecycle_rule.action.type", "absent", undefined],
+      ["V26", BUCKET, "retention_policy.retention_period", "absent", undefined],
+      ["V26", BUCKET, "enable_object_retention", "absent", undefined],
+      ["V27", "google_artifact_registry_repository.images", "cleanup_policies.id", "absent", undefined],
+    ]);
+    expect(printed(GOOD)).toEqual([]);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["uniform access off", set("uniform_bucket_level_access", false),
+      [refused("uniform_bucket_level_access, not true")]],
+    ["uniform access not known", unset("uniform_bucket_level_access"),
+      [refused("uniform_bucket_level_access, not true")]],
+    ["public access prevention inherited", set("public_access_prevention", "inherited"),
+      [refused("public_access_prevention, not enforced")]],
+    ["force destroy", set("force_destroy", true), [refused("force_destroy, not false")]],
+    ["a deletion policy that lets an apply delete it", set("deletion_policy", "DELETE"),
+      [refused("deletion_policy, not PREVENT")]],
+    ["a location in another region", set("location", "ASIA-NORTHEAST1"),
+      [refused("location, not planned as the region"), `P13 ${BUCKET}: location, planned outside the region`]],
+    ["a location not known", unset("location"), [refused("location, not planned as the region")]],
+    ["CORS written", (p) => Object.assign(declared(p)?.expressions ?? {},
+      { cors: [{ origin: { constant_value: ["*"] } }] }), [refused("cors, written or planned")]],
+    ["CORS planned", set("cors", [{ origin: ["*"] }]), [refused("cors, written or planned")]],
+    ["a website", set("website", [{ main_page_suffix: "index.html" }]), [refused("website, written or planned")]],
+    ["a custom placement", set("custom_placement_config", [{ data_locations: ["ASIA-NORTHEAST1", "US-EAST1"] }]),
+      [refused("custom_placement_config, written or planned")]],
+    ["a locked retention policy", set("retention_policy", [{ is_locked: true, retention_period: "86400" }]),
+      [refused("a locked retention policy"), lockPlanned]],
+    ["a retention lock not known", (p) => Object.assign(bucket(p)?.change ?? {},
+      { after_unknown: { retention_policy: [{ is_locked: true }] } }),
+    [refused("a locked retention policy"), lockPlanned]],
+    ["a replacement", (p) => Object.assign(bucket(p)?.change ?? {}, { actions: ["delete", "create"] }),
+      [refused("destroyed or replaced by this plan")]],
+    ["a destroy", (p) => Object.assign(bucket(p)?.change ?? {}, { actions: ["delete"], after: null }),
+      [refused("destroyed or replaced by this plan"), `P7 ${BUCKET}: soft_delete_policy.retention_duration_seconds, ` +
+        "not planned as listed", `P7 ${BUCKET}: versioning.enabled, not planned as listed`]],
+    ["a second bucket", second, ["P5 google_storage_bucket: 2 planned, not exactly one bucket",
+      `P7 google_storage_bucket.x: soft_delete_policy.retention_duration_seconds, a time field written, not listed`,
+      "P7 google_storage_bucket.x: versioning.enabled, a time field written, not listed", ...unlisted("planned")]],
+    ["no bucket", (p) => {
+      p.resource_changes = p.resource_changes.filter((c) => c.address !== BUCKET);
+      const { root_module: root } = p.configuration;
+      root.resources = root.resources.filter((r) => r.address !== BUCKET);
+    }, ["P5 google_storage_bucket: 0 planned, not exactly one bucket",
+      // V26's two entries print one line: each refusal is printed once.
+      ...["V23", "V24", "V25", "V26"].map((id) => `P7 ${id}: ${BUCKET}, not in the plan`)]],
+    ["a public member in a later binding", (p) => add(p, "google_storage_bucket_iam_member",
+      { member: { constant_value: "allUsers" } }, { member: "allUsers", role: "roles/storage.objectViewer" }),
+    [notListed("google_storage_bucket_iam_member"),
+      "P5 google_storage_bucket_iam_member.x: allUsers, a public member"]],
+    ["a public member in a policy document", (p) => add(p, "google_storage_bucket_iam_policy", {},
+      { policy_data: '{"bindings":[{"members":["allAuthenticatedUsers"],"role":"roles/storage.objectViewer"}]}' }),
+    [notListed("google_storage_bucket_iam_policy"),
+      "P5 google_storage_bucket_iam_policy.x: allAuthenticatedUsers, a public member"]],
+  ])("refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+});
+
 describe("the engine as CI runs it", () => {
   const run = (plan: unknown, ...args: string[]): { status: number | null; out: string } => {
     const dir = mkdtempSync(join(tmpdir(), "pt10a2-"));
@@ -390,7 +495,7 @@ describe("the engine as CI runs it", () => {
   };
 
   it("runs by type stripping, passing the good plan and refusing a bad one with exit 1", () => {
-    expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P7, P12, P13.\n" });
+    expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P5, P7, P12, P13.\n" });
     const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
     expect(run(domain)).toEqual({ status: 1, out: "Refused: P12 var.domain: not the fixture's fixed fake value\n" });
   });
@@ -400,6 +505,8 @@ describe("the engine as CI runs it", () => {
     expect(run(cut)).toEqual({ status: 1, out: "Refused: not a plan's JSON\n" });
     const schema = run(GOOD, "@plan.json", "@plan.json.x");
     expect(schema).toEqual({ status: 1, out: "Refused: not a provider schema's JSON\n" });
+    // The plan is read first: with neither readable, the line names the plan (PT-10a4, ADR-0215).
+    expect(run(cut, "@plan.json", "@plan.json.x")).toEqual({ status: 1, out: "Refused: not a plan's JSON\n" });
     expect(run(GOOD, "@plan.json").status).toBe(2);
   });
 
