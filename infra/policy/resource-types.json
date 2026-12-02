@@ -4,9 +4,15 @@
     "google_compute_global_address",
     "google_compute_network",
     "google_compute_subnetwork",
+    "google_project_default_service_accounts",
+    "google_project_iam_custom_role",
     "google_project_service",
+    "google_secret_manager_secret",
+    "google_secret_manager_secret_iam_member",
+    "google_service_account",
     "google_service_networking_connection",
-    "google_storage_bucket"
+    "google_storage_bucket",
+    "google_storage_bucket_iam_member"
   ],
   "triggers": [
     "google_bigquery_data_transfer_",

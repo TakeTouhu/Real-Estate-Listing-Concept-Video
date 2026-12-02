@@ -237,6 +237,12 @@ network, the bucket and the registry, cut from the offline plan and
 schema; each P5 case is refused, and the owner's Q2 values are held
 on the list. The preflight's suite refuses a `dynamic` block, nested
 or not.*
+*Amended in PT-10a5 (ADR-0215): the fixtures also hold the secret
+containers, the accounts, the role, the bindings and the default
+accounts; each P2 and P6 case is refused, each leak in a plan string
+and in a scanned file, never printed. The leaks are built from pieces
+in the suite, since P2 scans `tests/infra` too. The preflight's
+suite refuses a call of each refused name, also after a `-`.*
 
 ## Unit tests
 
