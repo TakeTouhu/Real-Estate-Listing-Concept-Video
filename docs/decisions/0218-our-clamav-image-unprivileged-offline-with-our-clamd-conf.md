@@ -204,7 +204,8 @@ name. clamd runs with `--network container:web`, so it shares the web
 container's network and listens where the web app scans: our
 `clamd.conf` binds `127.0.0.1` alone. Its other flags are the
 `clamav-image` job's: a read-only root, `/tmp` in memory, no
-capability, `no-new-privileges`, and the image's own user `100:101`.
+capability and `no-new-privileges`; it runs as the image's own
+`USER 100:101`, which the step checks as that job does.
 
 clamd joins the web container, not the other way round, so the web
 container keeps every flag it had, word for word: the internal
@@ -225,13 +226,16 @@ the entrypoint's 180-second wait (V31). The stand-in's 90 tries leave
 with it. The job keeps its 60 minutes.
 
 The step then proves that freshclam did not start, that clamd runs as
-uid 100 and that its network namespace is the web container's. The
-next step proves, from inside the web container, that clamd answers
-`PONG` on `127.0.0.1:3310` and that port 3310 is refused on the web
-container's own address. The browser spec, unchanged, then uploads
-three photos to `ready` and has a JPEG with the EICAR file in a ZIP
-behind it quarantined: through our clamd. The stop step prints
-clamd's log and removes clamd before the web container.
+uid 100 and gid 101 with every process `clamav:clamav`, with the
+`clamav-image` job's three lines, and that its network namespace is
+the web container's. The next step proves, from inside the web
+container, that clamd answers `PONG` on `127.0.0.1:3310` and that
+port 3310 is refused on the web container's own address. The browser
+spec, unchanged, then uploads three photos to `ready` and has a JPEG
+with the EICAR file in a ZIP behind it quarantined: through our
+clamd. The browser step then requires clamd's own log to hold
+`Eicar-Test-Signature FOUND` for a stream from `127.0.0.1`. The stop
+step prints clamd's log and removes clamd before the web container.
 
 The `storage` job keeps the official image, at CI's pin, as the
 service its ClamAV suite (`pnpm run test:clamav`) scans with; nothing
@@ -255,8 +259,9 @@ names the pin, and our Dockerfile's `FROM` must equal it.
 A new test in the ClamAV image's block holds the start step whole,
 its wait lines equal to the `clamav-image` job's, its limit 8, its
 place between the web app's start and the checks, the two ClamAV
-lines of `web.env`, the two port checks whole, and clamd's log in the
-stop step.
+lines of `web.env` as the only lines of the job naming a ClamAV
+setting, the two port checks whole, the browser step's clamd log
+check, and clamd's log in the stop step.
 
 **Measured in PT-10a9.** On 2026-12-02, with Docker on the build
 machine, every `run:` step of `production-mode` from "Build the
@@ -276,3 +281,9 @@ Node.js container in the web container's place and flags, an
 `INSTREAM` scan from it on `127.0.0.1:3310` found EICAR and passed 1
 MiB, and clamd saw that container's interfaces and listened on
 `127.0.0.1:3310` alone.
+
+After review, the start step gained the `clamav-image` job's gid and
+process lines and the browser step its clamd log check. The same
+steps were then run three more times: once the start step exited 1
+with no line printed, which neither of the two later runs, each
+exiting 0 in every step, nor five runs of that step alone repeated.

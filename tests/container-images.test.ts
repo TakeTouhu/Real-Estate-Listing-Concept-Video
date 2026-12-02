@@ -707,7 +707,10 @@ const GOOGLE_NAMED = [
   "--alias storage.googleapis.com",
   "docker exec web getent hosts storage.googleapis.com",
 ];
-/** A stand-in run's options that take a value, then those that take none; any other option is refused. */
+/**
+ * A stand-in run's options that take a value, then those that take none; any other option is refused. `--tmpfs` is for
+ * production-mode's clamd alone (`--tmpfs /tmp`, PT-10a9): each job's runs are held word for word in its `runs`.
+ */
 const RUN_OPTIONS = ["--name", "--network", "-p", "-v", "-e", "--env-file", "--ip", "--network-alias", "--user"]
   .concat(["--cap-drop", "--security-opt", "--tmpfs"]);
 const RUN_FLAGS = ["-d", "--read-only"];
@@ -1116,6 +1119,9 @@ describe("the production-mode browser", () => {
     expect(run("Run the browser through the front")).toEqual([
       'set -a; . "$RUNNER_TEMP/rd11/runner.env"; set +a',
       "pnpm run test:production",
+      // Then our clamd's log is read for the spec's EICAR (PT-10a9).
+      'docker logs clamd > "$RUNNER_TEMP/rd11/clamd.log" 2>&1',
+      "grep -qE 'instream\\(127\\.0\\.0\\.1@[0-9]+\\): Eicar-Test-Signature FOUND' \"$RUNNER_TEMP/rd11/clamd.log\"",
     ]);
     expect(run("Report the server's log")).toEqual([
       "umask 077",
@@ -2347,15 +2353,16 @@ describe("the ClamAV image", () => {
       START,
       "Check liveness, readiness, the names and the way out",
     ]);
-    // The web app is told 127.0.0.1:3310, as the sidecar's web container will be, and no other ClamAV address.
-    const settings = lines("Make this run's authority, leaves and settings");
-    expect(settings.filter((c) => c.includes("CLAMAV"))).toEqual([
+    // The web app is told 127.0.0.1:3310, as the sidecar's web container will be, and no other ClamAV address:
+    // nothing else in the job names a ClamAV setting.
+    const all = prod.steps.flatMap((s) => commands(s.fields.get("run") ?? ""));
+    expect(all.filter((c) => /CLAMAV/.test(c))).toEqual([
       'echo "CLAMAV_HOST=127.0.0.1"',
       'echo "CLAMAV_PORT=3310"',
     ]);
     // The clamav-image job's flags, limits and wait (ADR-0218 Decision 6); no other limit or count of tries.
-    const status = `test "$(docker exec clamd grep '^Uid:' "/proc/$pid/status" | tr -s '\\t ' ' ')" = ` +
-      '"Uid: 100 100 100 100"';
+    const status = (field: string, ids: string): string =>
+      `test "$(docker exec clamd grep '^${field}:' "/proc/$pid/status" | tr -s '\\t ' ' ')" = "${field}: ${ids}"`;
     expect([named(START)?.fields.get("timeout-minutes"), ...lines(START)]).toEqual([
       "8",
       "docker run -d --name clamd --network container:web --read-only --tmpfs /tmp --cap-drop ALL --security-opt " +
@@ -2363,7 +2370,9 @@ describe("the ClamAV image", () => {
       ...step("Run clamd with no network, and scan").slice(1, 11),
       "if docker exec clamd pidof freshclam; then exit 1; fi",
       'pid="$(docker exec clamd pidof clamd)"',
-      status,
+      status("Uid", "100 100 100 100"),
+      status("Gid", "101 101 101 101"),
+      `test -z "$(docker exec clamd ps -o user,group | sed 1d | grep -vx 'clamav *clamav')"`,
       'test "$(docker exec clamd readlink /proc/self/ns/net)" = "$(docker exec web readlink /proc/self/ns/net)"',
     ]);
     // Answered on loopback, refused on the web app's own address; the browser's uploads, EICAR among them, follow.
@@ -2379,6 +2388,11 @@ describe("the ClamAV image", () => {
       ".on('error', (e) => { console.log(e.code); process.exit(e.code === 'ECONNREFUSED' ? 0 : 1); })\"",
     ]);
     expect(names.indexOf("Run the browser through the front")).toBeGreaterThan(names.indexOf(START));
+    // And our clamd's own log holds the browser's EICAR, found in a stream from 127.0.0.1.
+    expect(lines("Run the browser through the front").slice(2)).toEqual([
+      'docker logs clamd > "$RUNNER_TEMP/rd11/clamd.log" 2>&1',
+      "grep -qE 'instream\\(127\\.0\\.0\\.1@[0-9]+\\): Eicar-Test-Signature FOUND' \"$RUNNER_TEMP/rd11/clamd.log\"",
+    ]);
     expect(lines("Stop the stand-ins")).toContain("docker logs clamd || true");
   });
 });

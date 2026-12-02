@@ -5028,5 +5028,5 @@ authorization A2.
 migration: `production-mode` gets the stand-in back, the guard's
 rules and the new test go, as do `api-changes-pt-10a9.md`, ADR-0218's
 "Built in PT-10a9" section and the PT-10a9 lines of this file, the
-Roadmap, `infra/README.md`, `tests/README.md`, the part 2 gap analysis
-and `TODO.md`. Nothing applied needs undoing.
+Roadmap, `infra/README.md`, `tests/README.md`, the part 2 gap analysis,
+`architecture.md` and `TODO.md`. Nothing applied needs undoing.

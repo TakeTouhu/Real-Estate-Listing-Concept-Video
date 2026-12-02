@@ -25,13 +25,16 @@ change record.
   --read-only --tmpfs /tmp --cap-drop ALL --security-opt
   no-new-privileges vtavision-clamav:ci`, then at most 200 tries a
   second apart for the entrypoint's "socket found", as in the
-  `clamav-image` job; then no freshclam, clamd as uid 100, and the
-  same network namespace as the web container.
+  `clamav-image` job; then no freshclam, clamd as uid 100 and gid
+  101 with every process `clamav:clamav`, and the same network
+  namespace as the web container.
 - **Check liveness, readiness, the names and the way out**: from the
   web container, `PONG` on `127.0.0.1:3310`, and port 3310 refused on
   the web container's own address.
-- **Run the browser through the front**: unchanged; its uploads, the
-  EICAR file among them, are now scanned by our clamd.
+- **Run the browser through the front**: its uploads, the EICAR file
+  among them, are now scanned by our clamd; after the spec, clamd's
+  log must hold `Eicar-Test-Signature FOUND` for a stream from
+  `127.0.0.1`.
 - **Stop the stand-ins** prints clamd's log, then removes clamd first.
 
 The `storage` job keeps the official ClamAV image as its service,
@@ -45,5 +48,6 @@ stand-in now hold our image. `production-mode` names four pinned
 images, not `CLAMAV_IMAGE`; it builds four images, ours last; clamd's
 run is held word for word. The ClamAV image's block reads CI's pin
 from the `storage` job's `clamav:` service, and holds the new start
-step whole, the two `web.env` lines, the two port checks and the stop
+step whole, the job's only two ClamAV settings (the `web.env` lines),
+the two port checks, the browser step's clamd log check and the stop
 step's log line.

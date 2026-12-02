@@ -271,8 +271,9 @@ pinned images, `CLAMAV_IMAGE` not among them; four builds, the ClamAV
 Dockerfile last; clamd's run word for word, in the web container's
 network namespace. The ClamAV block reads CI's pin from the `storage`
 job's `clamav:` service, its `FROM` equal to it, and holds the new
-start step whole, the two `web.env` ClamAV lines, the two port checks
-and the stop step's log line.*
+start step whole, the two `web.env` ClamAV lines as the job's only
+ClamAV settings, the two port checks, the browser step's clamd log
+check and the stop step's log line.*
 
 ## Unit tests
 

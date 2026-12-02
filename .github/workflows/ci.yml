@@ -1484,7 +1484,7 @@ jobs:
         # Run's sidecar shares the instance's: clamd binds 127.0.0.1 alone, where the web app scans. It joins the web
         # container, which keeps its own network, name and flags. The clamav-image job's limits: this step's 8
         # minutes, and at most 200 tries a second apart, past the entrypoint's own 180-second wait (V31). Then clamd
-        # runs as uid 100 in the web app's namespace, and freshclam did not start.
+        # runs as 100:101, the clamav user, in the web app's namespace, and freshclam did not start.
         timeout-minutes: 8
         run: |
           docker run -d --name clamd --network container:web --read-only --tmpfs /tmp --cap-drop ALL \
@@ -1502,6 +1502,8 @@ jobs:
           if docker exec clamd pidof freshclam; then exit 1; fi
           pid="$(docker exec clamd pidof clamd)"
           test "$(docker exec clamd grep '^Uid:' "/proc/$pid/status" | tr -s '\t ' ' ')" = "Uid: 100 100 100 100"
+          test "$(docker exec clamd grep '^Gid:' "/proc/$pid/status" | tr -s '\t ' ' ')" = "Gid: 101 101 101 101"
+          test -z "$(docker exec clamd ps -o user,group | sed 1d | grep -vx 'clamav *clamav')"
           test "$(docker exec clamd readlink /proc/self/ns/net)" = "$(docker exec web readlink /proc/self/ns/net)"
 
       - name: Check liveness, readiness, the names and the way out
@@ -1585,12 +1587,15 @@ jobs:
       - name: Run the browser through the front
         # Mailpit and the emulator are read on loopback, from runner.env, the database only through the ops image:
         # runner.env's DATABASE_URL is still exported here, and nothing reads it. No value is printed. The spec lists
-        # the values it uses in browser-values, which the server's log is checked against too.
+        # the values it uses in browser-values, which the server's log is checked against too. Then our clamd's log
+        # holds the spec's EICAR, found in a stream from 127.0.0.1 (PT-10a9).
         id: browser
         timeout-minutes: 20
         run: |
           set -a; . "$RUNNER_TEMP/rd11/runner.env"; set +a
           pnpm run test:production
+          docker logs clamd > "$RUNNER_TEMP/rd11/clamd.log" 2>&1
+          grep -qE 'instream\(127\.0\.0\.1@[0-9]+\): Eicar-Test-Signature FOUND' "$RUNNER_TEMP/rd11/clamd.log"
 
       - name: Hold the sign-in limit by the front's entry
         # After the browser, whose sign-ins share the key: six typed addresses and six spoofed entries, and the sixth
@@ -1833,7 +1838,7 @@ jobs:
           done
 
   clamav-image:
-    # Our ClamAV image (ADR-0218): the official image at the pin the storage and production-mode jobs run, with our
+    # Our ClamAV image (ADR-0218): the official image at the pin the storage job runs, with our
     # clamd.conf, as the image's own clamav user through its unprivileged entrypoint, and no signature download.
     # clamd runs with no network; the job reads its configuration back, finds EICAR and passes a 30 MiB file. Last,
     # the very image is scanned with pinned Syft and Grype (ADR-0180). Nothing is pushed: no registry, login, secret
