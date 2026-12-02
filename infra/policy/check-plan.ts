@@ -309,8 +309,9 @@ function p6(plan: unknown): Refusal[] {
   for (const change of managed("google_service_account")) {
     const id = after(change).account_id;
     // An account taken over when it already exists keeps whatever keys and grants were made outside the code.
+    // Unset plans null and passes; a value unknown when planned is absent and refused. A delete plans no `after`.
     const ignore = after(change).create_ignore_already_exists;
-    if (ignore !== false && ignore !== null) {
+    if (object(change.change).after !== null && ignore !== false && ignore !== null) {
       const why = "create_ignore_already_exists not false or unset, so an existing account taken over";
       refuse(text(change.address), why);
     }

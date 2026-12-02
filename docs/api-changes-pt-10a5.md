@@ -81,7 +81,7 @@ bindings.
   `iam.json` is pinned as plan section 6.6's set.
 - `tests/container-images.test.ts`: the whole banned-name list of
   `secrets.json` is pinned, so it shrinks only with the guard.
-- `tests/infra/preflight.test.ts`: each refused call, including one
-  after a `-`, and the same names in a string or a comment passing.
+- `tests/infra/preflight.test.ts`: each refused name, including one
+  after a `-`, and names in a string or a comment passing.
 - `tests/infra/negative/database-url.tf.fragment`: a PostgreSQL URL in
   a network's description, refused by P2 alone in CI.

@@ -268,19 +268,18 @@ planned secret container not on `secrets.json`, or named for a
 provider (a word of its name is `fal`, `stripe`, `vertex` or
 `wavespeed`), or not known, or planned in a project other than
 `var.project_id`; a listed one planned twice; and a listed one not
-planned. On every container of
-a later service or job, a name matching `^WAVESPEED_`, `^FAL_` or
-`VIDEO_PROVIDER` is refused in either form; a name taken from a secret
-must be one of the seven secret names of `secrets.json`; a plain value
-may not have one of those names, or a name the image guard's
-`BANNED_ENV` matches. That list now lives in `secrets.json`, and
-`tests/container-images.test.ts` builds its `BANNED_ENV` from it,
-unchanged. A PEM block, a URL with a password, a PostgreSQL URL, an
-`AIza` key, a `ya29.` token or a `"private_key"` field is refused in
-any written or planned string and in any file under `infra` and
-`tests/infra`; only the negative fragments (F20) and a local
-`tofu init`'s `infra/tofu/.terraform` are skipped, each at its one
-path, and a link or any other entry that is not a plain file is
+planned. On every container of a later service or job, a name matching
+`^WAVESPEED_`, `^FAL_` or `VIDEO_PROVIDER` is refused in either form;
+a name taken from a secret must be one of the seven secret names of
+`secrets.json`; a plain value may not have one of those names, or a
+name the image guard's `BANNED_ENV` matches. That list now lives in
+`secrets.json`, and `tests/container-images.test.ts` builds its
+`BANNED_ENV` from it, unchanged. A PEM block, a URL with a password, a
+PostgreSQL URL, an `AIza` key, a `ya29.` token or a `"private_key"`
+field is refused in any written or planned string and in any file
+under `infra` and `tests/infra`; only the negative fragments (F20) and
+a local `tofu init`'s `infra/tofu/.terraform` are skipped, each at its
+one path, and a link or any other entry that is not a plain file is
 refused unread, so nothing is followed outside the repository. It
 prints a path, an address or an environment name, never what matched.
 Of the plan's values, the scan reads those known when planned; one
@@ -288,13 +287,13 @@ known only at apply is not read there. So the preflight now refuses,
 in the root files, a call of a function that reads the operator's
 machine (any name starting `file`, `templatefile`, `pathexpand`,
 `abspath`), renders a template (`templatestring`) or is new at each
-apply (`uuid`, `timestamp`, `bcrypt`), wherever its name stands
-before `(`: a file read would put the operator's local file into the
-plan, the state and Google while CI plans the fallback. A planned
-value built from a resource's attribute is still not read (TODO).
-The dummy token stays `offline-plan-not-a-token`, pinned by the
-workflow guard since PT-10a1, and `variables.tf` already holds
-`ops_runners` to one or two `user:` entries (S15).
+apply (`uuid`, `timestamp`, `bcrypt`), wherever its name stands before
+`(`: a file read would put the operator's local file into the plan,
+the state and Google while CI plans the fallback. A planned value
+built from a resource's attribute is still not read (TODO). The dummy
+token stays `offline-plan-not-a-token`, pinned by the workflow guard
+since PT-10a1, and `variables.tf` already holds `ops_runners` to one
+or two `user:` entries (S15).
 
 **Decision 14 — P6: least privilege (C-15, C-20).** P6 refuses a
 planned account, custom role or binding not on `iam.json`, and one on
@@ -304,13 +303,12 @@ the code and unknown when planned, since an expression known only at
 apply could name any project (one neither written nor known is the
 provider's, so the input's), so another project's secret of the same
 name never stands in for a planned one; an account planned twice, or
-one whose `create_ignore_already_exists` is not false or unset,
-since an
-account taken over keeps the keys and grants made outside the code; a
-custom role whose
-permissions are not `iam.json`'s, or that holds a `storage.buckets.*`,
-`setIamPolicy` or `iam.serviceAccounts.*` permission; a binding to
-`roles/owner`, `editor` or `viewer`, `roles/iam.serviceAccountUser` or
+one created whose `create_ignore_already_exists` is not false or
+unset, since an account taken over keeps the keys and grants made
+outside the code; a custom role whose permissions are not
+`iam.json`'s, or that holds a `storage.buckets.*`, `setIamPolicy` or
+`iam.serviceAccounts.*` permission; a binding to `roles/owner`,
+`editor` or `viewer`, `roles/iam.serviceAccountUser` or
 `serviceAccountTokenCreator`, or any role naming `admin`; a binding
 with a condition; a member other than a listed account of the project,
 so any `user:`, `group:` or public member on a secret or the bucket; a

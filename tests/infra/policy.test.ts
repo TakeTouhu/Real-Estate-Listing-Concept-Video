@@ -708,6 +708,10 @@ describe("P6, least privilege", () => {
     ["a listed account taken over if it exists", (p) => Object.assign(values(p, "google_service_account.ops"),
       { create_ignore_already_exists: true }), ["P6 google_service_account.ops: " +
         "create_ignore_already_exists not false or unset, so an existing account taken over"]],
+    ["a listed account whose take-over setting is known only at apply", (p) => {
+      delete values(p, "google_service_account.ops").create_ignore_already_exists;
+    }, ["P6 google_service_account.ops: " +
+        "create_ignore_already_exists not false or unset, so an existing account taken over"]],
     ["a listed account planned twice", (p) => {
       const copy = structuredClone(at(p, "google_service_account.ops"));
       if (copy !== undefined) p.resource_changes.push({ ...copy, address: "google_service_account.again" });
