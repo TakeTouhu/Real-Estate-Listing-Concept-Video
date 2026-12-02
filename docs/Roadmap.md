@@ -2126,6 +2126,16 @@ the root and a throwaway probe of every resource type PT-10 plans,
 The four runtime images no longer carry npm, npx or corepack, whose
 base copy of `cross-spawn` turned the scans red (GHSA-ghv9-86vm-4v8m,
 ADR-0213). Now 11 checks.*
+*Amended in PT-10a2 — the infrastructure policy engine core (ADR-0214;
+no migration, no application code; `docs/api-changes-pt-10a2.md`).
+`infra/policy/check-plan.ts` reads the offline plan and refuses, by
+rule id, an unlisted type, a scheduler or trigger, another provider, a
+module, a provisioner or an API other than the ten listed (P1); an
+input other than the fixed five, a default or a fixture value other
+than its fake one (P12); and a location other than `var.region` (P13).
+A negative fragment, a paused scheduler job, is planned in CI and must
+be refused by P1 alone. Measured locally with the pinned tool and
+provider, offline. Still 11 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

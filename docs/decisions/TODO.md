@@ -3293,13 +3293,26 @@ into on 2026-11-17.
       PT-10 Q13 by `-backend-config`; and compares the project's
       enabled services against `apis.json` (the CTO's call C-22),
       which until it exists the output `enabled_services` lists
-      (ADR-0212 Decision 6).
+      (ADR-0212 Decision 6). *Amended in PT-10a2: `apis.json` exists,
+      and P1 holds it equal to the APIs the code enables (ADR-0214
+      Decision 3).*
 - [ ] **Check the npm removal again after the next base digest
       refresh.** The runtime images remove the base image's npm, npx
       and corepack (ADR-0213) because GHSA-ghv9-86vm-4v8m had no fixed
       base on 2026-12-02. With a new digest, read the build's own
       check, the image jobs and the scans again for this finding. Who
       may accept a critical finding stays open ("Open in PT-6b").
+
+## Open in PT-10a2 — what the policy engine leaves open
+
+- [ ] **How G1's plan, with real inputs, is checked.** P12 holds the
+      inputs to CI's fake fixture, so the engine refuses a plan of
+      real values (ADR-0214 Decision 4). Whether G1 runs P1 and P13
+      alone on its credentialed plan is open.
+- [ ] **P1's counts of the CTO's call C-17**: one service and two
+      jobs with `workloads` on, none with it off. They come with that
+      input and those resources, PT-10a10 and PT-10a12 (ADR-0214
+      Decision 3).
 
 ## Open in RD-8 — what the work limits leave open
 

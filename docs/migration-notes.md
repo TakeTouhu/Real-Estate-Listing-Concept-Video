@@ -4799,3 +4799,27 @@ job leaves `ci.yml`, `container-images.test.ts`, `.gitignore` and
 `tsconfig.json` return to their text before PT-10a1, and ADR-0212,
 `api-changes-pt-10a1.md` and the PT-10a1 lines of this file, the
 Roadmap, `infra/README.md`, the part 2 gap analysis and `TODO.md` go.
+
+## PT-10a2 — The infrastructure policy engine core
+
+**Not applicable: no migration** (ADR-0214); no application, database
+code, setting or route changes, nothing applied, deployed or pushed;
+**still 11 checks**. No "Safe with the previous build" line is due,
+since no migration is added.
+
+**What changes.** `infra/policy/check-plan.ts` reads the offline plan
+and refuses, by rule id, what P1, P12 and P13 forbid. CI's
+`infrastructure` job plans each negative fragment too and runs the
+engine in a new step with no network
+(`docs/api-changes-pt-10a2.md`).
+
+**What changes at deploy.** Nothing: nothing applies the code until
+G1, under the owner's authorization A2.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the engine, its three lists, `tests/infra/policy.test.ts`,
+its fixture and `tests/infra/negative/` go, the job's new lines leave
+`ci.yml` and `container-images.test.ts`, and ADR-0214,
+`api-changes-pt-10a2.md` and the PT-10a2 lines of this file, the
+Roadmap, `infra/README.md`, `tests/README.md`, the part 2 gap analysis
+and `TODO.md` go.
