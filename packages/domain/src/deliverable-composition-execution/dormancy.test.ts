@@ -424,9 +424,9 @@ describe("durable shape", () => {
     // migration 28, DS-3's migration 29, DS-4's migration 30, DS-5b-2a's
     // migration 31, GS-4b's migration 32, AT-3a's migration 33 and AT-6a's
     // migration 34 and RD-7b's migration 35 follow Phase 5C's, and PT-2a's
-    // migration 36 and PT-3a2's migration 37 follow them, so it is now
-    // twenty-third from last.
-    expect(dirs.indexOf(MIGRATION_DIR)).toBe(dirs.length - 23);
+    // migration 36, PT-3a2's migration 37 and PT-9d1's migration 38 follow
+    // them, so it is now twenty-fourth from last.
+    expect(dirs.indexOf(MIGRATION_DIR)).toBe(dirs.length - 24);
   });
 
   it("creates one table and rewrites no existing row", () => {

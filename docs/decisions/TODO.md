@@ -3213,6 +3213,21 @@ into on 2026-11-17.
       mechanism (the CTO's call C-10), PT-9e and A4's authorization of
       G3. Until all hold, it stays a target.
 
+## Open in PT-9d1 — what the Enterprise agreed monthly amount leaves open
+
+- [ ] **An Enterprise subscription written before PT-9d1 has no amount
+      for good.** The row is written once, so every later run of the
+      command for it is refused as a conflict, and its cycles stay
+      unknown to the revenue reader once PT-9d2 counts amounts, which
+      keeps the guard paused (ADR-0093 Decision 2; ADR-0208, "Risks").
+      Such rows can exist only in development and staging. Whether
+      staging is reset, or each such row corrected under break-glass
+      (ADR-0207, Q6), before G1 rehearses an Enterprise provision is
+      not decided.
+- [ ] **An agreed amount cannot change during a contract.** No command
+      updates it; plan changes are the billing plan's (ADR-0208, "Not
+      decided here").
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
@@ -4782,6 +4797,14 @@ them is **built**. Each item below records the settled decision and what remains
       PT-9d2 (counted), and the Units page shows the agreed amount once
       recorded (PT-9d3). Until PT-9d1 and PT-9d2 merge, Enterprise is
       not provisioned in production.*
+      *Amended in PT-9d1: recorded (ADR-0208, migration 38): the
+      command requires `--monthly-amount-yen` for Enterprise, compares
+      it on replay and audits it. The lowest amount, ¥1, is the
+      owner's answer (ADR-0207, Q2(b)); it is enforced in the domain's
+      `provisionRefusal` (`AGREED_MONTHLY_AMOUNT_YEN.min`), which the
+      command reads, so every caller meets it. The database's own bound
+      is 0, a technical one, and the highest is the column's limit.
+      Counting it is PT-9d2's, which closes this item.*
 
 ### Decision gates — OPEN
 

@@ -10,6 +10,7 @@ import type {
 } from "@app/domain";
 import {
   CREDENTIAL_REFUSAL,
+  MONTHLY_AMOUNT_REFUSAL,
   USAGE,
   disconnectFailed,
   notCompleted,
@@ -68,14 +69,24 @@ describe("reading the command line", () => {
         planKey: "premium",
         startsAt: new Date("2026-10-31T15:00:00.000Z"),
         contractReference: "VT-2026-001",
+        agreedMonthlyAmountYenExTax: null,
         operator: { name: "Aoi Tanaka", reason: "Signed order 12" },
       },
     });
   });
 
-  it.each(["standard", "premium", "enterprise"])("accepts the %s plan", (plan) => {
+  it.each(["standard", "premium"])("accepts the %s plan", (plan) => {
     const parsed = parseProvisionArguments(replacing("--plan", plan));
     expect(parsed.ok && parsed.value.planKey).toBe(plan);
+  });
+
+  it("accepts the enterprise plan with its agreed monthly amount, and only with it (ADR-0208)", () => {
+    const parsed = parseProvisionArguments([...replacing("--plan", "enterprise"), "--monthly-amount-yen", "298000"]);
+    expect(parsed.ok && [parsed.value.planKey, parsed.value.agreedMonthlyAmountYenExTax]).toEqual([
+      "enterprise",
+      298_000,
+    ]);
+    expect(errorOf(replacing("--plan", "enterprise"))).toBe("--monthly-amount-yen is required for --plan enterprise");
   });
 
   it.each(["--organization", "--plan", "--starts", "--contract", "--operator", "--reason"])(
@@ -253,6 +264,64 @@ describe("refusing input without showing it (ADR-0205 Decision 1)", () => {
   });
 });
 
+describe("the agreed monthly amount (ADR-0208)", () => {
+  const enterprise = (amount: string) => [...replacing("--plan", "enterprise"), "--monthly-amount-yen", amount];
+
+  it("reads whole yen in digits, trimmed, from 1 to the column's limit", () => {
+    for (const [given, amount] of [
+      ["1", 1],
+      [" 298000 ", 298_000],
+      ["0298000", 298_000],
+      ["2147483647", 2_147_483_647],
+    ] as const) {
+      const parsed = parseProvisionArguments(enterprise(given));
+      expect(parsed.ok && parsed.value.agreedMonthlyAmountYenExTax).toBe(amount);
+    }
+    const inline = parseProvisionArguments([...replacing("--plan", "enterprise"), "--monthly-amount-yen=5"]);
+    expect(inline.ok && inline.value.agreedMonthlyAmountYenExTax).toBe(5);
+  });
+
+  // Given inline, so Node reads "-1" as a value; the refusal is one fixed line, so it shows none of them.
+  it.each(["0", "000", "2147483648", "99999999999", "-1", "+1", "1.5", "1e6", "298,000", "¥298000", "", "  ", "x"])(
+    "refuses %j with a fixed line",
+    (amount) => {
+      expect(errorOf([...replacing("--plan", "enterprise"), `--monthly-amount-yen=${amount}`])).toBe(
+        MONTHLY_AMOUNT_REFUSAL,
+      );
+    },
+  );
+
+  it("refuses a value holding a line break or a secret, never showing it", () => {
+    expect(refusalWithout(enterprise("1\ns3cr3t"), "s3cr3t")).toBe(MONTHLY_AMOUNT_REFUSAL);
+    expect(refusalWithout(enterprise("s3cr3t"), "s3cr3t")).toBe(MONTHLY_AMOUNT_REFUSAL);
+    expect(MONTHLY_AMOUNT_REFUSAL).toBe("--monthly-amount-yen must be whole yen in digits, from 1 to 2147483647");
+  });
+
+  it.each(["standard", "premium"])("is refused for the %s plan, whatever its value", (plan) => {
+    for (const amount of ["298000", "s3cr3t"]) {
+      expect(refusalWithout([...replacing("--plan", plan), "--monthly-amount-yen", amount], "s3cr3t")).toBe(
+        "--monthly-amount-yen is accepted only with --plan enterprise",
+      );
+    }
+  });
+
+  it("is reported with every other problem at once", () => {
+    const error = errorOf(["--plan", "enterprise", "--monthly-amount-yen", "0"]);
+    expect(error).toContain(MONTHLY_AMOUNT_REFUSAL);
+    expect(error).toContain("--organization is required");
+  });
+
+  it("needs a value, like every option", () => {
+    expect(errorOf([...replacing("--plan", "enterprise"), "--monthly-amount-yen"])).toBe(
+      "--monthly-amount-yen needs a value.",
+    );
+  });
+
+  it("is in the usage, as Enterprise's alone", () => {
+    expect(USAGE).toContain("--monthly-amount-yen <agreed monthly amount, whole yen, tax-exclusive; Enterprise only");
+  });
+});
+
 const INPUT: SalesContractProvisioning = {
   organizationId: "org_1",
   planKey: "premium",
@@ -301,10 +370,33 @@ describe("running it", () => {
         channel: "SALES_ASSISTED",
         anchorAt: INPUT.startsAt,
         commercialReference: "VT-2026-001",
+        agreedMonthlyAmountYenExTax: null,
         actorUserId: null,
         operator: { name: "Aoi Tanaka", reason: "Signed order 12" },
       },
     ]);
+  });
+
+  it("provisions Enterprise with its agreed monthly amount, and says the amount", async () => {
+    const enterprise = { ...INPUT, planKey: "enterprise", agreedMonthlyAmountYenExTax: 1_298_000 } as const;
+    const { provisioned, subscriptions } = repository({ kind: "PROVISIONED", subscription: SUBSCRIPTION });
+    expect((await runProvisionSubscription(subscriptions, enterprise)).message).toBe(
+      "Provisioned organization org_1: Enterprise, invoice-paid, ¥1,298,000 a month tax-exclusive, " +
+        "from 2026-10-31T15:00:00.000Z, contract VT-2026-001. Audited with operator Aoi Tanaka.",
+    );
+    expect(provisioned[0]).toMatchObject({ planKey: "enterprise", agreedMonthlyAmountYenExTax: 1_298_000 });
+  });
+
+  it("shows an Enterprise plan's stored amount, or that none was recorded, when refusing", async () => {
+    const enterprise = { ...INPUT, planKey: "enterprise", agreedMonthlyAmountYenExTax: 1 } as const;
+    for (const [stored, said] of [
+      [298_000, "Enterprise, invoice-paid, ¥298,000 a month tax-exclusive, from"],
+      [null, "Enterprise, invoice-paid, no agreed monthly amount, from"],
+    ] as const) {
+      const existing = { ...SUBSCRIPTION, planKey: "enterprise", agreedMonthlyAmountYenExTax: stored } as const;
+      const { subscriptions } = repository({ kind: "CONFLICT" }, existing);
+      expect((await runProvisionSubscription(subscriptions, enterprise)).message).toContain(`already has ${said}`);
+    }
   });
 
   it("treats running it again with the same contract as done, writing nothing", async () => {

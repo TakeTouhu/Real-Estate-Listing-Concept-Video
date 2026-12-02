@@ -176,6 +176,120 @@ describe("the operator command", () => {
   });
 });
 
+describe("the Enterprise agreed monthly amount (ADR-0208)", () => {
+  const enterprise = { plan: "enterprise", "monthly-amount-yen": "298000" };
+
+  function provisionDirectly(planKey: "standard" | "enterprise", agreedMonthlyAmountYenExTax: number | null) {
+    return provisionFromSalesContract(subscriptions, {
+      organizationId: ORG,
+      planKey,
+      startsAt: new Date(ANCHOR),
+      contractReference: "VT-ITEST-9",
+      agreedMonthlyAmountYenExTax,
+      operator: { name: "Aoi Tanaka", reason: "Signed order 9" },
+    });
+  }
+
+  it("is stored with an Enterprise plan, audited and said in the receipt", async () => {
+    await organization();
+    expect(await command(enterprise)).toEqual({
+      exitCode: 0,
+      message:
+        `Provisioned organization ${ORG}: Enterprise, invoice-paid, ¥298,000 a month tax-exclusive, ` +
+        "from 2026-03-15T00:00:00.000Z, contract VT-ITEST-1. Audited with operator Aoi Tanaka.",
+    });
+    const row = await prisma.organizationSubscription.findUnique({ where: { organizationId: ORG } });
+    expect(row).toMatchObject({ planKey: "ENTERPRISE", agreedMonthlyAmountYenExTax: 298_000 });
+    expect(await subscriptions.findByOrganization(ORG)).toMatchObject({ agreedMonthlyAmountYenExTax: 298_000 });
+    const audits = await provisionedAudits();
+    expect(audits).toHaveLength(1);
+    expect(audits[0]?.metadata).toEqual({
+      planKey: "enterprise",
+      channel: "SALES_ASSISTED",
+      anchorAt: "2026-03-15T00:00:00.000Z",
+      commercialReference: "VT-ITEST-1",
+      agreedMonthlyAmountYenExTax: 298_000,
+      operator: "Aoi Tanaka",
+      reason: "Signed order 12",
+    });
+  });
+
+  it("writes nothing when run again with the same amount, and refuses a different one", async () => {
+    await organization();
+    await command(enterprise);
+    expect(await command({ ...enterprise, operator: "Ren Sato" })).toMatchObject({
+      exitCode: 0,
+      message: expect.stringContaining("already has exactly this plan (Enterprise, invoice-paid, ¥298,000 a month"),
+    });
+    const result = await command({ ...enterprise, "monthly-amount-yen": "300000" });
+    expect(result.exitCode).toBe(1);
+    expect(result.message).toContain(
+      "already has Enterprise, invoice-paid, ¥298,000 a month tax-exclusive, from 2026-03-15T00:00:00.000Z",
+    );
+    expect(await prisma.organizationSubscription.findUnique({ where: { organizationId: ORG } })).toMatchObject({
+      agreedMonthlyAmountYenExTax: 298_000,
+    });
+    expect(await provisionedAudits()).toHaveLength(1);
+  });
+
+  it("is required for Enterprise and refused for the other plans, by the command and by the domain", async () => {
+    await organization();
+    const parse = (options: Record<string, string>) =>
+      parseProvisionArguments(
+        Object.entries({ organization: ORG, starts: ANCHOR, contract: "C", operator: "A", reason: "R", ...options })
+          .flatMap(([name, value]) => [`--${name}`, value]),
+      );
+    expect(parse({ plan: "enterprise" })).toEqual({
+      ok: false,
+      error: "--monthly-amount-yen is required for --plan enterprise",
+    });
+    expect(parse({ plan: "standard", "monthly-amount-yen": "1" })).toEqual({
+      ok: false,
+      error: "--monthly-amount-yen is accepted only with --plan enterprise",
+    });
+    expect(parse({ ...enterprise, "monthly-amount-yen": "0" })).toMatchObject({ ok: false });
+    expect(await provisionDirectly("enterprise", null)).toEqual({ kind: "INVALID_SUBSCRIPTION" });
+    expect(await provisionDirectly("enterprise", 0)).toEqual({ kind: "INVALID_SUBSCRIPTION" });
+    expect(await provisionDirectly("standard", 1)).toEqual({ kind: "INVALID_SUBSCRIPTION" });
+    expect(await prisma.organizationSubscription.count({ where: { organizationId: ORG } })).toBe(0);
+    expect(await provisionedAudits()).toHaveLength(0);
+    expect((await provisionDirectly("enterprise", 1)).kind).toBe("PROVISIONED");
+  });
+
+  it("is held by the database to Enterprise rows and to no negative amount", async () => {
+    await organization();
+    const insert = (planKey: string, amount: number) =>
+      prisma.$executeRaw`INSERT INTO organization_subscriptions
+        (id, "organizationId", "planKey", channel, "anchorAt", "commercialReference", "agreedMonthlyAmountYenExTax")
+        VALUES (${`sub_${ORG}`}, ${ORG}, ${planKey}::"EntitlementPlanKey", 'SALES_ASSISTED', now(), 'raw', ${amount})`;
+    await expect(insert("PREMIUM", 1)).rejects.toThrow(/organization_subscriptions_agreed_amount_plan_check/);
+    await expect(insert("ENTERPRISE", -1)).rejects.toThrow(/organization_subscriptions_agreed_amount_check/);
+    expect(await prisma.organizationSubscription.count({ where: { organizationId: ORG } })).toBe(0);
+    // The database's bound is 0, a technical one; the lowest amount the command accepts is the domain's.
+    expect(await insert("ENTERPRISE", 0)).toBe(1);
+  });
+
+  it("leaves an Enterprise row written with no amount, as before PT-9d1, a conflict on every run", async () => {
+    await organization();
+    await prisma.organizationSubscription.create({
+      data: {
+        id: `sub_${ORG}`,
+        organizationId: ORG,
+        planKey: "ENTERPRISE",
+        channel: "SALES_ASSISTED",
+        anchorAt: new Date(ANCHOR),
+        commercialReference: "VT-ITEST-1",
+      },
+    });
+    const result = await command(enterprise);
+    expect(result.exitCode).toBe(1);
+    expect(result.message).toContain("already has Enterprise, invoice-paid, no agreed monthly amount, from");
+    expect(await prisma.organizationSubscription.findUnique({ where: { organizationId: ORG } })).toMatchObject({
+      agreedMonthlyAmountYenExTax: null,
+    });
+  });
+});
+
 describe("the Units overview", () => {
   it("shows no plan until the command has run, then the current period, writing nothing", async () => {
     await organization();

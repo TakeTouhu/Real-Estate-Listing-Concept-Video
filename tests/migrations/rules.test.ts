@@ -227,6 +227,8 @@ describe("a set of migrations", () => {
     expect(judgedNames(realNames())).toContain("00000000000036_media_asset_byte_facts");
     // PT-3a2's CONCURRENTLY index, alone in its file.
     expect(judgedNames(realNames())).toContain("00000000000037_media_asset_usage_index");
+    // PT-9d1's column and two CHECKs.
+    expect(judgedNames(realNames())).toContain("00000000000038_enterprise_agreed_monthly_amount");
     expect(checkMigrations(realNames().map(real), NOTES)).toEqual([]);
   });
 });

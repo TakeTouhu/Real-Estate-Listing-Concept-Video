@@ -876,3 +876,17 @@ Migration 37 adds one index, `media_assets_usage_idx` on `media_assets`
 (`organizationId`, `propertyId`, `status`, `deletionRequestedAt`,
 `thumbnailKey` and the four size columns), so the storage usage read
 reads the index alone (ADR-0199).
+
+## PT-9d1 — the Enterprise agreed monthly amount
+
+```mermaid
+erDiagram
+    OrganizationSubscription {
+        string planKey "STANDARD, PREMIUM or ENTERPRISE"
+        int agreedMonthlyAmountYenExTax "nullable; Enterprise only and not negative, by CHECK"
+    }
+```
+
+Migration 38 adds the amount to `organization_subscriptions`
+(ADR-0208); only the plan and the amount are shown. No entity or
+relationship changes. Rows from before keep NULL.

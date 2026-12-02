@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { OpenEntitlementPeriodInput, OpenEntitlementPeriodOutcome, UnitEntitlementPeriod } from "./ports";
 import {
   addUtcMonthsClamped,
+  AGREED_MONTHLY_AMOUNT_YEN,
   provisionFromSalesContract,
   provisionRefusal,
   renewalPeriodAt,
@@ -120,7 +121,48 @@ describe("provisioning validation", () => {
   it("accepts Standard and Premium on either channel, and Enterprise sales-assisted", () => {
     expect(provisionRefusal(valid)).toBeNull();
     expect(provisionRefusal({ ...valid, planKey: "standard", channel: "SALES_ASSISTED" })).toBeNull();
-    expect(provisionRefusal({ ...valid, planKey: "enterprise", channel: "SALES_ASSISTED" })).toBeNull();
+    expect(
+      provisionRefusal({ ...valid, planKey: "enterprise", channel: "SALES_ASSISTED", agreedMonthlyAmountYenExTax: 1 }),
+    ).toBeNull();
+  });
+
+  describe("the agreed monthly amount (ADR-0093 Decision 2, ADR-0208)", () => {
+    const enterprise: ProvisionSubscriptionInput = {
+      ...valid,
+      planKey: "enterprise",
+      channel: "SALES_ASSISTED",
+      agreedMonthlyAmountYenExTax: 298_000,
+    };
+
+    it("is required for Enterprise", () => {
+      expect(provisionRefusal(enterprise)).toBeNull();
+      expect(provisionRefusal({ ...enterprise, agreedMonthlyAmountYenExTax: null })).toBe("INVALID_SUBSCRIPTION");
+      expect(provisionRefusal({ ...enterprise, agreedMonthlyAmountYenExTax: undefined })).toBe("INVALID_SUBSCRIPTION");
+    });
+
+    it("is whole yen from 1, the owner's lowest (ADR-0207 Q2(b)), to the column's limit", () => {
+      expect(AGREED_MONTHLY_AMOUNT_YEN).toEqual({ min: 1, max: 2_147_483_647 });
+      for (const amount of [1, 2_147_483_647]) {
+        expect(provisionRefusal({ ...enterprise, agreedMonthlyAmountYenExTax: amount })).toBeNull();
+      }
+      for (const amount of [0, -1, 1.5, 2_147_483_648, Number.NaN, Number.POSITIVE_INFINITY]) {
+        expect(provisionRefusal({ ...enterprise, agreedMonthlyAmountYenExTax: amount })).toBe("INVALID_SUBSCRIPTION");
+      }
+    });
+
+    it("is refused for Standard and Premium, on either channel", () => {
+      for (const planKey of ["standard", "premium"] as const) {
+        for (const channel of ["SELF_SERVICE", "SALES_ASSISTED"] as const) {
+          expect(provisionRefusal({ ...valid, planKey, channel, agreedMonthlyAmountYenExTax: 1 })).toBe(
+            "INVALID_SUBSCRIPTION",
+          );
+        }
+      }
+    });
+
+    it("leaves Enterprise on the self-service channel refused as a channel not offered", () => {
+      expect(provisionRefusal({ ...enterprise, channel: "SELF_SERVICE" })).toBe("CHANNEL_NOT_OFFERED");
+    });
   });
 
   it("refuses Enterprise on the self-service channel", () => {
@@ -157,6 +199,7 @@ describe("provisioning from a sales contract (ADR-0066 Decision 1)", () => {
         planKey: "enterprise",
         startsAt: iso("2026-11-01T00:00:00.000+09:00"),
         contractReference: "VT-2026-001",
+        agreedMonthlyAmountYenExTax: 298_000,
         operator: { name: "Aoi", reason: "Signed order 12" },
       },
     );
@@ -169,6 +212,7 @@ describe("provisioning from a sales contract (ADR-0066 Decision 1)", () => {
         channel: "SALES_ASSISTED",
         anchorAt: iso("2026-10-31T15:00:00.000Z"),
         commercialReference: "VT-2026-001",
+        agreedMonthlyAmountYenExTax: 298_000,
         actorUserId: null,
         operator: { name: "Aoi", reason: "Signed order 12" },
       },

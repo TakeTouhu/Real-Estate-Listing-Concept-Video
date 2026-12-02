@@ -2060,6 +2060,19 @@ and 300 seconds. `docs/operator-procedures.md` is the target
 procedure, not in force until PT-10 and G1 provide the job;
 `docs/local-setup.md` gains section 9, the ops image against the
 development database. Still 10 checks.*
+*Amended in PT-9d1 — the Enterprise agreed monthly amount is recorded
+when the plan is provisioned (ADR-0208, which amends ADR-0066
+Decision 1's options and builds ADR-0093 Decision 2 for provisioning;
+migration 38; `docs/api-changes-pt-9d1.md`).
+`organization_subscriptions` gains `agreedMonthlyAmountYenExTax`, with
+CHECKs for Enterprise only and not negative. `provision-subscription`
+requires `--monthly-amount-yen` for `--plan enterprise` and refuses it
+for the other plans, with fixed lines that never show the value; the
+domain's `provisionRefusal` holds the same rule and the ¥1 lowest
+amount (ADR-0207, Q2(b)) for every caller. The amount is compared on
+replay, audited and stated in the receipt. The grants, the ops image
+and CI are unchanged. Counting it (PT-9d2) and the Units page (PT-9d3)
+are next. Still 10 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

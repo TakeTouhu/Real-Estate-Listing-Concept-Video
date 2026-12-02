@@ -1834,6 +1834,9 @@ model OrganizationSubscription {
   createdAt           DateTime            @default(now())
   /// RESTRICT: billing evidence outlives casual deletion (ADR-0053 Decision 7).
   organization        Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  /// Enterprise only: the agreed monthly amount, whole yen, tax-exclusive (ADR-0093 Decision 2,
+  /// ADR-0208). Two CHECKs in migration 38: Enterprise only, and not negative.
+  agreedMonthlyAmountYenExTax Int?
 
   @@map("organization_subscriptions")
 }
