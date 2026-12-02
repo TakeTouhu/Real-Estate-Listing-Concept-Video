@@ -2763,8 +2763,6 @@ into on 2026-11-17.
       *Amended in PT-3b2: add PT-3b2 once it merges. An earlier build
       completes photos past the storage cap, by a multiple of it
       (ADR-0201, Risks).*
-      *Amended in PT-9e: add PT-9e. An earlier build sells additional
-      Units in production (ADR-0210, Consequences).*
       *Amended in PT-3c: add PT-3c once it merges (the CTO confirmed).
       An earlier build has no customer deletion, so an organization at
       100% cannot free space (ADR-0202, Risks).*
@@ -2772,6 +2770,8 @@ into on 2026-11-17.
       start (ADR-0111), so no production build has a start to lose the
       block. Whether the production start (G5) names PT-4 is open;
       an earlier build starts videos past the cap (ADR-0203).*
+      *Amended in PT-9e: add PT-9e once it merges. An earlier build
+      sells additional Units in production (ADR-0210, Consequences).*
 
 ## Open in PT-2a — what the stored sizes leave open
 

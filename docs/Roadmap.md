@@ -2091,14 +2091,14 @@ CTO default, in `TODO.md`). Standard and Premium are unchanged. Still
 *Amended in PT-9e — additional Unit purchases are closed in production
 until generation is activated (ADR-0210, which builds ADR-0207 Q7; no
 migration; `docs/api-changes-pt-9e.md`). Where the configured or the
-ambient `NODE_ENV` is `production`, the rule the test provider's route
-is refused by, the purchase service offers nothing and refuses every
-approval of a `billing.manage` holder, audited as `SALES_CLOSED`,
-before any purchase is read by its key or anything but its audit
-entry is written; others are refused as before. The buy page and the
-Units page say "Additional Units are not sold yet." with no form or
-link. No setting or break-glass reopens
-it: a later PR does, with the owner's yes once A6 is authorized.
+ambient `NODE_ENV` is `production`, one of the rules the test
+provider's route is refused by, the purchase service offers nothing
+and refuses every approval of a `billing.manage` holder, audited as
+`SALES_CLOSED`, before any purchase is read by its key or anything
+but its audit entry is written; others are refused as before. The
+buy page and the Units page say "Additional Units are not sold yet."
+with no form or link. No setting or break-glass reopens it: a later
+PR does, with the owner's yes once A6 is authorized.
 `production-mode` checks it. Still 10 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler

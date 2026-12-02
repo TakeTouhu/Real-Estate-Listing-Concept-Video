@@ -93,4 +93,5 @@ purchases are closed in production until generation is activated
 offers nothing where the configured or the ambient `NODE_ENV` is
 `production`, and the buy page and the Units page say so with no form
 or link. No setting or break-glass reopens it. Like PT-1, it is a
-release not to roll back past (`TODO.md`, "Open in PT-9e").
+release not to roll back past (`TODO.md`, "Name the releases
+production must not roll back past").
