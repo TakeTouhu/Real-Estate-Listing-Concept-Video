@@ -215,6 +215,10 @@ were refused by P15 alone.
 - The `cloudsql.enable_pgaudit` flag: PT-10a7 (C-24), which then reads
   V22 by flag name, since V22 now refuses any flag (TODO).
 - Running the web app as a non-owner database role (C-18, TODO).
+- How P15 reads a plan made against an instance that already exists:
+  its test for a planned value counts `false`, `0` and `""` as set,
+  so a stored empty value Google reports there could be refused. CI's
+  plan only creates; G1's plan check decides (PT-10a13).
 
 ## Consequences
 

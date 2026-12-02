@@ -419,7 +419,8 @@ const INSTANCE_VALUES: readonly (readonly [string, unknown])[] = [
 /**
  * What the one instance may not hold, written or planned set: a replica's or a read pool's settings, whose time values
  * no entry lists and whose replica password a state would keep, the managed connection pool, and any path in but the
- * one network's, Private Service Connect or Google's services' private path. Each plans unknown when unwritten.
+ * one network's, Private Service Connect or Google's services' private path. Each is refused when written, or when
+ * planned with a value: neither null, unknown nor an empty list.
  */
 const NOT_ON_INSTANCE = [
   "master_instance_name",
