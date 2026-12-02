@@ -251,5 +251,69 @@
     "kind": "value",
     "value": false,
     "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:88"
+  },
+  {
+    "id": "V31",
+    "address": "file:infra/clamav/clamd.conf",
+    "path": "ReadTimeout",
+    "kind": "value",
+    "value": 120,
+    "decision": "docs/decisions/0218-our-clamav-image-unprivileged-offline-with-our-clamd-conf.md:102"
+  },
+  {
+    "id": "V31",
+    "address": "file:infra/clamav/clamd.conf",
+    "path": "CommandReadTimeout",
+    "kind": "value",
+    "value": 30,
+    "decision": "docs/decisions/0218-our-clamav-image-unprivileged-offline-with-our-clamd-conf.md:103"
+  },
+  {
+    "id": "V31",
+    "address": "file:infra/clamav/clamd.conf",
+    "path": "SendBufTimeout",
+    "kind": "value",
+    "value": 500,
+    "decision": "docs/decisions/0218-our-clamav-image-unprivileged-offline-with-our-clamd-conf.md:104"
+  },
+  {
+    "id": "V31",
+    "address": "file:infra/clamav/clamd.conf",
+    "path": "IdleTimeout",
+    "kind": "value",
+    "value": 30,
+    "decision": "docs/decisions/0218-our-clamav-image-unprivileged-offline-with-our-clamd-conf.md:105"
+  },
+  {
+    "id": "V31",
+    "address": "file:infra/clamav/clamd.conf",
+    "path": "MaxScanTime",
+    "kind": "value",
+    "value": 120000,
+    "decision": "docs/decisions/0218-our-clamav-image-unprivileged-offline-with-our-clamd-conf.md:106"
+  },
+  {
+    "id": "V31",
+    "address": "file:infra/clamav/clamd.conf",
+    "path": "SelfCheck",
+    "kind": "value",
+    "value": 600,
+    "decision": "docs/decisions/0218-our-clamav-image-unprivileged-offline-with-our-clamd-conf.md:107"
+  },
+  {
+    "id": "V31",
+    "address": "file:infra/clamav/Dockerfile",
+    "path": "CLAMD_STARTUP_TIMEOUT",
+    "kind": "value",
+    "value": 180,
+    "decision": "docs/decisions/0218-our-clamav-image-unprivileged-offline-with-our-clamd-conf.md:108"
+  },
+  {
+    "id": "V32",
+    "address": "file:infra/clamav/Dockerfile",
+    "path": "CLAMAV_NO_FRESHCLAMD",
+    "kind": "value",
+    "value": "true",
+    "decision": "docs/decisions/0218-our-clamav-image-unprivileged-offline-with-our-clamd-conf.md:109"
   }
 ]

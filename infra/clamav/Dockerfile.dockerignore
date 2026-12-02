@@ -1,0 +1,4 @@
+# What `docker buildx build -f infra/clamav/Dockerfile .` sends (ADR-0218):
+# our clamd.conf alone. BuildKit reads this file, not a root .dockerignore.
+*
+!infra/clamav/clamd.conf

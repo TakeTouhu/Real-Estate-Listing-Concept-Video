@@ -9,7 +9,8 @@
  * by type stripping with no network: `node infra/policy/check-plan.ts <plan.json> <schema.json>`. It prints each
  * refusal and exits 1; a file it cannot read as JSON is refused with one fixed line, never a piece of it.
  * `--fields <schema.json>` prints the field list `schema-fields.json` holds (PT-10a3). Vitest imports the same rules.
- * Since PT-10a5 P2 also reads the repository's `infra` and `tests/infra` folders as text.
+ * Since PT-10a5 P2 also reads the repository's `infra` and `tests/infra` folders as text; since PT-10a8 P7 and P9
+ * read our ClamAV image's two files.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -31,6 +32,7 @@ export const RULES = {
   P5: "Exactly one bucket: private, in the region, never destroyed by an apply; no public member anywhere",
   P6: "Exactly the listed accounts, custom role and bindings; no project role or key; default accounts deprivileged",
   P7: "Every time, retry, backup, retention and lifecycle value the owner's, as listed; no OpenTofu timeouts",
+  P9: "Our ClamAV image: exactly the listed clamd.conf and image settings, on loopback, with no signature download",
   P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values",
   P13: "Every location referencing var.region alone and planned in that region",
   P15: "Exactly one Cloud SQL instance and database: PostgreSQL 16 Enterprise, private, never deleted, in the region",
@@ -703,6 +705,8 @@ export interface Lists {
    * or any other entry that is neither a plain file nor a folder, which is refused unread.
    */
   readonly files: () => ReadonlyMap<string, string | null>;
+  /** A file of the repository by its path from the root, or nothing (PT-10a8): our ClamAV image's two files. */
+  readonly read: (file: string) => string | undefined;
 }
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 /**
@@ -721,20 +725,23 @@ function tree(dir: string): [string, string | null][] {
   });
 }
 let scanned: ReadonlyMap<string, string | null> | undefined;
+/** A file of the repository by its path from the root, or nothing. */
+function repoFile(file: string): string | undefined {
+  try {
+    return readFileSync(`${REPO}${file}`, "utf8");
+  } catch {
+    return undefined;
+  }
+}
 /** The repository's own lists, its decision records and its scanned files, read from the repository's root. */
 export const LISTS: Lists = {
   approved,
   time: timeFields,
   notTime,
   fields: schemaFields,
-  cite: (file) => {
-    try {
-      return readFileSync(`${REPO}${file}`, "utf8");
-    } catch {
-      return undefined;
-    }
-  },
+  cite: repoFile,
   files: () => (scanned ??= new Map(SCANNED.flatMap(tree))),
+  read: repoFile,
 };
 
 /**
@@ -758,7 +765,42 @@ const ENTRY = {
   path: /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/,
   decision: /^(docs\/decisions\/\d{4}-[a-z0-9-]+\.md):([1-9]\d*)(?:-([1-9]\d*))?$/,
   name: /^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$/,
+  key: /^[A-Za-z][A-Za-z0-9_]*$/,
 };
+/**
+ * Our ClamAV image's two files (PT-10a8, ADR-0218): our clamd.conf, a `Key value` per line, and the `NAME=value`
+ * pairs of the image's `ENV` lines. A setting is the owner's, whose value is on the list under `file:` and the path
+ * (P7), or the CTO's, written exactly as below (P9); nothing else may be written, and nothing twice.
+ */
+const [CLAMD_CONF, CLAMAV_IMAGE] = ["infra/clamav/clamd.conf", "infra/clamav/Dockerfile"];
+const FILES = new Set([CLAMD_CONF, CLAMAV_IMAGE].map((file) => `file:${file}`));
+const OWNED = new Map([
+  [CLAMD_CONF, ["ReadTimeout", "CommandReadTimeout", "SendBufTimeout", "IdleTimeout", "MaxScanTime", "SelfCheck"]],
+  [CLAMAV_IMAGE, ["CLAMD_STARTUP_TIMEOUT", "CLAMAV_NO_FRESHCLAMD"]],
+]);
+/**
+ * Plan section 8.2 and C-12: in the foreground; the socket the image's entrypoint waits for; TCP on loopback alone;
+ * the size limits at ADR-0163 Decision 6's floors, a file past one reported, so its scan fails and may be retried;
+ * broken media not alerted; ClamAV's fuzzy hash and queue defaults. No `User` and no `LogFile` line. The image's
+ * mail filter off, as its entrypoint's own default.
+ */
+const FIXED = new Map([
+  [CLAMD_CONF, new Map([["Foreground", "yes"], ["LocalSocket", "/tmp/clamd.sock"], ["TCPSocket", "3310"],
+    ["TCPAddr", "127.0.0.1"], ["StreamMaxLength", "100M"], ["MaxFileSize", "100M"], ["MaxScanSize", "400M"],
+    ["AlertExceedsMax", "yes"], ["AlertBrokenMedia", "no"], ["ScanImageFuzzyHash", "yes"], ["MaxThreads", "10"],
+    ["MaxQueue", "100"], ["MaxConnectionQueueLength", "200"]])],
+  [CLAMAV_IMAGE, new Map([["CLAMAV_NO_MILTERD", "true"]])],
+]);
+/** A file's settings in order, each `[key, value]`; none when the file cannot be read. */
+function written(file: string, lists: Lists): [string, string][] {
+  const lines = (lists.read(file) ?? "").split(/\r?\n/).map((line) => line.trim());
+  const settings = lines.filter((line) => line !== "" && !line.startsWith("#"));
+  if (file === CLAMD_CONF) return settings.map((line) => [line.split(/\s/)[0] ?? "", line.replace(/^\S+\s*/, "")]);
+  return settings.filter((line) => /^ENV\s/i.test(line)).flatMap((line) => line.slice(4).trim().split(/\s+/))
+    .map((pair) => (pair.includes("=") ? [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)] :
+      [pair, ""]));
+}
+
 /**
  * Each kind's exact keys: `value` written and equal, `absent` never written, `fixed` Google's alone. Any kind may also
  * hold `name` (PT-10a7, ADR-0217): the entry is then about the one block of the path's block list whose `name` it is,
@@ -867,8 +909,11 @@ function entries(lists: Lists, refuse: (address: string, problem: string) => voi
       (!ENTRY.id.test(id) && "an entry with no V-id") ||
       (!KEYS.has(kind) && "a kind other than value, absent or fixed") ||
       (keys !== KEYS.get(kind) && `not exactly the keys of an entry of kind ${kind}`) ||
-      (!ENTRY.address.test(address) && "an address other than a resource's or data source's in the root") ||
-      (!ENTRY.path.test(path) && "a path other than a schema field's") ||
+      (!ENTRY.address.test(address) && !FILES.has(address) &&
+        "an address other than a resource's or data source's in the root, or a listed file's") ||
+      (!(FILES.has(address) ? ENTRY.key : ENTRY.path).test(path) &&
+        (FILES.has(address) ? "a key other than a setting's" : "a path other than a schema field's")) ||
+      (FILES.has(address) && kind !== "value" && "a file's entry of a kind other than value") ||
       (named && (!ENTRY.name.test(name ?? "") || !path.includes(".")) && "a name other than a block's in a list") ||
       (seen.has(field) && "a field listed twice") ||
       (kind === "absent" ? text(entry.google) === "" && "an absent entry not naming Google's behaviour" : !value &&
@@ -924,6 +969,8 @@ function classified(
  * in its resource block and planned as listed; an `absent` or `fixed` one is not written; no entry is stale, and
  * each cites the owner's answer; and no `timeouts` block is written or planned. Since PT-10a7 an entry may name one
  * block of a list, such as one database flag, and such a list's blocks are each covered by an entry of their name.
+ * Since PT-10a8 an entry may name a setting of our ClamAV image's files: written there as listed, and every owner's
+ * setting of those files is written there and has an entry.
  */
 function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
   const found: Refusal[] = [];
@@ -937,7 +984,25 @@ function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
   }
   const resources = new Map(declared(plan).map((resource) => [text(resource.address), resource]));
 
-  for (const entry of owners) {
+  for (const entry of owners.filter((e) => FILES.has(e.address))) {
+    const file = entry.address.slice("file:".length);
+    const values = written(file, lists).filter(([key]) => key === entry.path);
+    if (!OWNED.get(file)?.includes(entry.path)) refuse(entry.id, `${entry.path}, not an owner's setting of ${file}`);
+    else if (values.length === 0) refuse(entry.id, `${entry.path}, not written in ${file}`);
+    else if (!values.every(([, value]) => value === String(entry.value))) {
+      refuse(entry.id, `${entry.path}, not written as listed in ${file}`);
+    }
+  }
+  for (const [file, keys] of OWNED) {
+    const listedKeys = owners.filter((e) => e.address === `file:${file}`).map((e) => e.path);
+    const writtenKeys = written(file, lists).map(([key]) => key);
+    // A listed setting not written is refused by its entry above; one neither listed nor written is refused here.
+    for (const key of keys.filter((k) => !listedKeys.includes(k))) {
+      refuse(file, writtenKeys.includes(key) ? `${key}, an owner's setting written, not listed` :
+        `${key}, an owner's setting not written`);
+    }
+  }
+  for (const entry of owners.filter((e) => !FILES.has(e.address))) {
     const resource = resources.get(entry.address);
     const path = entry.path.split(".");
     const field = entry.name === undefined ? entry.path : `${entry.path} of ${entry.name}`;
@@ -1001,10 +1066,37 @@ function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
   return found;
 }
 
+/**
+ * P9's file half (PT-10a8, ADR-0218; the plan half is PT-10a10's): each of our ClamAV image's files is readable, each
+ * of its settings is the owner's or the CTO's and written once, every CTO setting is written as listed, and the image
+ * turns freshclam's daemon off. It prints a key only when it is a setting's name, and a listed value, never another.
+ */
+function p9(lists: Lists): Refusal[] {
+  const found: Refusal[] = [];
+  const refuse = (address: string, problem: string): void => void found.push({ rule: "P9", address, problem });
+  for (const [file, fixed] of FIXED) {
+    if (lists.read(file) === undefined) refuse(file, "not a file of the repository");
+    const settings = written(file, lists);
+    const keys = settings.map(([key]) => key);
+    for (const key of new Set(keys)) {
+      const name = ENTRY.key.test(key) ? key : "a setting";
+      if (keys.indexOf(key) !== keys.lastIndexOf(key)) refuse(file, `${name}, written more than once`);
+      if (!fixed.has(key) && !OWNED.get(file)?.includes(key)) refuse(file, `${name}, not a listed setting`);
+    }
+    for (const [key, value] of fixed) {
+      if (!settings.some(([k, v]) => k === key && v === value)) refuse(file, `${key}, not written as ${value}`);
+    }
+  }
+  if (!written(CLAMAV_IMAGE, lists).some(([key, value]) => key === "CLAMAV_NO_FRESHCLAMD" && value === "true")) {
+    refuse(CLAMAV_IMAGE, "CLAMAV_NO_FRESHCLAMD, not true: freshclam's daemon would start");
+  }
+  return found;
+}
+
 /** Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. */
 export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS): Refusal[] {
-  const all = [...p1(plan), ...p2(plan, lists), ...p5(plan), ...p6(plan), ...p7(plan, schema, lists), ...p12(plan),
-    ...p13(plan), ...p15(plan), ...p16(plan)];
+  const all = [...p1(plan), ...p2(plan, lists), ...p5(plan), ...p6(plan), ...p7(plan, schema, lists), ...p9(lists),
+    ...p12(plan), ...p13(plan), ...p15(plan), ...p16(plan)];
   const seen = new Set<string>();
   return all.filter((refusal) => {
     const key = `${refusal.rule} ${refusal.address}: ${refusal.problem}`;

@@ -2195,6 +2195,17 @@ token kept anywhere. P16 refuses anything else, P6 any other audit
 config, and P7 now reads a database flag by its name. The owner's Q4
 and Q5(b) values are on the list. Measured locally, offline. Still 11
 checks.*
+*Amended in PT-10a8 — our ClamAV image and the twelfth check
+(ADR-0218; no migration, no application code;
+`docs/api-changes-pt-10a8.md`). `infra/clamav/` builds CI's ClamAV
+pin with our `clamd.conf`: loopback, the size floors, a file too
+large to scan fully failing as a retryable scan failure, no `User` or
+`LogFile` line, run as the image's clamav user through its
+unprivileged entrypoint, with no signature download. What the digest
+ships was read on it first and matched the PT-10 decisions. The new
+`clamav-image` job proves, with no network, the configuration clamd
+reads, EICAR found and 30 MiB passed, then scans the image. P9 holds
+the file's settings and P7 the owner's Q8 values. Now 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

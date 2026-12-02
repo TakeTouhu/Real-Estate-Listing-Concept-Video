@@ -95,6 +95,13 @@ const logsOutside = [...LOG_BUCKETS.map((b) => `P13 ${b}: location, planned outs
 /** With no region, no sink's destination or view's bucket is planned as its bucket's (PT-10a7 review). */
 const logsUnplaced = [...LOG_BUCKETS.map((b) => `P16 ${b.replace("bucket_config", "sink")}: destination, not ${b}`),
   `P16 google_logging_log_view.ops: bucket, not ${LOG_BUCKETS[1] ?? ""}`];
+/** Our ClamAV image's files and the owner's settings in them, PT-10 Q8 (PT-10a8, ADR-0218 Decision 4). */
+const [CONF, IMAGE] = ["infra/clamav/clamd.conf", "infra/clamav/Dockerfile"];
+const CLAMAV_OWNED: [string, string, string, unknown][] = [
+  [CONF, "ReadTimeout", "V31", 120], [CONF, "CommandReadTimeout", "V31", 30], [CONF, "SendBufTimeout", "V31", 500],
+  [CONF, "IdleTimeout", "V31", 30], [CONF, "MaxScanTime", "V31", 120000], [CONF, "SelfCheck", "V31", 600],
+  [IMAGE, "CLAMD_STARTUP_TIMEOUT", "V31", 180], [IMAGE, "CLAMAV_NO_FRESHCLAMD", "V32", "true"],
+];
 const noAccount = (type: string): string => `P6 ${type}.x: a Cloud Run resource without service_account`;
 const unknownSecret = "P2 google_secret_manager_secret.x: a secret container not known when planned";
 /** The instance's fields the owner's answers to PT-10 Q3 write (PT-10a6, ADR-0216 Decision 4), in the list's order. */
@@ -137,8 +144,8 @@ function instance(plan: Plan, part: "configuration" | "plan"): Record<string, un
 }
 
 describe("the infrastructure policy engine", () => {
-  it("has the rules of PT-10a2 to PT-10a7 and passes the good plan", () => {
-    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P5", "P6", "P7", "P12", "P13", "P15", "P16"]);
+  it("has the rules of PT-10a2 to PT-10a8 and passes the good plan", () => {
+    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P5", "P6", "P7", "P9", "P12", "P13", "P15", "P16"]);
     expect(printed(GOOD)).toEqual([]);
   });
 
@@ -380,7 +387,8 @@ describe("P7, the owner's list", () => {
     ["P7 google_cloud_run_v2_service: listed or classified, not on resource-types.json"]],
     ["an owner's list that is no list", GOOD, { ...owner(), approved: {} },
       // Written fields are read in the configuration's order, planned ones in the plan's.
-      ["P7 approved-values.json: not a list", ...unlisted(BUCKET, BUCKET_LISTED, "written"),
+      ["P7 approved-values.json: not a list", ...CLAMAV_OWNED.map(([file, key]) =>
+        `P7 ${file}: ${key}, an owner's setting written, not listed`), ...unlisted(BUCKET, BUCKET_LISTED, "written"),
         ...unlisted(INSTANCE, SQL_LISTED, "written"), ...logs("written"), ...unlisted(BUCKET, BUCKET_LISTED, "planned"),
         ...SECRETS.map((s) => `P7 ${s}: expire_time, a time field planned, not listed`),
         ...unlisted(INSTANCE, SQL_LISTED, "planned"), ...logs("planned")]],
@@ -404,8 +412,10 @@ describe("P7, the owner's list", () => {
     ["lines without the id", { id: "V9" }, "a decision whose lines do not hold its id and value"],
     ["a kind no list has", { kind: "proposed" }, "a kind other than value, absent or fixed"],
     ["a key no kind has", { note: "x" }, "not exactly the keys of an entry of kind value"],
-    ["a clamd.conf address, read from PT-10a8", { address: "file:infra/clamav/clamd.conf" },
-      "an address other than a resource's or data source's in the root"],
+    ["another file's address", { address: "file:infra/clamav/other.conf" },
+      "an address other than a resource's or data source's in the root, or a listed file's"],
+    ["a container env address, read from PT-10a10", { address: "env:web/KEEP_ALIVE_TIMEOUT" },
+      "an address other than a resource's or data source's in the root, or a listed file's"],
     ["an empty value", { value: "" }, "a value other than a string, a number or true or false"],
     ["a path no schema field has", { path: "Deletion-Policy" }, "a path other than a schema field's"],
     ["a value only in its id", { value: 90 }, "a decision whose lines do not hold its id and value"],
@@ -489,7 +499,7 @@ describe("P5, the one private bucket", () => {
     `P6 iam.json: ${OBJECTS} ${BUCKET}, not planned`];
   const publicMember = "P6 google_storage_bucket_iam_member.x: a member not a workload account on iam.json";
 
-  it("holds the owner's answers to PT-10 Q2 to Q5(b) on the list, cited in ADR-0215 to ADR-0217", () => {
+  it("holds the owner's answers to PT-10 Q2 to Q5(b) and Q8 on the list, cited in ADR-0215 to ADR-0218", () => {
     const entries = LISTS.approved as Record<string, unknown>[];
     const listed = entries.map((e) => [e.id, e.address, "name" in e ? `${String(e.path)} ${String(e.name)}` : e.path,
       e.kind, e.value]);
@@ -506,6 +516,7 @@ describe("P5, the one private bucket", () => {
       ...FLAGS.map(([id, name, kind, value]) => [id, INSTANCE, `settings.database_flags.value ${name}`, kind, value]),
       ["V29", LOG_BUCKETS[1], "retention_days", "value", 2557], ["V30", LOG_BUCKETS[1], "locked", "value", false],
       ["V29b", LOG_BUCKETS[0], "retention_days", "value", 30], ["V30", LOG_BUCKETS[0], "locked", "value", false],
+      ...CLAMAV_OWNED.map(([file, key, id, value]) => [id, `file:${file}`, key, "value", value]),
     ]);
     expect(printed(GOOD)).toEqual([]);
   });
@@ -1267,6 +1278,88 @@ describe("P16, the logs", () => {
   });
 });
 
+/**
+ * P9's file half and P7 on our ClamAV image's two files (PT-10a8, ADR-0218 Decision 5): each case is the repository's
+ * file with one change, or the owner's list with one entry changed.
+ */
+describe("P9 and P7, our ClamAV image's files", () => {
+  const edited = (file: string, change: (text: string) => string): Lists => ({ ...LISTS,
+    read: (path) => (path === file ? change(LISTS.read(path) ?? "") : LISTS.read(path)) });
+  const conf = (from: string, to: string): Lists => edited(CONF, (text) => text.replace(from, to));
+  const env = (from: string, to: string): Lists => edited(IMAGE, (text) => text.replace(from, to));
+  const p9 = (file: string, problem: string): string => `P9 ${file}: ${problem}`;
+
+  it("holds plan section 8.2's settings and the owner's, written once each, and passes them", () => {
+    const text = LISTS.read(CONF) ?? "";
+    const keys = text.split("\n").filter((line) => /^\w/.test(line)).map((line) => line.split(" ")[0]);
+    expect(keys).toHaveLength(19);
+    expect(new Set(keys).size).toBe(19);
+    expect(text).not.toMatch(/^(?:User|LogFile)\b/m);
+    expect(printed(GOOD)).toEqual([]);
+  });
+
+  it.each<[string, Lists, string[]]>([
+    ["MaxFileSize 25M", conf("MaxFileSize 100M", "MaxFileSize 25M"), [p9(CONF, "MaxFileSize, not written as 100M")]],
+    ["AlertBrokenMedia yes", conf("AlertBrokenMedia no", "AlertBrokenMedia yes"),
+      [p9(CONF, "AlertBrokenMedia, not written as no")]],
+    ["AlertExceedsMax no", conf("AlertExceedsMax yes", "AlertExceedsMax no"),
+      [p9(CONF, "AlertExceedsMax, not written as yes")]],
+    ["TCPAddr 0.0.0.0", conf("TCPAddr 127.0.0.1", "TCPAddr 0.0.0.0"), [p9(CONF, "TCPAddr, not written as 127.0.0.1")]],
+    ["no LocalSocket", conf("LocalSocket /tmp/clamd.sock\n", ""),
+      [p9(CONF, "LocalSocket, not written as /tmp/clamd.sock")]],
+    ["a User line", conf("Foreground yes", "Foreground yes\nUser clamav"), [p9(CONF, "User, not a listed setting")]],
+    ["a LogFile line", conf("Foreground yes", "Foreground yes\nLogFile /tmp/clamd.log"),
+      [p9(CONF, "LogFile, not a listed setting")]],
+    ["a setting written twice", conf("MaxQueue 100", "MaxQueue 100\nMaxQueue 100"),
+      [p9(CONF, "MaxQueue, written more than once")]],
+    ["a line that names no setting", conf("Foreground yes", "Foreground yes\nMax-Threads 20"),
+      [p9(CONF, "a setting, not a listed setting")]],
+    ["a time value other than the owner's", conf("ReadTimeout 120", "ReadTimeout 121"),
+      [`P7 V31: ReadTimeout, not written as listed in ${CONF}`]],
+    ["a time value left to ClamAV's default", conf("SelfCheck 600\n", ""),
+      [`P7 V31: SelfCheck, not written in ${CONF}`]],
+    ["a file that cannot be read", { ...LISTS, read: (path) => (path === IMAGE ? undefined : LISTS.read(path)) },
+      [`P7 V31: CLAMD_STARTUP_TIMEOUT, not written in ${IMAGE}`,
+        `P7 V32: CLAMAV_NO_FRESHCLAMD, not written in ${IMAGE}`,
+        p9(IMAGE, "not a file of the repository"), p9(IMAGE, "CLAMAV_NO_MILTERD, not written as true"),
+        p9(IMAGE, "CLAMAV_NO_FRESHCLAMD, not true: freshclam's daemon would start")]],
+    ["freshclam's daemon on", env("CLAMAV_NO_FRESHCLAMD=true", "CLAMAV_NO_FRESHCLAMD=false"),
+      [`P7 V32: CLAMAV_NO_FRESHCLAMD, not written as listed in ${IMAGE}`,
+        p9(IMAGE, "CLAMAV_NO_FRESHCLAMD, not true: freshclam's daemon would start")]],
+    ["the entrypoint's own wait", env(" CLAMD_STARTUP_TIMEOUT=180", ""),
+      [`P7 V31: CLAMD_STARTUP_TIMEOUT, not written in ${IMAGE}`]],
+    ["another setting in the image", env("CLAMAV_NO_MILTERD=true", "CLAMAV_NO_MILTERD=true FRESHCLAM_CHECKS=24"),
+      [p9(IMAGE, "FRESHCLAM_CHECKS, not a listed setting")]],
+  ])("refuses %s", (_, lists, refusals) => {
+    expect(printed(GOOD, SCHEMA, lists)).toEqual(refusals);
+  });
+
+  const REAL = LISTS.approved as Record<string, unknown>[];
+  const first = REAL.findIndex((e) => e.address === `file:${CONF}`);
+  const changed = (change: Record<string, unknown>): Lists => ({ ...LISTS,
+    approved: REAL.map((e, i) => (i === first ? { ...e, ...change } : e)) });
+  const wait = REAL.findIndex((e) => e.address === `file:${IMAGE}` && e.path === "CLAMD_STARTUP_TIMEOUT");
+  const unlisted = (lists: Lists, index: number): Lists => ({ ...lists, approved: REAL.filter((_, i) => i !== index) });
+  it.each<[string, Lists, string[]]>([
+    ["an owner's setting with no entry", { ...LISTS, approved: REAL.filter((_, i) => i !== first) },
+      [`P7 ${CONF}: ReadTimeout, an owner's setting written, not listed`]],
+    ["an entry on a setting that is the CTO's", changed({ path: "TCPAddr" }),
+      [`P7 V31: TCPAddr, not an owner's setting of ${CONF}`, `P7 ${CONF}: ReadTimeout, an owner's setting written, ` +
+        "not listed"]],
+    ["an entry of another kind", changed({ kind: "fixed" }), ["P7 V31: a file's entry of a kind other than value",
+      `P7 ${CONF}: ReadTimeout, an owner's setting written, not listed`]],
+    ["an entry whose key is no setting's", changed({ path: "Read-Timeout" }),
+      ["P7 V31: a key other than a setting's", `P7 ${CONF}: ReadTimeout, an owner's setting written, not listed`]],
+    // Neither written nor listed, ClamAV's own default would apply unseen.
+    ["an owner's setting neither written nor listed", unlisted(conf("ReadTimeout 120\n", ""), first),
+      [`P7 ${CONF}: ReadTimeout, an owner's setting not written`]],
+    ["the entrypoint's wait neither written nor listed", unlisted(env(" CLAMD_STARTUP_TIMEOUT=180", ""), wait),
+      [`P7 ${IMAGE}: CLAMD_STARTUP_TIMEOUT, an owner's setting not written`]],
+  ])("refuses %s", (_, lists, refusals) => {
+    expect(printed(GOOD, SCHEMA, lists)).toEqual(refusals);
+  });
+});
+
 describe("the engine as CI runs it", () => {
   const run = (plan: unknown, ...args: string[]): { status: number | null; out: string } => {
     const dir = mkdtempSync(join(tmpdir(), "pt10a2-"));
@@ -1283,7 +1376,8 @@ describe("the engine as CI runs it", () => {
   };
 
   it("runs by type stripping, passing the good plan and refusing a bad one with exit 1", () => {
-    expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P2, P5, P6, P7, P12, P13, P15, P16.\n" });
+    expect(run(GOOD)).toEqual({ status: 0,
+      out: "Policies passed: P1, P2, P5, P6, P7, P9, P12, P13, P15, P16.\n" });
     const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
     expect(run(domain)).toEqual({ status: 1, out: "Refused: P12 var.domain: not the fixture's fixed fake value\n" });
   });

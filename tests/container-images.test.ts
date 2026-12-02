@@ -25,7 +25,8 @@ import secrets from "../infra/policy/secrets.json";
  * proxy, secret or setting baked in, a numeric non-root user, an ignore file
  * that keeps secrets and outputs out of the build context, and a workflow that
  * builds each image, scans it with pinned Syft and Grype, and pushes none. A
- * later image adds its Dockerfile here.
+ * later image adds its Dockerfile here. Our ClamAV image is not built on the
+ * Node.js base, so it has a guard block of its own (PT-10a8, ADR-0218).
  */
 const REPO_ROOT = join(__dirname, "..");
 const DOCKERFILES = [
@@ -34,6 +35,8 @@ const DOCKERFILES = [
   "packages/database/Dockerfile",
   "apps/ops/Dockerfile",
 ];
+/** Our ClamAV image (PT-10a8, ADR-0218 Decision 2): the official image at CI's pin, outside `DOCKERFILES` (F8). */
+const CLAMAV_DOCKERFILE = "infra/clamav/Dockerfile";
 const WORKFLOW = ".github/workflows/ci.yml";
 const DIGEST = "sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6";
 
@@ -371,6 +374,12 @@ const IMAGE_JOBS = [
     tag: "vtavision-ops:ci",
     builds: [["apps/ops/Dockerfile", ""]],
     guarded: [],
+  },
+  {
+    name: "clamav-image",
+    tag: "vtavision-clamav:ci",
+    builds: [[CLAMAV_DOCKERFILE, ""]],
+    guarded: [["Stop clamd", "always()"]],
   },
 ];
 
@@ -951,7 +960,7 @@ describe("the images together", () => {
     const ci = raw(WORKFLOW);
     const all = [...IMAGE_JOBS, ...STAND_IN_JOBS];
     const built = new Set(all.flatMap((image) => image.builds.map(([file]) => file)));
-    expect([...built].sort()).toEqual([...DOCKERFILES].sort());
+    expect([...built].sort()).toEqual([...DOCKERFILES, CLAMAV_DOCKERFILE].sort());
     const jobs = [...all, ...TOOL_JOBS].map((image) => readJob(ci, image.name));
     const outside = ci.split(/\r?\n/).filter((_, i) => jobs.every((job) => i < job.first || i >= job.last));
     expect(outside.filter((line) => /docker/i.test(line))).toEqual([]);
@@ -2165,5 +2174,153 @@ describe("the ops image", () => {
         "docker image inspect -f '{{.Size}} bytes' vtavision-ops:ci",
         "docker image inspect -f '{{json .Config.Labels}}' vtavision-ops:ci",
     ]);
+  });
+});
+
+/**
+ * Our ClamAV image (PT-10a8, ADR-0218): the pin CI's ClamAV daemon runs, our clamd.conf alone, the pinned image's
+ * clamav user by number and its unprivileged entrypoint, and nothing else; proved in the clamav-image job, the
+ * twelfth check, with no network.
+ */
+describe("the ClamAV image", () => {
+  const job = (): Job => readJob(raw(WORKFLOW), "clamav-image");
+  const step = (name: string): string[] =>
+    commands(job().steps.find((s) => s.fields.get("name") === name)?.fields.get("run") ?? "");
+  const confined = "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges";
+  const pin = (): string => readJob(raw(WORKFLOW), "production-mode").env.get("CLAMAV_IMAGE") ?? "none";
+
+  it("is the pinned image with our clamd.conf, run as its clamav user, unprivileged, and nothing else", () => {
+    expect(raw(CLAMAV_DOCKERFILE).split(/\r?\n/)[0]).toBe("# check=error=true");
+    expect(/^\s*#\s*(?:syntax|escape)\s*=/im.test(raw(CLAMAV_DOCKERFILE))).toBe(false);
+    expect(PINNED.test(pin())).toBe(true);
+    expect(raw(WORKFLOW).split(/\r?\n/).map((line) => line.trim())).toContain(`image: ${pin()}`);
+    expect(instructions(CLAMAV_DOCKERFILE)).toEqual([
+      `FROM ${pin()}`,
+      "COPY infra/clamav/clamd.conf /etc/clamav/clamd.conf",
+      "ENV CLAMAV_NO_FRESHCLAMD=true CLAMAV_NO_MILTERD=true CLAMD_STARTUP_TIMEOUT=180",
+      "USER 100:101",
+      'ENTRYPOINT ["/init-unprivileged"]',
+    ]);
+  });
+
+  it("sends our clamd.conf alone to the build", () => {
+    const ignores = raw(`${CLAMAV_DOCKERFILE}.dockerignore`)
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"));
+    expect(ignores).toEqual(["*", "!infra/clamav/clamd.conf"]);
+  });
+
+  it("is proved in the clamav-image job, every step within the owner's 30 minutes and every run offline", () => {
+    // The job limit is the owner's answer to PT-10 Q1; the step limits sit inside it (ADR-0218 Decision 6).
+    expect(job().keys.get("timeout-minutes")).toBe("30");
+    const limits = job().steps.map((s) => [s.fields.get("name") ?? s.fields.get("uses"),
+      s.fields.get("timeout-minutes")]);
+    expect(limits).toEqual([["actions/checkout@v4", "5"], ["Build the ClamAV image", "10"],
+      ["Check the image's user, entrypoint, environment and configuration", "3"],
+      ["Run clamd with no network, and scan", "8"], ["Print what the image holds", "2"],
+      ["Write the image's SBOM", "5"], ["Fetch the vulnerability database", "8"], ["Scan the SBOM", "3"],
+      ["Stop clamd", "2"]]);
+    // Every run but the scanners': the daemon detached, or the image confined with another entrypoint to look in;
+    // and every exec into the daemon as its own user, with nothing more.
+    const docker = dockerCommands(job()).filter(({ command }) => !/"\$(?:SYFT|GRYPE)_PIN"/.test(command));
+    const runs = docker.filter(({ sub }) => sub === "run")
+      .map(({ command }) => command.slice(command.indexOf("docker")));
+    expect(runs).toEqual([
+      `${confined} --entrypoint "$entry" vtavision-clamav:ci "$@"`,
+      "docker run -d --name clamd --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt " +
+        "no-new-privileges vtavision-clamav:ci",
+      `${confined} --entrypoint apk vtavision-clamav:ci --no-network --repositories-file /dev/null info -v`,
+      `${confined} --entrypoint clamd vtavision-clamav:ci --version`,
+    ]);
+    const execs = docker.filter(({ sub }) => sub === "exec").map(({ command }) => command);
+    expect(execs.filter((command) => !/\bdocker exec (?:-i )?clamd [a-z]/.test(command))).toEqual([]);
+  });
+
+  it("checks the image's user, entrypoint, environment and clamd.conf as clamd reads it, step by step", () => {
+    const inspect = (format: string): string => `docker image inspect -f '${format}' vtavision-clamav:ci`;
+    expect(step("Check the image's user, entrypoint, environment and configuration")).toEqual([
+      "look() {",
+      'entry="$1"',
+      "shift",
+      `${confined} --entrypoint "$entry" vtavision-clamav:ci "$@"`,
+      "}",
+      `test "$(${inspect("{{.Config.User}}")})" = "100:101"`,
+      'test "$(look id -u clamav):$(look id -g clamav)" = "100:101"',
+      `test "$(${inspect("{{json .Config.Entrypoint}}")})" = '["/init-unprivileged"]'`,
+      `test "$(${inspect("{{json .Config.Cmd}}")})" = "null"`,
+      `test "$(${inspect("{{json .Config.Healthcheck}}")})" = ` +
+        `'{"Test":["CMD-SHELL","clamdcheck.sh"],"StartPeriod":360000000000}'`,
+      `names="$(${inspect("{{range .Config.Env}}{{println .}}{{end}}")})"`,
+      `test "$(printf '%s\\n' "$names" | sed 's/=.*//' | LC_ALL=C sort | paste -sd ' ')" = ` +
+        '"CLAMAV_NO_FRESHCLAMD CLAMAV_NO_MILTERD CLAMD_STARTUP_TIMEOUT PATH TZ"',
+      "for set in CLAMAV_NO_FRESHCLAMD=true CLAMAV_NO_MILTERD=true CLAMD_STARTUP_TIMEOUT=180; do",
+      `printf '%s\\n' "$names" | grep -qxF "$set"`,
+      "done",
+      'look cat /init-unprivileged > "$RUNNER_TEMP/init-unprivileged"',
+      `grep -qF 'while [ ! -S "/tmp/clamd.sock" ]; do' "$RUNNER_TEMP/init-unprivileged"`,
+      `grep -qF '"\${CLAMD_STARTUP_TIMEOUT:=1800}"' "$RUNNER_TEMP/init-unprivileged"`,
+      'look cat /etc/clamav/clamd.conf > "$RUNNER_TEMP/clamd.conf"',
+      'cmp "$RUNNER_TEMP/clamd.conf" infra/clamav/clamd.conf',
+      'look clamconf > "$RUNNER_TEMP/clamconf.all"',
+      `sed -n '/^Config file: clamd.conf$/,/^$/p' "$RUNNER_TEMP/clamconf.all" > "$RUNNER_TEMP/clamconf.txt"`,
+      `grep -v '^#' infra/clamav/clamd.conf > "$RUNNER_TEMP/clamd.lines"`,
+      "while read -r key value; do",
+      'case "$value" in',
+      'no) line="$key disabled" ;;',
+      '*M) line="$key = \\"$((${value%M} * 1048576))\\"" ;;',
+      '*) line="$key = \\"$value\\"" ;;',
+      "esac",
+      'if ! grep -qxF "$line" "$RUNNER_TEMP/clamconf.txt"; then',
+      'echo "clamd does not read $key as written." >&2',
+      "exit 1",
+      "fi",
+      'done < "$RUNNER_TEMP/clamd.lines"',
+      `grep -qxF 'User disabled' "$RUNNER_TEMP/clamconf.txt"`,
+      `grep -qxF 'LogFile disabled' "$RUNNER_TEMP/clamconf.txt"`,
+    ]);
+  });
+
+  it("runs clamd unprivileged with no network, finds EICAR and passes 30 MiB, step by step", () => {
+    const status = (field: string, id: string): string =>
+      `test "$(docker exec clamd grep '^${field}:' "/proc/$pid/status" | tr -s '\\t ' ' ')" = "${field}: ${id}"`;
+    expect(step("Run clamd with no network, and scan")).toEqual([
+      "docker run -d --name clamd --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt " +
+        "no-new-privileges vtavision-clamav:ci",
+      "for try in $(seq 1 200); do",
+      `if docker logs clamd 2>&1 | tr '\\r' '\\n' | grep -qxF 'socket found, clamd started.'; then`,
+      "break",
+      "fi",
+      'if [ "$try" -eq 200 ]; then',
+      "docker logs clamd",
+      "exit 1",
+      "fi",
+      "sleep 1",
+      "done",
+      'docker logs clamd > "$RUNNER_TEMP/clamd.log" 2>&1',
+      `grep -qF '(0/180)' "$RUNNER_TEMP/clamd.log"`,
+      `if grep -qE 'Freshclamd|Updating initial database' "$RUNNER_TEMP/clamd.log"; then exit 1; fi`,
+      "if docker exec clamd pidof freshclam; then exit 1; fi",
+      'pid="$(docker exec clamd pidof clamd)"',
+      status("Uid", "100 100 100 100"),
+      status("Gid", "101 101 101 101"),
+      `test -z "$(docker exec clamd ps -o user,group | sed 1d | grep -vx 'clamav *clamav')"`,
+      'test "$(docker exec clamd ls /sys/class/net)" = "lo"',
+      `docker exec clamd sh -c 'printf "TCPSocket 3310\\nTCPAddr 127.0.0.1\\n" > /tmp/tcp.conf'`,
+      `test "$(docker exec clamd sh -c 'echo PING | nc 127.0.0.1 3310')" = "PONG"`,
+      "scan() {",
+      'docker exec -i clamd clamdscan --config-file=/tmp/tcp.conf --no-summary - > "$RUNNER_TEMP/scan.txt"',
+      "}",
+      "set +e",
+      `printf '%s%s' 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR' '-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' | scan`,
+      "code=$?",
+      "set -e",
+      'test "$code" -eq 1',
+      `grep -qx 'stream: .* FOUND' "$RUNNER_TEMP/scan.txt"`,
+      "head -c 31457280 /dev/urandom | scan",
+      'test "$(cat "$RUNNER_TEMP/scan.txt")" = "stream: OK"',
+      'test "$(docker exec clamd pidof clamd)" = "$pid"',
+    ]);
+    expect(step("Stop clamd")).toEqual(["docker logs clamd || true", "docker rm -f clamd || true"]);
   });
 });
