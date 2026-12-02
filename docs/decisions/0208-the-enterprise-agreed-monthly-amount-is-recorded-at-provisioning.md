@@ -49,7 +49,8 @@ monthly amount in whole yen, tax-exclusive:
   plans refuse.
 - **Digits only**, once spaces at either end are trimmed, from 1 to
   2,147,483,647. A sign, a decimal point, an exponent, a thousands
-  separator or a currency sign is refused.
+  separator or a currency sign is refused. Only spaces are trimmed: a
+  tab, a line break or any other character at either end is refused.
 - **Each refusal exits 2 with a fixed line and the usage, and never
   shows the value** (ADR-0205 Decision 1's rule):
   - `--monthly-amount-yen is required for --plan enterprise`
@@ -111,8 +112,9 @@ the self-service channel stays `CHANNEL_NOT_OFFERED`.
   tax-exclusive, from …, contract ….` The replay's receipt says the
   same facts.
 - A conflict's receipt shows what the organization already has
-  (ADR-0066 Decision 1), so for an Enterprise plan its stored amount,
-  or `no agreed monthly amount`.
+  (ADR-0066 Decision 1), but for an Enterprise plan only whether an
+  amount is recorded, `an agreed monthly amount` or `no agreed monthly
+  amount`, never the figure (see "Accepted cost").
 - Standard and Premium receipts are unchanged.
 
 ## What is unchanged
@@ -129,11 +131,14 @@ the self-service channel stays `CHANNEL_NOT_OFFERED`.
 
 ## Accepted cost
 
-A mistyped organization id that names an existing Enterprise
-organization is refused with that organization's agreed monthly
-amount too, beside the plan, start and contract reference ADR-0205's
-accepted cost already names. In the job's log, it is read only by the
-people of ADR-0207's Q1.
+ADR-0205's accepted cost (the CTO's C-11) stands as it is: a mistyped
+organization id prints another organization's plan, start and
+contract reference into the job's log. It is not widened to a price.
+A conflict says only whether an Enterprise amount is recorded, so a
+different-amount conflict reads like any other conflict on the same
+plan, start and reference; the operator's own run names the amount
+they gave. Showing the stored figure would widen that accepted cost,
+which is the CTO's call, not this ADR's.
 
 ## Built in PT-9d2
 

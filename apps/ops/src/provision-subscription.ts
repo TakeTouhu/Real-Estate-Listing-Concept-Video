@@ -128,7 +128,8 @@ function monthlyAmount(values: Record<string, unknown>, planKey: CustomerPlanKey
   if (planKey !== undefined && planKey !== "enterprise") {
     return "--monthly-amount-yen is accepted only with --plan enterprise";
   }
-  const digits = typeof raw === "string" ? raw.trim() : "";
+  // Only spaces are trimmed: a line break, a tab or any other character leaves it not digits, so refused.
+  const digits = typeof raw === "string" ? raw.replace(/^ +| +$/g, "") : "";
   const amount = /^[0-9]{1,10}$/.test(digits) ? Number(digits) : Number.NaN;
   return amount >= AGREED_MONTHLY_AMOUNT_YEN.min && amount <= AGREED_MONTHLY_AMOUNT_YEN.max
     ? amount
@@ -301,6 +302,15 @@ function agreedAmount(planKey: CustomerPlanKey, amount: number | null | undefine
   return amount == null ? ", no agreed monthly amount" : `, ${yen(amount)} a month tax-exclusive`;
 }
 
+/**
+ * What a conflict says of the stored amount: only whether one is recorded, never its figure, so a mistyped
+ * organization id prints no other organization's price (ADR-0208 "Accepted cost").
+ */
+function heldAmount(planKey: CustomerPlanKey, amount: number | null | undefined): string {
+  if (planKey !== "enterprise") return "";
+  return amount == null ? ", no agreed monthly amount" : ", an agreed monthly amount";
+}
+
 /** Provision, and say plainly what happened. */
 export async function runProvisionSubscription(
   subscriptions: Pick<SubscriptionRepository, "provision" | "findByOrganization">,
@@ -328,7 +338,7 @@ export async function runProvisionSubscription(
         existing === null
           ? "a different subscription"
           : `${PLAN_NAMES[existing.planKey]}, ${existing.channel === "SALES_ASSISTED" ? "invoice-paid" : "card-paid"}` +
-            `${agreedAmount(existing.planKey, existing.agreedMonthlyAmountYenExTax)}, ` +
+            `${heldAmount(existing.planKey, existing.agreedMonthlyAmountYenExTax)}, ` +
             `from ${existing.anchorAt.toISOString()}, reference ${existing.commercialReference}`;
       return {
         exitCode: 1,

@@ -30,8 +30,8 @@ database.
 | --- | --- |
 | `--plan enterprise` with no `--monthly-amount-yen` | `--monthly-amount-yen is required for --plan enterprise` |
 | `--monthly-amount-yen` with `--plan standard` or `premium` | `--monthly-amount-yen is accepted only with --plan enterprise` |
-| A value that is not digits once trimmed (a sign, `.`, `e`, `,`, `¥`), is 0, or is over 2147483647 | `--monthly-amount-yen must be whole yen in digits, from 1 to 2147483647` |
-| `--monthly-amount-yen` with no value | `--monthly-amount-yen needs a value.` |
+| A value that is not digits once spaces at either end are trimmed (a sign given inline, `.`, `e`, `,`, `¥`, a tab or line break), is 0, or is over 2147483647 | `--monthly-amount-yen must be whole yen in digits, from 1 to 2147483647` |
+| `--monthly-amount-yen` with no value, or followed by a separate argument starting with `-` (such as `-1`) | `--monthly-amount-yen needs a value.` |
 
 ## What an operator reads
 
@@ -39,7 +39,7 @@ database.
 | --- | --- | --- |
 | Written | 0 | `Provisioned organization <id>: Enterprise, invoice-paid, ¥298,000 a month tax-exclusive, from <start>, contract <number>. Audited with operator <name>.` |
 | Same facts and amount again | 0 | `Organization <id> already has exactly this plan (Enterprise, invoice-paid, ¥298,000 a month tax-exclusive, from …, contract …). Nothing was written.` |
-| Another amount, or any other fact | 1 | `Refused: organization <id> already has Enterprise, invoice-paid, ¥298,000 a month tax-exclusive, from …, reference …. This command does not change a plan. Nothing was written.` |
+| Another amount, or any other fact | 1 | `Refused: organization <id> already has Enterprise, invoice-paid, an agreed monthly amount, from …, reference …. This command does not change a plan. Nothing was written.` (the stored figure is never shown) |
 | A row written before PT-9d1 | 1 | `Refused: … already has Enterprise, invoice-paid, no agreed monthly amount, from …` |
 
 Standard and Premium receipts are unchanged.
@@ -78,8 +78,10 @@ Standard and Premium receipts are unchanged.
   channel, bounded at 1 and 2,147,483,647, whole yen only; Enterprise
   self-service still `CHANNEL_NOT_OFFERED`.
 - `apps/ops/src/provision-subscription.test.ts`: the option read
-  trimmed, inline and at both bounds; each refusal a fixed line; the
-  Enterprise receipt and a conflict's stored amount, or none.
+  with spaces trimmed, inline and at both bounds; other whitespace at
+  either end refused; each refusal a fixed line; the Enterprise
+  receipt; a conflict saying whether an amount is stored, never its
+  figure.
 - `tests/integration/units-provisioning.db.test.ts`: on PostgreSQL,
   stored, audited and stated; the same amount replayed writing
   nothing; another amount refused; required for Enterprise and refused

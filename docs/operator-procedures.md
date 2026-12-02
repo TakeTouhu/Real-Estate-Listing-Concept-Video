@@ -173,9 +173,9 @@ development-only (ADR-0207, Q7).
 
 *Added in PT-9d1 (ADR-0208).* Enterprise is provisionable in
 production once PT-9d1 **and** PT-9d2 have merged (ADR-0207, Q2(a)),
-and the preconditions above hold. Until both merge, the step 4 note
-on Enterprise above stands, and only Standard and Premium are
-provisioned.
+and the preconditions above hold. Until both merge, the
+Preconditions note on Enterprise above stands, and only Standard and
+Premium are provisioned.
 
 For an Enterprise contract, step 4 runs with these options, every one
 required:
@@ -199,6 +199,7 @@ required:
   invoice-paid, ¥298,000 a month tax-exclusive, from …`. Check it
   against the contract. A replay with the same amount writes nothing;
   a different amount is refused (exit 1), and a mistaken amount is a
-  mistaken provision (Q6, above).
+  mistaken provision (Q6, above). A refusal says only that an amount
+  is recorded, never the figure.
 - First Enterprise contracts stay at the catalog's 30 users and 500 GB
   (ADR-0194, Q15).

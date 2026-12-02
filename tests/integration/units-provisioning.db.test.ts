@@ -224,8 +224,9 @@ describe("the Enterprise agreed monthly amount (ADR-0208)", () => {
     const result = await command({ ...enterprise, "monthly-amount-yen": "300000" });
     expect(result.exitCode).toBe(1);
     expect(result.message).toContain(
-      "already has Enterprise, invoice-paid, ¥298,000 a month tax-exclusive, from 2026-03-15T00:00:00.000Z",
+      "already has Enterprise, invoice-paid, an agreed monthly amount, from 2026-03-15T00:00:00.000Z",
     );
+    expect(result.message).not.toMatch(/298|¥/);
     expect(await prisma.organizationSubscription.findUnique({ where: { organizationId: ORG } })).toMatchObject({
       agreedMonthlyAmountYenExTax: 298_000,
     });

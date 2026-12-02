@@ -291,11 +291,19 @@ describe("the agreed monthly amount (ADR-0208)", () => {
     },
   );
 
-  it("refuses a value holding a line break or a secret, never showing it", () => {
+  it("refuses a value with anything but digits, never showing it", () => {
     expect(refusalWithout(enterprise("1\ns3cr3t"), "s3cr3t")).toBe(MONTHLY_AMOUNT_REFUSAL);
     expect(refusalWithout(enterprise("s3cr3t"), "s3cr3t")).toBe(MONTHLY_AMOUNT_REFUSAL);
     expect(MONTHLY_AMOUNT_REFUSAL).toBe("--monthly-amount-yen must be whole yen in digits, from 1 to 2147483647");
   });
+
+  // Only spaces are trimmed (ADR-0208 Decision 1), so other whitespace at either end is refused.
+  it.each(["1\n", "298000\r\n", "\t298000", "\u3000298000", "\uFEFF1", "1\u2028", "\u00A01"])(
+    "refuses %j, whose ends are not spaces",
+    (amount) => {
+      expect(errorOf(enterprise(amount))).toBe(MONTHLY_AMOUNT_REFUSAL);
+    },
+  );
 
   it.each(["standard", "premium"])("is refused for the %s plan, whatever its value", (plan) => {
     for (const amount of ["298000", "s3cr3t"]) {
@@ -387,15 +395,17 @@ describe("running it", () => {
     expect(provisioned[0]).toMatchObject({ planKey: "enterprise", agreedMonthlyAmountYenExTax: 1_298_000 });
   });
 
-  it("shows an Enterprise plan's stored amount, or that none was recorded, when refusing", async () => {
+  it("says whether an Enterprise plan has an amount when refusing, never the stored figure", async () => {
     const enterprise = { ...INPUT, planKey: "enterprise", agreedMonthlyAmountYenExTax: 1 } as const;
     for (const [stored, said] of [
-      [298_000, "Enterprise, invoice-paid, ¥298,000 a month tax-exclusive, from"],
+      [298_000, "Enterprise, invoice-paid, an agreed monthly amount, from"],
       [null, "Enterprise, invoice-paid, no agreed monthly amount, from"],
     ] as const) {
       const existing = { ...SUBSCRIPTION, planKey: "enterprise", agreedMonthlyAmountYenExTax: stored } as const;
       const { subscriptions } = repository({ kind: "CONFLICT" }, existing);
-      expect((await runProvisionSubscription(subscriptions, enterprise)).message).toContain(`already has ${said}`);
+      const { message } = await runProvisionSubscription(subscriptions, enterprise);
+      expect(message).toContain(`already has ${said}`);
+      expect(message).not.toMatch(/298|¥/);
     }
   });
 
