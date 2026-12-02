@@ -1975,6 +1975,10 @@ into on 2026-11-17.
       rejection, not only after a lost race. PT-10's least-privilege
       accounts must grant it; without it each such original stays,
       logged as `ORIGINAL_NOT_DELETED`.*
+      *Amended in PT-10a4 (ADR-0215 Decision 5): the owner decided soft
+      delete 7 days (V23) and versioning off (V24); a deleted object
+      stays restorable, and billed, for 7 days. The least-privilege
+      check stays open.*
 - [ ] **Decide how long a put, a delete and a whole object's read may
       take.** The adapter gives them no limit (ADR-0156 Decision 3): a put
       or a delete given up leaves its caller not knowing whether it
@@ -3381,6 +3385,13 @@ into on 2026-11-17.
       `allAuthenticatedUsers` in any written or planned string fails;
       a member known only after apply is not seen. The bindings come
       with the accounts (PT-10a5).
+- [ ] **Nothing waits for its API on the first apply.** No resource
+      references `google_project_service.this`, so on a new project
+      G1's first apply could create the network, the bucket or the
+      registry before compute, service networking, storage or the
+      registry API is enabled. G1 orders them after the APIs, by
+      PT-10a13's bootstrap order (F13) or a `depends_on`; nothing is
+      applied before G1 (ADR-0215, "Not decided here").
 
 ## Open in RD-8 — what the work limits leave open
 

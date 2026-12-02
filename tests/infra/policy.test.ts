@@ -474,6 +474,26 @@ describe("P5, the one private bucket", () => {
       { policy_data: '{"bindings":[{"members":["allAuthenticatedUsers"],"role":"roles/storage.objectViewer"}]}' }),
     [notListed("google_storage_bucket_iam_policy"),
       "P5 google_storage_bucket_iam_policy.x: allAuthenticatedUsers, a public member"]],
+    ["a public member written, its planned value not known", (p) => {
+      add(p, "google_storage_bucket_iam_member", { member: { constant_value: "allUsers" } },
+        { role: "roles/storage.objectViewer" });
+      Object.assign(p.resource_changes.at(-1)?.change ?? {}, { after_unknown: { member: true } });
+    }, [notListed("google_storage_bucket_iam_member"),
+      "P5 google_storage_bucket_iam_member.x: allUsers, a public member"]],
+    ["an empty region and an empty location", (p) => {
+      p.variables.region = { value: "" };
+      set("location", "")(p);
+    }, [refused("location, not planned as the region"), "P12 var.region: not the fixture's fixed fake value",
+      "P13 var.region: no planned region",
+      "P13 google_artifact_registry_repository.images: location, planned outside the region",
+      "P13 google_compute_subnetwork.run: region, planned outside the region"]],
+    ["a bucket read as data, beside the one bucket, as P1's alone", (p) => {
+      const address = "data.google_storage_bucket.x";
+      p.configuration.root_module.resources.push({ address, mode: "data", type: "google_storage_bucket",
+        provider_config_key: "google", expressions: { name: { constant_value: "x" } } });
+      p.resource_changes.push({ address, mode: "data", type: "google_storage_bucket", provider_name: PROVIDER,
+        change: { actions: ["read"], after: { name: "x" } } });
+    }, [`P1 data.google_storage_bucket.x: data.google_storage_bucket, not on resource-types.json`]],
   ])("refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
   });

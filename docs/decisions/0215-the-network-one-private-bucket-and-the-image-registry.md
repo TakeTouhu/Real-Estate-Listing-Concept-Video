@@ -28,9 +28,10 @@ Google recommends over a connector; and a reserved internal range,
 `servicenetworking.googleapis.com` for Cloud SQL's private IP
 (PT-10a6). No firewall rule, router or NAT: the web service is to
 send only private ranges into the VPC (PT-10a10), so mail leaves by
-Cloud Run's own path. Names and both sizes are the CTO's constants,
-inferred to be enough; G1 checks the ranges are free and large
-enough. The reserved range is global and stores nothing, so it has no
+Cloud Run's own path. Names, regional routing and both sizes are the
+CTO's constants, inferred to be enough and chosen in this PR (the plan
+names only the subnet's `/24`); G1 checks the ranges are free and
+large enough. The reserved range is global and stores nothing, so it has no
 location for P13 to read.
 
 ## Decision 2 — The one private bucket
@@ -70,6 +71,10 @@ and `allUsers` or `allAuthenticatedUsers` in any written or planned
 string of any resource, so a public member in a later binding or
 policy document fails too. Planned values are read, so a setting
 left to Google's default is refused as well as one written wrong.
+The refusals of custom placement, of a destroy or replacement and of a
+deletion policy other than `PREVENT` are the CTO's reading of the
+milestone's line "in the region, not destroyable by apply"; the PT-10
+plan's P5 does not name them.
 
 ## Decision 5 — The owner's answers to PT-10 Q2
 
@@ -90,7 +95,9 @@ seconds), within both the provider's and Google's ranges. V25 to V27
 are each listed on a field every such rule or policy must hold:
 `lifecycle_rule.action.type`, `retention_policy.retention_period` and
 `cleanup_policies.id`; object retention is `enable_object_retention`,
-also V26. Writing any of them fails as "written, but listed absent".
+also V26, the CTO's reading of "no retention lock" as covering object
+retention too. Writing any of them fails as "written, but listed
+absent".
 Secrets' expiry and delayed destroy, the rest of Q2, are PT-10a5's.
 
 ## Decision 6 — The new types' fields
@@ -103,6 +110,7 @@ fields, in `time-fields.json`: every leaf of the bucket's
 `default_event_based_hold` and `cors.max_age_seconds`; every leaf of
 the registry's `cleanup_policies` and its `cleanup_policy_dry_run`;
 and the subnet's flow-log `log_config.aggregation_interval`. Three
+leaves, the two `autoclass` leaves and `default_event_based_hold`,
 are not flagged by the name lint and were read as such: `autoclass`
 moves files between classes by access, and a default event-based hold
 keeps each new file from deletion until released, so both are
@@ -119,7 +127,8 @@ configuration, which leaves a `dynamic` block out. Measured: a
 `dynamic "lifecycle_rule"` writing an age-30 delete rule plans that
 rule with no trace in the configuration, so an `absent` entry for it
 would not fail; a `dynamic "soft_delete_policy"` with no item plans
-the field null. **The preflight refuses a `dynamic` block in any root
+the block unknown, known only after apply, and P7 then refuses V23 as
+left to Google's default. **The preflight refuses a `dynamic` block in any root
 file**, whatever its type ("a dynamic block"): no root file uses one,
 and a refusal is simpler than reading the block's expansion. The
 negative fragments are not preflighted (ADR-0214, Risks) and are
@@ -138,7 +147,10 @@ does not require an optional location to be written (TODO).
 schema the engine cannot read as JSON is refused with `Refused: not a
 provider schema's JSON`. That holds only when the plan reads: the
 plan is read first, so with both unreadable the line is `Refused: not
-a plan's JSON`. A test now holds both cases.
+a plan's JSON`. A test now holds both cases. Its "a file that is no
+plan is still refused by P1, P12 and P13" now reads P1, P5, P7, P12
+and P13: such a file plans no bucket, and the owner's listed entries
+are not in it.
 
 ## Measured
 
@@ -163,6 +175,9 @@ fragments are still refused by their rule alone.
 - The ranges' sizes, proved at G1.
 - Who may read or write the bucket and the registry: PT-10a5.
 - Cloud Run's egress setting: PT-10a10.
+- The first apply's order: nothing here waits for its API to be
+  enabled, so on a new project G1 orders the resources after the APIs,
+  by PT-10a13's bootstrap order (F13) or a `depends_on` (TODO).
 
 ## Consequences
 
