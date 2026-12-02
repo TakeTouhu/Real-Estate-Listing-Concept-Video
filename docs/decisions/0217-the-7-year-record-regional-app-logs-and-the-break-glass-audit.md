@@ -117,9 +117,11 @@ service revision or job is routed by
 `var.region`, 30 days (V29b), unlocked (V30); and
 `google_logging_project_exclusion.app_logs` drops the same entries,
 by the same filter, from `_Default`, the bucket in Google's global
-store, which a project cannot move. So no Cloud Run log is kept
-outside the region. The jobs' entries are in both regional buckets:
-the record keeps them 7 years. Cloud SQL's own database logs
+store, which a project cannot move. So no Cloud Run entry is kept
+in `_Default`; Cloud Run's Admin Activity audit entries stay in
+`_Required`, outside the region (inferred; Not decided here). The
+jobs' entries are in both regional buckets: the record keeps them 7
+years. Cloud SQL's own database logs
 (`cloudsql_database`) are not routed. PostgreSQL's `DETAIL` lines can
 hold a key's value, such as an email address on a unique-key
 conflict, so those logs can hold customer email addresses, and they

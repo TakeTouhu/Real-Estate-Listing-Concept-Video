@@ -1224,6 +1224,9 @@ describe("P16, the logs", () => {
     ["the record's destination written as the right text, ordered after no bucket", (p) => Object.assign(written(p,
       SINK), { destination: { constant_value: planned(p, SINK).destination } }),
     [refused(SINK, `destination, not ${RECORDS}`)]],
+    ["the record's destination also referencing another resource", (p) => Object.assign(written(p, SINK), {
+      destination: { references: ["var.project_id", "var.region", `${RECORDS}.bucket_id`, RECORDS,
+        "google_logging_project_bucket_config.app_logs"] } }), [refused(SINK, `destination, not ${RECORDS}`)]],
     ["the record's destination unknown, as a function of the bucket's id", (p) => {
       Object.assign(written(p, SINK), { destination: { references: [`${RECORDS}.id`, RECORDS] } });
       delete planned(p, SINK).destination;
