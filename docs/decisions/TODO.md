@@ -4827,9 +4827,9 @@ them is **built**. Each item below records the settled decision and what remains
       cycle stays unknown and the guard keeps pausing. The guard stays
       dormant (ADR-0054 Decision 7). The Units page is PT-9d3's.*
       *Amended in PT-9d3 (ADR-0209; no migration): the Units page shows
-      an Enterprise organization's holders of `billing.view` its
-      recorded amount in place of the ¥298,000 list price (ADR-0207,
-      Q2(c)).*
+      an Enterprise organization's holders of `unit.view` and
+      `billing.view` its recorded amount in place of the ¥298,000 list
+      price (ADR-0207, Q2(c)).*
 
 ### Decision gates — OPEN
 

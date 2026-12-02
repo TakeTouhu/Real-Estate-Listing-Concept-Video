@@ -33,7 +33,9 @@ price as:
 
 The wording and format are the existing line's, so an Enterprise
 organization reads `Paid by invoice · ¥250,000 excluding tax per
-month` for an amount of 250,000. The amount is read from the
+month` for an amount of 250,000. The amount is shown as stored: the
+command records at least ¥1 (ADR-0208), and the overview does not
+re-check that minimum. The amount is read from the
 organization's own subscription, in the same read as before; the page,
 its loader and the repository are unchanged.
 

@@ -213,8 +213,8 @@ Units page shows an Enterprise organization the ¥298,000 list price,
 not the agreed amount (ADR-0207, Q2(c)).*
 
 *Amended in PT-9d3: the Units page now shows an Enterprise
-organization's `OWNER`, `ADMIN` and `BILLING` members, and a member
-granted `billing.view`, the agreed amount recorded in step 4, as
-`Paid by invoice · ¥<amount> excluding tax per month`, not the list
-price (ADR-0209). A row with no amount, written before PT-9d1, still
-shows ¥298,000.*
+organization's `OWNER`, `ADMIN` and `BILLING` members, and any other
+member holding both `unit.view` and `billing.view`, the agreed amount
+recorded in step 4, as `Paid by invoice · ¥<amount> excluding tax per
+month`, not the list price (ADR-0209). A row with no amount, written
+before PT-9d1, still shows ¥298,000.*
