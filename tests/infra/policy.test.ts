@@ -29,6 +29,7 @@ interface Declared {
   provider_config_key: string;
   expressions: Expressions;
   provisioners?: { type: string }[];
+  depends_on?: string[];
 }
 interface Change {
   address: string;
@@ -79,12 +80,48 @@ const notListed = (type: string): string => `P1 ${type}.x: ${type}, not on resou
 const SECRETS = secrets.containers.map((id) => `google_secret_manager_secret.this["${id}"]`);
 const replicasOutside = SECRETS.map((s) =>
   `P13 ${s}: replication.user_managed.replicas.location, planned outside the region`);
+/** The instance planned outside the region, refused by P13 and P15 (PT-10a6). */
+const instanceOutside = ["P13 google_sql_database_instance.main: region, planned outside the region",
+  "P13 google_sql_database_instance.main: settings.backup_configuration.location, planned outside the region",
+  "P15 google_sql_database_instance.main: region, not planned as the region",
+  "P15 google_sql_database_instance.main: backup location, not planned as the region"];
 const noAccount = (type: string): string => `P6 ${type}.x: a Cloud Run resource without service_account`;
 const unknownSecret = "P2 google_secret_manager_secret.x: a secret container not known when planned";
+/** The instance's fields the owner's answers to PT-10 Q3 write (PT-10a6, ADR-0216 Decision 4), in the list's order. */
+const SQL_LISTED = ["backup_configuration.backup_retention_settings.retained_backups",
+  "backup_configuration.backup_retention_settings.retention_unit", "backup_configuration.enabled",
+  "backup_configuration.point_in_time_recovery_enabled", "backup_configuration.start_time",
+  "backup_configuration.transaction_log_retention_days", "final_backup_config.enabled",
+  "final_backup_config.retention_days", "maintenance_window.day", "maintenance_window.hour",
+  "maintenance_window.update_track", "retain_backups_on_delete"].map((path) => `settings.${path}`);
+/** The owner's answers to PT-10 Q3 on the list (PT-10a6, ADR-0216 Decision 4): id, field, kind and value. */
+const BACKUP = "settings.backup_configuration";
+const Q3: [string, string, string, unknown][] = [
+  ["V16", `${BACKUP}.enabled`, "value", true],
+  ["V17", `${BACKUP}.start_time`, "value", "18:00"],
+  ["V18", `${BACKUP}.backup_retention_settings.retained_backups`, "value", 7],
+  ["V18", `${BACKUP}.backup_retention_settings.retention_unit`, "value", "COUNT"],
+  ["V19", `${BACKUP}.point_in_time_recovery_enabled`, "value", true],
+  ["V19", `${BACKUP}.transaction_log_retention_days`, "value", 7],
+  ["V20", "settings.final_backup_config.enabled", "value", true],
+  ["V20", "settings.final_backup_config.retention_days", "value", 30],
+  ["V20b", "settings.retain_backups_on_delete", "value", true],
+  ["V21", "settings.maintenance_window.day", "value", 7],
+  ["V21", "settings.maintenance_window.hour", "value", 18],
+  ["V21", "settings.maintenance_window.update_track", "value", "stable"],
+  ["V21b", "settings.deny_maintenance_period.start_date", "absent", undefined],
+  ["V22", "settings.database_flags.value", "absent", undefined],
+];
+/** The one Cloud SQL instance (PT-10a6): its written expressions, or its planned values. */
+const INSTANCE = "google_sql_database_instance.main";
+function instance(plan: Plan, part: "configuration" | "plan"): Record<string, unknown> {
+  if (part === "plan") return plan.resource_changes.find((c) => c.address === INSTANCE)?.change.after ?? {};
+  return plan.configuration.root_module.resources.find((r) => r.address === INSTANCE)?.expressions ?? {};
+}
 
 describe("the infrastructure policy engine", () => {
-  it("has the rules of PT-10a2 to PT-10a5 and passes the good plan", () => {
-    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P5", "P6", "P7", "P12", "P13"]);
+  it("has the rules of PT-10a2 to PT-10a6 and passes the good plan", () => {
+    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P5", "P6", "P7", "P12", "P13", "P15"]);
     expect(printed(GOOD)).toEqual([]);
   });
 
@@ -201,7 +238,7 @@ describe("the infrastructure policy engine", () => {
         "P13 var.region: no planned region",
         "P13 google_artifact_registry_repository.images: location, planned outside the region",
         "P13 google_compute_subnetwork.run: region, planned outside the region",
-        `P13 ${BUCKET}: location, planned outside the region`, ...replicasOutside]],
+        `P13 ${BUCKET}: location, planned outside the region`, ...replicasOutside, ...instanceOutside]],
     ["the bucket in US", (p) => {
       const declared = p.configuration.root_module.resources.find((r) => r.address === BUCKET);
       if (declared !== undefined) declared.expressions.location = { constant_value: "US" };
@@ -224,12 +261,14 @@ describe("the infrastructure policy engine", () => {
   });
 
   it("P13 leaves a null planned location, one left to Google's default, to the milestone writing it", () => {
-    const plan = bad((p) => add(p, "google_sql_database_instance", {}, { region: null }));
-    expect(printed(plan)).toEqual([notListed("google_sql_database_instance")]);
+    // A type not listed, since Cloud SQL's instance is listed and checked by P15 since PT-10a6.
+    const plan = bad((p) => add(p, "google_logging_project_bucket_config", {}, { location: null }));
+    expect(printed(plan)).toEqual([notListed("google_logging_project_bucket_config")]);
   });
 
   it("fails closed on a file that is no plan", () => {
-    expect(checkPlan({}, {}).map((r) => r.rule)).toEqual(expect.arrayContaining(["P1", "P5", "P7", "P12", "P13"]));
+    expect(checkPlan({}, {}).map((r) => r.rule)).toEqual(expect.arrayContaining(["P1", "P5", "P7", "P12", "P13",
+      "P15"]));
   });
 });
 
@@ -265,6 +304,9 @@ describe("P7, the owner's list", () => {
     return copy;
   };
   const UNPLANNED = "deletion_policy, not planned as listed";
+  const BUCKET_LISTED = ["soft_delete_policy.retention_duration_seconds", "versioning.enabled"];
+  const unlisted = (address: string, paths: string[], how: string): string[] =>
+    paths.map((path) => `P7 ${address}: ${path}, a time field ${how}, not listed`);
   const { value: _, ...ABSENT } = ENTRY;
 
   it("passes a time field written and planned as its entry, cited in the owner's answer", () => {
@@ -314,13 +356,14 @@ describe("P7, the owner's list", () => {
       { disable_on_destroy: "" } } },
     ["P7 google_project_service: disable_on_destroy, in not-time.json with no reason"]],
     ["a type classified, not on resource-types.json", GOOD, { ...owner([]), time: { ...timeFields,
-      google_project_service: ["deletion_policy"], google_sql_database_instance: [] } },
-    ["P7 google_sql_database_instance: listed or classified, not on resource-types.json"]],
+      google_project_service: ["deletion_policy"], google_cloud_run_v2_service: [] } },
+    ["P7 google_cloud_run_v2_service: listed or classified, not on resource-types.json"]],
     ["an owner's list that is no list", GOOD, { ...owner(), approved: {} },
-      ["P7 approved-values.json: not a list", ...["written", "written", "planned", "planned"].map((how, i) =>
-        `P7 ${BUCKET}: ${i % 2 === 0 ? "soft_delete_policy.retention_duration_seconds" : "versioning.enabled"}, ` +
-        `a time field ${how}, not listed`),
-      ...SECRETS.map((s) => `P7 ${s}: expire_time, a time field planned, not listed`)]],
+      // Written fields are read in the configuration's order, planned ones in the plan's.
+      ["P7 approved-values.json: not a list", ...unlisted(BUCKET, BUCKET_LISTED, "written"),
+        ...unlisted(INSTANCE, SQL_LISTED, "written"), ...unlisted(BUCKET, BUCKET_LISTED, "planned"),
+        ...SECRETS.map((s) => `P7 ${s}: expire_time, a time field planned, not listed`),
+        ...unlisted(INSTANCE, SQL_LISTED, "planned")]],
     ["OpenTofu's wait classified", GOOD, { ...owner([]), time: { ...timeFields, google_project_service:
       ["deletion_policy", "timeouts.create"] } },
     ["P7 google_project_service: timeouts.create, OpenTofu's own wait, classified"]],
@@ -426,7 +469,7 @@ describe("P5, the one private bucket", () => {
     `P6 iam.json: ${OBJECTS} ${BUCKET}, not planned`];
   const publicMember = "P6 google_storage_bucket_iam_member.x: a member not a workload account on iam.json";
 
-  it("holds the owner's answers to PT-10 Q2 on the list, each cited in ADR-0215 (V28 since PT-10a5)", () => {
+  it("holds the owner's answers to PT-10 Q2 and Q3 on the list, cited in ADR-0215 and ADR-0216", () => {
     const entries = LISTS.approved as Record<string, unknown>[];
     const listed = entries.map((e) => [e.id, e.address, e.path, e.kind, e.value]);
     expect(listed).toEqual([
@@ -438,6 +481,7 @@ describe("P5, the one private bucket", () => {
       ["V27", "google_artifact_registry_repository.images", "cleanup_policies.id", "absent", undefined],
       ...["ttl", "expire_time", "version_destroy_ttl"].map((path) =>
         ["V28", "google_secret_manager_secret.this", path, "absent", undefined]),
+      ...Q3.map(([id, path, kind, value]) => [id, INSTANCE, path, kind, value]),
     ]);
     expect(printed(GOOD)).toEqual([]);
   });
@@ -504,7 +548,8 @@ describe("P5, the one private bucket", () => {
     }, [refused("location, not planned as the region"), "P12 var.region: not the fixture's fixed fake value",
       "P13 var.region: no planned region",
       "P13 google_artifact_registry_repository.images: location, planned outside the region",
-      "P13 google_compute_subnetwork.run: region, planned outside the region", ...replicasOutside]],
+      "P13 google_compute_subnetwork.run: region, planned outside the region", ...replicasOutside,
+      ...instanceOutside]],
     ["a bucket read as data, beside the one bucket, as P1's alone", (p) => {
       const address = "data.google_storage_bucket.x";
       p.configuration.root_module.resources.push({ address, mode: "data", type: "google_storage_bucket",
@@ -559,13 +604,15 @@ describe("P2, no secret value", () => {
       { secret_data: { references: ["var.domain"] } }, {}), [notListed("google_secret_manager_secret_version"),
       "P2 google_secret_manager_secret_version.x: google_secret_manager_secret_version, which holds a value or a key",
       "P2 google_secret_manager_secret_version.x: secret_data, a value"]],
-    ["a root password written, planned unknown", (p) => add(p, "google_sql_database_instance",
-      { root_password: { references: ["var.domain"] } }, {}),
-    [notListed("google_sql_database_instance"), "P2 google_sql_database_instance.x: root_password, a value"]],
+    ["a root password written, planned unknown", (p) => Object.assign(instance(p, "configuration"),
+      { root_password: { references: ["var.domain"] } }), [`P2 ${INSTANCE}: root_password, a value`]],
     ["a database user", (p) => add(p, "google_sql_user", {}, {}),
       [notListed("google_sql_user"), "P2 google_sql_user.x: google_sql_user, which holds a value or a key"]],
-    ["a root password planned", (p) => add(p, "google_sql_database_instance", {}, { root_password: "negative" }),
-      [notListed("google_sql_database_instance"), "P2 google_sql_database_instance.x: root_password, a value"]],
+    ["a root password planned", (p) => Object.assign(instance(p, "plan"), { root_password: "negative" }),
+      [`P2 ${INSTANCE}: root_password, a value`]],
+    ["a write-only root password written (PT-10a6)", (p) => Object.assign(instance(p, "configuration"),
+      { root_password_wo: { constant_value: "negative" }, root_password_wo_version: { constant_value: 1 } }),
+    [`P2 ${INSTANCE}: root_password_wo, a value`]],
     ["an input marked sensitive", (p) => Object.assign(p.configuration.root_module.variables.domain ?? {},
       { sensitive: true }), ["P2 var.domain: an input marked sensitive"]],
     ["a container named for a provider", tenth("wavespeed-api-key"),
@@ -676,6 +723,8 @@ describe("P6, least privilege", () => {
   const notAccount = `${X}: a member not a workload account on iam.json`;
   const notDeprived = "P6 google_project_default_service_accounts: the default accounts not deprivileged once, " +
     "restoring nothing";
+  /** A disabled or deprecated role leaves its bindings inactive (PT-10a6, ADR-0216). */
+  const stageRefused = `P6 ${ROLE}: a custom role whose stage is not GA or unset`;
 
   it.each<[string, (plan: Plan) => void, string[]]>([
     ["a fourth account", (p) => {
@@ -718,6 +767,9 @@ describe("P6, least privilege", () => {
     }, ["P6 google_service_account.again: vtv-ops-job, an account planned twice"]],
     ["a role not listed", (p) => Object.assign(values(p, ROLE), { role_id: "vtvOther" }),
       [`P6 ${ROLE}: a custom role not on iam.json`, "P6 google_project_iam_custom_role: vtvWebObjects, not planned"]],
+    ...["DISABLED", "DEPRECATED", "BETA"].map((stage): [string, (plan: Plan) => void, string[]] =>
+      [`the role at the stage ${stage} (PT-10a6)`, (p) => Object.assign(values(p, ROLE), { stage }), [stageRefused]]),
+    ["the role's stage known only after apply (PT-10a6)", (p) => void delete values(p, ROLE).stage, [stageRefused]],
     ["Editor on a secret", binding({ role: "roles/editor" }), [`${X}: roles/editor, a role no account may hold`,
       `${X}: roles/editor for vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not on iam.json`]],
     ["Viewer on a secret", binding({ role: "roles/viewer" }), [`${X}: roles/viewer, a role no account may hold`,
@@ -822,6 +874,158 @@ describe("P6, least privilege", () => {
   });
 });
 
+/**
+ * P15 (PT-10a6, ADR-0216 Decision 5): exactly one Cloud SQL instance and one database, PostgreSQL 16 Enterprise,
+ * private, encrypted, never deleted and in the region. Each case is the good plan with the instance or the database
+ * changed.
+ */
+describe("P15, one private Cloud SQL instance", () => {
+  const DATABASE = "google_sql_database.main";
+  const change = (p: Plan, address: string): Change | undefined =>
+    p.resource_changes.find((c) => c.address === address);
+  const declared = (p: Plan, address: string): Declared | undefined =>
+    p.configuration.root_module.resources.find((r) => r.address === address);
+  /** The instance's planned `settings[0]`, or the block below it named by `block`, as `tofu show -json` lists them. */
+  const settings = (p: Plan, block?: string): Record<string, unknown> => {
+    const [first] = (instance(p, "plan").settings ?? []) as Record<string, unknown>[];
+    if (block === undefined) return first ?? {};
+    return ((first?.[block] ?? []) as Record<string, unknown>[])[0] ?? {};
+  };
+  const writtenNetwork = (p: Plan): Record<string, unknown> => {
+    const [first] = (instance(p, "configuration").settings ?? []) as Record<string, unknown>[];
+    return ((first?.ip_configuration ?? []) as Record<string, unknown>[])[0] ?? {};
+  };
+  const refused = (problem: string, address = INSTANCE): string => `P15 ${address}: ${problem}`;
+  /** A second instance, the good one copied under another name, which P7 also finds unlisted. */
+  const second = (p: Plan): void => {
+    const [planned, resource] = [structuredClone(change(p, INSTANCE)), structuredClone(declared(p, INSTANCE))];
+    if (planned === undefined || resource === undefined) return;
+    p.resource_changes.push({ ...planned, address: "google_sql_database_instance.x" });
+    p.configuration.root_module.resources.push({ ...resource, address: "google_sql_database_instance.x" });
+  };
+  const flag = (name: string) => (p: Plan): void => void Object.assign(settings(p), {
+    database_flags: [{ name, value: "30000" }] });
+
+  it("holds the instance's settings in the plan, and passes the good plan", () => {
+    expect(instance(GOOD, "plan").database_version).toBe("POSTGRES_16");
+    expect([settings(GOOD).edition, settings(GOOD, "ip_configuration").ssl_mode]).toEqual(["ENTERPRISE",
+      "ENCRYPTED_ONLY"]);
+    expect(printed(GOOD)).toEqual([]);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a second instance", second, [...SQL_LISTED.map((path) => `P7 google_sql_database_instance.x: ${path}, a time ` +
+      "field written, not listed"), ...SQL_LISTED.map((path) => `P7 google_sql_database_instance.x: ${path}, a time ` +
+      "field planned, not listed"), "P15 google_sql_database_instance: 2 planned, not exactly one instance"]],
+    ["no instance", (p) => {
+      p.resource_changes = p.resource_changes.filter((c) => c.address !== INSTANCE);
+      const { root_module: root } = p.configuration;
+      root.resources = root.resources.filter((r) => r.address !== INSTANCE);
+    }, [...["V16", "V17", "V18", "V19", "V20", "V20b", "V21", "V21b", "V22"].map((id) =>
+      `P7 ${id}: ${INSTANCE}, not in the plan`), "P15 google_sql_database_instance: 0 planned, not exactly one " +
+      "instance", refused("a database on no planned instance", DATABASE)]],
+    ["a public address", (p) => Object.assign(settings(p, "ip_configuration"), { ipv4_enabled: true }),
+      [refused("settings.ip_configuration.ipv4_enabled, not false")]],
+    ["an authorized network planned", (p) => Object.assign(settings(p, "ip_configuration"),
+      { authorized_networks: [{ name: null, value: "203.0.113.0/24", expiration_time: null }] }),
+    [refused("an authorized network")]],
+    ["an authorized network written", (p) => Object.assign(writtenNetwork(p),
+      { authorized_networks: [{ value: { constant_value: "203.0.113.0/24" } }] }), [refused("an authorized network")]],
+    ["unencrypted connections allowed", (p) => Object.assign(settings(p, "ip_configuration"),
+      { ssl_mode: "ALLOW_UNENCRYPTED_AND_ENCRYPTED" }), [refused("settings.ip_configuration.ssl_mode, not " +
+      "ENCRYPTED_ONLY")]],
+    ["the encryption mode not known", (p) => void delete settings(p, "ip_configuration").ssl_mode,
+      [refused("settings.ip_configuration.ssl_mode, not ENCRYPTED_ONLY")]],
+    ["OpenTofu's deletion guard off", (p) => Object.assign(instance(p, "plan"), { deletion_protection: false }),
+      [refused("deletion_protection, not true")]],
+    ["Google's deletion guard off", (p) => Object.assign(settings(p), { deletion_protection_enabled: false }),
+      [refused("settings.deletion_protection_enabled, not true")]],
+    ["an instance an apply may delete", (p) => Object.assign(instance(p, "plan"), { deletion_policy: "DELETE" }),
+      [refused("deletion_policy, not PREVENT")]],
+    ["a database an apply may drop", (p) => Object.assign(change(p, DATABASE)?.change.after ?? {},
+      { deletion_policy: "DELETE" }), [refused("deletion_policy, not PREVENT", DATABASE)]],
+    ["a database an apply may abandon", (p) => Object.assign(change(p, DATABASE)?.change.after ?? {},
+      { deletion_policy: "ABANDON" }), [refused("deletion_policy, not PREVENT", DATABASE)]],
+    ["the edition unset, so not known", (p) => void delete settings(p).edition,
+      [refused("settings.edition, not ENTERPRISE")]],
+    ["Enterprise Plus", (p) => Object.assign(settings(p), { edition: "ENTERPRISE_PLUS" }),
+      [refused("settings.edition, not ENTERPRISE")]],
+    ["Query Insights on", (p) => Object.assign(settings(p, "insights_config"), { query_insights_enabled: true }),
+      [refused("settings.insights_config.query_insights_enabled, not false")]],
+    ["Query Insights left unwritten", (p) => Object.assign(settings(p), { insights_config: [] }),
+      [refused("settings.insights_config.query_insights_enabled, not false")]],
+    ["PostgreSQL 15", (p) => Object.assign(instance(p, "plan"), { database_version: "POSTGRES_15" }),
+      [refused("database_version, not POSTGRES_16")]],
+    ["another region", (p) => Object.assign(instance(p, "plan"), { region: "asia-northeast1" }),
+      [`P13 ${INSTANCE}: region, planned outside the region`, refused("region, not planned as the region")]],
+    ["backups kept in another region", (p) => Object.assign(settings(p, "backup_configuration"), { location: "us" }),
+      [`P13 ${INSTANCE}: settings.backup_configuration.location, planned outside the region`,
+        refused("backup location, not planned as the region")]],
+    ["backups kept where Google chooses", (p) => Object.assign(settings(p, "backup_configuration"),
+      { location: null }), [refused("backup location, not planned as the region")]],
+    ["no backup configuration planned", (p) => Object.assign(settings(p), { backup_configuration: [] }),
+      [...[2, 4, 0, 1, 3, 5].map((i) => `P7 ${INSTANCE}: ${SQL_LISTED[i] ?? ""}, not planned as listed`),
+        refused("backup location, not planned as the region")]],
+    ["an instance planned as another's replica", (p) => Object.assign(instance(p, "plan"),
+      { master_instance_name: "other" }), [refused("master_instance_name, written or planned")]],
+    ["a replica's password written", (p) => Object.assign(instance(p, "configuration"),
+      { replica_configuration: [{ password: { constant_value: "not-a-real-one" } }] }),
+    [refused("replica_configuration, written or planned")]],
+    ["a replica's retry interval planned", (p) => Object.assign(instance(p, "plan"),
+      { replica_configuration: [{ connect_retry_interval: 30 }] }),
+    [refused("replica_configuration, written or planned")]],
+    ["a replication lag limit planned", (p) => Object.assign(settings(p), { replication_lag_max_seconds: 30 }),
+      [refused("settings.replication_lag_max_seconds, written or planned")]],
+    ["a read pool's cooldown planned", (p) => Object.assign(settings(p),
+      { read_pool_auto_scale_config: [{ enabled: true, scale_in_cooldown_seconds: 600 }] }),
+    [refused("settings.read_pool_auto_scale_config, written or planned")]],
+    ["the managed connection pool planned", (p) => Object.assign(settings(p),
+      { connection_pool_config: [{ connection_pooling_enabled: true, flags: [] }] }),
+    [refused("settings.connection_pool_config, written or planned")]],
+    ["Private Service Connect written for another project", (p) => Object.assign(writtenNetwork(p),
+      { psc_config: [{ psc_enabled: { constant_value: true },
+        allowed_consumer_projects: { constant_value: ["another-project"] } }] }),
+    [refused("settings.ip_configuration.psc_config, written or planned")]],
+    ["Private Service Connect planned", (p) => Object.assign(settings(p, "ip_configuration"),
+      { psc_config: [{ psc_enabled: true, allowed_consumer_projects: [] }] }),
+    [refused("settings.ip_configuration.psc_config, written or planned")]],
+    ["Google's services' private path planned", (p) => Object.assign(settings(p, "ip_configuration"),
+      { enable_private_path_for_google_cloud_services: true }),
+    [refused("settings.ip_configuration.enable_private_path_for_google_cloud_services, written or planned")]],
+    ["a private network written as text", (p) => Object.assign(writtenNetwork(p),
+      { private_network: { constant_value: "projects/x/global/networks/other" } }),
+    [refused("private_network, not the network's")]],
+    ["a private network chosen between the network and another", (p) => Object.assign(writtenNetwork(p),
+      { private_network: { references: ["google_compute_network.this.id", "google_compute_network.this",
+        "google_compute_network.other.id", "google_compute_network.other", "var.region"] } }),
+    [refused("private_network, not the network's")]],
+    ["no wait for the peering", (p) => void delete declared(p, INSTANCE)?.depends_on,
+      [refused("not waiting for the private services peering")]],
+    ["a statement time limit planned", flag("statement_timeout"),
+      [refused("statement_timeout, a database time limit")]],
+    ["an idle transaction limit planned", flag("idle_in_transaction_session_timeout"),
+      [refused("idle_in_transaction_session_timeout, a database time limit")]],
+    ["a lock time limit written", (p) => {
+      const [first] = (instance(p, "configuration").settings ?? []) as Record<string, unknown>[];
+      Object.assign(first ?? {}, { database_flags: [{ name: { constant_value: "lock_timeout" },
+        value: { constant_value: "1000" } }] });
+    }, ["P7 V22: settings.database_flags.value, written, but listed absent",
+      refused("lock_timeout, a database time limit")]],
+    ["the instance replaced", (p) => Object.assign(change(p, INSTANCE)?.change ?? {},
+      { actions: ["delete", "create"] }), [refused("destroyed or replaced by this plan")]],
+    ["the database dropped", (p) => Object.assign(change(p, DATABASE)?.change ?? {}, { actions: ["delete"],
+      after: null }), [refused("destroyed or replaced by this plan", DATABASE)]],
+    ["a second database", (p) => {
+      const copy = structuredClone(change(p, DATABASE));
+      if (copy !== undefined) p.resource_changes.push({ ...copy, address: "google_sql_database.x" });
+    }, ["P15 google_sql_database: 2 planned, not exactly one database"]],
+    ["a database on another instance", (p) => Object.assign(change(p, DATABASE)?.change.after ?? {},
+      { instance: "other" }), [refused("a database on no planned instance", DATABASE)]],
+  ])("refuses %s", (_, mutate, refusals) => {
+    expect(printed(bad(mutate))).toEqual(refusals);
+  });
+});
+
 describe("the engine as CI runs it", () => {
   const run = (plan: unknown, ...args: string[]): { status: number | null; out: string } => {
     const dir = mkdtempSync(join(tmpdir(), "pt10a2-"));
@@ -838,7 +1042,7 @@ describe("the engine as CI runs it", () => {
   };
 
   it("runs by type stripping, passing the good plan and refusing a bad one with exit 1", () => {
-    expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P2, P5, P6, P7, P12, P13.\n" });
+    expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P2, P5, P6, P7, P12, P13, P15.\n" });
     const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
     expect(run(domain)).toEqual({ status: 1, out: "Refused: P12 var.domain: not the fixture's fixed fake value\n" });
   });
@@ -879,8 +1083,8 @@ describe("the negative fragments", () => {
   const fragments = readdirSync(folder);
 
   it("are fragments alone, each naming the one rule that must refuse it", () => {
-    expect(fragments).toEqual(expect.arrayContaining(["database-url.tf.fragment", "timeouts.tf.fragment",
-      "trigger.tf.fragment"]));
+    expect(fragments).toEqual(expect.arrayContaining(["database-url.tf.fragment", "second-database.tf.fragment",
+      "timeouts.tf.fragment", "trigger.tf.fragment"]));
     for (const name of fragments) {
       expect(name).toMatch(/^[a-z][a-z-]*\.tf\.fragment$/);
       const [first = ""] = readFileSync(join(folder, name), "utf8").split("\n");

@@ -2168,6 +2168,19 @@ deprivileged. P2 refuses a secret value, key or leak; P6 refuses any
 account, role or binding not listed. The owner's V28 is on the list:
 no expiry, no delayed destroy. Measured locally, offline. Still 11
 checks.*
+*Amended in PT-10a6 — Cloud SQL, private and undeletable, and the
+`TEMPORARY` revoke (ADR-0216; no migration, no application code;
+`docs/api-changes-pt-10a6.md`). `infra/tofu/` plans one PostgreSQL 16
+Enterprise instance with private IP only, encrypted connections only,
+both deletion guards on and no Query Insights, and its one database,
+neither deletable by an apply; tier, availability and disk size are
+inputs. P15 refuses anything else. The owner's Q3 values are on the
+list: daily backups at 18:00 UTC, 7 kept, point-in-time recovery for
+7 days, a final backup kept 30 days, backups kept on deletion,
+maintenance on Sunday at 18:00 UTC on the stable track, no deny period
+and no database time limits. `production-mode` revokes `TEMPORARY`
+from `PUBLIC` before the ops command runs. P6 refuses a custom role
+not at `GA`. Measured locally, offline. Still 11 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

@@ -122,3 +122,24 @@ banned environment names live in `policy/secrets.json` too. A root
 file calls no function that reads the operator's machine, renders a
 template or is new at each apply, such as `file()` or `timestamp()`:
 the preflight refuses it.
+
+## Cloud SQL and the `TEMPORARY` revoke (PT-10a6)
+
+*Added in PT-10a6 (ADR-0216).* `tofu/database.tf` holds the one Cloud
+SQL instance, PostgreSQL 16 on the Enterprise edition, with private
+IP only on the network's peered range, encrypted connections only, no
+Query Insights and no database flag, and its one database. Both
+deletion guards are on, and both resources have `deletion_policy =
+"PREVENT"`, so no apply deletes the instance or drops the database.
+There is no user and no password: a person makes the roles at G1.
+Tier, availability and disk size are the inputs `sql_tier`,
+`sql_availability_type` and `sql_disk_gb`. The backup and maintenance
+values are the owner's answers to PT-10 Q3, listed in
+`approved-values.json`. P15 refuses a second instance or database, a
+public address, an authorized network, another encryption mode,
+version, edition or region, Query Insights, either guard off, any
+database time-limit flag, a replica, a read pool, the connection pool
+and Private Service Connect. `database/revoke-public-temporary.sql`
+revokes `TEMPORARY` on the connected database from `PUBLIC`; CI's
+`production-mode` applies it before the ops command runs, and G1
+applies it to the production database.

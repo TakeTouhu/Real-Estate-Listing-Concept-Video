@@ -4909,3 +4909,39 @@ and `policy.test.ts`, the preflight's refused calls leave it and
 `preflight.test.ts`, and the PT-10a5 lines of ADR-0215, this file, the
 Roadmap, `infra/README.md`, `tests/README.md`, the part 2 gap
 analysis and `TODO.md` go.
+
+## PT-10a6 — Cloud SQL and the `TEMPORARY` revoke
+
+**Not applicable: no migration** (ADR-0216); no application or
+database code, setting or route changes, nothing applied, deployed or
+pushed; **still 11 checks**. No "Safe with the previous build" line is
+due, since no migration is added. `revoke-public-temporary.sql` is no
+migration: it changes a database privilege, not the schema, and is
+applied by a person at G1 and by CI's `production-mode`, never by the
+migration image.
+
+**What changes.** `infra/tofu/` plans one Cloud SQL instance and one
+database, with three new sizing inputs; P15 in the policy engine, and
+P6 refuses a custom role not at `GA`; the owner's V16 to V22 on
+`infra/approved-values.json`; `production-mode` applies the revoke
+file after the grants file; a fourth negative fragment
+(`docs/api-changes-pt-10a6.md`).
+
+**What changes at deploy.** Nothing: nothing applies the code until
+G1, under the owner's authorization A2. At G1 a person applies the
+grants and revoke files to the production database.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: `database.tf`, `revoke-public-temporary.sql`,
+`second-database.tf.fragment`, ADR-0216 and `api-changes-pt-10a6.md`
+go, the three inputs leave `variables.tf`, `ci-fixture.tfvars` and
+`inputs.json`, the two types leave `resource-types.json` and the
+fixtures and their fields leave `schema-fields.json`,
+`time-fields.json` and `not-time.json`, the V16 to V22 entries leave
+`approved-values.json`, P15 and P6's stage check leave the engine and
+`policy.test.ts`, P2's `root_password_wo` leaves both, the revoke line
+leaves `ci.yml` and `container-images.test.ts`, and the PT-10a6 lines
+of this file, the Roadmap, `infra/README.md`, `tests/README.md`, the
+part 2 gap analysis and `TODO.md` go. A database where the revoke was
+applied gets it back with `GRANT TEMPORARY ON DATABASE <name> TO
+PUBLIC`.

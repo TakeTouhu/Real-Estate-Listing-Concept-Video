@@ -1290,6 +1290,7 @@ describe("production-mode's migrations", () => {
  * file's privileges and nothing else (PT-9c1, ADR-0206 Decision 4): the grants are the CTO's table, in the one file
  * CI and PT-10 apply, with no role made and no credential in it; the role is made after the migrations, its password
  * masked and listed; and the spec runs the image by one pinned argument list from the job's own folder (call C12).
+ * Since PT-10a6 the step also revokes `TEMPORARY` from `PUBLIC` after the grants, so the ops command runs without it.
  */
 describe("production-mode's provisioning", () => {
   const job = readJob(raw(WORKFLOW), "production-mode");
@@ -1298,6 +1299,7 @@ describe("production-mode's provisioning", () => {
   const all = job.steps.flatMap((s) => commands(s.fields.get("run") ?? ""));
   const ROLE = "Make the provisioning role";
   const GRANTS = "infra/database/provision-subscription-grants.sql";
+  const REVOKE = "infra/database/revoke-public-temporary.sql";
   const HELPER = "tests/production/support/ops.ts";
   const SPEC = "tests/production/sign-up-to-storage.spec.ts";
 
@@ -1313,6 +1315,14 @@ describe("production-mode's provisioning", () => {
     ]);
     // No psql command, even in a comment, and no word that would make a role or hold its secret.
     expect(text).not.toMatch(/\\|password|secret|create\s+(?:role|user)/i);
+  });
+
+  it("revokes TEMPORARY from PUBLIC in one file that names no database, makes no role and holds no credential", () => {
+    // PT-10a6, ADR-0216 Decision 7 (call C12): G1 applies it too, and the job applies it before the ops command runs.
+    const text = raw(REVOKE);
+    const statements = text.split("\n").filter((line) => line !== "" && !line.startsWith("-- "));
+    expect(statements).toEqual(['REVOKE TEMPORARY ON DATABASE :"DBNAME" FROM PUBLIC;']);
+    expect(text).not.toMatch(/\\|password|secret|create\s+(?:role|user)|grant\s/i);
   });
 
   it("makes the role after the migrations and before the browser, its password masked, listed and in one file", () => {
@@ -1334,11 +1344,12 @@ describe("production-mode's provisioning", () => {
       'sql() { psql -X -w -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" "$@"; }',
       `printf "CREATE ROLE %s LOGIN PASSWORD '%s';\\n" "$role" "$secret" | sql -f -`,
       `sql -1 -v role="$role" -f ${GRANTS}`,
+      `sql -1 -f ${REVOKE}`,
       "the env file: true",
       'test "$(stat -c %a "$dir/ops.env")" = 600',
     ]);
-    // Nothing else in the job runs psql, names the grants file or writes the env file.
-    expect(all.filter((c) => /\bpsql\b|provision-subscription-grants|ops\.env/.test(c))).toHaveLength(4);
+    // Nothing else in the job runs psql, names the grants or revoke file or writes the env file.
+    expect(all.filter((c) => /\bpsql\b|provision-subscription-grants|revoke-public|ops\.env/.test(c))).toHaveLength(5);
   });
 
   it("runs the image from the spec by one pinned argument list, from the job's own folder, three times", () => {

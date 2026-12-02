@@ -1529,6 +1529,7 @@ jobs:
       - name: Make the provisioning role
         # A role of this run alone, holding the grants file's privileges and nothing else, as which the spec runs the
         # ops image (PT-9c1, ADR-0206 Decision 4). Its password is masked, listed and written to that env file alone.
+        # Then TEMPORARY on the database is revoked from PUBLIC, so the ops command runs without it (ADR-0216, C-18).
         timeout-minutes: 2
         run: |
           umask 077
@@ -1541,6 +1542,7 @@ jobs:
           sql() { psql -X -w -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" "$@"; }
           printf "CREATE ROLE %s LOGIN PASSWORD '%s';\n" "$role" "$secret" | sql -f -
           sql -1 -v role="$role" -f infra/database/provision-subscription-grants.sql
+          sql -1 -f infra/database/revoke-public-temporary.sql
           echo "DATABASE_URL=postgresql://$role:$secret@db.rd11.test:5432/rd11" > "$dir/ops.env"
           test "$(stat -c %a "$dir/ops.env")" = 600
 

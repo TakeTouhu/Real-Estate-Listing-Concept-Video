@@ -32,6 +32,7 @@ export const RULES = {
   P7: "Every time, retry, backup, retention and lifecycle value the owner's, as listed; no OpenTofu timeouts",
   P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values",
   P13: "Every location referencing var.region alone and planned in that region",
+  P15: "Exactly one Cloud SQL instance and database: PostgreSQL 16 Enterprise, private, never deleted, in the region",
 } as const;
 export type RuleId = keyof typeof RULES;
 
@@ -179,7 +180,7 @@ function p5(plan: unknown): Refusal[] {
 /** The types that hold a secret's value or an account's key, in the plan and the state (P2). */
 const SECRET_TYPES = new Set(["google_secret_manager_secret_version", "google_service_account_key", "google_sql_user"]);
 /** The fields that hold a value no plan may carry (P2). */
-const SECRET_FIELDS = ["root_password", "secret_data"];
+const SECRET_FIELDS = ["root_password", "root_password_wo", "secret_data"];
 /**
  * What no planned or written string and no scanned file may hold (P2, C-9): a PEM block, a URL with a password, a
  * PostgreSQL URL, a Google API key, an OAuth access token or an account's key file. No pattern matches its own text.
@@ -290,7 +291,7 @@ const shown = (role: string): string => (/^(?:roles\/)?[A-Za-z0-9_.]+$/.test(rol
  * another project's secret of the same name, with no condition; no role or
  * permission on the never list; no key, project-level binding or other IAM type; the project's default accounts
  * deprivileged once, restoring nothing; and every Cloud Run service or job runs as an account. It never prints a
- * member.
+ * member. Since PT-10a6 a custom role's stage is GA or unset, so no binding is made inactive by a disabled role.
  */
 function p6(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -331,6 +332,11 @@ function p6(plan: unknown): Refusal[] {
     const permissions = list(after(change).permissions).map(text).sort();
     for (const permission of permissions.filter((p) => NEVER_PERMISSION.test(p))) {
       refuse(address, `${permission}, a permission no account may hold`);
+    }
+    // A role disabled or deprecated leaves its bindings inactive or on the way out (PT-10a6, ADR-0216); unset plans GA.
+    const stage = after(change).stage;
+    if (object(change.change).after !== null && stage !== "GA" && stage !== null) {
+      refuse(address, "a custom role whose stage is not GA or unset");
     }
     if (elsewhere(plan, change)) refuse(address, "a custom role in another project");
     else if (!roles.has(id)) refuse(address, "a custom role not on iam.json");
@@ -389,6 +395,103 @@ function p6(plan: unknown): Refusal[] {
     const unknown = at(object(change.change).after_unknown, path, (v) => v === true).includes(true);
     const set = at(after(change), path).some((v) => typeof v === "string" && v !== "");
     if (!set && !unknown) refuse(text(change.address), "a Cloud Run resource without service_account");
+  }
+  return found;
+}
+
+/** The Cloud SQL types, the one network and its peering, and the database flags no instance may set (P15). */
+const INSTANCE = "google_sql_database_instance";
+const DATABASE = "google_sql_database";
+const NETWORK = "google_compute_network.this";
+const PEERING = "google_service_networking_connection.private_services";
+/** PostgreSQL's own time limits, each left at 0, no limit, as CI runs (V22). */
+const NO_FLAG = new Set(["statement_timeout", "lock_timeout", "idle_in_transaction_session_timeout"]);
+/** Each planned value the one instance must hold, by its path. */
+const INSTANCE_VALUES: readonly (readonly [string, unknown])[] = [
+  ["database_version", "POSTGRES_16"],
+  ["deletion_protection", true],
+  ["settings.edition", "ENTERPRISE"],
+  ["settings.deletion_protection_enabled", true],
+  ["settings.ip_configuration.ipv4_enabled", false],
+  ["settings.ip_configuration.ssl_mode", "ENCRYPTED_ONLY"],
+  ["settings.insights_config.query_insights_enabled", false],
+];
+/**
+ * What the one instance may not hold, written or planned set: a replica's or a read pool's settings, whose time values
+ * no entry lists and whose replica password a state would keep, the managed connection pool, and any path in but the
+ * one network's, Private Service Connect or Google's services' private path. Each is refused when written, or when
+ * planned with a value: neither null, unknown nor an empty list.
+ */
+const NOT_ON_INSTANCE = [
+  "master_instance_name",
+  "replica_configuration",
+  "settings.connection_pool_config",
+  "settings.read_pool_auto_scale_config",
+  "settings.replication_lag_max_seconds",
+  "settings.ip_configuration.enable_private_path_for_google_cloud_services",
+  "settings.ip_configuration.psc_config",
+];
+
+/**
+ * P15 (PT-10a6, ADR-0216): exactly one Cloud SQL instance and one database on it are planned, neither destroyed or
+ * replaced, and each with the deletion policy `PREVENT`; the instance holds each of `INSTANCE_VALUES` as planned:
+ * PostgreSQL 16 on the Enterprise edition with both deletion guards on, no public address and no Query Insights; it
+ * has no authorized network, written or planned; its private network is written as the one network's and it waits for
+ * the peering; it and its backups are planned in the region; nothing in `NOT_ON_INSTANCE` is written or planned set;
+ * and no database flag in `NO_FLAG` is written or planned.
+ */
+function p15(plan: unknown): Refusal[] {
+  const found: Refusal[] = [];
+  const refuse = (address: string, problem: string): void => void found.push({ rule: "P15", address, problem });
+  const region = text(object(object(object(plan).variables).region).value).toLowerCase();
+  const inRegion = (value: unknown): boolean =>
+    region !== "" && typeof value === "string" && value.toLowerCase() === region;
+  const managed = (type: string): Record<string, unknown>[] =>
+    changes(plan).filter((c) => c.type === type && c.mode === "managed");
+  const [instances, databases] = [managed(INSTANCE), managed(DATABASE)];
+  if (instances.length !== 1) refuse(INSTANCE, `${instances.length} planned, not exactly one instance`);
+  if (databases.length !== 1) refuse(DATABASE, `${databases.length} planned, not exactly one database`);
+  for (const change of [...instances, ...databases]) {
+    const address = text(change.address);
+    if (list(object(change.change).actions).includes("delete")) refuse(address, "destroyed or replaced by this plan");
+    if (isObject(object(change.change).after) && after(change).deletion_policy !== "PREVENT") {
+      refuse(address, "deletion_policy, not PREVENT");
+    }
+  }
+  const names = instances.map((c) => after(c).name);
+  for (const change of databases.filter((c) => isObject(object(c.change).after))) {
+    if (!names.includes(after(change).instance)) refuse(text(change.address), "a database on no planned instance");
+  }
+
+  for (const change of instances.filter((c) => isObject(object(c.change).after))) {
+    const [address, values] = [text(change.address), after(change)];
+    const resource = object(declared(plan).find((r) => r.address === base(address)));
+    const written = object(resource.expressions);
+    for (const [path, value] of INSTANCE_VALUES) {
+      const planned = at(values, path.split("."));
+      if (planned.length === 0 || !planned.every((v) => v === value)) refuse(address, `${path}, not ${String(value)}`);
+    }
+    if (!inRegion(values.region)) refuse(address, "region, not planned as the region");
+    const backups = at(values, ["settings", "backup_configuration", "location"]);
+    if (backups.length === 0 || !backups.every(inRegion)) refuse(address, "backup location, not planned as the region");
+    const networks = ["settings", "ip_configuration", "authorized_networks"];
+    if (at(written, networks).length > 0 || at(values, networks).some(isSet)) refuse(address, "an authorized network");
+    const network = at(written, ["settings", "ip_configuration", "private_network"]).map((e) => object(e).references);
+    // Every reference is the one network or an attribute of it: a conditional naming another network is refused.
+    const refs = network.length === 1 ? list(network[0]).map(text) : [];
+    if (refs.length === 0 || !refs.every((ref) => ref === NETWORK || ref.startsWith(`${NETWORK}.`))) {
+      refuse(address, "private_network, not the network's");
+    }
+    if (!list(resource.depends_on).includes(PEERING)) refuse(address, "not waiting for the private services peering");
+    for (const path of NOT_ON_INSTANCE.map((field) => field.split("."))) {
+      const set = at(written, path).length > 0 || at(values, path).some(isSet);
+      if (set) refuse(address, `${path.join(".")}, written or planned`);
+    }
+    const flags = [...at(values, ["settings", "database_flags", "name"]),
+      ...at(written, ["settings", "database_flags", "name"]).map((e) => object(e).constant_value)];
+    for (const flag of new Set(flags.map(text).filter((name) => NO_FLAG.has(name)))) {
+      refuse(address, `${flag}, a database time limit`);
+    }
   }
   return found;
 }
@@ -737,7 +840,7 @@ function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
 /** Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. */
 export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS): Refusal[] {
   const all = [...p1(plan), ...p2(plan, lists), ...p5(plan), ...p6(plan), ...p7(plan, schema, lists), ...p12(plan),
-    ...p13(plan)];
+    ...p13(plan), ...p15(plan)];
   const seen = new Set<string>();
   return all.filter((refusal) => {
     const key = `${refusal.rule} ${refusal.address}: ${refusal.problem}`;

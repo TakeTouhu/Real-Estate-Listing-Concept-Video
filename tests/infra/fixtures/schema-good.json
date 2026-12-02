@@ -587,6 +587,462 @@
             }
           }
         },
+        "google_sql_database": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "charset": {"type": "string", "optional": true, "computed": true},
+              "collation": {"type": "string", "optional": true, "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "instance": {"type": "string", "required": true}, "name": {"type": "string", "required": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "self_link": {"type": "string", "computed": true}
+            },
+            "block_types": {
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_sql_database_instance": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "available_maintenance_versions": {"type": ["list", "string"], "computed": true},
+              "backupdr_backup": {"type": "string", "optional": true},
+              "connection_name": {"type": "string", "computed": true},
+              "database_center_integration": {"type": "string", "optional": true},
+              "database_version": {"type": "string", "required": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "deletion_protection": {"type": "bool", "optional": true},
+              "dns_name": {"type": "string", "computed": true},
+              "dns_names": {
+                "type": ["list", ["object", {"connection_type": "string", "dns_scope": "string", "name": "string"}]],
+                "computed": true
+              },
+              "encryption_confidential_mode": {"type": "bool", "optional": true, "computed": true},
+              "encryption_key_name": {"type": "string", "optional": true, "computed": true},
+              "enforce_new_sql_network_architecture": {"type": "bool", "optional": true, "computed": true},
+              "final_backup_description": {"type": "string", "optional": true},
+              "first_ip_address": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "include_replicas_for_major_version_upgrade": {"type": "bool", "optional": true},
+              "instance_type": {"type": "string", "optional": true, "computed": true},
+              "ip_address": {
+                "type": ["list", ["object", {"ip_address": "string", "time_to_retire": "string", "type": "string"}]],
+                "computed": true
+              },
+              "maintenance_version": {"type": "string", "optional": true, "computed": true},
+              "master_instance_name": {"type": "string", "optional": true, "computed": true},
+              "name": {"type": "string", "optional": true, "computed": true},
+              "node_count": {"type": "number", "optional": true, "computed": true},
+              "private_ip_address": {"type": "string", "computed": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "psc_service_attachment_link": {"type": "string", "computed": true},
+              "public_ip_address": {"type": "string", "computed": true},
+              "region": {"type": "string", "optional": true, "computed": true},
+              "replica_names": {"type": ["list", "string"], "optional": true, "computed": true},
+              "root_password": {"type": "string", "optional": true},
+              "root_password_wo": {"type": "string", "optional": true},
+              "root_password_wo_version": {"type": "string", "optional": true},
+              "self_link": {"type": "string", "computed": true},
+              "server_ca_cert": {
+                "type": [
+                  "list",
+                  [
+                    "object",
+                    {
+                      "cert": "string", "common_name": "string", "create_time": "string", "expiration_time": "string",
+                      "sha1_fingerprint": "string"
+                    }
+                  ]
+                ],
+                "computed": true
+              },
+              "service_account_email_address": {"type": "string", "computed": true},
+              "switch_transaction_logs_to_cloud_storage_enabled": {"type": "bool", "optional": true}
+            },
+            "block_types": {
+              "blue_green_deployment": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "active_environment": {"type": "string", "optional": true},
+                    "delete_old_source_on_destroy": {"type": "bool", "optional": true},
+                    "deployment_name": {"type": "string", "required": true},
+                    "description": {"type": "string", "optional": true},
+                    "old_source_instance_connection_name": {"type": "string", "computed": true},
+                    "old_source_instance_name": {"type": "string", "computed": true},
+                    "target_database_version": {"type": "string", "optional": true},
+                    "target_instance_connection_name": {"type": "string", "computed": true},
+                    "target_instance_ip_addresses": {
+                      "type": [
+                        "list",
+                        ["object", {"ip_address": "string", "time_to_retire": "string", "type": "string"}]
+                      ],
+                      "computed": true
+                    },
+                    "target_instance_name": {"type": "string", "computed": true}
+                  }
+                }
+              },
+              "clone": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "allocated_ip_range": {"type": "string", "optional": true},
+                    "database_names": {"type": ["list", "string"], "optional": true},
+                    "point_in_time": {"type": "string", "optional": true},
+                    "preferred_zone": {"type": "string", "optional": true},
+                    "source_instance_deletion_time": {"type": "string", "optional": true},
+                    "source_instance_name": {"type": "string", "required": true},
+                    "source_project": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "point_in_time_restore_context": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "allocated_ip_range": {"type": "string", "optional": true},
+                    "datasource": {"type": "string", "required": true},
+                    "point_in_time": {"type": "string", "optional": true},
+                    "preferred_zone": {"type": "string", "optional": true},
+                    "region": {"type": "string", "optional": true},
+                    "target_instance": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "replica_configuration": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "ca_certificate": {"type": "string", "optional": true},
+                    "cascadable_replica": {"type": "bool", "optional": true},
+                    "client_certificate": {"type": "string", "optional": true},
+                    "client_key": {"type": "string", "optional": true},
+                    "connect_retry_interval": {"type": "number", "optional": true},
+                    "dump_file_path": {"type": "string", "optional": true},
+                    "failover_target": {"type": "bool", "optional": true},
+                    "master_heartbeat_period": {"type": "number", "optional": true},
+                    "password": {"type": "string", "optional": true},
+                    "ssl_cipher": {"type": "string", "optional": true},
+                    "username": {"type": "string", "optional": true},
+                    "verify_server_certificate": {"type": "bool", "optional": true}
+                  }
+                }
+              },
+              "replication_cluster": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "dr_replica": {"type": "bool", "computed": true},
+                    "failover_dr_replica_name": {"type": "string", "optional": true},
+                    "psa_write_endpoint": {"type": "string", "optional": true, "computed": true}
+                  }
+                }
+              },
+              "restore_backup_context": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "backup_run_id": {"type": "number", "required": true},
+                    "instance_id": {"type": "string", "optional": true},
+                    "project": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "settings": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "activation_policy": {"type": "string", "optional": true},
+                    "auto_upgrade_enabled": {"type": "bool", "optional": true},
+                    "availability_type": {"type": "string", "optional": true},
+                    "collation": {"type": "string", "optional": true},
+                    "connector_enforcement": {"type": "string", "optional": true, "computed": true},
+                    "data_api_access": {"type": "string", "optional": true, "computed": true},
+                    "data_disk_provisioned_iops": {"type": "number", "optional": true, "computed": true},
+                    "data_disk_provisioned_throughput": {"type": "number", "optional": true, "computed": true},
+                    "deletion_protection_enabled": {"type": "bool", "optional": true},
+                    "disk_autoresize": {"type": "bool", "optional": true},
+                    "disk_autoresize_limit": {"type": "number", "optional": true},
+                    "disk_size": {"type": "number", "optional": true, "computed": true},
+                    "disk_type": {"type": "string", "optional": true, "computed": true},
+                    "edition": {"type": "string", "optional": true, "computed": true},
+                    "effective_availability_type": {"type": "string", "computed": true},
+                    "enable_dataplex_integration": {"type": "bool", "optional": true},
+                    "enable_google_ml_integration": {"type": "bool", "optional": true},
+                    "pricing_plan": {"type": "string", "optional": true},
+                    "replication_lag_max_seconds": {"type": "number", "optional": true, "computed": true},
+                    "retain_backups_on_delete": {"type": "bool", "optional": true},
+                    "tier": {"type": "string", "required": true}, "time_zone": {"type": "string", "optional": true},
+                    "user_labels": {"type": ["map", "string"], "optional": true, "computed": true},
+                    "version": {"type": "number", "computed": true}
+                  },
+                  "block_types": {
+                    "active_directory_config": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "admin_credential_secret_name": {"type": "string", "optional": true},
+                          "dns_servers": {"type": ["list", "string"], "optional": true},
+                          "domain": {"type": "string", "required": true}, "mode": {"type": "string", "optional": true},
+                          "organizational_unit": {"type": "string", "optional": true}
+                        }
+                      }
+                    },
+                    "advanced_machine_features": {
+                      "nesting_mode": "list",
+                      "block": {"attributes": {"threads_per_core": {"type": "number", "optional": true}}}
+                    },
+                    "backup_configuration": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "backup_tier": {"type": "string", "computed": true},
+                          "binary_log_enabled": {"type": "bool", "optional": true},
+                          "enabled": {"type": "bool", "optional": true},
+                          "location": {"type": "string", "optional": true},
+                          "point_in_time_recovery_enabled": {"type": "bool", "optional": true},
+                          "start_time": {"type": "string", "optional": true, "computed": true},
+                          "transaction_log_retention_days": {"type": "number", "optional": true, "computed": true}
+                        },
+                        "block_types": {
+                          "backup_retention_settings": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "retained_backups": {"type": "number", "required": true},
+                                "retention_unit": {"type": "string", "optional": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "connection_pool_config": {
+                      "nesting_mode": "set",
+                      "block": {
+                        "attributes": {"connection_pooling_enabled": {"type": "bool", "optional": true}},
+                        "block_types": {
+                          "flags": {
+                            "nesting_mode": "set",
+                            "block": {
+                              "attributes": {
+                                "name": {"type": "string", "required": true},
+                                "value": {"type": "string", "required": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "data_cache_config": {
+                      "nesting_mode": "list",
+                      "block": {"attributes": {"data_cache_enabled": {"type": "bool", "optional": true}}}
+                    },
+                    "database_flags": {
+                      "nesting_mode": "set",
+                      "block": {
+                        "attributes": {
+                          "name": {"type": "string", "required": true}, "value": {"type": "string", "required": true}
+                        }
+                      }
+                    },
+                    "deny_maintenance_period": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "end_date": {"type": "string", "required": true},
+                          "start_date": {"type": "string", "required": true},
+                          "time": {"type": "string", "required": true}
+                        }
+                      }
+                    },
+                    "entraid_config": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "application_id": {"type": "string", "optional": true},
+                          "tenant_id": {"type": "string", "optional": true}
+                        }
+                      }
+                    },
+                    "final_backup_config": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "enabled": {"type": "bool", "optional": true},
+                          "retention_days": {"type": "number", "optional": true}
+                        }
+                      }
+                    },
+                    "insights_config": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "enhanced_query_insights_enabled": {"type": "bool", "optional": true},
+                          "query_insights_enabled": {"type": "bool", "optional": true},
+                          "query_plans_per_minute": {"type": "number", "optional": true, "computed": true},
+                          "query_string_length": {"type": "number", "optional": true, "computed": true},
+                          "record_application_tags": {"type": "bool", "optional": true},
+                          "record_client_address": {"type": "bool", "optional": true}
+                        }
+                      }
+                    },
+                    "ip_configuration": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "allocated_ip_range": {"type": "string", "optional": true},
+                          "custom_subject_alternative_names": {"type": ["set", "string"], "optional": true},
+                          "enable_private_path_for_google_cloud_services": {"type": "bool", "optional": true},
+                          "ipv4_enabled": {"type": "bool", "optional": true},
+                          "private_network": {"type": "string", "optional": true},
+                          "server_ca_mode": {"type": "string", "optional": true, "computed": true},
+                          "server_ca_pool": {"type": "string", "optional": true},
+                          "server_certificate_rotation_mode": {"type": "string", "optional": true},
+                          "ssl_mode": {"type": "string", "optional": true, "computed": true}
+                        },
+                        "block_types": {
+                          "authorized_networks": {
+                            "nesting_mode": "set",
+                            "block": {
+                              "attributes": {
+                                "expiration_time": {"type": "string", "optional": true},
+                                "name": {"type": "string", "optional": true},
+                                "value": {"type": "string", "required": true}
+                              }
+                            }
+                          },
+                          "psc_config": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "allowed_consumer_projects": {"type": ["set", "string"], "optional": true},
+                                "network_attachment_uri": {"type": "string", "optional": true},
+                                "psc_auto_connection_policy_enabled": {
+                                  "type": "bool", "optional": true, "computed": true
+                                },
+                                "psc_auto_dns_enabled": {"type": "bool", "optional": true, "computed": true},
+                                "psc_enabled": {"type": "bool", "optional": true},
+                                "psc_write_endpoint_dns_enabled": {"type": "bool", "optional": true, "computed": true}
+                              },
+                              "block_types": {
+                                "psc_auto_connections": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "consumer_network": {"type": "string", "required": true},
+                                      "consumer_network_status": {"type": "string", "computed": true},
+                                      "consumer_service_project_id": {
+                                        "type": "string", "optional": true, "computed": true
+                                      },
+                                      "instance_auto_dns_status": {"type": "string", "computed": true},
+                                      "ip_address": {"type": "string", "computed": true},
+                                      "service_connection_policy": {"type": "string", "computed": true},
+                                      "service_connection_policy_creation_result": {"type": "string", "computed": true},
+                                      "status": {"type": "string", "computed": true},
+                                      "write_endpoint_auto_dns_status": {"type": "string", "computed": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "location_preference": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "follow_gae_application": {"type": "string", "optional": true},
+                          "secondary_zone": {"type": "string", "optional": true},
+                          "zone": {"type": "string", "optional": true}
+                        }
+                      }
+                    },
+                    "maintenance_window": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "day": {"type": "number", "optional": true}, "hour": {"type": "number", "optional": true},
+                          "update_track": {"type": "string", "optional": true}
+                        }
+                      }
+                    },
+                    "password_validation_policy": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "complexity": {"type": "string", "optional": true},
+                          "disallow_username_substring": {"type": "bool", "optional": true},
+                          "enable_password_policy": {"type": "bool", "required": true},
+                          "min_length": {"type": "number", "optional": true},
+                          "password_change_interval": {"type": "string", "optional": true},
+                          "reuse_interval": {"type": "number", "optional": true}
+                        }
+                      }
+                    },
+                    "read_pool_auto_scale_config": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "disable_scale_in": {"type": "bool", "optional": true},
+                          "enabled": {"type": "bool", "optional": true},
+                          "max_node_count": {"type": "number", "optional": true},
+                          "min_node_count": {"type": "number", "optional": true},
+                          "scale_in_cooldown_seconds": {"type": "number", "optional": true},
+                          "scale_out_cooldown_seconds": {"type": "number", "optional": true}
+                        },
+                        "block_types": {
+                          "target_metrics": {
+                            "nesting_mode": "set",
+                            "block": {
+                              "attributes": {
+                                "metric": {"type": "string", "optional": true},
+                                "target_value": {"type": "number", "optional": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "sql_server_audit_config": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "bucket": {"type": "string", "optional": true},
+                          "retention_interval": {"type": "string", "optional": true},
+                          "upload_interval": {"type": "string", "optional": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
         "google_storage_bucket": {
           "version": 4,
           "block": {
