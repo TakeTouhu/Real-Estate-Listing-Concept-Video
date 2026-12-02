@@ -2123,7 +2123,9 @@ new `infrastructure` job plans with no network and no credential;
 its limits are the owner's answer to PT-10 Q1. Measured locally:
 the root and a throwaway probe of every resource type PT-10 plans,
 32 types, plan with no network (C-4). Nothing is applied before G1.
-Now 11 checks.*
+The four runtime images no longer carry npm, npx or corepack, whose
+base copy of `cross-spawn` turned the scans red (GHSA-ghv9-86vm-4v8m,
+ADR-0213). Now 11 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

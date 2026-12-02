@@ -61,3 +61,18 @@ for the job and 3 to 5 per step, are the owner's answer to PT-10 Q1
   offline, confined and the runner's user, the OpenTofu subcommands
   allowed, the one `init` line and the one `GOOGLE_` name; the
   no-`docker`-elsewhere rule names it.
+
+## The runtime images carry no npm, npx or corepack
+
+Added in this pull request after GHSA-ghv9-86vm-4v8m, a critical
+advisory against `cross-spawn` 7.0.6 inside the base image's own npm,
+turned the image scans red (ADR-0213). Each image's own stage, web,
+worker, ops and migration, now first removes
+`/usr/local/lib/node_modules` and the `npm`, `npx` and `corepack`
+links, as root, and the build fails if any of them is still reachable.
+No entrypoint, command or API changes: each image runs `node` (the
+worker its refusal) as before. The build stages and the worker's
+media stage keep corepack for pnpm. `worker-image`'s layer check now
+sets the image's top four layers aside, the removal and the three
+`COPY` lines; `tests/container-images.test.ts` requires the removal
+line in each runtime stage.

@@ -3293,6 +3293,12 @@ into on 2026-11-17.
       enabled services against `apis.json` (the CTO's call C-22),
       which until it exists the output `enabled_services` lists
       (ADR-0212 Decision 6).
+- [ ] **Check the npm removal again after the next base digest
+      refresh.** The runtime images remove the base image's npm, npx
+      and corepack (ADR-0213) because GHSA-ghv9-86vm-4v8m had no fixed
+      base on 2026-12-02. With a new digest, read the build's own
+      check, the image jobs and the scans again for this finding. Who
+      may accept a critical finding stays open ("Open in PT-6b").
 
 ## Open in RD-8 — what the work limits leave open
 

@@ -28,6 +28,14 @@ CMD ["node_modules/.bin/vitest", "run", "--config", "vitest.media.config.ts"]
 # check.sh keeps the mode Git gives it (100755); COPY leaves the files root's,
 # which CI checks.
 FROM ffmpeg AS runtime
+# No npm, npx or corepack at run time (ADR-0213): nothing here runs them, and
+# the base image's own npm carried GHSA-ghv9-86vm-4v8m. As root, first; the
+# build fails if any of them is still reachable.
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+ && for c in npm npx corepack; do \
+      if command -v "$c"; then echo "refusing to build: $c is still reachable" >&2; exit 1; fi; \
+    done \
+ && test ! -e /usr/local/lib/node_modules
 COPY assets/disclosure/layer-v1-*.png /app/assets/disclosure/
 COPY apps/worker/image/disclosure-layers.sha256 /app/assets/disclosure.sha256
 COPY apps/worker/image/check.sh /usr/local/bin/worker-image-check

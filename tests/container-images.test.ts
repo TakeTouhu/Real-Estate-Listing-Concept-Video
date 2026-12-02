@@ -79,6 +79,17 @@ const REQUIRED_IGNORES = [
   "**/*.log",
 ];
 
+/**
+ * The first instruction of each image's own stage, as root: the base image's npm, npx and corepack removed, and the
+ * build refused if any is still reachable (ADR-0213). Its npm carried GHSA-ghv9-86vm-4v8m; nothing at run time uses
+ * them. The build stages and the worker's media stage keep corepack for pnpm.
+ */
+const NO_NPM = [
+  "RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack",
+  '&& for c in npm npx corepack; do if command -v "$c"; then echo "refusing to build: $c is still reachable" >&2;',
+  "exit 1; fi; done && test ! -e /usr/local/lib/node_modules",
+].join(" ");
+
 const raw = (file: string): string => readFileSync(join(REPO_ROOT, file), "utf8");
 
 /**
@@ -157,6 +168,15 @@ describe.each(DOCKERFILES)("%s", (file) => {
 
   it("runs the image's own stage as a numeric, non-root user and group", () => {
     expect(ofKind(finalStage(file), "USER").at(-1)).toMatch(/^USER [1-9]\d*:[1-9]\d*$/);
+  });
+
+  it("removes npm, npx and corepack first in the image's own stage, as root, and nothing puts one back", () => {
+    const last = finalStage(file);
+    expect(last[1]).toBe(NO_NPM);
+    expect(instructions(file).filter((l) => l === NO_NPM)).toHaveLength(1);
+    // The file's one USER comes after the removal, so no stage below it changed the user.
+    expect(ofKind(instructions(file), "USER")).toEqual(["USER 1000:1000"]);
+    expect(last.slice(2).filter((l) => /\b(?:npm|npx|corepack)\b|\/usr\/local\/lib\b/i.test(l))).toEqual([]);
   });
 
   it("has its own ignore file, which leaves secrets, dependencies and outputs out", () => {
@@ -1513,6 +1533,7 @@ describe("the web image", () => {
   it("runs a stage of exactly ADR-0175 Decision 5", () => {
     expect(finalStage(file)).toEqual([
       `FROM node:22-trixie-slim@${DIGEST} AS runtime`,
+      NO_NPM,
       [
         "RUN apt-get -o Acquire::Retries=3 update",
         "&& apt-get -o Acquire::Retries=3 install --yes --no-install-recommends ca-certificates",
@@ -1558,6 +1579,7 @@ describe("the worker image", () => {
       "RUN pnpm install --frozen-lockfile --offline",
       'CMD ["node_modules/.bin/vitest", "run", "--config", "vitest.media.config.ts"]',
       "FROM ffmpeg AS runtime",
+      NO_NPM,
       "COPY assets/disclosure/layer-v1-*.png /app/assets/disclosure/",
       "COPY apps/worker/image/disclosure-layers.sha256 /app/assets/disclosure.sha256",
       "COPY apps/worker/image/check.sh /usr/local/bin/worker-image-check",
@@ -1763,7 +1785,7 @@ describe("the worker image", () => {
         lines(
           `media="$(${layers} vtavision-worker-media:ci)"`,
           `worker="$(${layers} vtavision-worker:ci)"`,
-          "shared=\"$(printf '%s\\n' \"$worker\" | grep . | head -n -3)\"",
+          "shared=\"$(printf '%s\\n' \"$worker\" | grep . | head -n -4)\"",
           "count=\"$(printf '%s\\n' \"$shared\" | grep -c .)\"",
           'test "$count" -ge 2',
           "test \"$(printf '%s\\n' \"$media\" | head -n \"$count\")\" = \"$shared\"",

@@ -736,12 +736,13 @@ jobs:
           --tag vtavision-worker:ci .
 
       - name: Check that both share the FFmpeg stage
-        # The image's last three layers are its three COPY lines; every layer
-        # below them must be the media stage's, so the suites ran this FFmpeg.
+        # The image's last four layers are its removal of npm, npx and corepack
+        # (ADR-0213) and its three COPY lines; every layer below them must be
+        # the media stage's, so the suites ran this FFmpeg.
         run: |
           media="$(docker image inspect -f '{{range .RootFS.Layers}}{{println .}}{{end}}' vtavision-worker-media:ci)"
           worker="$(docker image inspect -f '{{range .RootFS.Layers}}{{println .}}{{end}}' vtavision-worker:ci)"
-          shared="$(printf '%s\n' "$worker" | grep . | head -n -3)"
+          shared="$(printf '%s\n' "$worker" | grep . | head -n -4)"
           count="$(printf '%s\n' "$shared" | grep -c .)"
           test "$count" -ge 2
           test "$(printf '%s\n' "$media" | head -n "$count")" = "$shared"
