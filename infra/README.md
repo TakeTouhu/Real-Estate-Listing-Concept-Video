@@ -30,3 +30,10 @@ from the repository root (ADR-0175):
   checked offline and scanned by CI's `ops-image` job, and pushed
   nowhere. The production job, and the run model it is to keep
   (ADR-0206 Decision 4), are PT-10's.
+  *Amended in PT-9c2: the privileges of the role that is to run it are
+  in `infra/database/provision-subscription-grants.sql` (ADR-0206
+  Decision 4; applied in CI's `production-mode` since PT-9c1), which
+  makes no role and holds no credential. How the production job is to
+  be run, who may run it and on what terms, is the target procedure
+  `docs/operator-procedures.md`, not in force until PT-10 and G1
+  provide the job (the owner's answers, ADR-0207).*

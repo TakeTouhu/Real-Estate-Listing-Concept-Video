@@ -667,3 +667,52 @@ bash tests/migrations/rehearse.sh packages/database/prisma revt_rehearsal
 
 It prints each step's exit and, on a failure, only the failing
 command's own output.
+
+## 9. Build and run the ops image against the development database (optional)
+
+The ops image (ADR-0206) runs `provision-subscription`, section 4b's
+command, and nothing else; its production use is the target procedure
+in `docs/operator-procedures.md`. It needs what section 6 needs. CI's
+`ops-image` job runs its checks with no network; a bare run prints the
+usage:
+
+```bash
+docker buildx build --load --platform linux/amd64 \
+  -f apps/ops/Dockerfile -t vtavision-ops:local .
+docker run --rm --network none --read-only vtavision-ops:local   # exit code 2
+```
+
+Once its arguments are valid, it checks its environment: with no
+`DATABASE_URL`, or (since the image sets `NODE_ENV=production`) with
+`NODE_OPTIONS` or another setting ADR-0184 refuses, it exits 4 and
+writes nothing (ADR-0205 Decision 4). Give it the development
+database's address in an env file only you can read, outside the
+repository, never on the command line. Make the file with
+`install -m 600 /dev/null "$HOME/vtavision-ops.env"` and give it one
+line, with your own values in place of the placeholders:
+
+```text
+DATABASE_URL=postgresql://<user>:<password>@<host>:<port>/<database>
+```
+
+The container must reach that host. With PostgreSQL in a container,
+put both on one Docker network and use the database container's name
+as `<host>`; with PostgreSQL on the machine itself, on Linux,
+`--network host` and `127.0.0.1` (inferred, not measured here). Then,
+with the same options as section 4b:
+
+```bash
+docker run --rm --network <network> --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --env-file "$HOME/vtavision-ops.env" \
+  vtavision-ops:local --organization <organization id> --plan premium \
+  --starts 2026-04-01T00:00:00+09:00 --contract VT-2026-001 \
+  --operator "Your name" --reason "Signed order 12"
+```
+
+The exit codes are section 4b's. To run it as production's role is to
+run, make a role on the development database and apply
+`infra/database/provision-subscription-grants.sql` to it, as the
+file's first lines show, then name that role in that env file. Use a
+development database only, never a real credential, and delete the
+file when done. The image is built from your tree as checked out,
+uncommitted changes included.

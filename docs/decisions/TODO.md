@@ -2817,12 +2817,20 @@ into on 2026-11-17.
       one original per photo.*
       *Amended in PT-3a: the usage read counts it 0 (ADR-0198
       Decision 5).*
-- [ ] **A photo rejected in analysis review keeps every file**, until
+      *Amended in PT-9c2: Owner call 2(b) was answered yes on
+      2026-12-02 (ADR-0207): the original is deleted when image
+      processing fails and kept after a scanner outage, neither
+      counted. PT-2d builds it, with its own ADR; open until then.*
+- [x] **A photo rejected in analysis review keeps every file**, until
       Owner call 2(a) is answered (the CTO's decision 4). If the owner
       says Q17 covers it, deleting its files is a PR of its own.
       *Amended in PT-3a: the usage read counts it as `READY`, told apart
       from an upload's refusal by its `thumbnailKey` (ADR-0198
       Decision 5). That branch goes if the owner says Q17 covers it.*
+      *Amended in PT-9c2: Owner call 2(a) was answered no on 2026-12-02
+      (ADR-0207): such a photo is not rejected under Q7 and Q17, and
+      its files are kept and counted until the customer deletes it, as
+      built. The branch stays; nothing changes.*
 
 ## Open in PT-2c1 — what the create-only write leaves open
 
@@ -2974,13 +2982,17 @@ into on 2026-11-17.
 
 ## Open in PT-3c — what deletion leaves open
 
-- [ ] **Owner call 1: launch deletion with four departures from
+- [x] **Owner call 1: launch deletion with four departures from
       ADR-0052 Decision 17** (ADR-0202): no customer restore; a deleted
       Property neither previewed nor downloaded from its pages (the
       download route still signs a link to its delivered video); deleted
       bytes kept, uncounted, beyond 30 days; a video freed only with its
       Property. The CTO proposes to accept all four for launch. Needed
       before G3; a no makes the trash lifecycle a launch gate.
+      *Amended in PT-9c2: answered yes on 2026-12-02 (ADR-0207): launch
+      takes all four, and the trash lifecycle, which brings restore,
+      trash preview, project deletion and physical deletion, is not a
+      launch gate.*
 - [ ] **The restore's quota position** (K5): when the 30-day restore is
       built, it either refuses at 100% or admits under the
       organization's lock, as an upload is. The owner decides which
@@ -3073,6 +3085,9 @@ into on 2026-11-17.
       `apps/ops/src/export-unit-purchases.ts`). They stay
       development-only (the PT-9 plan's call C1); if either gets a
       production job, it takes ADR-0205 Decision 1's refusals first.
+      *Amended in PT-9c2: neither gets one at launch: the purchase page
+      is to close in production until generation exists, with no
+      break-glass fallback (Q7, ADR-0207; "Open in PT-9c2").*
 - [ ] **Invisible characters outside the refused set pass**, such as
       U+200B and U+FEFF, and U+061C, a bidirectional mark the CTO's
       list does not name (ADR-0205, Risks). None starts a log line.
@@ -3108,9 +3123,13 @@ into on 2026-11-17.
       that case arises only after a "Not completed" line, which PT-9a2
       treats as the result: exit 3, with the disconnect line after it.
       The CTO may confirm that reading.
-- [ ] **A run or a disconnect that never returns holds the job.** The
+- [x] **A run or a disconnect that never returns holds the job.** The
       command sets no deadline of its own; the job's limit is PT-10's
       and G1's, and its value is the owner's.
+      *Amended in PT-9c2: the owner's value is a task timeout of 300
+      seconds, confirmed by G1's measurement (Q9, ADR-0207). PT-10
+      encodes it ("Open in PT-9b", "PT-10 and G1 prove the run
+      model").*
 
 ## Open in PT-9b — what the ops image leaves open
 
@@ -3118,16 +3137,25 @@ into on 2026-11-17.
       name (T14).** A pull request shows 10 checks since PT-9b
       (ADR-0206 Decision 3); naming it is the owner's action after the
       merge, and its Actions minutes are accepted (the CTO's call C-9).
-- [ ] **Who may run the ops job, and on what terms: the owner's Q1.**
+- [x] **Who may run the ops job, and on what terms: the owner's Q1.**
       Who, whether the run permission is standing until PT-22a or
       granted per run with an expiry, and whether the residual risk is
       accepted if the platform cannot limit a run to its arguments
       (ADR-0206 Decision 4). Open; it blocks G3, not PT-9.
-- [ ] **The ops job's retry count and timeout: the owner's Q9** (the
+      *Amended in PT-9c2: answered on 2026-12-02 (ADR-0207): the owner
+      and at most one named delegate, each with a personal cloud
+      identity and 2-step verification; standing, for those two only,
+      until PT-22a; the residual risk accepted only with those two and
+      the narrowed role, otherwise G3 waits.
+      `docs/operator-procedures.md` states it.*
+- [x] **The ops job's retry count and timeout: the owner's Q9** (the
       Q10 of ADR-0206 Decision 4's quoted line, numbered Q9 in the
       decisions' question table and as sent; T8(k)). The CTO's
       default is no retry and 300 seconds, confirmed by G1's
       measurement. Open; PT-10 encodes the answer.
+      *Amended in PT-9c2: answered on 2026-12-02 (ADR-0207): retries 0
+      and a task timeout of 300 seconds, confirmed by G1's measurement.
+      Encoding and confirming them is the next item's.*
 - [ ] **PT-10 and G1 prove the run model before G3** (the CTO's call
       C-10): a policy test for each line of ADR-0206 Decision 4, the
       arguments-only one included; the platform's execution record of
@@ -3140,6 +3168,11 @@ into on 2026-11-17.
       `infra/database/provision-subscription-grants.sql`, which PT-10
       applies to its own role, to a first write, a replay and a
       conflict. The other lines stay PT-10's and G1's.*
+      *Amended in PT-9c2: with the owner's answers (ADR-0207), the
+      policy tests also cover run permission for the owner and at most
+      one delegate (Q1), and retries 0 and a 300-second timeout, which
+      G1 confirms (Q9). These are the preconditions of
+      `docs/operator-procedures.md`.*
 - [ ] **The bundle's inputs are not checked** (ADR-0206, Risks). A new
       dependency of `apps/ops` grows the bundle without a guard
       failing, and third-party code inlined into it (`zod` today)
@@ -3160,6 +3193,25 @@ into on 2026-11-17.
       Whether PT-10 revokes `TEMPORARY` (temporary tables are the one
       table creation left) from `PUBLIC` on the production database is
       PT-10's call, with the CTO; PT-9c1 changes no default.
+
+## Open in PT-9c2 — what the owner's answers of 2026-12-02 leave open
+
+- [ ] **Close the purchase page in production until generation exists**
+      (Q7, ADR-0207; PT-9e): a small launch-gate PR, with no break-glass
+      fallback. A provisioned plan reaches the page, so it is a
+      precondition of `docs/operator-procedures.md`.
+- [ ] **Restate ADR-0053's self-service terms in the sales contract
+      template** (Decision 1A's term, Decision 3A's cancellation and
+      refund; Q8, ADR-0207), before a Standard or Premium contract is
+      sold. Not repository work.
+- [ ] **Where the procedure's evidence is kept.**
+      `docs/operator-procedures.md` (step 7) names what to keep, the
+      contract's number, the written activation confirmation (Q3) and
+      the run's time; where it is kept is not decided.
+- [ ] **Put `docs/operator-procedures.md` in force.** Its preconditions
+      are PT-10's job, G1's run and S9 proof, the break-glass audit
+      mechanism (the CTO's call C-10), PT-9e and A4's authorization of
+      G3. Until all hold, it stays a target.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -3698,6 +3750,8 @@ them is **built**. Each item below records the settled decision and what remains
       deleted, with no restore, no trash preview and no physical
       deletion; whether launch takes these departures is Owner call 1.
       The restore's quota position is an item of "Open in PT-3c".*
+      *Amended in PT-9c2: launch takes them (Owner call 1, ADR-0207);
+      this item is not a launch gate.*
 - [x] **Build storage quota accounting and thresholds** (80% / 90% / 100%), with
       the correct inclusion rules: count retained source images, normalized
       images and the current final video; exclude internal scene media,
@@ -3750,6 +3804,8 @@ them is **built**. Each item below records the settled decision and what remains
       PT-1"), email notices (Q9) and Enterprise per-contract caps (Q15)
       ("Open in PT-5c"), Owner calls 1 and 2 (before G3), and a bound
       on the usage read's time ("Open in PT-3a2").*
+      *Amended in PT-9c2: Owner calls 1 and 2 are answered (ADR-0207);
+      2(b) is PT-2d's ("Open in PT-2b").*
 - [ ] **Produce and store a durable overlay-free Clean Master** at final
       composition (ADR-0052 Decision 17) and produce every customer deliverable
       from it by applying the disclosure/logo layer. Retain and delete it with
@@ -4721,6 +4777,11 @@ them is **built**. Each item below records the settled decision and what remains
       entered tax-exclusive (decided 2026-10-28, *Decision gates — CLOSED*).
       Needs a migration. Planned as a small PR after the generation-to-preview
       plan.
+      *Amended in PT-9c2: the owner answered PT-9's Q2 on 2026-12-02
+      (ADR-0207): built now, as PT-9d1 (recorded, at least ¥1) and
+      PT-9d2 (counted), and the Units page shows the agreed amount once
+      recorded (PT-9d3). Until PT-9d1 and PT-9d2 merge, Enterprise is
+      not provisioned in production.*
 
 ### Decision gates — OPEN
 

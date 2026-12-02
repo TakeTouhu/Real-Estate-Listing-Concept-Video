@@ -4708,3 +4708,28 @@ the spec gives its plan with `pnpm` again,
 `container-images.test.ts` return to their text before PT-9c1, and
 `api-changes-pt-9c1.md` and the PT-9c1 lines of this file, the Roadmap,
 `tests/README.md`, the part 2 gap analysis and `TODO.md` go.
+
+## PT-9c2 — The operator procedure and the owner's answers of 2026-12-02
+
+**Not applicable: no migration** (ADR-0207); documentation only, no
+code, database code, setting, route, image or CI change, nothing
+deployed or pushed; still 10 checks. No "Safe with the previous
+build" line is due, since no migration is added.
+
+**What changes.** ADR-0207 records the owner's answers, and
+`docs/operator-procedures.md` is the target procedure for giving a
+customer's organization its plan in production, not in force until
+PT-10 and G1 provide the job. Its preconditions are PT-10's and G1's
+to meet: the ops job and its role from
+`infra/database/provision-subscription-grants.sql`, retries 0 and a
+300-second timeout, the S9 proof of the execution record, the
+break-glass audit mechanism, and PT-9e's closed purchase page. A
+mistaken provision is corrected only under owner-approved break-glass,
+recorded in an exception ADR (ADR-0207, Q6).
+
+**What changes at deploy.** Nothing.
+
+**Rolling back** is a revert: ADR-0207, `operator-procedures.md`,
+`api-changes-pt-9c2.md`, `local-setup.md`'s section 9 and the PT-9c2
+lines of this file, the Roadmap, `architecture.md`, `infra/README.md`,
+the part 2 gap analysis and `TODO.md` go.
