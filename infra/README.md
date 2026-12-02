@@ -177,7 +177,8 @@ alone. `clamd.conf` writes every setting: loopback on port 3310, the
 socket the entrypoint waits for, ADR-0163's size floors, a file too
 large to scan fully reported so its scan fails and may be retried, and
 the owner's time values (V31), listed in `approved-values.json`; no
-`User` and no `LogFile` line. P9 refuses any other setting and P7 any
-time value not listed. CI's `clamav-image` job builds it, proves it
-with no network and scans it, and pushes it nowhere. Re-pinning it is
-a person's step (TODO).
+`User` and no `LogFile` line. P9 refuses any other setting, a new
+time value among them; P7 refuses an owner's value not written as
+listed, or not written at all. CI's `clamav-image` job builds it,
+proves it with no network and scans it, and pushes it nowhere.
+Re-pinning it is a person's step (TODO).

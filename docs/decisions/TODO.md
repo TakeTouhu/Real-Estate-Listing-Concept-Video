@@ -3575,8 +3575,9 @@ into on 2026-11-17.
       days old and clamd warned. A ClamAV re-pin changes the storage
       service, `production-mode`'s `CLAMAV_IMAGE` and
       `infra/clamav/Dockerfile` together; CI checks the user ids, the
-      entrypoint's socket wait and clamd's values again (ADR-0218
-      Decision 1). Who re-pins, and from when, is the CTO's.
+      entrypoint's socket wait, the inherited health check and
+      clamd's values again (ADR-0218 Decision 1). The CTO re-pins
+      (Q8); from when is applying's.
 - [ ] **Whether V31 grows to `BytecodeTimeout`** (10000 ms, ClamAV's
       default, unwritten) and the on-access values, unused: the CTO's
       (ADR-0218 Decision 4).
@@ -3594,8 +3595,8 @@ into on 2026-11-17.
       `var.clamav_image` by digest with no `ports` and
       `CLAMAV_NO_FRESHCLAMD=true`, the web container depends on it and
       sets `CLAMAV_HOST = "127.0.0.1"`. The image's inherited
-      `HEALTHCHECK` is not what Cloud Run runs (inferred); the startup
-      probe is V5's.
+      `HEALTHCHECK`, asserted by CI, is not what Cloud Run runs
+      (inferred); the startup probe is V5's.
 
 ## Open in RD-8 — what the work limits leave open
 

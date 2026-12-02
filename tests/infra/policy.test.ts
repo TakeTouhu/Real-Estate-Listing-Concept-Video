@@ -414,6 +414,8 @@ describe("P7, the owner's list", () => {
     ["a key no kind has", { note: "x" }, "not exactly the keys of an entry of kind value"],
     ["another file's address", { address: "file:infra/clamav/other.conf" },
       "an address other than a resource's or data source's in the root, or a listed file's"],
+    ["a container env address, read from PT-10a10", { address: "env:web/KEEP_ALIVE_TIMEOUT" },
+      "an address other than a resource's or data source's in the root, or a listed file's"],
     ["an empty value", { value: "" }, "a value other than a string, a number or true or false"],
     ["a path no schema field has", { path: "Deletion-Policy" }, "a path other than a schema field's"],
     ["a value only in its id", { value: 90 }, "a decision whose lines do not hold its id and value"],
@@ -1336,6 +1338,8 @@ describe("P9 and P7, our ClamAV image's files", () => {
   const first = REAL.findIndex((e) => e.address === `file:${CONF}`);
   const changed = (change: Record<string, unknown>): Lists => ({ ...LISTS,
     approved: REAL.map((e, i) => (i === first ? { ...e, ...change } : e)) });
+  const wait = REAL.findIndex((e) => e.address === `file:${IMAGE}` && e.path === "CLAMD_STARTUP_TIMEOUT");
+  const unlisted = (lists: Lists, index: number): Lists => ({ ...lists, approved: REAL.filter((_, i) => i !== index) });
   it.each<[string, Lists, string[]]>([
     ["an owner's setting with no entry", { ...LISTS, approved: REAL.filter((_, i) => i !== first) },
       [`P7 ${CONF}: ReadTimeout, an owner's setting written, not listed`]],
@@ -1346,6 +1350,11 @@ describe("P9 and P7, our ClamAV image's files", () => {
       `P7 ${CONF}: ReadTimeout, an owner's setting written, not listed`]],
     ["an entry whose key is no setting's", changed({ path: "Read-Timeout" }),
       ["P7 V31: a key other than a setting's", `P7 ${CONF}: ReadTimeout, an owner's setting written, not listed`]],
+    // Neither written nor listed, ClamAV's own default would apply unseen.
+    ["an owner's setting neither written nor listed", unlisted(conf("ReadTimeout 120\n", ""), first),
+      [`P7 ${CONF}: ReadTimeout, an owner's setting not written`]],
+    ["the entrypoint's wait neither written nor listed", unlisted(env(" CLAMD_STARTUP_TIMEOUT=180", ""), wait),
+      [`P7 ${IMAGE}: CLAMD_STARTUP_TIMEOUT, an owner's setting not written`]],
   ])("refuses %s", (_, lists, refusals) => {
     expect(printed(GOOD, SCHEMA, lists)).toEqual(refusals);
   });

@@ -47,26 +47,26 @@ or `file:infra/clamav/Dockerfile`, its path the setting's key, its kind
 
 `node infra/policy/check-plan.ts <plan.json> <schema.json>` now also
 reads those two files. As **P7**, it refuses a file entry on a setting
-that is not the owner's, one not written or written otherwise, and an
-owner's setting written with no entry. As **P9**, its file half, it
-refuses a file it cannot read, a setting neither the owner's nor
-listed (a `User` or `LogFile` line among them), one written twice, a
-listed setting written otherwise (`TCPAddr 0.0.0.0`, `MaxFileSize
-25M`, `AlertBrokenMedia yes`), and an image whose
+that is not the owner's, one not written or written otherwise, an
+owner's setting written with no entry, and one neither written nor
+listed. As **P9**, its file half, it refuses a file it cannot read, a
+setting neither the owner's nor listed (a `User` or `LogFile` line among
+them), one written twice, a listed setting written otherwise (`TCPAddr
+0.0.0.0`, `MaxFileSize 25M`, `AlertBrokenMedia yes`), and an image whose
 `CLAMAV_NO_FRESHCLAMD` is not `true`. It prints `Policies passed: P1,
 P2, P5, P6, P7, P9, P12, P13, P15, P16.`
 
 ## The CI job
 
-`clamav-image`, the twelfth check: it builds the image, checks its
-user, entrypoint, environment, the entrypoint's socket wait and
-`clamd.conf` as `clamconf` reads it, runs clamd with `--network none`
-and proves it unprivileged, still running after the wait and without
-freshclam, finds EICAR and passes a 30 MiB file on `127.0.0.1:3310`,
-then writes the SBOM and scans it with Grype, as the other image jobs.
-Its 30-minute limit is the owner's answer to PT-10 Q1 (2026-12-02
-08:48Z); the step limits, 2 to 10 minutes each, are the CTO's values
-inside it.
+`clamav-image`, the twelfth check: it builds the image, checks its user,
+entrypoint, environment, inherited health check, the entrypoint's socket
+wait and `clamd.conf` as `clamconf` reads it, runs clamd with `--network
+none` and a read-only root with `/tmp` in memory, and proves it
+unprivileged, still running after the wait and without freshclam, finds
+EICAR and passes a 30 MiB file on `127.0.0.1:3310`, then writes the SBOM
+and scans it with Grype, as the other image jobs. Its 30-minute limit is
+the owner's answer to PT-10 Q1 (2026-12-02 08:48Z); the step limits, 2
+to 10 minutes each, are the CTO's values inside it.
 
 ## Tests
 

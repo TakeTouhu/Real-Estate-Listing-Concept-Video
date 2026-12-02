@@ -725,7 +725,7 @@ function tree(dir: string): [string, string | null][] {
   });
 }
 let scanned: ReadonlyMap<string, string | null> | undefined;
-/** The repository's own lists, its decision records and its scanned files, read from the repository's root. */
+/** A file of the repository by its path from the root, or nothing. */
 function repoFile(file: string): string | undefined {
   try {
     return readFileSync(`${REPO}${file}`, "utf8");
@@ -733,6 +733,7 @@ function repoFile(file: string): string | undefined {
     return undefined;
   }
 }
+/** The repository's own lists, its decision records and its scanned files, read from the repository's root. */
 export const LISTS: Lists = {
   approved,
   time: timeFields,
@@ -969,7 +970,7 @@ function classified(
  * each cites the owner's answer; and no `timeouts` block is written or planned. Since PT-10a7 an entry may name one
  * block of a list, such as one database flag, and such a list's blocks are each covered by an entry of their name.
  * Since PT-10a8 an entry may name a setting of our ClamAV image's files: written there as listed, and every owner's
- * setting written there has an entry.
+ * setting of those files is written there and has an entry.
  */
 function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
   const found: Refusal[] = [];
@@ -994,8 +995,11 @@ function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
   }
   for (const [file, keys] of OWNED) {
     const listedKeys = owners.filter((e) => e.address === `file:${file}`).map((e) => e.path);
-    for (const key of keys.filter((k) => !listedKeys.includes(k) && written(file, lists).some(([w]) => w === k))) {
-      refuse(file, `${key}, an owner's setting written, not listed`);
+    const writtenKeys = written(file, lists).map(([key]) => key);
+    // A listed setting not written is refused by its entry above; one neither listed nor written is refused here.
+    for (const key of keys.filter((k) => !listedKeys.includes(k))) {
+      refuse(file, writtenKeys.includes(key) ? `${key}, an owner's setting written, not listed` :
+        `${key}, an owner's setting not written`);
     }
   }
   for (const entry of owners.filter((e) => !FILES.has(e.address))) {

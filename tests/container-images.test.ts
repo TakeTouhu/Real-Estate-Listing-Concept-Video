@@ -2228,7 +2228,8 @@ describe("the ClamAV image", () => {
       .map(({ command }) => command.slice(command.indexOf("docker")));
     expect(runs).toEqual([
       `${confined} --entrypoint "$entry" vtavision-clamav:ci "$@"`,
-      "docker run -d --name clamd --network none --cap-drop ALL --security-opt no-new-privileges vtavision-clamav:ci",
+      "docker run -d --name clamd --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt " +
+        "no-new-privileges vtavision-clamav:ci",
       `${confined} --entrypoint apk vtavision-clamav:ci --no-network --repositories-file /dev/null info -v`,
       `${confined} --entrypoint clamd vtavision-clamav:ci --version`,
     ]);
@@ -2248,6 +2249,8 @@ describe("the ClamAV image", () => {
       'test "$(look id -u clamav):$(look id -g clamav)" = "100:101"',
       `test "$(${inspect("{{json .Config.Entrypoint}}")})" = '["/init-unprivileged"]'`,
       `test "$(${inspect("{{json .Config.Cmd}}")})" = "null"`,
+      `test "$(${inspect("{{json .Config.Healthcheck}}")})" = ` +
+        `'{"Test":["CMD-SHELL","clamdcheck.sh"],"StartPeriod":360000000000}'`,
       `names="$(${inspect("{{range .Config.Env}}{{println .}}{{end}}")})"`,
       `test "$(printf '%s\\n' "$names" | sed 's/=.*//' | LC_ALL=C sort | paste -sd ' ')" = ` +
         '"CLAMAV_NO_FRESHCLAMD CLAMAV_NO_MILTERD CLAMD_STARTUP_TIMEOUT PATH TZ"',
@@ -2282,7 +2285,8 @@ describe("the ClamAV image", () => {
     const status = (field: string, id: string): string =>
       `test "$(docker exec clamd grep '^${field}:' "/proc/$pid/status" | tr -s '\\t ' ' ')" = "${field}: ${id}"`;
     expect(step("Run clamd with no network, and scan")).toEqual([
-      "docker run -d --name clamd --network none --cap-drop ALL --security-opt no-new-privileges vtavision-clamav:ci",
+      "docker run -d --name clamd --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt " +
+        "no-new-privileges vtavision-clamav:ci",
       "for try in $(seq 1 200); do",
       `if docker logs clamd 2>&1 | tr '\\r' '\\n' | grep -qxF 'socket found, clamd started.'; then`,
       "break",

@@ -1827,7 +1827,8 @@ jobs:
       - name: Check the image's user, entrypoint, environment and configuration
         # The pinned image's clamav user and group by number; its unprivileged entrypoint, which waits for our socket
         # and reads CLAMD_STARTUP_TIMEOUT; our clamd.conf byte for byte, and each of its lines as clamd reads it, a
-        # size in bytes and "no" as disabled; no User and no LogFile.
+        # size in bytes and "no" as disabled; no User and no LogFile. The base image's own health check is inherited,
+        # as read on the digest, so a re-pin that changes it fails here.
         timeout-minutes: 3
         run: |
           look() {
@@ -1840,6 +1841,8 @@ jobs:
           test "$(look id -u clamav):$(look id -g clamav)" = "100:101"
           test "$(docker image inspect -f '{{json .Config.Entrypoint}}' vtavision-clamav:ci)" = '["/init-unprivileged"]'
           test "$(docker image inspect -f '{{json .Config.Cmd}}' vtavision-clamav:ci)" = "null"
+          test "$(docker image inspect -f '{{json .Config.Healthcheck}}' vtavision-clamav:ci)" = \
+            '{"Test":["CMD-SHELL","clamdcheck.sh"],"StartPeriod":360000000000}'
           names="$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' vtavision-clamav:ci)"
           test "$(printf '%s\n' "$names" | sed 's/=.*//' | LC_ALL=C sort | paste -sd ' ')" = \
             "CLAMAV_NO_FRESHCLAMD CLAMAV_NO_MILTERD CLAMD_STARTUP_TIMEOUT PATH TZ"
@@ -1869,14 +1872,16 @@ jobs:
           grep -qxF 'LogFile disabled' "$RUNNER_TEMP/clamconf.txt"
 
       - name: Run clamd with no network, and scan
-        # clamd as the image runs it, with no network, no capability and no-new-privileges. At most 200 tries, a
-        # second apart: past the entrypoint's own 180-second wait (V31), after which it exits. Then the entrypoint
-        # waited by our value and fetched and started nothing; clamd still runs, no id of it nor any process root's;
-        # the only interface is loopback; and on 127.0.0.1:3310, as the web app asks, EICAR, built here from two
-        # halves, is found, and 30 MiB of random bytes are scanned whole as clean.
+        # clamd as the image runs it, with no network, a read-only root and /tmp, where its socket and scans go, in
+        # memory, no capability and no-new-privileges. At most 200 tries, a second apart: past the entrypoint's own
+        # 180-second wait (V31), after which it exits. Then the entrypoint waited by our value and fetched and started
+        # nothing; clamd still runs, no id of it nor any process root's; the only interface is loopback; and on
+        # 127.0.0.1:3310, as the web app asks, EICAR, built here from two halves, is found, and 30 MiB of random bytes
+        # are scanned whole as clean.
         timeout-minutes: 8
         run: |
-          docker run -d --name clamd --network none --cap-drop ALL --security-opt no-new-privileges vtavision-clamav:ci
+          docker run -d --name clamd --network none --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges vtavision-clamav:ci
           for try in $(seq 1 200); do
             if docker logs clamd 2>&1 | tr '\r' '\n' | grep -qxF 'socket found, clamd started.'; then
               break

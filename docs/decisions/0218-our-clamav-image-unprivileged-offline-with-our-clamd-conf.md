@@ -54,37 +54,42 @@ every run (Decision 6), so a re-pin that changes one fails.
 
 ## Decision 2 — The image
 
-`infra/clamav/Dockerfile` has five instructions and no `RUN`, `ARG`
-or `ADD`: `FROM` CI's pin, the very image `production-mode` names as
+`infra/clamav/Dockerfile` has five instructions and no `RUN`, `ARG` or
+`ADD`: `FROM` CI's pin, the very image `production-mode` names as
 `CLAMAV_IMAGE` and the `storage` job runs; `COPY` of our `clamd.conf`
 over the image's, root's and read-only to others; `ENV
 CLAMAV_NO_FRESHCLAMD=true CLAMAV_NO_MILTERD=true
 CLAMD_STARTUP_TIMEOUT=180`; `USER 100:101`; and `ENTRYPOINT
-["/init-unprivileged"]`, so the init, clamd and everything else run
-as the clamav user (S9). Its ignore file sends our `clamd.conf` alone:
-`*`, then `!infra/clamav/clamd.conf`, narrower than the app images'
-list. It is the first image not built on the Node.js base, so it stays
-out of the guard's `DOCKERFILES` (F8) and has a guard block of its own
-holding all five instructions and the ignore file word for word. The
-base image's `HEALTHCHECK` is inherited; Cloud Run does not run it
-(inferred), and the sidecar's startup probe is V5's (PT-10a10).
+["/init-unprivileged"]`, so the init, clamd and everything else run as
+the clamav user (S9). Its ignore file sends our `clamd.conf` alone: `*`,
+then `!infra/clamav/clamd.conf`, narrower than the app images' list. It
+is the first image not built on the Node.js base, so it stays out of the
+guard's `DOCKERFILES` (F8) and has a guard block of its own holding all
+five instructions and the ignore file word for word. The base image's
+`HEALTHCHECK` is inherited: `clamdcheck.sh` with a 360-second start
+period, as read on the digest. It is the base image's value, not ours
+and not the owner's; CI asserts it (Decision 6), so a re-pin that
+changes it fails. Cloud Run does not run it (inferred), and the
+sidecar's startup probe is V5's (PT-10a10).
 
 ## Decision 3 — Our clamd.conf
 
 Every setting is written, so the image's file, with its `User` and
-`LogFile` lines, is replaced whole: clamd runs as uid 100 with no
-`User` line, and logs to its output, which Cloud Logging keeps.
-`Foreground yes`; `LocalSocket /tmp/clamd.sock`, the socket the
-entrypoint waits for (F3); `TCPSocket 3310` and `TCPAddr 127.0.0.1`,
-loopback alone. `StreamMaxLength 100M`, `MaxFileSize 100M`,
-`MaxScanSize 400M`, ADR-0163 Decision 6's floors. `AlertExceedsMax
-yes`: a file too large to scan fully is reported as
-`Heuristics.Limits.Exceeded`, which the scanner maps to `SCAN_FAILED`
+`LogFile` lines, is replaced whole: clamd runs as uid 100 with no `User`
+line, and logs to its output, which Cloud Logging keeps. `Foreground
+yes`; `LocalSocket /tmp/clamd.sock`, the socket the entrypoint waits for
+(F3); `TCPSocket 3310` and `TCPAddr 127.0.0.1`, loopback alone.
+`StreamMaxLength 100M`, `MaxFileSize 100M`, `MaxScanSize 400M`, ADR-0163
+Decision 6's floors. `AlertExceedsMax yes`: a whole stream past
+`StreamMaxLength`, or content clamd reports as past a limit
+(`Heuristics.Limits.Exceeded`), is mapped to `SCAN_FAILED`
 (`clamav-scanner.ts`), so it fails closed as a scan failure, which may
-be retried (Q8; F15), never answered `OK` unscanned.
-`AlertBrokenMedia no`; `ScanImageFuzzyHash yes`, `MaxThreads 10`,
-`MaxQueue 100` and `MaxConnectionQueueLength 200`, ClamAV's defaults.
-The time values are Decision 4's.
+be retried (Q8; F15). clamd's `OK` still does not prove that it read
+embedded content past a limit (ADR-0163 Context); a provider only ever
+gets sharp's re-encode (ADR-0163 Decision 6). `AlertBrokenMedia no`;
+`ScanImageFuzzyHash yes`, `MaxThreads 10`, `MaxQueue 100` and
+`MaxConnectionQueueLength 200`, ClamAV's defaults. The time values are
+Decision 4's.
 
 ## Decision 4 — The owner's answers to PT-10 Q8
 
@@ -112,33 +117,35 @@ are not on the plan's V31: left unwritten at ClamAV's defaults.
 
 ## Decision 5 — P7 reads the files; P9's file half
 
-ADR-0214 Decision 8 refused a `file:` address until this milestone.
-An entry's address may now be `file:infra/clamav/clamd.conf` or
+ADR-0214 Decision 8 refused a `file:` address until this milestone. An
+entry's address may now be `file:infra/clamav/clamd.conf` or
 `file:infra/clamav/Dockerfile`, its path the setting's key, its kind
 `value`; it is cited as any other. P7 refuses such an entry not among
 the engine's owner's settings of that file, not written there, or
-written otherwise, and an owner's setting written with no entry. The
-new rule P9, its file half, refuses a file it cannot read, a setting
-neither the owner's nor listed, one written twice, a listed setting
-not written as listed (so `TCPAddr 0.0.0.0`, `MaxFileSize 25M`,
-`AlertBrokenMedia yes`, a `User` or `LogFile` line), and an image
-whose `CLAMAV_NO_FRESHCLAMD` is not `true`. Its plan half, the
-sidecar, is PT-10a10's.
+written otherwise, an owner's setting written with no entry, and one
+neither written nor listed, so ClamAV's default cannot stand in for the
+owner's value unseen. The new rule P9, its file half, refuses a file it
+cannot read, a setting neither the owner's nor listed, one written
+twice, a listed setting not written as listed (so `TCPAddr 0.0.0.0`,
+`MaxFileSize 25M`, `AlertBrokenMedia yes`, a `User` or `LogFile` line),
+and an image whose `CLAMAV_NO_FRESHCLAMD` is not `true`. Its plan half,
+the sidecar, is PT-10a10's.
 
 ## Decision 6 — The twelfth check, `clamav-image`
 
 A new image job, in the guard's `IMAGE_JOBS`: it builds the image and,
-with no network, checks the user `100:101` against the image's
-`clamav` user and group, the entrypoint, the environment, the
-entrypoint's socket wait and timeout variable, our `clamd.conf` byte
-for byte, and each of its lines as `clamconf` reads it. It runs clamd
-with `--network none`, no capability and `no-new-privileges`, waits
-for the entrypoint's "socket found", then proves the wait read 180,
-no freshclam started, clamd still runs with every id 100 or 101 and
-no process is root's, only loopback exists, and on `127.0.0.1:3310`
-EICAR, built at run time from two halves, is found and 30 MiB of
-random bytes pass as `OK`. SBOM and Grype run as in the other image
-jobs. The guard holds each of its steps whole.
+with no network, checks the user `100:101` against the image's `clamav`
+user and group, the entrypoint, the environment, the inherited health
+check, the entrypoint's socket wait and timeout variable, our
+`clamd.conf` byte for byte, and each of its lines as `clamconf` reads
+it. It runs clamd with `--network none`, a read-only root with `/tmp` in
+memory (its socket and scans go there), no capability and
+`no-new-privileges`, waits for the entrypoint's "socket found", then
+proves the wait read 180, no freshclam started, clamd still runs with
+every id 100 or 101 and no process is root's, only loopback exists, and
+on `127.0.0.1:3310` EICAR, built at run time from two halves, is found
+and 30 MiB of random bytes pass as `OK`. SBOM and Grype run as in the
+other image jobs. The guard holds each of its steps whole.
 
 **Time limits (PT-10 Q1, 2026-12-02 08:48Z):** the job at most 30
 minutes, the owner's answer, with the CTO's step limits inside it: 5
@@ -149,15 +156,18 @@ limits are not on the owner's list, as for every job (plan 7.2).
 
 ## Measured
 
-On 2026-12-02, with Docker on the build machine, the image was built
-and each functional step of the job run as written: the checks
-passed, clamd answered in 13 s, the scans gave `stream:
-Eicar-Test-Signature FOUND` and `stream: OK`, and clamd warned that
-its signatures were older than 7 days. Changing `MaxFileSize`,
-`AlertBrokenMedia`, `TCPAddr` or `ReadTimeout` failed the `clamconf`
-comparison. The image is 405,586,497 bytes. Syft and Grype could not
-be run here (the build machine cannot reach the scanners' registry);
-CI runs them.
+On 2026-12-02, with Docker on the build machine, the image was built and
+each functional step of the job run as written: the checks passed, clamd
+answered in 13 s, the scans gave `stream: Eicar-Test-Signature FOUND`
+and `stream: OK`, and clamd warned that its signatures were older than 7
+days. The same steps passed again with clamd's root read-only and `/tmp`
+in memory, and with the health check asserted. A built image's
+`clamconf` output was compared against a list with one line changed
+(`MaxFileSize`, `AlertBrokenMedia`, `TCPAddr` or `ReadTimeout`), and the
+comparison failed; a change to the repository's `clamd.conf` itself is
+refused by P9 and P7, not by this step. The image is 405,586,497 bytes.
+Syft and Grype could not be run here (the build machine cannot reach the
+scanners' registry); CI runs them.
 
 ## Not decided here
 
