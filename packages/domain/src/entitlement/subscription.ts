@@ -27,6 +27,11 @@ export interface OrganizationSubscription {
   readonly anchorAt: Date;
   /** The commercial record it came from: a Stripe subscription or a contract number. */
   readonly commercialReference: string;
+  /**
+   * Enterprise only: the agreed monthly amount in whole yen, tax-exclusive, recorded when the plan is
+   * provisioned (ADR-0093 Decision 2, ADR-0208); null when none was recorded, and always for other plans.
+   */
+  readonly agreedMonthlyAmountYenExTax?: number | null;
   readonly createdAt: Date;
 }
 
@@ -47,6 +52,8 @@ export interface ProvisionSubscriptionInput {
   readonly channel: SubscriptionChannel;
   readonly anchorAt: Date;
   readonly commercialReference: string;
+  /** Required for Enterprise and refused for the other plans (ADR-0208). Compared on replay. */
+  readonly agreedMonthlyAmountYenExTax?: number | null;
   /** The operator or billing integration that provisioned it, when a person did. */
   readonly actorUserId: string | null;
   /** The operator who provisioned it by hand, when one did. Audited, not compared on replay. */
@@ -70,10 +77,26 @@ export interface SubscriptionRepository {
 }
 
 /**
+ * The agreed monthly amounts an Enterprise plan may be provisioned with, in whole yen, tax-exclusive
+ * (ADR-0208). The lowest is the product owner's answer of 2026-12-02 (ADR-0207, Q2(b)); the highest is
+ * the column's limit, a technical bound, not a price rule.
+ */
+export const AGREED_MONTHLY_AMOUNT_YEN = { min: 1, max: 2_147_483_647 } as const;
+
+/** Whether `amount` is a whole number of yen an Enterprise plan may be provisioned with (ADR-0208). */
+export function isAgreedMonthlyAmount(amount: number): boolean {
+  return (
+    Number.isSafeInteger(amount) && amount >= AGREED_MONTHLY_AMOUNT_YEN.min && amount <= AGREED_MONTHLY_AMOUNT_YEN.max
+  );
+}
+
+/**
  * Whether a provisioning request may be written, before any database work.
  *
  * Every subscription names the commercial record it came from: an entitlement
- * with no commercial record behind it is an allowance nobody sold.
+ * with no commercial record behind it is an allowance nobody sold. An
+ * Enterprise plan also names its agreed monthly amount, and no other plan
+ * carries one (ADR-0093 Decision 2, ADR-0208).
  */
 export function provisionRefusal(
   input: ProvisionSubscriptionInput,
@@ -88,6 +111,10 @@ export function provisionRefusal(
     return "INVALID_SUBSCRIPTION";
   }
   if (input.planKey === "enterprise" && input.channel === "SELF_SERVICE") return "CHANNEL_NOT_OFFERED";
+  const amount = input.agreedMonthlyAmountYenExTax ?? null;
+  if (input.planKey === "enterprise" ? amount === null || !isAgreedMonthlyAmount(amount) : amount !== null) {
+    return "INVALID_SUBSCRIPTION";
+  }
   return null;
 }
 
@@ -109,6 +136,8 @@ export interface SalesContractProvisioning {
   readonly startsAt: Date;
   /** The executed contract's number. */
   readonly contractReference: string;
+  /** Enterprise only: the agreed monthly amount, whole yen, tax-exclusive (ADR-0208). */
+  readonly agreedMonthlyAmountYenExTax?: number | null;
   readonly operator: OperatorAttribution;
 }
 
@@ -130,6 +159,7 @@ export function provisionFromSalesContract(
     channel: "SALES_ASSISTED",
     anchorAt: input.startsAt,
     commercialReference: input.contractReference,
+    agreedMonthlyAmountYenExTax: input.agreedMonthlyAmountYenExTax ?? null,
     actorUserId: null,
     operator: input.operator,
   });

@@ -43,6 +43,7 @@ export function toSubscription(row: SubscriptionRow): OrganizationSubscription {
     channel: row.channel,
     anchorAt: row.anchorAt,
     commercialReference: row.commercialReference,
+    agreedMonthlyAmountYenExTax: row.agreedMonthlyAmountYenExTax,
     createdAt: row.createdAt,
   };
 }
@@ -53,7 +54,9 @@ function factsMatch(row: SubscriptionRow, input: ProvisionSubscriptionInput): bo
     row.planKey === PLAN_KEY_TO_ROW[input.planKey] &&
     row.channel === input.channel &&
     row.anchorAt.getTime() === input.anchorAt.getTime() &&
-    row.commercialReference === input.commercialReference
+    row.commercialReference === input.commercialReference &&
+    // An Enterprise row written with no amount never matches a request that names one (ADR-0208).
+    row.agreedMonthlyAmountYenExTax === (input.agreedMonthlyAmountYenExTax ?? null)
   );
 }
 
@@ -88,6 +91,7 @@ export function createSubscriptionRepository(prisma: PrismaClient): Subscription
           channel: input.channel,
           anchorAt: input.anchorAt,
           commercialReference: input.commercialReference,
+          agreedMonthlyAmountYenExTax: input.agreedMonthlyAmountYenExTax ?? null,
         },
       });
       await tx.auditLog.create({
@@ -102,6 +106,9 @@ export function createSubscriptionRepository(prisma: PrismaClient): Subscription
             channel: row.channel,
             anchorAt: row.anchorAt.toISOString(),
             commercialReference: row.commercialReference,
+            ...(row.agreedMonthlyAmountYenExTax !== null
+              ? { agreedMonthlyAmountYenExTax: row.agreedMonthlyAmountYenExTax }
+              : {}),
             ...(input.operator != null
               ? { operator: input.operator.name.trim(), reason: input.operator.reason.trim() }
               : {}),

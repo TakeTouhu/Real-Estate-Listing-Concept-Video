@@ -4733,3 +4733,44 @@ recorded in an exception ADR (ADR-0207, Q6).
 `api-changes-pt-9c2.md`, `local-setup.md`'s section 9 and the PT-9c2
 lines of this file, the Roadmap, `architecture.md`, `infra/README.md`,
 the part 2 gap analysis and `TODO.md` go.
+
+## PT-9d1 — The Enterprise agreed monthly amount
+
+**Migration 38** (`00000000000038_enterprise_agreed_monthly_amount`,
+ADR-0208): `organization_subscriptions` gains one nullable `INTEGER`
+column, `agreedMonthlyAmountYenExTax`, and two CHECKs in one
+`ALTER TABLE`: `organization_subscriptions_agreed_amount_plan_check`
+(NULL or `planKey = 'ENTERPRISE'`) and
+`organization_subscriptions_agreed_amount_check` (NULL or `>= 0`). The
+CHECKs are added by raw SQL: Prisma cannot express them, so the schema
+drift check does not see them. No explicit transaction and no
+`CONCURRENTLY` (ADR-0193).
+
+Safe with the previous build: yes. That build neither reads nor writes
+the new column: Prisma names the columns it selects and inserts, so a
+row it writes gets NULL, which both CHECKs accept. Its operator
+command still provisions Enterprise with no amount; Enterprise is not
+provisioned in production until PT-9d1 and PT-9d2 merge (ADR-0207,
+Q2(a)), and such a row elsewhere stays a conflict for every later run
+(ADR-0208, "Risks").
+
+**What changes at deploy.** Adding the column rewrites no row. Adding
+the two CHECKs reads `organization_subscriptions`, one row per
+organization with a plan, once under its `ACCESS EXCLUSIVE` lock;
+every value is NULL at that moment. No existing row is updated, so no
+read-only verification query is needed. The PT-8b seed's Enterprise
+row keeps NULL, and `check.sql` reads only the columns it seeded, so
+the upgrade check needs no change. The ops role's grants are
+table-level on this table and need no change.
+
+**On a development machine.** `pnpm --filter @app/database run
+db:migrate` applies it. `tests/integration/units-provisioning.db.test.ts`
+covers the amount: stored, audited and stated for Enterprise, required
+for it and refused for the other plans, a replay with the same amount
+writing nothing, a different amount refused, and each CHECK refusing a
+raw insert that breaks it.
+
+**Rolling back.** To PT-9c2's build: safe; leave the column, which it
+never reads. Removing it would lose the only record of an Enterprise
+plan's agreed amount, so it is fixed forward instead (ADR-0193): a
+later migration, never an edit of this one.

@@ -237,6 +237,15 @@ active +50 GB blocks**, with scheduled per-block cancellations, so the plan cap
 (ADR-0053 Decision 4) can be checked at purchase and the recurring charge derived
 as blocks × price. No field names are chosen here.
 
+*Amended in PT-9d1 (migration 38, ADR-0208): the organization's
+subscription, `organization_subscriptions`, holds
+`agreedMonthlyAmountYenExTax`, the agreed monthly amount of an
+Enterprise plan in whole yen, tax-exclusive (ADR-0093 Decision 2),
+written once with the plan. It is NULL for every other plan and for an
+Enterprise row written before it; two CHECKs hold it to Enterprise rows
+and to no negative amount, and the provisioning command requires at
+least ¥1 for a new Enterprise plan (ADR-0207, Q2(b)).*
+
 ### AuditLog
 
 `id`, `organization_id`, `actor_user_id`, `action`, `resource_type`, `resource_id`, `request_id`, `ip_hash`, `metadata_sanitized_json`, `created_at`

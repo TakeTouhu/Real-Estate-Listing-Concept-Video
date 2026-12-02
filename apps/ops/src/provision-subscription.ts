@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 import {
+  AGREED_MONTHLY_AMOUNT_YEN,
   provisionFromSalesContract,
   type CustomerPlanKey,
   type SalesContractProvisioning,
@@ -22,6 +23,7 @@ export const USAGE = [
   "Usage: provision-subscription \\",
   "  --organization <organization id> \\",
   "  --plan standard|premium|enterprise \\",
+  "  [--monthly-amount-yen <agreed monthly amount, whole yen, tax-exclusive; Enterprise only, and required>] \\",
   "  --starts <contract start, ISO 8601 with a time zone, e.g. 2026-11-01T00:00:00+09:00> \\",
   "  --contract <contract number> \\",
   "  --operator <your name> \\",
@@ -39,6 +41,7 @@ const OPTIONS = {
   contract: { type: "string" },
   operator: { type: "string" },
   reason: { type: "string" },
+  "monthly-amount-yen": { type: "string" },
 } as const;
 
 const KNOWN: ReadonlySet<string> = new Set(Object.keys(OPTIONS));
@@ -109,7 +112,34 @@ export function parseFailure(error: unknown, argv: readonly string[]): string {
   }
 }
 
-/** Read and validate the command line. Every option is required; nothing is defaulted. */
+export const MONTHLY_AMOUNT_REFUSAL =
+  `--monthly-amount-yen must be whole yen in digits, from ${AGREED_MONTHLY_AMOUNT_YEN.min} to ` +
+  `${AGREED_MONTHLY_AMOUNT_YEN.max}`;
+
+/**
+ * The agreed monthly amount, required for Enterprise and refused for the other plans (ADR-0208). Its
+ * refusals are fixed lines that never repeat the value; the lowest amount is the domain's (ADR-0207 Q2(b)).
+ */
+function monthlyAmount(values: Record<string, unknown>, planKey: CustomerPlanKey | undefined): number | null | string {
+  const raw = values["monthly-amount-yen"];
+  if (raw === undefined) {
+    return planKey === "enterprise" ? "--monthly-amount-yen is required for --plan enterprise" : null;
+  }
+  if (planKey !== undefined && planKey !== "enterprise") {
+    return "--monthly-amount-yen is accepted only with --plan enterprise";
+  }
+  // Only spaces are trimmed: a line break, a tab or any other character leaves it not digits, so refused.
+  const digits = typeof raw === "string" ? raw.replace(/^ +| +$/g, "") : "";
+  const amount = /^[0-9]{1,10}$/.test(digits) ? Number(digits) : Number.NaN;
+  return amount >= AGREED_MONTHLY_AMOUNT_YEN.min && amount <= AGREED_MONTHLY_AMOUNT_YEN.max
+    ? amount
+    : MONTHLY_AMOUNT_REFUSAL;
+}
+
+/**
+ * Read and validate the command line. Every option is required, except the agreed monthly amount, which
+ * Enterprise alone requires (ADR-0208); nothing is defaulted.
+ */
 export function parseProvisionArguments(argv: readonly string[]): ParsedArguments {
   if (argv.some((argument) => CREDENTIAL.some((pattern) => pattern.test(argument)))) {
     return { ok: false, error: CREDENTIAL_REFUSAL };
@@ -133,6 +163,8 @@ export function parseProvisionArguments(argv: readonly string[]): ParsedArgument
   const plan = typeof values.plan === "string" ? values.plan.trim() : "";
   const planKey = PLAN_KEYS.find((key) => key === plan);
   if (planKey === undefined) errors.push("--plan must be standard, premium or enterprise");
+  const agreedMonthlyAmountYenExTax = monthlyAmount(values, planKey);
+  if (typeof agreedMonthlyAmountYenExTax === "string") errors.push(agreedMonthlyAmountYenExTax);
 
   const startsAt = parseInstant(typeof values.starts === "string" ? values.starts.trim() : "");
   if (startsAt === null) {
@@ -143,6 +175,7 @@ export function parseProvisionArguments(argv: readonly string[]): ParsedArgument
     errors.length > 0 ||
     planKey === undefined ||
     startsAt === null ||
+    typeof agreedMonthlyAmountYenExTax === "string" ||
     Array.isArray(organizationId) ||
     Array.isArray(contractReference) ||
     Array.isArray(operatorName) ||
@@ -152,7 +185,14 @@ export function parseProvisionArguments(argv: readonly string[]): ParsedArgument
   }
   return {
     ok: true,
-    value: { organizationId, planKey, startsAt, contractReference, operator: { name: operatorName, reason } },
+    value: {
+      organizationId,
+      planKey,
+      startsAt,
+      contractReference,
+      agreedMonthlyAmountYenExTax,
+      operator: { name: operatorName, reason },
+    },
   };
 }
 
@@ -251,13 +291,36 @@ const PLAN_NAMES: Record<CustomerPlanKey, string> = {
   enterprise: "Enterprise",
 };
 
+/** Whole yen, grouped by thousands, as `¥298,000`; written out, so no locale chooses it. */
+function yen(amount: number): string {
+  return `¥${String(amount).replace(/\B(?=(\d{3})+$)/g, ",")}`;
+}
+
+/** An Enterprise plan's agreed monthly amount as a receipt states it (ADR-0208); nothing for the other plans. */
+function agreedAmount(planKey: CustomerPlanKey, amount: number | null | undefined): string {
+  if (planKey !== "enterprise") return "";
+  return amount == null ? ", no agreed monthly amount" : `, ${yen(amount)} a month tax-exclusive`;
+}
+
+/**
+ * What a conflict says of the stored amount: only whether one is recorded, never its figure, so a mistyped
+ * organization id prints no other organization's price (ADR-0208 "Accepted cost").
+ */
+function heldAmount(planKey: CustomerPlanKey, amount: number | null | undefined): string {
+  if (planKey !== "enterprise") return "";
+  return amount == null ? ", no agreed monthly amount" : ", an agreed monthly amount";
+}
+
 /** Provision, and say plainly what happened. */
 export async function runProvisionSubscription(
   subscriptions: Pick<SubscriptionRepository, "provision" | "findByOrganization">,
   input: SalesContractProvisioning,
 ): Promise<ProvisionResult> {
   const outcome = await provisionFromSalesContract(subscriptions, input);
-  const facts = `${PLAN_NAMES[input.planKey]}, invoice-paid, from ${input.startsAt.toISOString()}, contract ${input.contractReference}`;
+  const amount = agreedAmount(input.planKey, input.agreedMonthlyAmountYenExTax);
+  const facts =
+    `${PLAN_NAMES[input.planKey]}, invoice-paid${amount}, from ${input.startsAt.toISOString()}, ` +
+    `contract ${input.contractReference}`;
   switch (outcome.kind) {
     case "PROVISIONED":
       return {
@@ -274,7 +337,9 @@ export async function runProvisionSubscription(
       const held =
         existing === null
           ? "a different subscription"
-          : `${PLAN_NAMES[existing.planKey]}, ${existing.channel === "SALES_ASSISTED" ? "invoice-paid" : "card-paid"}, from ${existing.anchorAt.toISOString()}, reference ${existing.commercialReference}`;
+          : `${PLAN_NAMES[existing.planKey]}, ${existing.channel === "SALES_ASSISTED" ? "invoice-paid" : "card-paid"}` +
+            `${heldAmount(existing.planKey, existing.agreedMonthlyAmountYenExTax)}, ` +
+            `from ${existing.anchorAt.toISOString()}, reference ${existing.commercialReference}`;
       return {
         exitCode: 1,
         message: `Refused: organization ${input.organizationId} already has ${held}. This command does not change a plan. Nothing was written.`,
