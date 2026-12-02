@@ -70,5 +70,117 @@
     "kind": "absent",
     "google": "No delayed destroy: a version destroyed is destroyed at once",
     "decision": "docs/decisions/0215-the-network-one-private-bucket-and-the-image-registry.md:225"
+  },
+  {
+    "id": "V16",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.backup_configuration.enabled",
+    "kind": "value",
+    "value": true,
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:69"
+  },
+  {
+    "id": "V17",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.backup_configuration.start_time",
+    "kind": "value",
+    "value": "18:00",
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:70"
+  },
+  {
+    "id": "V18",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.backup_configuration.backup_retention_settings.retained_backups",
+    "kind": "value",
+    "value": 7,
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:71"
+  },
+  {
+    "id": "V18",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.backup_configuration.backup_retention_settings.retention_unit",
+    "kind": "value",
+    "value": "COUNT",
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:71"
+  },
+  {
+    "id": "V19",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.backup_configuration.point_in_time_recovery_enabled",
+    "kind": "value",
+    "value": true,
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:72"
+  },
+  {
+    "id": "V19",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.backup_configuration.transaction_log_retention_days",
+    "kind": "value",
+    "value": 7,
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:72"
+  },
+  {
+    "id": "V20",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.final_backup_config.enabled",
+    "kind": "value",
+    "value": true,
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:73"
+  },
+  {
+    "id": "V20",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.final_backup_config.retention_days",
+    "kind": "value",
+    "value": 30,
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:74"
+  },
+  {
+    "id": "V20b",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.retain_backups_on_delete",
+    "kind": "value",
+    "value": true,
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:75"
+  },
+  {
+    "id": "V21",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.maintenance_window.day",
+    "kind": "value",
+    "value": 7,
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:76"
+  },
+  {
+    "id": "V21",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.maintenance_window.hour",
+    "kind": "value",
+    "value": 18,
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:77"
+  },
+  {
+    "id": "V21",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.maintenance_window.update_track",
+    "kind": "value",
+    "value": "stable",
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:78"
+  },
+  {
+    "id": "V21b",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.deny_maintenance_period.start_date",
+    "kind": "absent",
+    "google": "No deny period: maintenance may come in any week, in its window",
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:79"
+  },
+  {
+    "id": "V22",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.database_flags.value",
+    "kind": "absent",
+    "google": "No database flag: PostgreSQL's statement, lock and idle-in-transaction limits stay 0, no limit",
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:80-81"
   }
 ]

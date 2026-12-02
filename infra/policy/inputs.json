@@ -3,5 +3,8 @@
   "environment": "staging",
   "ops_runners": ["user:runner@example.com"],
   "project_id": "offline-google-ci",
-  "region": "zz-offline1"
+  "region": "zz-offline1",
+  "sql_availability_type": "ZONAL",
+  "sql_disk_gb": 20,
+  "sql_tier": "db-custom-1-3840"
 }

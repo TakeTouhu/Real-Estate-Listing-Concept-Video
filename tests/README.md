@@ -243,6 +243,13 @@ accounts; each P2 and P6 case is refused, each leak in a plan string
 and in a scanned file, never printed. The leaks are built from pieces
 in the suite, since P2 scans `tests/infra` too. The preflight's
 suite refuses a call of each refused name, also after a `-`.*
+*Amended in PT-10a6 (ADR-0216): the fixtures also hold the Cloud SQL
+instance, its database and the three sizing inputs; each P15 case is
+refused, a disabled, deprecated or beta custom role fails P6, a
+write-only root password fails P2, and the owner's Q3 values are held
+on the list. A fourth fragment, a second database, names P15. The
+image guard pins `infra/database/revoke-public-temporary.sql` to its
+one statement and the provisioning step's line applying it.*
 
 ## Unit tests
 

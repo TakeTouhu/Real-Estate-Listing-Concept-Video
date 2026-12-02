@@ -1,9 +1,12 @@
 # Fake inputs for CI's offline plan, never a choice (ADR-0212 Decision 2).
 # Google refuses a project id holding "google" (inferred), the region name
 # is not a real one, the domain is under RFC 2606's example.com, and the
-# runner is no one.
-project_id  = "offline-google-ci"
-region      = "zz-offline1"
-domain      = "app.example.com"
-environment = "staging"
-ops_runners = ["user:runner@example.com"]
+# runner is no one. The Cloud SQL sizes are only shaped like real ones.
+project_id            = "offline-google-ci"
+region                = "zz-offline1"
+domain                = "app.example.com"
+environment           = "staging"
+ops_runners           = ["user:runner@example.com"]
+sql_tier              = "db-custom-1-3840"
+sql_availability_type = "ZONAL"
+sql_disk_gb           = 20

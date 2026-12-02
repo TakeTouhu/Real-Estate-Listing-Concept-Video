@@ -3223,6 +3223,11 @@ into on 2026-11-17.
       Whether PT-10 revokes `TEMPORARY` (temporary tables are the one
       table creation left) from `PUBLIC` on the production database is
       PT-10's call, with the CTO; PT-9c1 changes no default.
+      *Amended in PT-10a6 (ADR-0216 Decision 7): the CTO's call C12
+      revokes `TEMPORARY` from `PUBLIC` in
+      `infra/database/revoke-public-temporary.sql`, applied at G1 and in
+      `production-mode` before the ops command runs, proved for the ops
+      role only (C-18). The other defaults stay.*
 
 ## Open in PT-9c2 — what the owner's answers of 2026-12-02 leave open
 
@@ -3383,6 +3388,9 @@ into on 2026-11-17.
       *Amended in PT-10a5: its six types were read; a binding's
       `condition` could hold a time and is refused by P6 instead of
       classified (ADR-0215 Decision 15).*
+      *Amended in PT-10a6: its two types were read; a database flag's
+      `value` and `switch_transaction_logs_to_cloud_storage_enabled`
+      are listed as time fields (ADR-0216 Decision 6).*
 
 ## Open in PT-10a4 — what the network, bucket and registry leave open
 
@@ -3457,6 +3465,30 @@ into on 2026-11-17.
       no account; it does not yet refuse one whose account or
       environment name is known only at apply, or an account not on
       `iam.json`. The milestone that lists those types adds both.
+
+## Open in PT-10a6 — what Cloud SQL leaves open
+
+- [ ] **Run the web app as a non-owner database role (C-18).** The
+      `TEMPORARY` revoke is proved for the ops role only: in
+      `production-mode` the web app connects as the container's
+      superuser, which no revoke binds. Running it as a role holding
+      only what it needs is its own change (ADR-0216 Decision 7).
+- [ ] **V22 refuses every database flag.** It is listed `absent` on
+      `settings.database_flags.value`, so the `cloudsql.enable_pgaudit`
+      flag of PT-10a7 (C-24) fails P7 until P7 reads a flag by its
+      name; P15 keeps refusing the three time-limit flags by name
+      (ADR-0216 Decision 4).
+- [ ] **Time fields this instance cannot carry.** A MySQL replica's
+      retry and heartbeat, a read replica's lag limit and a read
+      pool's cooldowns plan unknown and are in `not-time.json`, and
+      the managed connection pool's flags are left unclassified. The
+      milestone that adds a replica, a read pool or the pool lists
+      them as time fields with the owner's values (ADR-0216
+      Decision 6).
+- [ ] **Disk auto-resize has no limit.** `disk_autoresize` is left at
+      the provider's `true` with no limit, so storage, and its cost,
+      grows unbounded; a limit is a cost question for G1 (Q12;
+      ADR-0216 Decision 3).
 
 ## Open in RD-8 — what the work limits leave open
 

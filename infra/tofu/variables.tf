@@ -69,3 +69,30 @@ variable "ops_runners" {
     error_message = "Each of ops_runners must be one person, user:name@host."
   }
 }
+variable "sql_tier" {
+  description = "The Cloud SQL machine tier: a dedicated-core Enterprise tier (PT-10 Q12)."
+  type        = string
+  nullable    = false
+  validation {
+    condition     = can(regex("^db-custom-[1-9][0-9]*-[1-9][0-9]*$", var.sql_tier))
+    error_message = "sql_tier must be a dedicated-core tier, db-custom-<vCPUs>-<MiB>."
+  }
+}
+variable "sql_availability_type" {
+  description = "Cloud SQL in one zone or two (PT-10 Q12)."
+  type        = string
+  nullable    = false
+  validation {
+    condition     = contains(["ZONAL", "REGIONAL"], var.sql_availability_type)
+    error_message = "sql_availability_type must be ZONAL or REGIONAL."
+  }
+}
+variable "sql_disk_gb" {
+  description = "The Cloud SQL disk's size in GB (PT-10 Q12)."
+  type        = number
+  nullable    = false
+  validation {
+    condition     = var.sql_disk_gb >= 10 && floor(var.sql_disk_gb) == var.sql_disk_gb
+    error_message = "sql_disk_gb must be a whole number of at least 10."
+  }
+}

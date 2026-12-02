@@ -38,6 +38,43 @@
   "google_service_networking_connection": {
     "deletion_policy": "Whether OpenTofu may destroy the peering: no time or retention value"
   },
+  "google_sql_database": {
+    "deletion_policy": "Whether an apply may drop the database: no time value; P15 holds PREVENT"
+  },
+  "google_sql_database_instance": {
+    "available_maintenance_versions": "Versions Google reports: no setting",
+    "backupdr_backup": "A restore's input, read once at creation: no time value",
+    "blue_green_deployment.delete_old_source_on_destroy": "Whether a switchover deletes the old instance: no time",
+    "clone.point_in_time": "The moment a clone copies, read once at creation: no time limit",
+    "clone.source_instance_deletion_time": "When a clone's source was deleted, read once: no setting",
+    "deletion_policy": "Whether an apply may destroy the instance: no time value; P15 holds PREVENT",
+    "deletion_protection": "OpenTofu's guard against a destroy: no time value; P15 holds it true",
+    "final_backup_description": "The final backup's description: no time or retention value",
+    "maintenance_version": "The database software's version: no time value",
+    "point_in_time_restore_context.allocated_ip_range": "A restore's input, read once at creation: no time value",
+    "point_in_time_restore_context.datasource": "A restore's input, read once at creation: no time value",
+    "point_in_time_restore_context.point_in_time": "A restore's input, read once at creation: no time value",
+    "point_in_time_restore_context.preferred_zone": "A restore's input, read once at creation: no time value",
+    "point_in_time_restore_context.region": "A restore's input, read once at creation: no time value",
+    "point_in_time_restore_context.target_instance": "A restore's input, read once at creation: no time value",
+    "replica_configuration.connect_retry_interval": "A MySQL replica's, refused on PostgreSQL (ADR-0216)",
+    "replica_configuration.master_heartbeat_period": "A MySQL replica's, refused on PostgreSQL (ADR-0216)",
+    "restore_backup_context.backup_run_id": "A restore's input, read once at creation: no time value",
+    "restore_backup_context.instance_id": "A restore's input, read once at creation: no time value",
+    "restore_backup_context.project": "A restore's input, read once at creation: no time value",
+    "settings.backup_configuration.backup_tier": "Which service keeps the backups, reported: no setting",
+    "settings.backup_configuration.binary_log_enabled": "MySQL's log, refused on PostgreSQL: no setting here",
+    "settings.backup_configuration.location": "Where backups are kept: no time; P13, P15 hold the region",
+    "settings.deletion_protection_enabled": "Google's guard against a delete: no time value; P15 holds it true",
+    "settings.insights_config.query_plans_per_minute": "A sampling rate: no time; P15 holds Insights off",
+    "settings.ip_configuration.server_certificate_rotation_mode": "Who rotates the certificate, not when",
+    "settings.location_preference.secondary_zone": "A failover zone: no time value",
+    "settings.password_validation_policy.reuse_interval": "A count of earlier passwords: no time",
+    "settings.read_pool_auto_scale_config.scale_in_cooldown_seconds": "A read pool's, Enterprise Plus (ADR-0216)",
+    "settings.read_pool_auto_scale_config.scale_out_cooldown_seconds": "A read pool's, Enterprise Plus (ADR-0216)",
+    "settings.replication_lag_max_seconds": "A read replica's own limit, none on a primary (ADR-0216)",
+    "settings.time_zone": "SQL Server's time zone, not PostgreSQL's: no limit or retention"
+  },
   "google_storage_bucket": {
     "deletion_policy": "Whether an apply may destroy the bucket: no time or retention value; P5 holds it PREVENT",
     "encryption.customer_managed_encryption_enforcement_config.effective_time": "A time Google reports: no setting",

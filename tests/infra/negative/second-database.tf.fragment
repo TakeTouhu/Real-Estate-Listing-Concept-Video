@@ -1,0 +1,11 @@
+# Refused by P15.
+# CI copies this file into a throwaway copy of infra/tofu as negative.tf,
+# plans it with no network, and requires the policy engine to refuse it with
+# that rule alone (ADR-0214). OpenTofu reads no .fragment file, so this folder
+# is no root. A second database on the one instance, guarded as the first:
+# the code plans exactly one (ADR-0216 Decision 5).
+resource "google_sql_database" "negative" {
+  name            = "negative"
+  instance        = google_sql_database_instance.main.name
+  deletion_policy = "PREVENT"
+}
