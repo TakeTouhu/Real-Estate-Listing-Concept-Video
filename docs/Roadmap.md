@@ -2080,6 +2080,14 @@ recorded amount plus its non-cancelled Unit purchases; with no amount
 it stays unknown and the Cost Safety Guard keeps pausing. Standard and
 Premium are unchanged. The guard stays dormant (ADR-0054 Decision 7).
 The Units page (PT-9d3) is next. Still 10 checks.*
+*Amended in PT-9d3 — the Units page shows an Enterprise organization
+its agreed monthly amount (ADR-0209, which builds ADR-0207 Q2(c); no
+migration; `docs/api-changes-pt-9d3.md`). The price line keeps its
+wording and its readers, holders of `unit.view` and `billing.view`;
+an Enterprise plan with a recorded amount shows that amount in place
+of the ¥298,000 list price, and one with none keeps the list price (a
+CTO default, in `TODO.md`). Standard and Premium are unchanged. Still
+10 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

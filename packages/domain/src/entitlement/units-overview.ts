@@ -3,7 +3,7 @@ import { authorizeOrganization } from "../identity/authorization";
 import type { IdentityServiceDeps } from "../identity/ports";
 import type { GenerationQualityTier } from "../orchestration/types";
 import { createCustomerPlanCatalog, type CustomerPlanKey } from "../pricing/customer-plan-catalog";
-import type { Yen } from "../pricing/units";
+import { yen, type Yen } from "../pricing/units";
 import type { PeriodEntitlementBalance } from "./allocation";
 import { entitlementSnapshotForPlan } from "./plan-entitlement";
 import type { UnitEntitlementPeriod, UnitEntitlementRepository } from "./ports";
@@ -29,6 +29,10 @@ import type { UnitPurchaseRepository } from "./unit-purchase";
 /** Billing facts, shown only to a holder of `billing.view`. */
 export interface UnitsOverviewBilling {
   readonly channel: SubscriptionChannel;
+  /**
+   * The plan's catalog price, or for Enterprise the agreed monthly amount recorded with the subscription,
+   * the customer's own contract price (ADR-0207 Q2(c), ADR-0209). Without one, Enterprise keeps its catalog price.
+   */
   readonly monthlyPriceYenExTax: Yen;
 }
 
@@ -103,7 +107,10 @@ export interface UnitsOverviewDeps {
 function billingOf(subscription: OrganizationSubscription): UnitsOverviewBilling {
   const plan = createCustomerPlanCatalog().find(subscription.planKey);
   if (plan === undefined) throw new Error(`No customer plan named ${subscription.planKey}`);
-  return { channel: subscription.channel, monthlyPriceYenExTax: plan.monthlyPriceYenExTax };
+  // Read for Enterprise only: no other plan carries an amount (ADR-0208), and theirs stay the catalog's.
+  const agreed = subscription.planKey === "enterprise" ? (subscription.agreedMonthlyAmountYenExTax ?? null) : null;
+  const monthlyPriceYenExTax = agreed === null ? plan.monthlyPriceYenExTax : yen(agreed);
+  return { channel: subscription.channel, monthlyPriceYenExTax };
 }
 
 function fromLedger(

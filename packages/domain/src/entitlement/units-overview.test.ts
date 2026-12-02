@@ -412,6 +412,61 @@ describe("the period's purchases", () => {
   });
 });
 
+describe("the monthly price an Enterprise organization sees (PT-9d3, ADR-0209)", () => {
+  const paid = (monthlyPriceYenExTax: number) => ({ channel: "SALES_ASSISTED", monthlyPriceYenExTax });
+
+  async function billingSeenBy(actor: string, organizationId = orgId) {
+    const overview = await service.overview(actor, organizationId);
+    if (overview.kind === "NO_PLAN") throw new Error("expected a plan");
+    return overview.billing;
+  }
+
+  it("is the agreed monthly amount once recorded, not the list price, before and during a period", async () => {
+    subscribe({ planKey: "enterprise", agreedMonthlyAmountYenExTax: 250_000 });
+    deps.clock.set(iso("2026-03-10T00:00:00.000Z"));
+    expect(await service.overview(ids.OWNER, orgId)).toMatchObject({ kind: "NOT_STARTED", billing: paid(250_000) });
+    deps.clock.set(iso("2026-04-20T12:00:00.000Z"));
+    expect(await service.overview(ids.BILLING, orgId)).toMatchObject({ kind: "ACTIVE", billing: paid(250_000) });
+    premiumPeriod();
+    expect(await service.overview(ids.ADMIN, orgId)).toMatchObject({ kind: "ACTIVE", billing: paid(250_000) });
+  });
+
+  it.each([null, undefined])("stays the list price with no amount recorded (%s), as before", async (amount) => {
+    subscribe({ planKey: "enterprise", agreedMonthlyAmountYenExTax: amount });
+    deps.clock.set(iso("2026-04-20T12:00:00.000Z"));
+    expect(await billingSeenBy(ids.OWNER)).toEqual(paid(298_000));
+  });
+
+  it.each([
+    ["standard", 49_800],
+    ["premium", 119_800],
+  ] as const)("leaves %s at its catalog price, whatever amount a row carries", async (planKey, price) => {
+    subscribe({ planKey, agreedMonthlyAmountYenExTax: 250_000 });
+    deps.clock.set(iso("2026-04-20T12:00:00.000Z"));
+    expect(await billingSeenBy(ids.OWNER)).toEqual(paid(price));
+  });
+
+  it("is shown only with billing.view, as the price was, and never another organization's", async () => {
+    const { organization } = await new OrganizationService(deps).createOrganization(ids.OWNER, { name: "Other" });
+    reader.subscriptions.set(organization.id, {
+      id: `sub_${organization.id}`,
+      organizationId: organization.id,
+      planKey: "enterprise",
+      channel: "SALES_ASSISTED",
+      anchorAt: iso("2026-03-15T00:00:00.000Z"),
+      commercialReference: "C-2",
+      agreedMonthlyAmountYenExTax: 777_000,
+      createdAt: iso("2026-03-01T00:00:00.000Z"),
+    });
+    subscribe({ planKey: "enterprise", agreedMonthlyAmountYenExTax: 250_000 });
+    deps.clock.set(iso("2026-04-20T12:00:00.000Z"));
+    expect(await billingSeenBy(ids.OWNER)).toEqual(paid(250_000));
+    expect(await billingSeenBy(ids.OWNER, organization.id)).toEqual(paid(777_000));
+    expect(await billingSeenBy(ids.MANAGER)).toBeNull();
+    await expect(service.overview(ids.BILLING, organization.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
 describe("reading writes nothing", () => {
   it("audits nothing and changes no subscription or period", async () => {
     subscribe();
