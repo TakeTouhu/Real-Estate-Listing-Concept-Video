@@ -6,9 +6,12 @@
 # sidecar is our ClamAV image with no port, setting or command of its own;
 # clamd answers on 127.0.0.1:3310 inside the instance (C-25; P9), and the web
 # container starts once clamd's startup probe passes. The time values are the
-# owner's answers to PT-10 Q6 and Q8 (V1 to V6, infra/approved-values.json).
-# The load balancer and who may call the service are PT-10a11's: until then
-# only an internal load balancer could reach it, and no one may invoke it.
+# plan's V1 to V6, accepted by the owner with PT-10 Q6 and Q8
+# (infra/approved-values.json). Its ingress is Google's "Internal and Cloud
+# Load Balancing": no direct internet request to run.app, but internal
+# traffic and any Google Cloud load balancer, an external one included. No
+# load balancer exists and no one is granted the invoker role here; both are
+# PT-10a11's.
 resource "google_cloud_run_v2_service" "web" {
   count               = var.workloads ? 1 : 0
   name                = "vtv-web"

@@ -322,7 +322,7 @@
     "path": "template.timeout",
     "kind": "value",
     "value": "300s",
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:80"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:92"
   },
   {
     "id": "V2",
@@ -330,7 +330,7 @@
     "path": "value",
     "kind": "value",
     "value": "620000",
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:81"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:93"
   },
   {
     "id": "V3",
@@ -339,7 +339,7 @@
     "name": "web",
     "kind": "value",
     "value": 0,
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:82"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:94"
   },
   {
     "id": "V3",
@@ -348,7 +348,7 @@
     "name": "web",
     "kind": "value",
     "value": 1,
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:83"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:95"
   },
   {
     "id": "V3",
@@ -357,7 +357,7 @@
     "name": "web",
     "kind": "value",
     "value": 5,
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:84"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:96"
   },
   {
     "id": "V3",
@@ -366,7 +366,7 @@
     "name": "web",
     "kind": "value",
     "value": 12,
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:85"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:97"
   },
   {
     "id": "V5",
@@ -375,7 +375,7 @@
     "name": "clamav",
     "kind": "value",
     "value": 0,
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:87"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:99"
   },
   {
     "id": "V5",
@@ -384,7 +384,7 @@
     "name": "clamav",
     "kind": "value",
     "value": 1,
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:88"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:100"
   },
   {
     "id": "V5",
@@ -393,7 +393,7 @@
     "name": "clamav",
     "kind": "value",
     "value": 5,
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:89"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:101"
   },
   {
     "id": "V5",
@@ -402,7 +402,7 @@
     "name": "clamav",
     "kind": "value",
     "value": 36,
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:90"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:102"
   },
   {
     "id": "V4",
@@ -411,7 +411,7 @@
     "name": "web",
     "kind": "absent",
     "google": "No liveness probe: Cloud Run never restarts a running container on a failed check",
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:86"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:98"
   },
   {
     "id": "V6",
@@ -420,6 +420,6 @@
     "name": "clamav",
     "kind": "absent",
     "google": "No liveness probe: Cloud Run never restarts a running container on a failed check",
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:91"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:103"
   }
 ]

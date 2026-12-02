@@ -5046,8 +5046,9 @@ the owner's V1 to V6 are on the list
 
 **What changes at deploy.** Nothing yet. The first apply is G1's,
 under the owner's authorization A2, with `workloads` off; the service
-comes once its images and secret versions exist. No one can reach it
-before PT-10a11's load balancer and invoker.
+comes once its images and secret versions exist. Its ingress blocks
+direct internet requests, and no load balancer or invoker grant
+exists before PT-10a11.
 
 **Rolling back** is a revert, allowed because this PR adds no
 migration. The service, its eighteen inputs, the fixture's values,

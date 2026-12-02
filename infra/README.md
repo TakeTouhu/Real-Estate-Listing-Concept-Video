@@ -194,9 +194,12 @@ the pin this Dockerfile's `FROM` names.*
 *Added in PT-10a10 (ADR-0219).* `tofu/web.tf` plans the web service,
 `vtv-web`, only when `workloads` is on. It is off for the first apply,
 since no image or secret version exists yet (C-17), and on in CI's
-fixture. The service runs as `vtv-web-run`, egresses to private ranges
-through the subnet, and is reached only by an internal load balancer.
-No one may invoke it before PT-10a11.
+fixture. The service runs as `vtv-web-run` and egresses to private
+ranges through the subnet. Its ingress, Google's "Internal and Cloud
+Load Balancing", blocks direct internet requests to `run.app` but
+admits internal traffic and any Google Cloud load balancer. No load
+balancer exists and no one is granted the invoker role before
+PT-10a11.
 
 - Its `web` container runs `var.web_image` with the image's own
   entrypoint. Its environment is exactly `policy/web-env.json`'s

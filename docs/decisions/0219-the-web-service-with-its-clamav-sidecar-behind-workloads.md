@@ -1,9 +1,12 @@
 # ADR-0219 — The web service with its ClamAV sidecar, behind `workloads`
 
-Status: Accepted (PT-10a10, 2026-12-02). V1 to V6 are the owner's
-answers to PT-10 Q6 and Q8, and the sidecar the owner's answer to Q7
-(2026-12-02 08:48Z, every PT-10 question as recommended); the shape,
-the rules and the settings that are not time values are the CTO's
+Status: Accepted (PT-10a10, 2026-12-02). V1 to V6 are the plan's
+values the owner accepted on 2026-12-02 at 08:48Z, answering every
+PT-10 question as recommended; the owner's own text of Q6 and Q8
+holds the 300 s limit, the 620 s keep-alive, the web check every 5 s
+for up to 60 s, clamd's 180 s wait and no liveness restart, and the
+sidecar is the owner's answer to Q7 (Decision 5). The shape, the
+rules and the settings that are not time values are the CTO's
 (C-10, C-11, C-17, C-25). A milestone of production readiness, part 2,
 approved by the product owner on 2026-11-26 (row PT-10; the PT-10
 split's tenth PR). No migration, no application code. ADR-0163,
@@ -34,11 +37,16 @@ than one with `workloads` on, or none with it off.
 
 `vtv-web` in the region, `deletion_protection` on, running as the web
 account `vtv-web-run` (ADR-0215), with Direct VPC egress on the
-subnet for private ranges only. CPU, memory, CPU between requests,
-instances and concurrency are inputs (Q12, applying). Its ingress is
-an internal load balancer's alone and no member may invoke it: the
-`run.app` address, the load balancer and public invocation are
-PT-10a11's (P4), so until then nothing reaches the service.
+subnet for private ranges only. CPU, memory, instances and
+concurrency are inputs (Q12, applying), and so is CPU between
+requests (T4, G1's; not among Q12's answers). Its ingress is
+`INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`, Google's "Internal and
+Cloud Load Balancing": it blocks direct internet requests to the
+`run.app` address, and admits internal traffic, such as the VPC's,
+and any Google Cloud load balancer, an external one included. No
+load balancer exists before PT-10a11, and the code grants no one the
+invoker role; the load balancer and who may invoke the service are
+PT-10a11's (P4).
 
 ## Decision 3 — The web container
 
@@ -70,11 +78,15 @@ probe connects from is proved at G1, with C-22's fallbacks.
 ## Decision 5 — The owner's answers to PT-10 Q6 and Q8
 
 The owner answered on 2026-12-02 at 08:48Z, every PT-10 question as
-recommended: Q6, a request limit of 300 s, `KEEP_ALIVE_TIMEOUT` 620 s
-measured at G1, a startup check every 5 s for up to 60 s and no
-liveness restart; Q8, clamd's startup awaited at most 180 s; Q7, the
-sidecar. The plan's V3 and V5 hold the one-second check with no
-initial delay inside those windows. Each value below is an entry of
+recommended. The owner's own text holds the windows and periods: Q6,
+a request limit of 300 s, `KEEP_ALIVE_TIMEOUT` 620 s measured at G1,
+a startup check every 5 s for up to 60 s and no liveness restart;
+Q8, clamd's startup awaited at most 180 s; Q7, the sidecar. The
+one-second timeout and the 0 s initial delay of V3 and V5, and V5's
+period of 5 s with a threshold of 36, are not in that text: they are
+the plan's V3 and V5, accepted with "every question as recommended"
+(decisions section 4: the plan's V1 to V33 stand), and the 1 s and
+0 s equal Google's own defaults. Each value below is an entry of
 `infra/approved-values.json` citing its line:
 
 - **V1** `template.timeout`, the request limit: **300s**.
@@ -143,7 +155,8 @@ known, and the sidecar's `ports` unknown, so P9 reads the sidecar's
 ports where they are written. With `workloads = false` from a tfvars
 file the root plans no service and only P12 refuses, for the
 fixture's value; given as `-var=workloads=false`, it plans the string
-`"false"`, which P1 refuses. The schema's
+`"false"`, which P1 refuses (and P12, for the fixture's value). The
+schema's
 `google_cloud_run_v2_service` fields are `schema-fields.json`'s.
 
 ## Not decided here
@@ -152,6 +165,13 @@ fixture's value; given as `-var=workloads=false`, it plans the string
 - The jobs, P3's and P1's job halves: PT-10a12.
 - CI planning `workloads` off as well (C-17): with the jobs (TODO).
 - The input values (Q12, Q13): G1.
+- P11, images in the project's own registry path: no milestone of
+  the PT-10 split builds it. The image inputs are held to a digest
+  alone, and CI's fixture names `ci.invalid`; who builds it is the
+  CTO's (TODO).
+- The jobs' accounts on P6's list of who runs as whom: PT-10a12.
+- `workloads` given on the command line: PT-10a13's bootstrap order
+  reads it from a file (TODO).
 
 ## Risks
 

@@ -1249,7 +1249,8 @@ function p14(plan: unknown): Refusal[] {
       const ok = source.length === 1 && (written ?
         !("value" in entry) && fromIt(refs(number), version, ["var.secret_versions"]) &&
           fromIt(refs(secret), ref, [`${ref}.secret_id`, "google_secret_manager_secret.this"]) :
-        secret === container && /^[1-9][0-9]*$/.test(text(number)));
+        [undefined, null, ""].includes(entry.value as string | null | undefined) && secret === container &&
+          /^[1-9][0-9]*$/.test(text(number)));
       if (!ok) refuse(address, `${name}, not from ${container} by a version's number alone`);
     }
   }

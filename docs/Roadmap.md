@@ -2222,8 +2222,9 @@ account. The web image's own entrypoint runs, with exactly
 `web-env.json`'s names, and each secret comes by reference at a
 version number. Our ClamAV image runs beside it on loopback, and the
 web container waits for it. P3, P9's plan half, P10 and P14 hold them,
-and the owner's V1 to V6 are listed. No one can reach the service
-before PT-10a11. Still 12 checks.*
+and the owner's V1 to V6 are listed. Its ingress blocks direct
+internet requests; no load balancer or invoker grant exists before
+PT-10a11. Still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

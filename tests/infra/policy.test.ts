@@ -1614,8 +1614,55 @@ describe("the web service and its sidecar (PT-10a10)", () => {
       const probe = (container(p, "clamav", part).startup_probe as Block[])[0]!;
       probe.tcp_socket = [{ port: sets(part, 3311) }];
     }), p9("the ClamAV container's startup probe, not TCP on 3310")],
+    ["args on the sidecar", (p) => {
+      container(p, "clamav", "configuration").args = { constant_value: ["--debug"] };
+      container(p, "clamav", "plan").args = ["--debug"];
+    }, p9("args on the ClamAV container")],
+    ["a volume on the sidecar", (p) => {
+      container(p, "clamav", "configuration").volume_mounts = [{ mount_path: { constant_value: "/etc/clamav" } }];
+      container(p, "clamav", "plan").volume_mounts = [{ mount_path: "/etc/clamav", name: "conf" }];
+    }, p9("volume_mounts on the ClamAV container")],
+    ["the web container waiting for itself", (p) => PARTS.forEach((part) =>
+      (container(p, "web", part).depends_on = sets(part, ["web"]))),
+    p9("the web container, not waiting for the ClamAV container alone")],
+    ["the web container waiting for another as well", (p) => PARTS.forEach((part) =>
+      (container(p, "web", part).depends_on = sets(part, ["clamav", "proxy"]))),
+    p9("the web container, not waiting for the ClamAV container alone")],
   ])("P9 refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it("P9 refuses a planned sidecar image equal to an image input not by digest", () => {
+    const tag = bad((p) => {
+      p.variables.clamav_image = { value: "ci.invalid/clamav:1.4" };
+      container(p, "clamav", "plan").image = "ci.invalid/clamav:1.4";
+    });
+    expect(printed(tag).filter((r) => r.startsWith("P9"))).toEqual(
+      [`P9 ${WEB0}: the ClamAV container's image, not var.clamav_image by digest`]);
+  });
+
+  const OWNERS = LISTS.approved as Record<string, unknown>[];
+  const V2 = OWNERS.find((e) => e.id === "V2") ?? {};
+  const { value: _value, ...UNVALUED } = V2;
+  it.each<[string, Record<string, unknown>]>([
+    ["of kind absent", { ...UNVALUED, kind: "absent", google: "Node's own 5000 ms" }],
+    ["on another path", { ...V2, path: "name" }],
+  ])("P7 refuses the V2 entry %s", (_, entry) => {
+    const lists = { ...LISTS, approved: [...OWNERS.filter((e) => e !== V2), entry] };
+    expect(printed(GOOD, SCHEMA, lists))
+      .toContain("P7 V2: an environment setting's entry of a kind or path other than value");
+  });
+
+  it("P7 refuses KEEP_ALIVE_TIMEOUT neither written nor listed", () => {
+    const lists = { ...LISTS, approved: OWNERS.filter((e) => e !== V2) };
+    const left = bad((p) => PARTS.forEach((part) => {
+      const web = container(p, "web", part);
+      web.env = (web.env as Block[]).filter((e) => nameOf(e) !== "KEEP_ALIVE_TIMEOUT");
+    }));
+    expect(printed(left, SCHEMA, lists).filter((r) => r.startsWith("P7")))
+      .toEqual(["P7 env:web/KEEP_ALIVE_TIMEOUT: an owner's setting neither written nor listed"]);
+    expect(printed(GOOD, SCHEMA, lists).filter((r) => r.startsWith("P7")))
+      .toEqual(["P7 env:web/KEEP_ALIVE_TIMEOUT: an owner's setting written, not listed"]);
   });
 
   it.each<[string, (plan: Plan) => void, string[]]>([
@@ -1680,6 +1727,9 @@ describe("the web service and its sidecar (PT-10a10)", () => {
       ref("configuration").version = { constant_value: "latest" };
       ref("plan").version = "latest";
     }, p14("MFA_SECRET_KEY, not from mfa-secret-key by a version's number alone")],
+    ["a secret planned with a value beside its reference", (p) => {
+      envEntry(p, "SESSION_SECRET", "plan").value = "x";
+    }, [`P14 ${WEB0}: SESSION_SECRET, not from session-secret by a version's number alone`]],
     ["a name not written as a constant", (p) => {
       envEntry(p, "SMTP_TLS", "configuration").name = { references: ["var.smtp_tls"] };
     }, [`P14 ${WEB}: SMTP_TLS, on web-env.json, not set`,

@@ -206,7 +206,7 @@ variable "web_concurrency" {
   nullable    = false
 }
 variable "web_cpu_always_allocated" {
-  description = "Whether CPU is kept between requests, billed by instance (PT-10 Q12)."
+  description = "Whether CPU is kept between requests, billed by instance (T4, G1's)."
   type        = bool
   nullable    = false
 }

@@ -2602,7 +2602,9 @@ into on 2026-11-17.
       notes of their own but no row.
 - [ ] **Set the server's keep-alive against the load balancer's.**
       `server.js` reads `KEEP_ALIVE_TIMEOUT`; the image sets none.
-      Part 2, with the deployment.
+      Part 2, with the deployment. *Amended in PT-10a10 (ADR-0219
+      Decision 6): the web service sets it to 620000 ms (V2), and P10
+      and P7 hold it; G1 measures it ("Open in PT-10a10").*
 - [ ] **Give liveness a build revision.** It reports version `0.0.0`
       in the image; the revision is only an image label.
       *Amended in PT-7a3: liveness now answers `revision`, Cloud Run's
@@ -3650,8 +3652,13 @@ into on 2026-11-17.
       well comes with the jobs, PT-10a12. Measured offline: off, from
       a tfvars file, plans no service, and only P12 refuses, for the
       fixture's value. Given as `-var=workloads=false` it plans the
-      string `"false"`, which P1 refuses, so an off plan reads it
-      from a file.
+      string `"false"`, which P1 refuses (and P12, for the fixture's
+      value), so an off plan reads it from a file.
+- [ ] **The bootstrap order reads `workloads` from a file.** G1's
+      first apply has it off; P1 refuses it given on the command
+      line, since the plan records the string. PT-10a13's bootstrap
+      document says so, or the CTO has P1 accept the strings
+      OpenTofu converts (ADR-0219, Measured).
 - [ ] **The service's sizes are G1's (Q12).** CPU, memory, instances
       and concurrency are inputs; the fixture's equal Q12's
       recommended ones but are a fixture. CPU between requests
@@ -3659,10 +3666,25 @@ into on 2026-11-17.
       default) is not among Q12's answers. With min instances 0,
       every cold start waits for clamd (F14).
 - [ ] **Reaching the service is PT-10a11's**: the load balancer, the
-      `run.app` address and who may invoke it (P4). Until then
-      nothing reaches it (ADR-0219 Decision 2).
+      `run.app` address and who may invoke it (P4). Until then its
+      ingress, "Internal and Cloud Load Balancing", blocks direct
+      internet requests, no load balancer exists and the code grants
+      no one the invoker role (ADR-0219 Decision 2).
 - [ ] **The jobs' halves of P1 and P3 are PT-10a12's**, with their
       environment names and secret containers.
+- [ ] **P6 names only the web service's account.** Its list of who
+      runs as whom holds `vtv-web-run` for the web service alone, so a
+      job planned as the web account passes P6 and would read the web
+      account's seven secrets; P1 refuses any job until PT-10a12,
+      which adds the migrate and ops jobs' accounts to that list.
+- [ ] **P11 is not built and no milestone names it.** The plan's P11
+      wants every image by digest in the project's own registry path,
+      and no worker image (`plan.md` P11). The image inputs are held
+      to a digest alone (`variables.tf`, and P9 for the sidecar), any
+      registry passes, and CI's fixture names `ci.invalid`, which a
+      registry-path check would refuse. The PT-10 split assigns P11 to
+      no row; which milestone builds it is the CTO's (ADR-0214 and
+      ADR-0219, "Not decided here").
 
 ## Open in RD-8 — what the work limits leave open
 

@@ -13,9 +13,13 @@ change record.
 - `infra/tofu/web.tf` (new): `google_cloud_run_v2_service.web`,
   `count = var.workloads ? 1 : 0`. It is named `vtv-web`, sits in the
   region, has `deletion_protection` on and runs as `vtv-web-run`. Its
-  egress is Direct VPC to private ranges only, its ingress is an
-  internal load balancer's, and no member may invoke it. Its request
-  limit is 300 s (V1).
+  egress is Direct VPC to private ranges only. Its ingress is
+  `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER`, Google's "Internal and
+  Cloud Load Balancing": it blocks direct internet requests to the
+  `run.app` address and admits internal traffic and any Google Cloud
+  load balancer. No load balancer exists before PT-10a11, and the
+  code grants no one the invoker role. Its request limit is 300 s
+  (V1).
   - The `web` container runs `var.web_image` on port 3000 with no
     `command` or `args`. It waits for `clamav` and has a startup
     probe on `/api/health` (V3) and no liveness probe (V4). Its
@@ -30,7 +34,8 @@ change record.
 - `infra/tofu/variables.tf`: eighteen new inputs, none with a
   default. They are `workloads`, the two images by digest,
   `secret_versions`, the mail and proxy settings, and the sizes,
-  instances and concurrency (Q12, G1's).
+  instances and concurrency (Q12, G1's), and CPU between requests
+  (T4, G1's).
 - `infra/tofu/ci-fixture.tfvars`: fake values for them. Its images
   are under `ci.invalid` with zero digests, its mail is under
   `example.com`, and `workloads` is on.
@@ -50,7 +55,7 @@ Decision 5:
 
 ## The engine
 
-`node infra/policy/check-plan.ts <plan.json> <schema.json>` now plans
+`node infra/policy/check-plan.ts <plan.json> <schema.json>` now checks
 the service's type: it is on `resource-types.json`, and its time
 fields are on `time-fields.json` and `not-time.json`.
 
@@ -75,7 +80,7 @@ fields are on `time-fields.json` and `not-time.json`.
 - **P14** refuses a web container name not on `web-env.json`, one
   missing, one set twice, and one not written as a constant. It
   refuses a plain name from a secret, and a secret from another
-  container or not by a version number.
+  container, not by a version number or planned with a value.
 
 It prints `Policies passed: P1, P2, P3, P5, P6, P7, P9, P10, P12, P13,
 P14, P15, P16.`
