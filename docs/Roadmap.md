@@ -2138,6 +2138,16 @@ region (P13).
 A negative fragment, a paused scheduler job, is planned in CI and must
 be refused by P1 alone. Measured locally with the pinned tool and
 provider, offline. Still 11 checks.*
+*Amended in PT-10a3 — the approved-values list and P7 (ADR-0214,
+"Built in PT-10a3"; no migration, no application code;
+`docs/api-changes-pt-10a3.md`). `infra/approved-values.json` exists,
+empty; P7 refuses a written or planned time field with no entry, a
+value not written as listed, an absent value written, a stale or
+uncited entry and a `timeouts` block, and fails until every
+time-like field of the provider's schema is classified; P1 refuses an
+API turned off on destroy; the preflight reads disguised location
+keys. A second fragment must be refused by P7 alone. Still 11
+checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

@@ -3,12 +3,13 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkPlan, RULES } from "../../infra/policy/check-plan";
+import { checkPlan, fieldList, LISTS, type Lists, RULES, TIME_LIKE } from "../../infra/policy/check-plan";
 
 /**
  * The infrastructure policy engine (PT-10a2, ADR-0214): the good plan passes, and each bad plan, the good one with
  * one change, is refused by its rule with the message the engine prints. A change that also adds a type the
- * allowlist does not hold is refused by P1 as well, and the list says so.
+ * allowlist does not hold is refused by P1 as well, and the list says so. Since PT-10a3 the engine also reads the
+ * provider's schema, cut to the types the code plans in `schema-good.json`, for P7.
  */
 const REPO = join(__dirname, "..", "..");
 const ENGINE = "infra/policy/check-plan.ts";
@@ -38,7 +39,9 @@ interface Plan {
   };
 }
 
-const GOOD = JSON.parse(readFileSync(join(__dirname, "fixtures", "plan-good.json"), "utf8")) as Plan;
+const fixture = (name: string): unknown => JSON.parse(readFileSync(join(__dirname, "fixtures", name), "utf8"));
+const GOOD = fixture("plan-good.json") as Plan;
+const SCHEMA = fixture("schema-good.json");
 const PROVIDER = "registry.opentofu.org/hashicorp/google";
 const REGION = { references: ["var.region"] };
 
@@ -61,12 +64,13 @@ function add(plan: Plan, type: string, expressions: Expressions, after: Record<s
 /** Sets `key` as an own property, as JSON.parse does, even when it is `__proto__`. */
 const own = (target: object, key: string, value: unknown): void =>
   void Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
-const printed = (plan: unknown): string[] => checkPlan(plan).map((r) => `${r.rule} ${r.address}: ${r.problem}`);
+const printed = (plan: unknown, schema = SCHEMA, lists = LISTS): string[] =>
+  checkPlan(plan, schema, lists).map((r) => `${r.rule} ${r.address}: ${r.problem}`);
 const notListed = (type: string): string => `P1 ${type}.x: ${type}, not on resource-types.json`;
 
 describe("the infrastructure policy engine", () => {
-  it("has the rules of PT-10a2 and passes the good plan", () => {
-    expect(Object.keys(RULES)).toEqual(["P1", "P12", "P13"]);
+  it("has the rules of PT-10a2 and PT-10a3 and passes the good plan", () => {
+    expect(Object.keys(RULES)).toEqual(["P1", "P7", "P12", "P13"]);
     expect(printed(GOOD)).toEqual([]);
   });
 
@@ -109,22 +113,31 @@ describe("the infrastructure policy engine", () => {
     ["the scheduler API enabled", (p) => {
       p.resource_changes.push({ ...structuredClone(p.resource_changes[0] as Change),
         address: 'google_project_service.this["cloudscheduler.googleapis.com"]',
-        change: { actions: ["create"], after: { service: "cloudscheduler.googleapis.com" } } });
+        change: { actions: ["create"], after: { service: "cloudscheduler.googleapis.com", disable_on_destroy: false } },
+      });
     }, ["P1 google_project_service.this[\"cloudscheduler.googleapis.com\"]: the API cloudscheduler.googleapis.com, " +
       "not on apis.json"]],
     ["an API not named as a Google API, its name not printed", (p) => {
       p.resource_changes.push({ ...structuredClone(p.resource_changes[0] as Change),
         address: "google_project_service.y",
-        change: { actions: ["create"], after: { service: "user:runner@example.com" } } });
+        change: { actions: ["create"], after: { service: "user:runner@example.com", disable_on_destroy: false } } });
     }, ["P1 google_project_service.y: an API, not on apis.json"]],
     ["a listed API not enabled", (p) => {
       p.resource_changes = p.resource_changes.filter((c) => c !== service(p, "run.googleapis.com"));
     }, ["P1 google_project_service: the API run.googleapis.com, on apis.json but not enabled"]],
     ["an API not known when planned", (p) => {
       const run = service(p, "run.googleapis.com");
-      if (run !== undefined) run.change.after = {};
+      if (run !== undefined) run.change.after = { disable_on_destroy: false };
     }, ["P1 google_project_service.this[\"run.googleapis.com\"]: an API not known when planned",
       "P1 google_project_service: the API run.googleapis.com, on apis.json but not enabled"]],
+    ["an API planned for destruction, with no planned values", (p) => {
+      const run = service(p, "run.googleapis.com");
+      if (run !== undefined) run.change = { actions: ["delete"], after: null as unknown as Record<string, unknown> };
+    }, ["P1 google_project_service.this[\"run.googleapis.com\"]: an API with no planned values, such as one destroyed",
+      "P1 google_project_service: the API run.googleapis.com, on apis.json but not enabled"]],
+    ...[true, null].map((value): [string, (plan: Plan) => void, string[]] => [`an API turned off on destroy (${value})`,
+      (p) => Object.assign(service(p, "run.googleapis.com")?.change.after ?? {}, { disable_on_destroy: value }),
+      ["P1 google_project_service.this[\"run.googleapis.com\"]: disable_on_destroy, not false"]]),
   ])("P1 refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
   });
@@ -199,16 +212,177 @@ describe("the infrastructure policy engine", () => {
   });
 
   it("fails closed on a file that is no plan", () => {
-    expect(checkPlan({}).map((r) => r.rule)).toEqual(expect.arrayContaining(["P1", "P12", "P13"]));
+    expect(checkPlan({}, {}).map((r) => r.rule)).toEqual(expect.arrayContaining(["P1", "P7", "P12", "P13"]));
+  });
+});
+
+/**
+ * P7 (PT-10a3): the owner's list, tried on `deletion_policy` classified as a time field and listed as V90, cited in
+ * a record the test gives. The repository's own list is empty and classifies no field of the code as a time field.
+ */
+describe("P7, the owner's list", () => {
+  const RECORD = "# ADR-9999\nThe owner answered on 2026-12-02:\n- V90 `deletion_policy`: **ABANDON**.\n";
+  const ENTRY = { id: "V90", address: "google_project_service.this", path: "deletion_policy", kind: "value",
+    value: "ABANDON", decision: "docs/decisions/9999-test.md:2-3" };
+  const owner = (approved: object[] = [ENTRY], record = RECORD): Lists => ({ ...LISTS, approved,
+    time: { google_project_service: ["deletion_policy"] },
+    notTime: { google_project_service: { disable_on_destroy: "Not a time" } },
+    cite: (file) => (file === "docs/decisions/9999-test.md" ? record : undefined) });
+  /** The good plan with `deletion_policy` written as `written` (unless undefined) and planned as `planned`. */
+  const policy = (written: unknown, planned: unknown): Plan => bad((p) => {
+    const [declared] = p.configuration.root_module.resources;
+    if (declared !== undefined && written !== undefined) declared.expressions.deletion_policy = written;
+    for (const change of p.resource_changes) change.change.after.deletion_policy = planned;
+  });
+  const each = (problem: string): string[] => GOOD.resource_changes.map((c) => `P7 ${c.address}: ${problem}`);
+  const LISTED = policy({ constant_value: "ABANDON" }, "ABANDON");
+  /** `plan` with `deletion_policy` planned unknown, as `after_unknown` marks a value known only after apply. */
+  const unknown = (plan: Plan): Plan => {
+    const copy = structuredClone(plan);
+    for (const change of copy.resource_changes) {
+      Object.assign(change.change, { after_unknown: { deletion_policy: true } });
+    }
+    return copy;
+  };
+  const UNPLANNED = "deletion_policy, not planned as listed";
+  const { value: _, ...ABSENT } = ENTRY;
+
+  it("passes a time field written and planned as its entry, cited in the owner's answer", () => {
+    expect(printed(LISTED, SCHEMA, owner())).toEqual([]);
+    expect(LISTS.approved).toEqual([]);
+  });
+
+  it.each<[string, Plan, Lists, string[]]>([
+    ["a value that differs from its entry", policy({ constant_value: "DELETE" }, "DELETE"), owner(),
+      ["P7 V90: deletion_policy, not written as the listed constant", ...each(UNPLANNED)]],
+    ["a value from an input", policy({ references: ["var.environment"] }, "ABANDON"), owner(),
+      ["P7 V90: deletion_policy, not written as the listed constant"]],
+    ["a time field written with no entry", LISTED, owner([]), ["P7 google_project_service.this: deletion_policy, " +
+      "a time field written, not listed", ...each("deletion_policy, a time field planned, not listed")]],
+    ["a time field Google plans by default, with no entry", policy(undefined, "DELETE"), owner([]),
+      each("deletion_policy, a time field planned, not listed")],
+    ["a listed field left to Google's default", policy(undefined, "DELETE"), owner(),
+      ["P7 V90: deletion_policy, left to Google's default, not written", ...each(UNPLANNED)]],
+    ["an absent field written", LISTED, owner([{ ...ABSENT, kind: "absent", google: "Deleted on destroy" }],
+      RECORD.replace("**ABANDON**", "absent")), ["P7 V90: deletion_policy, written, but listed absent"]],
+    ["a stale entry's address", GOOD, owner([{ ...ENTRY, address: "google_project_service.gone" }]),
+      ["P7 V90: google_project_service.gone, not in the plan"]],
+    ["a stale entry's field", GOOD, owner([{ ...ENTRY, path: "disable_on_destroy" }]),
+      ["P7 V90: disable_on_destroy, not a time field of google_project_service"]],
+    ["a timeouts block written", bad((p) => Object.assign(p.configuration.root_module.resources[0]?.expressions ?? {},
+      { timeouts: {} })), LISTS, ["P7 google_project_service.this: a timeouts block, OpenTofu's own wait"]],
+    ["a timeouts block planned", bad((p) => Object.assign(p.resource_changes[0]?.change.after ?? {},
+      { timeouts: { create: "30m" } })), LISTS,
+    [`P7 ${GOOD.resource_changes[0]?.address ?? ""}: a timeouts block, OpenTofu's own wait`]],
+    ["an unclassified time-like field", GOOD, { ...LISTS, notTime: { google_project_service: {} } },
+      ["P7 google_project_service: deletion_policy, a time-like field not classified",
+        "P7 google_project_service: disable_on_destroy, a time-like field not classified"]],
+    ["a field in not-time.json the lint does not flag", GOOD, { ...owner([]), notTime: { google_project_service:
+      { disable_on_destroy: "Not a time", service: "Not a time" } } },
+    ["P7 google_project_service: service, in not-time.json, not flagged as time-like"]],
+    ["a fixed field written", LISTED, owner([{ ...ENTRY, kind: "fixed" }]),
+      ["P7 V90: deletion_policy, written, but listed fixed"]],
+    ["a time field planned unknown, with no entry", unknown(GOOD), owner([]),
+      each("deletion_policy, a time field planned, not listed")],
+    ["a listed field planned unknown", unknown(LISTED), owner(), each(UNPLANNED)],
+    ["a field classified twice", GOOD, { ...owner([]), notTime: { google_project_service:
+      { deletion_policy: "Not a time", disable_on_destroy: "Not a time" } } },
+    ["P7 google_project_service: deletion_policy, classified twice"]],
+    ["a classified field the field list lacks", GOOD, { ...owner([]), time: { google_project_service:
+      ["deletion_policy", "retention_days"] } },
+    ["P7 google_project_service: retention_days, classified, not in schema-fields.json"]],
+    ["a field in not-time.json with no reason", GOOD, { ...owner([]), notTime: { google_project_service:
+      { disable_on_destroy: "" } } },
+    ["P7 google_project_service: disable_on_destroy, in not-time.json with no reason"]],
+    ["a type classified, not on resource-types.json", GOOD, { ...owner([]), time: { google_project_service:
+      ["deletion_policy"], google_storage_bucket: [] } },
+    ["P7 google_storage_bucket: listed or classified, not on resource-types.json"]],
+    ["an owner's list that is no list", GOOD, { ...owner(), approved: {} },
+      ["P7 approved-values.json: not a list"]],
+    ["OpenTofu's wait classified", GOOD, { ...owner([]), time: { google_project_service: ["deletion_policy",
+      "timeouts.create"] } }, ["P7 google_project_service: timeouts.create, OpenTofu's own wait, classified"]],
+  ])("refuses %s", (_, plan, lists, refusals) => {
+    expect(printed(plan, SCHEMA, lists)).toEqual(refusals);
+  });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ["a citation outside the decision records", { decision: "docs/decisions/TODO.md:2" },
+      "a decision not cited as docs/decisions/<record>.md:<line>[-<line>]"],
+    ["a citation of a whole record", { decision: "docs/decisions/9999-test.md:1-11" },
+      "a decision citing more than 10 lines"],
+    ["a citation past the record's end", { decision: "docs/decisions/9999-test.md:9" },
+      "a decision citing lines its record does not have"],
+    ["a record that does not exist", { decision: "docs/decisions/9998-test.md:1" },
+      "a decision citing lines its record does not have"],
+    ["lines without the value", { value: "DELETE" }, "a decision whose lines do not hold its id and value"],
+    ["lines without the id", { id: "V9" }, "a decision whose lines do not hold its id and value"],
+    ["a kind no list has", { kind: "proposed" }, "a kind other than value, absent or fixed"],
+    ["a key no kind has", { note: "x" }, "not exactly the keys of an entry of kind value"],
+    ["a clamd.conf address, read from PT-10a8", { address: "file:infra/clamav/clamd.conf" },
+      "an address other than a resource's or data source's in the root"],
+    ["an empty value", { value: "" }, "a value other than a string, a number or true or false"],
+    ["a path no schema field has", { path: "Deletion-Policy" }, "a path other than a schema field's"],
+    ["a value only in its id", { value: 90 }, "a decision whose lines do not hold its id and value"],
+    ["a value only in a date", { value: 12 }, "a decision whose lines do not hold its id and value"],
+  ])("refuses an entry with %s", (_, change, problem) => {
+    const entry = { ...ENTRY, ...change };
+    expect(printed(GOOD, SCHEMA, owner([entry]))).toEqual([`P7 ${entry.id}: ${problem}`]);
+  });
+
+  it("lets one id name several fields, each listed once, and refuses an absent entry naming no behaviour", () => {
+    const record = `${RECORD}- V90 \`disable_on_destroy\`: **false**.\n`;
+    const both = (approved: object[]): Lists => ({ ...owner(approved, record), notTime: {},
+      time: { google_project_service: ["deletion_policy", "disable_on_destroy"] } });
+    const second = { ...ENTRY, path: "disable_on_destroy", value: false, decision: "docs/decisions/9999-test.md:2-4" };
+    expect(printed(LISTED, SCHEMA, both([ENTRY, second]))).toEqual([]);
+    expect(printed(LISTED, SCHEMA, both([ENTRY, second, ENTRY]))).toEqual(["P7 V90: a field listed twice"]);
+    const absent = { ...ABSENT, kind: "absent", google: "" };
+    expect(printed(GOOD, SCHEMA, owner([absent], RECORD.replace("**ABANDON**", "absent"))))
+      .toEqual(["P7 V90: an absent entry not naming Google's behaviour"]);
+  });
+
+  it("refuses a citation of a CTO proposal", () => {
+    const lists = owner([ENTRY], RECORD.replace("The owner answered", "CTO proposal, needs the owner's yes"));
+    expect(printed(GOOD, SCHEMA, lists)).toEqual(["P7 V90: a decision citing a proposal, not the owner's answer"]);
+  });
+
+  it("refuses a provider schema field the generated list does not hold, and one it lost", () => {
+    const schema = structuredClone(SCHEMA) as { provider_schemas: Record<string, { resource_schemas: Record<string,
+      { block: { attributes: Record<string, unknown> } }> }> };
+    const block = schema.provider_schemas[PROVIDER]?.resource_schemas.google_project_service?.block;
+    if (block !== undefined) block.attributes = { ...block.attributes, retention_days: { type: "number" } };
+    delete block?.attributes.id;
+    expect(printed(GOOD, schema)).toEqual(["P7 google_project_service: retention_days, not in schema-fields.json",
+      "P7 google_project_service: id, not in the provider's schema"]);
+  });
+
+  it("holds schema-fields.json as the schema's fields, generated", () => {
+    expect(fieldList(SCHEMA)).toEqual(LISTS.fields);
+  });
+
+  it("flags each name the plan and the security review gave as maybe a time, and no plain field", () => {
+    const names = ["timeout", "timeout_sec", "seconds", "max_retries", "retention", "ttl", "expire_time", "window",
+      "start_time", "interval", "period", "keep_alive", "ejection", "threshold", "delay", "update_track",
+      "lifecycle_rule", "soft_delete", "versioning", "cleanup", "backup", "maintenance", "retained_backups",
+      "max_stream_duration", "lifecycle_rule.condition.age", "deadline", "days", "hours", "minutes", "rotation",
+      "backoff", "attempts", "drain", "freshness", "deletion_protection", "force_destroy",
+      "cdn_policy.serve_while_stale", "locked", "expire_date"];
+    expect(names.filter((name) => !TIME_LIKE.test(name))).toEqual([]);
+    const plain = ["service", "project", "id", "disable_dependent_services", "image", "storage_class", "usage",
+      "secret", "message", "section", "agent"];
+    expect(plain.filter((name) => TIME_LIKE.test(name))).toEqual([]);
   });
 });
 
 describe("the engine as CI runs it", () => {
-  const run = (plan: unknown): { status: number | null; out: string } => {
+  const run = (plan: unknown, ...args: string[]): { status: number | null; out: string } => {
     const dir = mkdtempSync(join(tmpdir(), "pt10a2-"));
     try {
       writeFileSync(join(dir, "plan.json"), typeof plan === "string" ? plan : JSON.stringify(plan));
-      const ran = spawnSync(process.execPath, [ENGINE, join(dir, "plan.json")], { cwd: REPO, encoding: "utf8" });
+      writeFileSync(join(dir, "schema.json"), JSON.stringify(SCHEMA));
+      const files = args.length > 0 ? args.map((arg) => arg.replace(/^@/, `${dir}/`)) : [`${dir}/plan.json`,
+        `${dir}/schema.json`];
+      const ran = spawnSync(process.execPath, [ENGINE, ...files], { cwd: REPO, encoding: "utf8" });
       return { status: ran.status, out: `${ran.stdout}${ran.stderr}` };
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -216,7 +390,7 @@ describe("the engine as CI runs it", () => {
   };
 
   it("runs by type stripping, passing the good plan and refusing a bad one with exit 1", () => {
-    expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P12, P13.\n" });
+    expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P7, P12, P13.\n" });
     const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
     expect(run(domain)).toEqual({ status: 1, out: "Refused: P12 var.domain: not the fixture's fixed fake value\n" });
   });
@@ -224,12 +398,22 @@ describe("the engine as CI runs it", () => {
   it("refuses a file that is not JSON with a fixed line, quoting none of it", () => {
     const cut = '{"variables":{"domain":{"value":"app.example.org"}}';
     expect(run(cut)).toEqual({ status: 1, out: "Refused: not a plan's JSON\n" });
+    const schema = run(GOOD, "@plan.json", "@plan.json.x");
+    expect(schema).toEqual({ status: 1, out: "Refused: not a provider schema's JSON\n" });
+    expect(run(GOOD, "@plan.json").status).toBe(2);
+  });
+
+  it("prints the field list schema-fields.json holds, from the schema", () => {
+    const fields = readFileSync(join(REPO, "infra/policy/schema-fields.json"), "utf8");
+    expect(run(GOOD, "--fields", "@schema.json")).toEqual({ status: 0, out: fields });
   });
 
   it("imports only node: built-ins and its own JSON lists", () => {
     const imports = [...readFileSync(join(REPO, ENGINE), "utf8").matchAll(/^import .* from (.*);$/gm)];
-    expect(imports.map(([, from]) => from)).toEqual(['"node:fs"', '"node:url"', '"./apis.json" with { type: "json" }',
-      '"./inputs.json" with { type: "json" }', '"./resource-types.json" with { type: "json" }']);
+    const json = (file: string): string => `"${file}" with { type: "json" }`;
+    expect(imports.map(([, from]) => from)).toEqual(['"node:fs"', '"node:url"', json("../approved-values.json"),
+      json("./apis.json"), json("./inputs.json"), json("./not-time.json"), json("./resource-types.json"),
+      json("./schema-fields.json"), json("./time-fields.json")]);
   });
 
   it("lists the APIs apis.tf enables", () => {
@@ -245,7 +429,7 @@ describe("the negative fragments", () => {
   const fragments = readdirSync(folder);
 
   it("are fragments alone, each naming the one rule that must refuse it", () => {
-    expect(fragments).toContain("trigger.tf.fragment");
+    expect(fragments).toEqual(expect.arrayContaining(["timeouts.tf.fragment", "trigger.tf.fragment"]));
     for (const name of fragments) {
       expect(name).toMatch(/^[a-z][a-z-]*\.tf\.fragment$/);
       const [first = ""] = readFileSync(join(folder, name), "utf8").split("\n");

@@ -12,52 +12,72 @@
     {
       "address": "google_project_service.this[\"artifactregistry.googleapis.com\"]", "mode": "managed",
       "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
-      "change": {"actions": ["create"], "after": {"service": "artifactregistry.googleapis.com"}}
+      "change": {
+        "actions": ["create"], "after": {"service": "artifactregistry.googleapis.com", "disable_on_destroy": false}
+      }
     },
     {
       "address": "google_project_service.this[\"cloudresourcemanager.googleapis.com\"]", "mode": "managed",
       "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
-      "change": {"actions": ["create"], "after": {"service": "cloudresourcemanager.googleapis.com"}}
+      "change": {
+        "actions": ["create"], "after": {"service": "cloudresourcemanager.googleapis.com", "disable_on_destroy": false}
+      }
     },
     {
       "address": "google_project_service.this[\"compute.googleapis.com\"]", "mode": "managed",
       "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
-      "change": {"actions": ["create"], "after": {"service": "compute.googleapis.com"}}
+      "change": {
+        "actions": ["create"], "after": {"service": "compute.googleapis.com", "disable_on_destroy": false}
+      }
     },
     {
       "address": "google_project_service.this[\"iam.googleapis.com\"]", "mode": "managed",
       "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
-      "change": {"actions": ["create"], "after": {"service": "iam.googleapis.com"}}
+      "change": {
+        "actions": ["create"], "after": {"service": "iam.googleapis.com", "disable_on_destroy": false}
+      }
     },
     {
       "address": "google_project_service.this[\"logging.googleapis.com\"]", "mode": "managed",
       "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
-      "change": {"actions": ["create"], "after": {"service": "logging.googleapis.com"}}
+      "change": {
+        "actions": ["create"], "after": {"service": "logging.googleapis.com", "disable_on_destroy": false}
+      }
     },
     {
       "address": "google_project_service.this[\"run.googleapis.com\"]", "mode": "managed",
       "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
-      "change": {"actions": ["create"], "after": {"service": "run.googleapis.com"}}
+      "change": {
+        "actions": ["create"], "after": {"service": "run.googleapis.com", "disable_on_destroy": false}
+      }
     },
     {
       "address": "google_project_service.this[\"secretmanager.googleapis.com\"]", "mode": "managed",
       "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
-      "change": {"actions": ["create"], "after": {"service": "secretmanager.googleapis.com"}}
+      "change": {
+        "actions": ["create"], "after": {"service": "secretmanager.googleapis.com", "disable_on_destroy": false}
+      }
     },
     {
       "address": "google_project_service.this[\"servicenetworking.googleapis.com\"]", "mode": "managed",
       "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
-      "change": {"actions": ["create"], "after": {"service": "servicenetworking.googleapis.com"}}
+      "change": {
+        "actions": ["create"], "after": {"service": "servicenetworking.googleapis.com", "disable_on_destroy": false}
+      }
     },
     {
       "address": "google_project_service.this[\"sqladmin.googleapis.com\"]", "mode": "managed",
       "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
-      "change": {"actions": ["create"], "after": {"service": "sqladmin.googleapis.com"}}
+      "change": {
+        "actions": ["create"], "after": {"service": "sqladmin.googleapis.com", "disable_on_destroy": false}
+      }
     },
     {
       "address": "google_project_service.this[\"storage.googleapis.com\"]", "mode": "managed",
       "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
-      "change": {"actions": ["create"], "after": {"service": "storage.googleapis.com"}}
+      "change": {
+        "actions": ["create"], "after": {"service": "storage.googleapis.com", "disable_on_destroy": false}
+      }
     }
   ],
   "configuration": {

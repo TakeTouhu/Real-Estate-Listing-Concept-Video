@@ -3319,6 +3319,41 @@ into on 2026-11-17.
       each milestone adding a type with an optional location write it
       as `var.region`, or P13 requires it for that type.
 
+## Open in PT-10a3 — what the owner's list and P7 leave open
+
+- [ ] **clamd.conf keys and container environment values on the
+      list.** P7 refuses a `file:` or `env:` address today; PT-10a8
+      and PT-10a10 compare them when they write those values
+      (ADR-0214 Decision 8).
+- [ ] **The citation check reads text, not meaning.** Cited lines that
+      hold an entry's id and value pass; a reviewer still checks that
+      they record the owner's answer, since the repository has no
+      code owner rule (S6; ADR-0214 Decision 9).
+- [ ] **A computed location key is not read by the preflight**: one
+      computed by an expression, such as `(local.k)`,
+      `lower("LOCATION")`, `zipmap`, `jsondecode`, an index, a
+      conditional or a for expression's key iterator. A literal, an
+      escape and parentheses around a literal are read, on one line
+      or across an open `(`; any template or heredoc in a root file
+      (its `.tf` files, lock file and fixture), comments included, a
+      code line ending inside a string, a code line starting with
+      `=>` and an iterator named `var` are refused (ADR-0214
+      Decision 14).
+      Revisited when a milestone allowlists a type taking an object
+      with a location field, or needs a template.
+- [ ] **P7 does not see where a `dynamic` block writes a field.** An
+      `absent` or `fixed` entry for such a field is not refused when
+      written there; only its planned value is read. No time field is
+      listed today, so the milestone that first lists one in a nested
+      block (such as a bucket's `lifecycle_rule.condition.age`)
+      refuses `dynamic` blocks on that type or reads them (ADR-0214,
+      "A further risk").
+- [ ] **The name lint flags words, not meanings.** A time or lock
+      field whose words match no stem is never classified, so each
+      milestone adding a type reads its unflagged fields for a time
+      value and adds a stem or lists it in `time-fields.json`
+      (ADR-0214 Decision 10).
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

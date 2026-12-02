@@ -1,23 +1,29 @@
 /**
- * The infrastructure policy engine (PT-10a2, ADR-0214). It reads OpenTofu's plan JSON (`tofu show -json`) and
- * refuses what a rule forbids. Each refusal names its rule id, an address and the problem. It prints no input's
- * value: an API's name only in the form of a Google API's, and an address as the plan writes it, so only an instance
- * key the code took from an input would show one. A later milestone adds the rule for what it builds, with its id.
+ * The infrastructure policy engine (PT-10a2, ADR-0214). It reads OpenTofu's plan JSON (`tofu show -json`) and the
+ * provider's schema (`tofu providers schema -json`), and refuses what a rule forbids. Each refusal names its rule id,
+ * an address and the problem. It prints no input's value: an API's name only in the form of a Google API's, and an
+ * address as the plan writes it, so only an instance key the code took from an input would show one. A later
+ * milestone adds the rule for what it builds, with its id.
  *
  * Like the preflight, it imports only `node:` built-ins and its own JSON lists, so the pinned Node.js image runs it
- * by type stripping with no network: `node infra/policy/check-plan.ts <plan.json>`. It prints each refusal and
- * exits 1; a file it cannot read as JSON is refused with one fixed line, never a piece of it. Vitest imports the
- * same rules.
+ * by type stripping with no network: `node infra/policy/check-plan.ts <plan.json> <schema.json>`. It prints each
+ * refusal and exits 1; a file it cannot read as JSON is refused with one fixed line, never a piece of it.
+ * `--fields <schema.json>` prints the field list `schema-fields.json` holds (PT-10a3). Vitest imports the same rules.
  */
 import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import approved from "../approved-values.json" with { type: "json" };
 import apis from "./apis.json" with { type: "json" };
 import inputs from "./inputs.json" with { type: "json" };
+import notTime from "./not-time.json" with { type: "json" };
 import types from "./resource-types.json" with { type: "json" };
+import schemaFields from "./schema-fields.json" with { type: "json" };
+import timeFields from "./time-fields.json" with { type: "json" };
 
 /** Each rule's id and what it holds. */
 export const RULES = {
   P1: "No scheduler, trigger or other provider, and nothing OpenTofu itself runs (ADR-0054 Decision 7)",
+  P7: "Every time, retry, backup, retention and lifecycle value the owner's, as listed; no OpenTofu timeouts",
   P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values",
   P13: "Every location referencing var.region alone and planned in that region",
 } as const;
@@ -89,9 +95,15 @@ function p1(plan: unknown): Refusal[] {
     }
   }
 
-  // The APIs this code enables are exactly apis.json, the list G1 compares the project with (ADR-0212 Decision 6).
+  // The APIs this code enables are exactly apis.json, the list G1 compares the project with, and destroying the code
+  // leaves each on (ADR-0212 Decision 6; PT-10a3).
   const enabled = new Set<string>();
   for (const change of changes(plan).filter((c) => c.type === "google_project_service" && c.mode === "managed")) {
+    if (!isObject(object(change.change).after)) {
+      refuse(text(change.address), "an API with no planned values, such as one destroyed");
+      continue;
+    }
+    if (after(change).disable_on_destroy !== false) refuse(text(change.address), "disable_on_destroy, not false");
     const service = after(change).service;
     if (typeof service !== "string") refuse(text(change.address), "an API not known when planned");
     else if (!apis.includes(service)) {
@@ -183,9 +195,250 @@ function p13(plan: unknown): Refusal[] {
   return found;
 }
 
-/** Every refusal for a plan, by rule, each once; empty when the plan passes. */
-export function checkPlan(plan: unknown): Refusal[] {
-  const all = [...p1(plan), ...p12(plan), ...p13(plan)];
+/** What P7 reads (PT-10a3): the owner's list, the classification, the field list, and each cited decision's text. */
+export interface Lists {
+  readonly approved: unknown;
+  readonly time: unknown;
+  readonly notTime: unknown;
+  readonly fields: unknown;
+  readonly cite: (file: string) => string | undefined;
+}
+const REPO = fileURLToPath(new URL("../../", import.meta.url));
+/** The repository's own lists, and its decision records read from the repository's root. */
+export const LISTS: Lists = {
+  approved,
+  time: timeFields,
+  notTime,
+  fields: schemaFields,
+  cite: (file) => {
+    try {
+      return readFileSync(`${REPO}${file}`, "utf8");
+    } catch {
+      return undefined;
+    }
+  },
+};
+
+/**
+ * The widened name lint (C-7, S5): a path one of whose words, split at `.` and `_`, is one of the first group or
+ * starts with a stem of the second may be a time, retry, retention, window or lifecycle field, so it must be
+ * classified in `time-fields.json` or, with a reason, in `not-time.json`.
+ */
+export const TIME_LIKE = new RegExp(
+  "(?:^|[._])(?:(?:time|times|sec|secs|ms|age|ttl|days?|hours?|weeks?|months?|years?|start|soft|track|alive|cron|" +
+    "versioning)(?=$|[._])|timeout|second|millis|minute|period|interval|window|delay|deadline|duration|expir|" +
+    "retr[iy]|retain|retention|backoff|attempt|threshold|eject|drain|fresh|rotat|backup|maintenance|lifecycle|" +
+    "cleanup|destroy|delet|schedul|hourly|daily|weekly|monthly|stale|lock|date)",
+);
+/** OpenTofu's own wait for an apply step, refused whether written or planned: never a value of the owner's list. */
+const TIMEOUTS = "timeouts";
+/** At most this many lines may a decision cite, so a citation points at the answer, not at a whole record. */
+const SPAN = 10;
+const ENTRY = {
+  id: /^V\d+[a-z]?$/,
+  address: /^(?:data\.)?google_[a-z0-9_]+\.[A-Za-z_][\w-]*$/,
+  path: /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/,
+  decision: /^(docs\/decisions\/\d{4}-[a-z0-9-]+\.md):([1-9]\d*)(?:-([1-9]\d*))?$/,
+};
+/** Each kind's exact keys: `value` written and equal, `absent` never written, `fixed` Google's alone. */
+const KEYS = new Map([
+  ["value", "address,decision,id,kind,path,value"],
+  ["fixed", "address,decision,id,kind,path,value"],
+  ["absent", "address,decision,google,id,kind,path"],
+]);
+interface Entry {
+  readonly id: string;
+  readonly address: string;
+  readonly path: string;
+  readonly kind: string;
+  readonly value: unknown;
+}
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** A planned instance's address without its key: its resource's address in the configuration. */
+const base = (address: string): string => address.split("[")[0] ?? address;
+const kindOf = (resource: Record<string, unknown>): string =>
+  resource.mode === "data" ? `data.${text(resource.type)}` : text(resource.type);
+/** Each value at `path` below `node`, through block lists; `stop` ends the walk at a node it holds. */
+function at(node: unknown, path: readonly string[], stop: (value: unknown) => boolean = () => false): unknown[] {
+  const [head, ...rest] = path;
+  if (head === undefined) return [node];
+  if (Array.isArray(node)) return node.flatMap((item) => at(item, path, stop));
+  if (stop(node)) return [node];
+  const map = own(node);
+  return map.has(head) ? at(map.get(head), rest, stop) : [];
+}
+
+/** Each leaf path of a schema block: its attributes, a nested attribute's own, and each nested block's. */
+function leaves(block: unknown, prefix: string): string[] {
+  const attributes = [...own(object(block).attributes)].flatMap(([name, attribute]) => {
+    const nested = object(object(attribute).nested_type).attributes;
+    return isObject(nested) ? leaves({ attributes: nested }, `${prefix}${name}.`) : [`${prefix}${name}`];
+  });
+  const blocks = [...own(object(block).block_types)].flatMap(([name, nested]) =>
+    leaves(object(nested).block, `${prefix}${name}.`),
+  );
+  return [...attributes, ...blocks].sort();
+}
+
+/** The provider schema's leaf paths of each allowlisted type, keyed as `resource-types.json` keys it (C-7). */
+export function fieldList(schema: unknown): Record<string, string[]> {
+  const provider = object(own(object(schema).provider_schemas).get(PROVIDER));
+  const fields: Record<string, string[]> = {};
+  for (const key of [...types.allowed].sort()) {
+    const data = key.startsWith("data.");
+    const found = own(data ? provider.data_source_schemas : provider.resource_schemas).get(key.replace(/^data\./, ""));
+    if (found !== undefined) fields[key] = leaves(object(found).block, "");
+  }
+  return fields;
+}
+
+/** Why a decision does not hold the owner's answer for `entry`, or nothing when it does (C-8). */
+function uncited(entry: Entry, decision: string, cite: Lists["cite"]): string | undefined {
+  const [, file = "", from = "", to = from] = ENTRY.decision.exec(decision) ?? [];
+  const [first, last] = [Number(from), Number(to)];
+  if (file === "") return "a decision not cited as docs/decisions/<record>.md:<line>[-<line>]";
+  if (last < first || last - first >= SPAN) return `a decision citing more than ${SPAN} lines`;
+  const lines = cite(file)?.split(/\r?\n/) ?? [];
+  if (lines.length < last) return "a decision citing lines its record does not have";
+  const held = lines.slice(first - 1, last).map((line) => line.trim()).join(" ");
+  if (/proposal/i.test(held)) return "a decision citing a proposal, not the owner's answer";
+  // The value is a token of its own, outside the id, a date or a decimal: `V10` alone does not hold the value 1.
+  const id = `(?<!\\w)${entry.id}(?!\\w)`;
+  const shown = (entry.kind === "absent" ? "absent" : String(entry.value)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rest = held.replace(new RegExp(id, "g"), " ");
+  const valued = new RegExp(`(?<![\\w.-])${shown}(?![\\w]|[.-]\\w)`).test(rest);
+  return new RegExp(id).test(held) && valued ? undefined : "a decision whose lines do not hold its id and value";
+}
+
+/** The owner's list, each entry checked for its shape and its citation; only a sound entry is returned. */
+function entries(lists: Lists, refuse: (address: string, problem: string) => void): Entry[] {
+  if (!Array.isArray(lists.approved)) refuse("approved-values.json", "not a list");
+  const sound: Entry[] = [];
+  const seen = new Set<string>();
+  for (const item of list(lists.approved)) {
+    const entry = object(item);
+    const [id, kind, address, path] = [text(entry.id), text(entry.kind), text(entry.address), text(entry.path)];
+    const field = `${address} ${path}`;
+    const value = entry.value === "" ? false : ["string", "number", "boolean"].includes(typeof entry.value);
+    const problem =
+      (!ENTRY.id.test(id) && "an entry with no V-id") ||
+      (!KEYS.has(kind) && "a kind other than value, absent or fixed") ||
+      (Object.keys(entry).sort().join() !== KEYS.get(kind) && `not exactly the keys of an entry of kind ${kind}`) ||
+      (!ENTRY.address.test(address) && "an address other than a resource's or data source's in the root") ||
+      (!ENTRY.path.test(path) && "a path other than a schema field's") ||
+      (seen.has(field) && "a field listed twice") ||
+      (kind === "absent" ? text(entry.google) === "" && "an absent entry not naming Google's behaviour" : !value &&
+        "a value other than a string, a number or true or false") ||
+      uncited({ id, kind, address, path, value: entry.value }, text(entry.decision), lists.cite);
+    seen.add(field);
+    if (problem) refuse(ENTRY.id.test(id) ? id : "approved-values.json", problem);
+    else sound.push({ id, kind, address, path, value: entry.value });
+  }
+  return sound;
+}
+
+/** The time fields of each allowlisted type, after the field list and its classification are checked (C-7). */
+function classified(
+  schema: unknown,
+  lists: Lists,
+  refuse: (address: string, problem: string) => void,
+): Map<string, string[]> {
+  const generated = new Map(Object.entries(fieldList(schema)));
+  const [fields, time, notTimed] = [own(lists.fields), own(lists.time), own(lists.notTime)];
+  for (const key of new Set([...fields.keys(), ...time.keys(), ...notTimed.keys()])) {
+    if (!types.allowed.includes(key)) refuse(key, "listed or classified, not on resource-types.json");
+  }
+  const timed = new Map<string, string[]>();
+  for (const key of types.allowed) {
+    const listed = list(fields.get(key)).map(text);
+    const real = generated.get(key);
+    if (real === undefined) refuse(key, "not in the provider's schema");
+    const unlisted = (real ?? []).filter((path) => !listed.includes(path));
+    for (const path of unlisted) refuse(key, `${path}, not in schema-fields.json`);
+    for (const path of listed.filter((p) => !real?.includes(p))) refuse(key, `${path}, not in the provider's schema`);
+    const [times, reasons] = [list(time.get(key)).map(text), own(notTimed.get(key))];
+    for (const path of [...times, ...reasons.keys()].filter((p) => !listed.includes(p))) {
+      refuse(key, `${path}, classified, not in schema-fields.json`);
+    }
+    for (const path of listed) {
+      const [flagged, wait] = [TIME_LIKE.test(path), path.startsWith(`${TIMEOUTS}.`)];
+      const [timeField, reason] = [times.includes(path), reasons.has(path)];
+      if (wait && (timeField || reason)) refuse(key, `${path}, OpenTofu's own wait, classified`);
+      else if (timeField && reason) refuse(key, `${path}, classified twice`);
+      else if (flagged && !wait && !timeField && !reason) refuse(key, `${path}, a time-like field not classified`);
+      else if (reason && !flagged) refuse(key, `${path}, in not-time.json, not flagged as time-like`);
+      else if (reason && text(reasons.get(path)) === "") refuse(key, `${path}, in not-time.json with no reason`);
+    }
+    timed.set(key, times.filter((path) => listed.includes(path) && !reasons.has(path)));
+  }
+  return timed;
+}
+
+/**
+ * P7 (PT-10a3, C-6 to C-8): the field list is the provider schema's and every time-like field is classified; every
+ * time field written or planned not null has an entry on the owner's list; a `value` entry is written as a constant
+ * in its resource block and planned as listed; an `absent` or `fixed` one is not written; no entry is stale, and
+ * each cites the owner's answer; and no `timeouts` block is written or planned.
+ */
+function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
+  const found: Refusal[] = [];
+  const refuse = (address: string, problem: string): void => void found.push({ rule: "P7", address, problem });
+  const timed = classified(schema, lists, refuse);
+  const owners = entries(lists, refuse);
+  const listed = new Set(owners.map((entry) => `${entry.address} ${entry.path}`));
+  const resources = new Map(declared(plan).map((resource) => [text(resource.address), resource]));
+
+  for (const entry of owners) {
+    const resource = resources.get(entry.address);
+    const path = entry.path.split(".");
+    const type = entry.address.slice(0, entry.address.lastIndexOf("."));
+    if (!timed.get(type)?.includes(entry.path)) refuse(entry.id, `${entry.path}, not a time field of ${type}`);
+    else if (resource === undefined) refuse(entry.id, `${entry.address}, not in the plan`);
+    else if (entry.kind !== "value") {
+      const written = at(resource.expressions, path).length > 0;
+      if (written) refuse(entry.id, `${entry.path}, written, but listed ${entry.kind}`);
+    } else {
+      const written = at(resource.expressions, path);
+      const constant = (e: unknown): boolean =>
+        isObject(e) && "constant_value" in e && !("references" in e) && same(e.constant_value, entry.value);
+      if (written.length === 0) refuse(entry.id, `${entry.path}, left to Google's default, not written`);
+      else if (!written.every(constant)) refuse(entry.id, `${entry.path}, not written as the listed constant`);
+      for (const change of changes(plan).filter((c) => base(text(c.address)) === entry.address)) {
+        const planned = at(after(change), path).filter((v) => v !== null);
+        const unknown = at(object(change.change).after_unknown, path, (v) => v === true).includes(true);
+        if (unknown || planned.length === 0 || !planned.every((v) => same(v, entry.value))) {
+          refuse(text(change.address), `${entry.path}, not planned as listed`);
+        }
+      }
+    }
+  }
+
+  for (const resource of declared(plan)) {
+    const address = text(resource.address);
+    if (TIMEOUTS in object(resource.expressions)) refuse(address, "a timeouts block, OpenTofu's own wait");
+    for (const path of timed.get(kindOf(resource)) ?? []) {
+      const written = at(resource.expressions, path.split(".")).length > 0;
+      if (written && !listed.has(`${address} ${path}`)) refuse(address, `${path}, a time field written, not listed`);
+    }
+  }
+  for (const change of changes(plan)) {
+    const address = text(change.address);
+    if (isSet(after(change)[TIMEOUTS])) refuse(address, "a timeouts block, OpenTofu's own wait");
+    for (const path of timed.get(kindOf(change)) ?? []) {
+      const planned = at(after(change), path.split(".")).some((v) => v !== null && v !== undefined);
+      const unknown = at(object(change.change).after_unknown, path.split("."), (v) => v === true).includes(true);
+      if ((planned || unknown) && !listed.has(`${base(address)} ${path}`)) {
+        refuse(address, `${path}, a time field planned, not listed`);
+      }
+    }
+  }
+  return found;
+}
+
+/** Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. */
+export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS): Refusal[] {
+  const all = [...p1(plan), ...p7(plan, schema, lists), ...p12(plan), ...p13(plan)];
   const seen = new Set<string>();
   return all.filter((refusal) => {
     const key = `${refusal.rule} ${refusal.address}: ${refusal.problem}`;
@@ -193,22 +446,32 @@ export function checkPlan(plan: unknown): Refusal[] {
   });
 }
 
+/** A JSON file's content, or nothing: Node.js's own message would quote a piece of it, and a value could be in it. */
+function readJson(path: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
 const invoked = process.argv[1];
 if (invoked !== undefined && import.meta.url === pathToFileURL(invoked).href) {
-  const path = process.argv[2];
-  if (path === undefined) {
-    console.error("Usage: node infra/policy/check-plan.ts <plan.json>");
+  const [first, second] = process.argv.slice(2);
+  if (first === undefined || second === undefined) {
+    console.error("Usage: node infra/policy/check-plan.ts <plan.json> <schema.json> | --fields <schema.json>");
     process.exit(2);
   }
-  let plan: unknown;
-  try {
-    plan = JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    // A fixed line: Node.js's own message would quote a piece of the file, and a value could be in it.
-    console.error("Refused: not a plan's JSON");
+  const [plan, schema] = [first === "--fields" ? {} : readJson(first), readJson(second)];
+  if (plan === undefined || schema === undefined) {
+    console.error(`Refused: not a ${plan === undefined ? "plan" : "provider schema"}'s JSON`);
     process.exit(1);
   }
-  const refusals = checkPlan(plan);
+  if (first === "--fields") {
+    console.log(JSON.stringify(fieldList(schema), null, 2));
+    process.exit(0);
+  }
+  const refusals = checkPlan(plan, schema);
   for (const { rule, address, problem } of refusals) console.error(`Refused: ${rule} ${address}: ${problem}`);
   if (refusals.length > 0) process.exit(1);
   console.log(`Policies passed: ${Object.keys(RULES).join(", ")}.`);

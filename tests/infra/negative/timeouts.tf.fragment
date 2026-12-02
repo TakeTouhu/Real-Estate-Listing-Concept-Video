@@ -1,0 +1,14 @@
+# Refused by P7.
+# CI copies this file into a throwaway copy of infra/tofu as negative.tf,
+# plans it with no network, and requires the policy engine to refuse it with
+# that rule alone (ADR-0214). OpenTofu reads no .fragment file, so this folder
+# is no root. A listed API with OpenTofu's own wait for an apply step, which
+# no milestone may write: its time is no value on the owner's list.
+resource "google_project_service" "negative" {
+  service            = "run.googleapis.com"
+  disable_on_destroy = false
+
+  timeouts {
+    create = "30m"
+  }
+}

@@ -70,4 +70,25 @@ the types the code plans; each later milestone adds its own types and
 rules. CI runs it on the plan and on each
 `tests/infra/negative/*.tf.fragment`, which must be refused by the
 rule its first line names. To run it locally on a plan's JSON:
-`node infra/policy/check-plan.ts plan.json`.
+`node infra/policy/check-plan.ts plan.json`. *Since PT-10a3 it also
+takes the provider's schema: `node infra/policy/check-plan.ts
+plan.json schema.json`.*
+
+## The owner's list and P7 (PT-10a3)
+
+*Added in PT-10a3 (ADR-0214, "Built in PT-10a3").*
+`infra/approved-values.json` is the owner's list of every time,
+retry, backup, retention and lifecycle value the code writes; it is
+empty until a milestone writes one. An entry is added only in the PR
+that writes the value, citing the lines of that PR's ADR that record
+the owner's answer. P7 refuses a time field written or planned with
+no entry, a value not written as a constant in its resource block or
+not planned as listed, an `absent` or `fixed` value written, a stale
+or uncited entry, and any `timeouts` block. `policy/schema-fields.json`
+is generated from the provider's schema
+(`node infra/policy/check-plan.ts --fields schema.json`) and must
+match it; `policy/time-fields.json` and `policy/not-time.json`
+classify every field the name lint flags. A milestone adding a type
+regenerates the list and classifies its fields. The engine now takes
+the schema too: `node infra/policy/check-plan.ts plan.json
+schema.json`.

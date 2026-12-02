@@ -1,0 +1,14 @@
+{
+  "google_project_service": [
+    "deletion_policy",
+    "disable_dependent_services",
+    "disable_on_destroy",
+    "id",
+    "project",
+    "service",
+    "timeouts.create",
+    "timeouts.delete",
+    "timeouts.read",
+    "timeouts.update"
+  ]
+}
