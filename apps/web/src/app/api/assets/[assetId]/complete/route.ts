@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { mustSendAgain } from "@app/domain";
 import { AppError } from "@app/shared";
 import { getCurrentUser } from "@/lib/auth";
 import { getIdentityServices } from "@/lib/identity";
@@ -50,6 +51,8 @@ export async function POST(
       assetId: asset.id,
       status: asset.status,
       failureReason: asset.failureReason,
+      // The photo's file was not kept, so trying again sends it through a new link (ADR-0211).
+      sendAgain: mustSendAgain(asset),
       width: asset.width,
       height: asset.height,
     });

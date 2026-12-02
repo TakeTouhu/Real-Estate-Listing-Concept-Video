@@ -93,6 +93,26 @@ describe("the upload panel's Retry", () => {
     expect(puts).toHaveLength(1);
   });
 
+  it("sends the kept file to the same photo's new link when the server did not keep it (ADR-0211)", async () => {
+    routes({
+      "/upload-url": [started()],
+      [`/${ASSET}/complete`]: [
+        respond(200, { status: "FAILED", failureReason: "Image could not be processed", sendAgain: true }),
+        respond(200, { status: "READY" }),
+      ],
+      [`/${ASSET}/retry`]: [respond(200, { assetId: ASSET, status: "PENDING_UPLOAD", uploadUrl: "/signed/again" })],
+    });
+    await choose();
+    await screen.findByText("Image could not be processed");
+    await userEvent.click(screen.getByRole("button", { name: "Retry upload" }));
+    await screen.findByText("ready");
+    expect(asked().map((url) => url.split("/").pop())).toEqual(["upload-url", "complete", "retry", "complete"]);
+    expect(puts.map(({ url, body }) => [url, body])).toEqual([
+      ["/signed/first", file],
+      ["/signed/again", file],
+    ]);
+  });
+
   it("sends the kept file to the same photo's new link when its bytes never arrived", async () => {
     putStatuses = [503];
     routes({

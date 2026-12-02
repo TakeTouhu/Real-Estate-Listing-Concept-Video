@@ -95,3 +95,13 @@ offers nothing where the configured or the ambient `NODE_ENV` is
 or link. No setting or break-glass reopens it. Like PT-1, it is a
 release not to roll back past (`TODO.md`, "Name the releases
 production must not roll back past").
+
+## Amended in PT-2d — Owner call 2(b) built
+
+*Added in PT-2d (ADR-0211).* A photo whose image could not be
+processed has its original deleted once `FAILED` is written, and is
+completed again only after a retry's new link takes its file. After a
+scanner outage the original is kept. Neither counts (Q7). With the
+review-rejected photo kept as built (ADR-0207), the "Owner call 2"
+item above is settled. PT-2d is a release not to roll back past
+(`TODO.md`).
