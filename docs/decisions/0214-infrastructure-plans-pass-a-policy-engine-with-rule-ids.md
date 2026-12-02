@@ -304,6 +304,19 @@ equals that region, compared without case, such as
 CI value differs, such as `"${var.region}-b"`, is refused by P13's
 planned check as well as by the preflight.
 
+**Correction to Decision 1.** The engine now runs as
+`node infra/policy/check-plan.ts <plan.json> <schema.json>` and exits
+2 unless both files are named. It has four rules, P1, P7, P12 and
+P13, and a file that is no plan is refused by each.
+
+**Correction to the Risks.** "A location written across lines is
+refused, never read as one" no longer holds for a key across an open
+`(`: such a key is read joined, and passes only when it holds
+`var.region` (Decision 14). P7 sees a field written in a `dynamic`
+block only through its planned value, so an `absent` or `fixed`
+entry for such a field is not refused when it is written there
+(TODO). No time field is listed today, so no entry can be either.
+
 **Measured.** On 2026-12-02, offline in an empty network namespace
 with an empty `HOME`, OpenTofu 1.13.11 (zip SHA-256 equal to
 `TOFU_SHA256`) and the provider's zip (SHA-256 equal to the lock
