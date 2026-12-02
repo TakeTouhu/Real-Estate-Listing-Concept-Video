@@ -283,14 +283,17 @@ a line break: an object constructor reads line breaks again, inside
 a tuple, a call or a for expression too. The check reads the text
 `var.region`, not the input it names, so an iterator named `var`,
 which would shadow the input, is refused ("an iterator named var"):
-`for var` or `for k, var` in a for expression, also across lines,
-and `iterator = var` in a dynamic block. **Still not read:** a key
+`for var` or `for k, var` in a for expression, whatever the key
+iterator's name and also across lines, and `iterator = var` in a
+dynamic block. A literal `location` or `region` key in a for
+expression is refused whatever its value, since its `=>` is never
+`=` alone. **Still not read:** a key
 computed by an expression, such as `(local.k)`,
 `lower("LOCATION")`, `zipmap(["location"], ["US"])`, a `jsondecode`,
-an index such as `["location"][0]`, or a conditional spanning lines,
-as the Risks say (TODO). The reading fails closed: a function of a
-literal
-`"region"` before a conditional's `:` is refused too, as is a quoted
+an index such as `["location"][0]`, a conditional, or a for
+expression's key iterator, as the Risks say (TODO). The reading fails
+closed: a function of a literal `"region"` before a conditional's `:`
+is refused too, as is a quoted
 key in a call spanning lines whose remaining text is more than
 `var.region`.
 

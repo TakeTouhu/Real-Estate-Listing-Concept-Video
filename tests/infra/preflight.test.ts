@@ -163,6 +163,8 @@ describe("the infrastructure preflight", () => {
     `locals {\n  x = { for k, var in { a = ${shadowed} } : k => {\n    location = var.region\n  } }\n}\n`,
     `locals {\n  x = [for\n    var in [${shadowed}] : {\n    location = var.region\n  }][0]\n}\n`,
     `locals {\n  x = [for k,\n    var in [${shadowed}] : {\n    location = var.region\n  }][0]\n}\n`,
+    `locals {\n  x = [for é, var in [${shadowed}] : {\n    location = var.region\n  }][0]\n}\n`,
+    `locals {\n  x = [for kñ,\n    var in [${shadowed}] : {\n    location = var.region\n  }][0]\n}\n`,
     'resource "google_secret_manager_secret" "x" {\n  replication {\n    user_managed {\n' +
       '      dynamic "replicas" {\n        for_each = [1]\n        iterator = var\n' +
       "        content {\n          location = var.region\n        }\n      }\n    }\n  }\n}\n",

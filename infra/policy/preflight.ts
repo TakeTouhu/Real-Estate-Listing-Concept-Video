@@ -83,11 +83,11 @@ function spelled(line: string): string {
 /** All a location may hold: `var.region` alone, then only the ends of blocks on its line. */
 const VAR_REGION = /^\s*var\.region\s*(?:\}\s*)*$/;
 /**
- * An iterator named `var`, in a for expression (`for var`, `for k, var`) or a dynamic block (`iterator = var`): inside
- * it `var.region` is the iterator's, not the input (PT-10a3). Read on the file's whole code, since HCL reads a line
- * break inside a for expression as a space.
+ * An iterator named `var`, in a for expression (`for var`, `for k, var` whatever the key's name, Unicode too) or a
+ * dynamic block (`iterator = var`): inside it `var.region` is the iterator's, not the input (PT-10a3). Read on the
+ * file's whole code, since HCL reads a line break inside a for expression as a space.
  */
-const VAR_ITERATOR = /(?<![\w-])(?:for\s+(?:[A-Za-z_][\w-]*\s*,\s*)?var|iterator\s*=\s*var)(?![\w-])/;
+const VAR_ITERATOR = /(?<![\w-])(?:for\s+(?:[^\s,]+\s*,\s*)?var|iterator\s*=\s*var)(?![\w-])/;
 /** A provider meta-argument anywhere in a line's code outside its strings. */
 const META_ARGUMENT = /(?<![\w-])providers?\s*=(?!=)/;
 

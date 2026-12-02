@@ -3331,10 +3331,10 @@ into on 2026-11-17.
       code owner rule (S6; ADR-0214 Decision 9).
 - [ ] **A computed location key is not read by the preflight**: one
       computed by an expression, such as `(local.k)`,
-      `lower("LOCATION")`, `zipmap`, `jsondecode`, an index or a
-      conditional spanning lines. A literal, an escape and
-      parentheses around a literal are read, on one line or across an
-      open `(`; any template or heredoc in a root file (its `.tf`
+      `lower("LOCATION")`, `zipmap`, `jsondecode`, an index, a
+      conditional or a for expression's key iterator. A literal, an
+      escape and parentheses around a literal are read, on one line
+      or across an open `(`; any template or heredoc in a root file (its `.tf`
       files, lock file and fixture), comments included, a code line
       ending inside a string, a code line starting with `=>` and an
       iterator named `var` are refused (ADR-0214 Decision 14).

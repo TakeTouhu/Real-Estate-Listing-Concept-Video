@@ -64,11 +64,11 @@ text `var.region` alone, on one line or across lines HCL reads as one
 (an open `(`). A code line starting with `=>` is refused as "a for
 expression's => not on its key's line", so a for expression's key
 and its arrow share a line, where the key is read. An iterator named
-`var` (`for var`, `for k, var`, also across lines, or
-`iterator = var`) is refused, since `var.region` inside it is the
+`var` (`for var`, `for k, var` with any key name, also across lines,
+or `iterator = var`) is refused, since `var.region` inside it is the
 iterator's. Not read: a key computed by an expression, such as
-`(local.k)`, `lower("LOCATION")`, `zipmap`, `jsondecode`, an index
-or a conditional spanning lines (TODO).
+`(local.k)`, `lower("LOCATION")`, `zipmap`, `jsondecode`, an index,
+a conditional or a for expression's key iterator (TODO).
 
 ## The CI job
 
