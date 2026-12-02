@@ -105,11 +105,11 @@ guard not `true`, `ipv4_enabled` not `false`, `ssl_mode` other than
 `ENCRYPTED_ONLY`, Query Insights not planned `false` (so unwritten
 too), a region or a
 backup location not planned as the region (compared without case),
-an authorized network written or planned, a `private_network` not
-written as `google_compute_network.this` alone (a reference to any
-other value, such as a second network a condition could pick, is
-refused), no `depends_on` the peering,
-any of V22's three flags written or planned, whatever the list says,
+an authorized network written or planned, a `private_network` whose
+references name anything but `google_compute_network.this` (so a
+second network a condition could pick is refused; a literal
+alternative names no reference and is not seen), no `depends_on` the
+peering, any of V22's three flags written or planned, whatever the list says,
 and, written or planned set, a `master_instance_name`, a
 `replica_configuration` (which also holds a replica's password and
 key), a replication lag limit, a read pool's settings, the managed
