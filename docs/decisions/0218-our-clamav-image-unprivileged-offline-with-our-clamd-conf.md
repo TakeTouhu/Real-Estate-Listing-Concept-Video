@@ -284,6 +284,8 @@ MiB, and clamd saw that container's interfaces and listened on
 
 After review, the start step gained the `clamav-image` job's gid and
 process lines and the browser step its clamd log check. The same
-steps were then run three more times: once the start step exited 1
-with no line printed, which neither of the two later runs, each
-exiting 0 in every step, nor five runs of that step alone repeated.
+steps were then run three more times. Once, the start step exited 1
+with no message saying which of its checks failed; that run's log was
+overwritten, so the check is not known. Neither of the two later
+runs, each exiting 0 in every step, nor five runs of that step alone
+repeated it.
