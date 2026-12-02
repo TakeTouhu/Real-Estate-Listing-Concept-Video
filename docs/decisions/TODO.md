@@ -3200,9 +3200,10 @@ into on 2026-11-17.
       (Q7, ADR-0207; PT-9e): a small launch-gate PR, with no break-glass
       fallback. A provisioned plan reaches the page, so it is a
       precondition of `docs/operator-procedures.md`.
-- [ ] **Restate ADR-0053 Decision 3A's self-service terms in the sales
-      contract template** (Q8, ADR-0207), before a Standard or Premium
-      contract is sold. Not repository work.
+- [ ] **Restate ADR-0053's self-service terms in the sales contract
+      template** (Decision 1A's term, Decision 3A's cancellation and
+      refund; Q8, ADR-0207), before a Standard or Premium contract is
+      sold. Not repository work.
 - [ ] **Where the procedure's evidence is kept.**
       `docs/operator-procedures.md` (step 7) names what to keep, the
       contract's number, the written activation confirmation (Q3) and

@@ -31,7 +31,10 @@ summary is the change record.
 Italic amendments only: `docs/architecture.md` (the `apps/ops` row),
 `infra/README.md` (the ops image), `docs/Roadmap.md`, the part 2 gap
 analysis and `docs/decisions/TODO.md`, whose items these answers
-settle are checked or amended, each citing ADR-0207.
+settle are checked or amended, each citing ADR-0207. `TODO.md` also
+gains a section, "Open in PT-9c2", for what the answers leave open:
+PT-9e, the contract template, where the evidence is kept, and putting
+the procedure in force.
 
 ## What does not change
 

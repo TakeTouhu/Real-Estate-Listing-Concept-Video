@@ -19,7 +19,8 @@ Eleven questions were open, each with a proposal the CTO recommended:
   ADR-0196, ADR-0198 Decision 5 and ADR-0202 record them as pending).
 - **Q1 to Q9** of PT-9, the operator command's production use
   (`/mnt/project-files/cto/part2/pt9/owner-questions-ja.md`, the CTO
-  decisions' section 6). ADR-0205 and ADR-0206 leave Q1 and Q9 open.
+  decisions' section 6). ADR-0205 leaves Q1 open, and ADR-0206
+  leaves Q1 and Q9 open.
 
 On 2026-12-02 at 00:26:57Z the product owner answered
 「全部おすすめで」 ("all as recommended") to the list of recommended
@@ -140,14 +141,16 @@ and G1's.
 No. The purchase page is closed in production until generation exists
 (Paid Provider Activation, A6), by a small launch-gate PR, with no
 break-glass fallback. `cancel-unit-purchase` and
-`export-unit-purchases` stay development-only (ADR-0069, ADR-0070).
+`export-unit-purchases` stay development-only (ADR-0206, "Not
+decided here"; the PT-9 plan's call C1).
 
 **Built by:** PT-9e.
 
 ### Q8 — terms of a sales-assisted Standard or Premium contract
 
-The sales contract template restates ADR-0053 Decision 3A's
-self-service terms. ADR-0053 Decision 1A and Decision 3A are not
+The sales contract template restates the terms of a web sign-up,
+ADR-0053's self-service terms: Decision 1A's term and Decision 3A's
+cancellation and refund. ADR-0053 Decision 1A and Decision 3A are not
 amended; the template carries the terms.
 
 **Built by:** the sales contract template, before selling; nothing
@@ -193,4 +196,8 @@ After PT-9c2: PT-9d1, PT-9d2, PT-9d3, PT-9e, then PT-2d.
   preconditions no longer include the owner's answers; it is not in
   force until PT-10 and G1 provide the job.
 - G3 no longer waits on the owner's answer to any of these eleven
-  questions; it waits on what builds them, as listed above.
+  questions. Before the first production run, the procedure's
+  preconditions remain (PT-10, G1 with the S9 proof, the C-10 audit
+  mechanism, PT-9e, A4). Enterprise provisioning waits on PT-9d1 and
+  PT-9d2 (Q2(a)), and selling a Standard or Premium contract waits on
+  the template (Q8).

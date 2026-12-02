@@ -682,13 +682,14 @@ docker buildx build --load --platform linux/amd64 \
 docker run --rm --network none --read-only vtavision-ops:local   # exit code 2
 ```
 
-The image sets `NODE_ENV=production`, so its start check runs: with no
-`DATABASE_URL`, or with `NODE_OPTIONS` or another setting ADR-0184
-refuses, it exits 4 and writes nothing (ADR-0205 Decision 4). Give it
-the development database's address in an env file only you can read,
-outside the repository, never on the command line. Make the file with
-`install -m 600 /dev/null ops.env` and give it one line, with your own
-values in place of the placeholders:
+Once its arguments are valid, it checks its environment: with no
+`DATABASE_URL`, or (since the image sets `NODE_ENV=production`) with
+`NODE_OPTIONS` or another setting ADR-0184 refuses, it exits 4 and
+writes nothing (ADR-0205 Decision 4). Give it the development
+database's address in an env file only you can read, outside the
+repository, never on the command line. Make the file with
+`install -m 600 /dev/null "$HOME/vtavision-ops.env"` and give it one
+line, with your own values in place of the placeholders:
 
 ```text
 DATABASE_URL=postgresql://<user>:<password>@<host>:<port>/<database>
@@ -702,7 +703,7 @@ with the same options as section 4b:
 
 ```bash
 docker run --rm --network <network> --read-only --cap-drop ALL \
-  --security-opt no-new-privileges --env-file ops.env \
+  --security-opt no-new-privileges --env-file "$HOME/vtavision-ops.env" \
   vtavision-ops:local --organization <organization id> --plan premium \
   --starts 2026-04-01T00:00:00+09:00 --contract VT-2026-001 \
   --operator "Your name" --reason "Signed order 12"
@@ -711,7 +712,7 @@ docker run --rm --network <network> --read-only --cap-drop ALL \
 The exit codes are section 4b's. To run it as production's role is to
 run, make a role on the development database and apply
 `infra/database/provision-subscription-grants.sql` to it, as the
-file's first lines show, then name that role in `ops.env`. Use a
-development database only, never a real credential, and delete
-`ops.env` when done. The image holds your tree as checked out,
+file's first lines show, then name that role in that env file. Use a
+development database only, never a real credential, and delete the
+file when done. The image is built from your tree as checked out,
 uncommitted changes included.

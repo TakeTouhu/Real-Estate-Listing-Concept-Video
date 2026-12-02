@@ -26,10 +26,13 @@ All of these hold before the first production run:
      network;
    - run permission is on the ops job alone, for the people of
      "Who may run it" below;
+   - the run permission does not cover the migrate job, updating or
+     deleting either job, acting as their service accounts or reading
+     their secrets (the CTO's S2);
    - the job's database role holds exactly
-     `infra/database/provision-subscription-grants.sql`, and
-     `DATABASE_URL` reaches the job only through its own service
-     account, so no runner receives the credential through it;
+     `infra/database/provision-subscription-grants.sql`; no runner
+     receives the credential through the job, and how the job
+     receives it is PT-10's (the CTO's S15);
    - no scheduler or trigger; retries 0 and a task timeout of 300
      seconds (ADR-0207, Q9).
 2. **G1 has run it in staging,** and its measurement confirms the
@@ -42,7 +45,11 @@ All of these hold before the first production run:
    audit retention). A refused or replayed run writes no audit entry
    in the app (ADR-0066 Decision 1; the PT-9 plan's call C9), so this
    record is its only audit. If the arguments are not recorded, C9 is
-   revisited through a new ADR, never by editing ADR-0066.
+   revisited through a new ADR, never by editing ADR-0066. G1 also
+   shows that the job's log, which holds another organization's plan,
+   start and contract reference after a conflict refusal, is readable
+   only by the people of "Who may run it" (ADR-0205, "Accepted cost";
+   ADR-0207, Q1).
 4. **Break-glass is audited.** The mechanism that audits a
    break-glass SQL statement works (the CTO's call C-10), because a
    mistaken provision is corrected only that way (below).
@@ -73,8 +80,9 @@ permission, and nobody needs the database credential.
    owner, or a named sales lead, confirms in writing (email is enough)
    that this contract's plan may start. Whether payment must be
    received first is stated in the contract. A Standard or Premium
-   contract's term, cancellation and refund are ADR-0053 Decision
-   3A's self-service terms, restated in the template (Q8).
+   contract's term, cancellation and refund are ADR-0053's self-service
+   terms (Decision 1A's term, Decision 3A's cancellation and refund),
+   restated in the template (Q8).
 2. **The organization (Q4).** The customer's future `OWNER` signs up,
    verifies their email address, turns on MFA and creates the
    organization in the app. VTaVision creates no organization and
@@ -112,8 +120,9 @@ permission, and nobody needs the database credential.
    uploads open at once (ADR-0194, Q1).
 5. **Read the result** (ADR-0066 Decision 1; ADR-0205 Decision 2).
    With retries 0, the platform never runs it again by itself. A run
-   ended by the 300-second timeout prints no result; read it as exit
-   3 (inferred: the replay rule makes the second run safe). A line
+   ended by the 300-second timeout with no result line counts as exit
+   3 (inferred: the replay rule makes the second run safe); if a result
+   line was printed before the timeout, that line stands. A line
    `Disconnect failed (<code>); the result above stands.` changes
    nothing above it.
 
@@ -121,7 +130,7 @@ permission, and nobody needs the database credential.
 | --- | --- | --- |
 | 0 | `Provisioned organization …` | Done: go to step 6. |
 | 0 | `Organization … already has exactly this plan` | Done earlier; nothing was written. Go to step 6. |
-| 1 | `Refused: …` | Stop. Nothing was written. Check the id and the contract with the customer through step 3. Never run it again with other facts to "fix" it. |
+| 1 | `Refused …` | Stop. Nothing was written. Check the id and the contract with the customer through step 3. A corrected id or contract, checked through step 3, may be run; a refusal is never "fixed" by changing the facts to fit. |
 | 2 | A fixed line and the usage | The arguments were unusable, and no value is shown. Correct them and run it again. |
 | 3 | `Not completed (<code>)` | Whether anything was written is not known. Run it again with identical arguments: a replay writes nothing. If it persists, it is an incident (database or platform). |
 | 4 | `Not started: …` | Nothing was written. The job's configuration must change before it is run again; do not run it again as it is. |
@@ -145,7 +154,8 @@ mistaken provision is an incident (ADR-0207, Q6):
 
 - the owner approves each case under break-glass, which ADR-0054
   Decision 6 keeps for exceptional cases (an explicit reason, highly
-  restricted, fully audited, post-event review);
+  restricted, fully audited, post-event review, and customer
+  notification or assessment where appropriate);
 - the case is recorded as an exception in a new ADR;
 - the correction is audited by the mechanism of precondition 4.
 
@@ -154,7 +164,7 @@ Step 3 is the prevention.
 ### What this procedure never does
 
 It reads no customer content, searches no organization, changes no
-member, permission or existing plan, grants no Unit and charges
+member, permission or existing plan, adds no Unit block and charges
 nothing (ADR-0066 Decision 2; ADR-0054 Decision 6). Stripe stays
 blocked. `cancel-unit-purchase` and `export-unit-purchases` stay
 development-only (ADR-0207, Q7).
