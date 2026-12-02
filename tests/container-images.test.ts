@@ -598,7 +598,7 @@ const joined = (...text: string[]): string => text.join("\n");
 const TOOL_JOBS = [
   {
     name: "infrastructure",
-    // The owner's answer to PT-10 Q1 (ADR-0212 Decision 7).
+    // The job limit is the owner's answer to PT-10 Q1; the step limits sit inside it (ADR-0212 Decision 7).
     timeout: "20",
     env: ["TOFU_VERSION", "TOFU_SHA256", "NODE_IMAGE"],
     steps: [

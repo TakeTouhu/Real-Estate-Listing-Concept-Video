@@ -38,9 +38,10 @@ with no network at all; this local plan is not cut off from it, so
 its SHA-256, runs the preflight in the pinned Node.js image with no
 network, fetches the provider on the runner with no credential, then
 runs `fmt -check`, `validate`, `plan`, `show -json` and `providers
-schema -json` in that image with no network. Its limits, 20 minutes
-for the job and 3 to 5 per step, are the owner's answer to PT-10 Q1
-(2026-12-02 08:48Z).
+schema -json` in that image with no network. Its 20-minute job limit
+is the owner's answer to PT-10 Q1 (2026-12-02 08:48Z); the step
+limits, 3 to 5 minutes each, are the CTO's values inside it, as that
+answer recommended.
 
 ## Tests
 

@@ -2120,7 +2120,7 @@ APIs in code and plans on fake inputs. `infra/policy/preflight.ts`
 refuses a second provider, a module, a backend, an override file or
 OpenTofu code outside `infra/tofu/` before the provider is fetched. The
 new `infrastructure` job plans with no network and no credential;
-its limits are the owner's answer to PT-10 Q1. Measured locally:
+its 20-minute limit is the owner's answer to PT-10 Q1. Measured locally:
 the root and a throwaway probe of every resource type PT-10 plans,
 32 types, plan with no network (C-4). Nothing is applied before G1.
 The four runtime images no longer carry npm, npx or corepack, whose

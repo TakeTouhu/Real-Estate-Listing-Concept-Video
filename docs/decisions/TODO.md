@@ -3276,8 +3276,9 @@ into on 2026-11-17.
 - [x] **The `infrastructure` job's time limits: the owner's PT-10 Q1
       (T14).** The job at most 20 minutes, its steps 3 to 5 each
       (ADR-0212 Decision 7). *Answered by the owner on 2026-12-02 at
-      08:48Z: all PT-10 questions as recommended, so these limits
-      stand.*
+      08:48Z: all PT-10 questions as recommended. The owner approved
+      the 20-minute job limit with step limits inside it; the step
+      values are the CTO's.*
 - [ ] **Confirm that the registry serves the locked build.** The build
       environment could not reach `registry.opentofu.org`; the lock
       file holds the hashes of OpenTofu's signed build, read from its
