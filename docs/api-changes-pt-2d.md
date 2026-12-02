@@ -16,9 +16,10 @@ A photo whose image processing fails has its original deleted
   a new link; `false` otherwise. The other fields are unchanged.
 - **Completing such a photo again is refused**: `422`
   `VALIDATION_FAILED`, "This photo's file was not kept, so it must be
-  sent again through a new upload link.", with nothing read or
-  written. `POST /api/assets/{assetId}/retry` gives the new link, as
-  before.
+  sent again through a new upload link.", with nothing written and
+  the stored file not read. The refusal is not audited; a retry still
+  refuses and audits a missing plan. `POST
+  /api/assets/{assetId}/retry` gives the new link, as before.
 - **A delete that fails changes no answer.** The photo is still
   returned `FAILED`. The web app logs one `ERROR` line, component
   `assets`, message "A failed photo's original could not be deleted",

@@ -52,7 +52,10 @@ export const ORIGINAL_NOT_DELETED = "ORIGINAL_NOT_DELETED";
 /** The code logged when a derivative of a photo refused at `READY` for space could not be deleted (ADR-0201). */
 export const DERIVATIVE_NOT_DELETED = "DERIVATIVE_NOT_DELETED";
 
-/** The reason a photo is `FAILED` with when its image could not be processed: its original is deleted (ADR-0211). */
+/**
+ * The reason a photo is `FAILED` with when its image could not be processed: its original is deleted (ADR-0211).
+ * The text is stored on the row and read back by `mustSendAgain`: never reword it without a backfill.
+ */
 export const IMAGE_NOT_PROCESSED_REASON = "Image could not be processed";
 
 /** The reason a photo is `FAILED` with when the scanner could not answer: its original is kept (ADR-0211). */

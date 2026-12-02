@@ -38,8 +38,9 @@ deleted by ADR-0196. A storage error while writing the derivatives
 throws and leaves the photo `PROCESSING`, not `FAILED` (unchanged).
 
 A rejection by the processor is taken as the image's whatever its
-cause. The production processor runs in the web process (`sharp`), so
-an outage of another service cannot cause one (inferred). A rare
+cause. The production processor runs in the web process: `sharp`, in
+`SharpImageProcessor`, wired by `apps/web/src/lib/adapters.ts`, so an
+outage of another service cannot cause one. A rare
 transient failure there costs the customer a second send of the file
 the panel still holds, not the photo.
 
@@ -65,7 +66,9 @@ No new column, as PT-2b added none. The row says it: `FAILED` with
 the reason `IMAGE_NOT_PROCESSED_REASON`. Its `storageKey` still names
 `original.bin`, as a refused photo's does, so a reconciliation can
 find a leftover. The audit entry says whether the delete succeeded.
-The domain's `mustSendAgain(asset)` reads the row.
+The domain's `mustSendAgain(asset)` reads the row. The reason's text
+is therefore a stored state marker: it is never reworded without a
+backfill of the rows that carry it.
 
 ## Decision 4 — Trying again is a new upload
 
@@ -73,7 +76,9 @@ The domain's `mustSendAgain(asset)` reads the row.
   `VALIDATION_FAILED` with `SEND_AGAIN_MESSAGE` before the plan, the
   place, the cap or the store is read, and changes nothing. It holds
   even where the delete failed, so an original meant to be gone is
-  never processed again.
+  never processed again. Like the status refusal before it, it is not
+  an audited `asset.upload_refused`: for an organization with no plan,
+  the retry route still refuses and audits the missing plan.
 - **Retry is unchanged.** `retryUpload` moves `FAILED` back to
   `PENDING_UPLOAD`, admitted against the cap by the declared size
   (ADR-0200), deletes any original, and signs a new link (ADR-0197
@@ -100,7 +105,17 @@ causes.
   original stays, logged and audited as not deleted, and is never
   processed again.
 - **A delete with no time limit** sits on one more answer path. No
-  limit is set here; a deadline goes to the owner (`TODO.md`).
+  limit is set here; a deadline goes to the owner (`TODO.md`,
+  "Decide how long a put, a delete...").
+- **A retry from elsewhere between the status and the delete.**
+  `fail` writes `FAILED`, then deletes `original.bin`. In that gap a
+  second tab or a direct call can retry, sign a link for the same key
+  and store a new file, which the late delete removes. The panel's own
+  Retry cannot, as it appears only once the completion has answered.
+  It is recoverable: the next completion answers "Uploaded object was
+  not found in storage", nothing is charged, and a further Retry sends
+  the file again. A refused upload has no such gap, as a `REJECTED` or
+  `QUARANTINED` photo cannot be retried.
 - **Rolling back past PT-2d** keeps the original of each photo that
   fails processing again, uncounted, the bound Owner call 2(b) closed
   (`TODO.md`, "Name the releases production must not roll back

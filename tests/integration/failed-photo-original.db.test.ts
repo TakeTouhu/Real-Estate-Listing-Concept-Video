@@ -153,6 +153,7 @@ describe.skipIf(!HAS_DB)("a FAILED photo's original, in PostgreSQL (ADR-0211)", 
         fields: { code: ORIGINAL_NOT_DELETED, assetId: asset.id },
       },
     ]);
+    expect(await failedEntry(asset.id)).toEqual({ reason: "Image could not be processed", originalDeleted: false });
   });
 
   it("is never read again: completion is refused until a retry's new link takes the file", async () => {
