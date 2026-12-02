@@ -6,31 +6,32 @@ import { emulatorEndpoint } from "../../storage/emulator";
 /**
  * The runner's side of the production-mode job (ADR-0178): the app's address
  * behind the TLS front, and what the job's settings step wrote to
- * `runner.env` for the operator command and the reads of Mailpit and the
- * emulator, all on this machine. None is printed; one missing fails first.
- * Each value the browser uses is listed in the job's own private folder, so
- * the job can check the server's log for it.
+ * `runner.env` for the reads of Mailpit and the emulator, all on this
+ * machine. None is printed; one missing fails first. Each value the browser
+ * uses is listed in the job's own private folder, so the job can check the
+ * server's log for it. The spec reaches the database only through the ops
+ * image (PT-9c1), so it reads no address of it.
  */
 export const APP_BASE_URL = "https://app.rd11.test:8443";
 
 export interface ProductionRun {
-  readonly databaseUrl: string;
   readonly bucket: string;
   readonly storageEndpoint: string;
   readonly mailpitApiPort: number;
-  /** `browser-values` in the job's folder, which only the runner's user reads. */
+  /** The job's own folder, `rd11` in the runner's temporary folder, which only the runner's user reads. */
+  readonly folder: string;
+  /** `browser-values` in that folder. */
   readonly valuesFile: string;
 }
 
 export function productionRun(source: NodeJS.ProcessEnv = process.env): ProductionRun {
-  const { DATABASE_URL: databaseUrl, BUCKET: bucket, RUNNER_TEMP: folder } = source;
-  if (databaseUrl === undefined || bucket === undefined || folder === undefined) {
-    throw new Error("Run in the production-mode job with runner.env: DATABASE_URL, BUCKET or RUNNER_TEMP is unset");
+  const { BUCKET: bucket, RUNNER_TEMP: temporary } = source;
+  if (bucket === undefined || temporary === undefined) {
+    throw new Error("Run in the production-mode job with runner.env: BUCKET or RUNNER_TEMP is unset");
   }
-  // The database the job publishes on loopback; the address is checked, never printed.
-  if (new URL(databaseUrl).hostname !== "127.0.0.1") throw new Error("DATABASE_URL must name 127.0.0.1");
-  const valuesFile = join(folder, "rd11", "browser-values");
-  return { databaseUrl, bucket, storageEndpoint: emulatorEndpoint(), mailpitApiPort: mailpitApiPort(), valuesFile };
+  const folder = join(temporary, "rd11");
+  const valuesFile = join(folder, "browser-values");
+  return { bucket, storageEndpoint: emulatorEndpoint(), mailpitApiPort: mailpitApiPort(), folder, valuesFile };
 }
 
 /** Lists a value the browser uses, one per line and never printed, for the job's check of the server's log. */

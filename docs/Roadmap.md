@@ -2030,6 +2030,21 @@ Dockerfile is first built in CI): the files check and the six runs
 pass, and against a local PostgreSQL 16, as its superuser, a first
 run, a replay and a conflict exit 0, 0 and 1 (the CI proof, as a
 narrowed role, is PT-9c1's). Now 10 checks.*
+*Amended in PT-9c1 — production-mode provisions through the ops image
+as a least-privilege role (ADR-0206 "Built in PT-9c1"; no ADR of its
+own, no migration; `docs/api-changes-pt-9c1.md`). One grants file,
+`infra/database/provision-subscription-grants.sql`, holds ADR-0206
+Decision 4's table, makes no role and holds no credential; CI applies
+it now and PT-10 is to. `production-mode` builds the ops image too,
+makes a role of the run alone after the migrations, its random
+password masked and listed, and the browser spec gives its plan
+through the image as that role, by one pinned argument list: exit 0
+written, exit 0 replayed and exit 1 refused, each output checked for
+every listed value. A missing grant fails CI. Measured locally on
+PostgreSQL 16 through the command's development path: the same three
+outcomes as such a role, and each table privilege, revoked alone,
+exit 3. The image's own run against a database is first seen in CI.
+Still 10 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

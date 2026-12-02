@@ -1,11 +1,12 @@
 import { SharpImageProcessor } from "@app/storage";
 import { expect, test } from "../e2e/support/csp-guard";
 import { hydrated } from "../e2e/support/hydration";
-import { newEmail, newPassword, pressVerify, provisionPremiumPlan, signUpOwner } from "../e2e/support/owner";
+import { contractStart, newEmail, newPassword, pressVerify, signUpOwner } from "../e2e/support/owner";
 import { totp } from "../e2e/support/totp";
 import { EICAR, plainPng, storedZip } from "../scanner/clamav";
 import { emulatorObjectNames } from "../storage/emulator";
 import { onlyMailedLink, openMailedLink } from "./support/mail";
+import { provisionThroughImage } from "./support/ops";
 import { APP_BASE_URL, emulatorBytes, listValue, productionRun } from "./support/run";
 
 /** Read as the file loads, so a run without the job's runner settings fails before the browser starts. */
@@ -24,7 +25,7 @@ const productionPagePolicy = (nonce: string): string =>
 /**
  * The production image as built, through the TLS front, against the job's
  * stand-ins (RD-11b, ADR-0178): a customer signs up and verifies from Mailpit,
- * sets up MFA, is given a plan, stores photos in the emulator through the
+ * sets up MFA, is given a plan by the ops image, stores photos in the emulator through the
  * production adapter, has a disguised test file quarantined by ClamAV and its original deleted,
  * downloads a photo whole and in ranges, invites a colleague who joins, and
  * signs in again; every page under the guard of the page policy.
@@ -46,12 +47,33 @@ test("a customer signs up, stores photos, has a file quarantined, invites a coll
   for (const value of [owner.password, owner.mfaKey, cookie?.value]) listValue(run, value);
   expect(cookie?.secure, "The session cookie is Secure").toBe(true);
 
-  // 2. The plan, by the operator command against the job's database.
+  // 2. The plan, by the ops image as the job's CI-only role, which holds the grants file's privileges alone (PT-9c1):
+  // written once, then the same arguments write nothing, then another contract is refused. A missing grant fails here.
   await page.getByRole("link", { name: "Units and plan" }).click();
   await expect(page.getByText("This organization has no plan yet.")).toBeVisible();
-  await provisionPremiumPlan(owner.organizationId, { DATABASE_URL: run.databaseUrl });
+  const organization = owner.organizationId;
+  const starts = contractStart();
+  const contract = `E2E-${organization}`;
+  const facts = `Premium, invoice-paid, from ${new Date(starts).toISOString()}, contract ${contract}`;
+  expect(await provisionThroughImage(run, organization, starts, contract)).toEqual({
+    code: 0,
+    out: `Provisioned organization ${organization}: ${facts}. Audited with operator Browser test.\n`,
+    err: "",
+  });
   await page.reload();
   await expect(page.getByText("Premium plan")).toBeVisible();
+  expect(await provisionThroughImage(run, organization, starts, contract)).toEqual({
+    code: 0,
+    out: `Organization ${organization} already has exactly this plan (${facts}). Nothing was written.\n`,
+    err: "",
+  });
+  const held = facts.replace(" contract ", " reference ");
+  const refused = `Refused: organization ${organization} already has ${held}. This command does not change a plan.`;
+  expect(await provisionThroughImage(run, organization, starts, `${contract}-2`)).toEqual({
+    code: 1,
+    out: "",
+    err: `${refused} Nothing was written.\n`,
+  });
 
   // 3 and 4. Three photos to READY, then a JPEG with the EICAR file in a ZIP behind it, quarantined.
   await page.goto("/");

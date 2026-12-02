@@ -4680,3 +4680,31 @@ entry `pnpm-lock.yaml`, and `container-images.test.ts` returns to
 its text before PT-9b; ADR-0206, `api-changes-pt-9b.md` and the PT-9b lines of
 this file, the Roadmap, `infra/README.md`, `tests/README.md`,
 `architecture.md`, the part 2 gap analysis and `TODO.md` go.
+
+## PT-9c1 — Production-mode provisions through the ops image
+
+**Not applicable: no migration** (ADR-0206 "Built in PT-9c1"); no
+application, database code, setting or route changes, nothing deployed
+or pushed; still 10 checks. No "Safe with the previous build" line is
+due, since no migration is added.
+
+**What changes.** A new file,
+`infra/database/provision-subscription-grants.sql`, holds the
+privileges of the role that runs `provision-subscription` (ADR-0206
+Decision 4's table): it makes no role and holds no credential.
+`production-mode` builds the ops image too, makes a role of the run
+alone after the migrations, with a random password masked and listed,
+applies that file to it, and writes its address to `ops.env` in the
+job's folder, mode `0600`. The production spec gives its plan through
+the image as that role, three times (`docs/api-changes-pt-9c1.md`).
+
+**What changes at deploy.** Nothing: production makes no role and runs
+no ops job until PT-10, which applies the same file.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the grants file goes, the two steps leave `production-mode`,
+the spec gives its plan with `pnpm` again,
+`tests/production/support/ops.ts` goes, `run.ts` and
+`container-images.test.ts` return to their text before PT-9c1, and
+`api-changes-pt-9c1.md` and the PT-9c1 lines of this file, the Roadmap,
+`tests/README.md`, the part 2 gap analysis and `TODO.md` go.
