@@ -39,8 +39,8 @@ its SHA-256, runs the preflight in the pinned Node.js image with no
 network, fetches the provider on the runner with no credential, then
 runs `fmt -check`, `validate`, `plan`, `show -json` and `providers
 schema -json` in that image with no network. Its limits, 20 minutes
-for the job and 3 to 5 per step, are **the CTO's default pending the
-owner's answer to PT-10 Q1**, not approved.
+for the job and 3 to 5 per step, are the owner's answer to PT-10 Q1
+(2026-12-02 08:48Z).
 
 ## Tests
 

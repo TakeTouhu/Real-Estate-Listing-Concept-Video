@@ -1691,7 +1691,7 @@ jobs:
     # The infrastructure code (ADR-0212): OpenTofu and its one provider, pinned by checksum and the lock file's
     # hashes, checked with no network and no credential. The preflight reads the code before the provider is fetched;
     # only the tool's download and the provider's init reach the network, on the runner, with no credential. Nothing
-    # is applied: no backend, state, login, secret or cache. The limits are the CTO's default, pending PT-10 Q1.
+    # is applied: no backend, state, login, secret or cache. The limits are the owner's answer to PT-10 Q1.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

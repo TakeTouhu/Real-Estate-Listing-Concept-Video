@@ -3273,11 +3273,11 @@ into on 2026-11-17.
 
 ## Open in PT-10a1 — what the infrastructure check leaves open
 
-- [ ] **The `infrastructure` job's time limits: the owner's PT-10 Q1
-      (T14).** The job at most 20 minutes, its steps 3 to 5 each, are
-      the CTO's default (ADR-0212 Decision 7), not approved. The pull
-      request is opened only once Q1 is answered; a different answer
-      changes them first.
+- [x] **The `infrastructure` job's time limits: the owner's PT-10 Q1
+      (T14).** The job at most 20 minutes, its steps 3 to 5 each
+      (ADR-0212 Decision 7). *Answered by the owner on 2026-12-02 at
+      08:48Z: all PT-10 questions as recommended, so these limits
+      stand.*
 - [ ] **Confirm that the registry serves the locked build.** The build
       environment could not reach `registry.opentofu.org`; the lock
       file holds the hashes of OpenTofu's signed build, read from its

@@ -1,9 +1,8 @@
 # ADR-0212 — Infrastructure is OpenTofu code, checked offline and applied by nobody
 
-Status: Accepted (PT-10a1, 2026-12-02), except Decision 7's time
-limits, which are the CTO's default **pending the owner's answer to
-PT-10 Q1**, not approved; the pull request is opened only once Q1 is
-answered. A milestone of production readiness, part 2, approved by the
+Status: Accepted (PT-10a1, 2026-12-02). Decision 7's time limits are
+the owner's answer to PT-10 Q1 (2026-12-02 08:48Z, "all as
+recommended"). A milestone of production readiness, part 2, approved by the
 product owner on 2026-11-26 (row PT-10, gaps G-1 and G-2 of the PT-10
 plan). No migration. ADR-0054 is not edited.
 
@@ -143,10 +142,9 @@ The `infrastructure` job is the eleventh check: `ubuntu-24.04`,
 each step word for word, and every `docker run` offline, confined and
 the runner's user; the no-`docker`-elsewhere rule now names it too.
 
-**Time limits, the CTO's default pending PT-10 Q1:** the job at most
-20 minutes; steps 5 (checkout), 3 (fetch), 3 (preflight), 5 (init)
-and 5 (offline check). They are not the owner's answer; a different
-answer changes them before the pull request is opened.
+**Time limits, approved by the owner (PT-10 Q1, 2026-12-02 08:48Z):**
+the job at most 20 minutes, with step limits inside it: 5 (checkout),
+3 (fetch), 3 (preflight), 5 (init) and 5 (offline check).
 
 ## The offline probe (C-4)
 
