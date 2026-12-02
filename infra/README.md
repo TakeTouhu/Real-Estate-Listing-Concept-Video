@@ -142,4 +142,24 @@ database time-limit flag, a replica, a read pool, the connection pool
 and Private Service Connect. `database/revoke-public-temporary.sql`
 revokes `TEMPORARY` on the connected database from `PUBLIC`; CI's
 `production-mode` applies it before the ops command runs, and G1
-applies it to the production database.
+applies it to the production database. *Amended in PT-10a7: the
+instance now writes two flags, pgaudit on and recording nothing
+(ADR-0217), and P7 reads a flag by its name.*
+
+## The logs (PT-10a7)
+
+*Added in PT-10a7 (ADR-0217).* `tofu/logging.tf` holds the log bucket
+`vtv-records`, in the region, kept 2557 days, unlocked and never
+destroyed by an apply, and the sink that keeps in it the migrate and
+ops jobs' entries and the Data Access audit entries of Secret Manager
+and Cloud SQL, which the two audit configs turn on: every read of a
+secret's value, and every statement pgaudit records once G1 sets it
+on the break-glass role. The view `vtv-ops` shows the runners the
+jobs' entries, never a break-glass record. Ordinary app logs go to
+`vtv-app-logs`, in the region, 30 days, and are dropped from
+`_Default`; no sink and not `_Default` keeps a request log whose
+address holds `token=`. The values are the owner's answers to PT-10
+Q4 and Q5(b), listed in `approved-values.json`; every filter is
+inferred and proved at G1. `policy/logging.json` holds each bucket,
+sink, exclusion and view: P16 refuses anything else, and P6 any audit
+config but `iam.json`'s.

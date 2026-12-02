@@ -374,6 +374,111 @@
             }
           }
         },
+        "google_logging_log_view": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "bucket": {"type": "string", "required": true}, "create_time": {"type": "string", "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true}, "filter": {"type": "string", "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "location": {"type": "string", "optional": true, "computed": true},
+              "name": {"type": "string", "required": true},
+              "parent": {"type": "string", "optional": true, "computed": true},
+              "update_time": {"type": "string", "computed": true}
+            },
+            "block_types": {
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_logging_project_bucket_config": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "bucket_id": {"type": "string", "required": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true, "computed": true},
+              "enable_analytics": {"type": "bool", "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "lifecycle_state": {"type": "string", "computed": true}, "location": {"type": "string", "required": true},
+              "locked": {"type": "bool", "optional": true}, "name": {"type": "string", "computed": true},
+              "project": {"type": "string", "required": true}, "retention_days": {"type": "number", "optional": true}
+            },
+            "block_types": {
+              "cmek_settings": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "kms_key_name": {"type": "string", "required": true},
+                    "kms_key_version_name": {"type": "string", "computed": true},
+                    "name": {"type": "string", "computed": true},
+                    "service_account_id": {"type": "string", "computed": true}
+                  }
+                }
+              },
+              "index_configs": {
+                "nesting_mode": "set",
+                "block": {
+                  "attributes": {
+                    "field_path": {"type": "string", "required": true}, "type": {"type": "string", "required": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_logging_project_exclusion": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "description": {"type": "string", "optional": true}, "disabled": {"type": "bool", "optional": true},
+              "filter": {"type": "string", "required": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "name": {"type": "string", "required": true},
+              "project": {"type": "string", "optional": true, "computed": true}
+            }
+          }
+        },
+        "google_logging_project_sink": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "custom_writer_identity": {"type": "string", "optional": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true}, "destination": {"type": "string", "required": true},
+              "disabled": {"type": "bool", "optional": true}, "filter": {"type": "string", "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "name": {"type": "string", "required": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "unique_writer_identity": {"type": "bool", "optional": true},
+              "writer_identity": {"type": "string", "computed": true}
+            },
+            "block_types": {
+              "bigquery_options": {
+                "nesting_mode": "list",
+                "block": {"attributes": {"use_partitioned_tables": {"type": "bool", "required": true}}}
+              },
+              "exclusions": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "description": {"type": "string", "optional": true}, "disabled": {"type": "bool", "optional": true},
+                    "filter": {"type": "string", "required": true}, "name": {"type": "string", "required": true}
+                  }
+                }
+              }
+            }
+          }
+        },
         "google_project_default_service_accounts": {
           "version": 0,
           "block": {
@@ -390,6 +495,27 @@
                   "attributes": {
                     "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
                     "read": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_project_iam_audit_config": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "etag": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "project": {"type": "string", "required": true}, "service": {"type": "string", "required": true}
+            },
+            "block_types": {
+              "audit_log_config": {
+                "nesting_mode": "set",
+                "block": {
+                  "attributes": {
+                    "exempted_members": {"type": ["set", "string"], "optional": true},
+                    "log_type": {"type": "string", "required": true}
                   }
                 }
               }

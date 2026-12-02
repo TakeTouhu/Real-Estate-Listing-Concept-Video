@@ -19,6 +19,18 @@
     "secondary_ip_range.reserved_internal_range": "An address range's reservation: no time",
     "send_secondary_ip_range_if_empty": "Whether an empty range list is sent: no time"
   },
+  "google_logging_log_view": {
+    "create_time": "When Google made the view, reported: no setting",
+    "deletion_policy": "Whether OpenTofu may destroy the view: no time or retention value",
+    "update_time": "When Google last changed the view, reported: no setting"
+  },
+  "google_logging_project_bucket_config": {
+    "deletion_policy": "Whether an apply may destroy the bucket: no time value; P16 holds the records' PREVENT",
+    "lifecycle_state": "Whether Google reports the bucket active or deleted: no setting"
+  },
+  "google_logging_project_sink": {
+    "deletion_policy": "Whether OpenTofu may destroy the sink: no time or retention value"
+  },
   "google_project_iam_custom_role": {
     "deleted": "Whether Google reports the role deleted: no setting",
     "deletion_policy": "Whether OpenTofu may destroy the role: no time or retention value"

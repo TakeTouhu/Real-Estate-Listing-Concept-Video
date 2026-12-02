@@ -4945,3 +4945,38 @@ of this file, the Roadmap, `infra/README.md`, `tests/README.md`, the
 part 2 gap analysis and `TODO.md` go. A database where the revoke was
 applied gets it back with `GRANT TEMPORARY ON DATABASE <name> TO
 PUBLIC`.
+
+## PT-10a7 — The 7-year record, app logs in the region, the break-glass audit
+
+**Not applicable: no migration** (ADR-0217); no application or
+database code, setting or route changes, nothing applied, deployed or
+pushed; **still 11 checks**. No "Safe with the previous build" line is
+due, since no migration is added. The pgaudit flags are Cloud SQL
+settings, not the schema; the extension and the break-glass role's
+setting are a person's G1 step, never the migration image's.
+
+**What changes.** `infra/tofu/` plans two log buckets, two sinks, two
+`_Default` exclusions, a log view and two audit configs, and two
+database flags on the instance; P16 in the policy engine, P6 allows
+the listed audit configs, and P7 reads a database flag by its name;
+the owner's V29, V29b, V30 and V29c on `infra/approved-values.json`,
+and V22 listed by flag name; a fifth negative fragment
+(`docs/api-changes-pt-10a7.md`).
+
+**What changes at deploy.** Nothing: nothing applies the code until
+G1, under the owner's authorization A2. At G1 a person creates the
+`pgaudit` extension and sets `pgaudit.log = 'all'` on the break-glass
+role alone, and proves that each filter keeps what it is to keep.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: `logging.tf`, `logging.json`, `token-urls-kept.tf.fragment`,
+ADR-0217 and `api-changes-pt-10a7.md` go, the two flags leave
+`database.tf`, the five types leave `resource-types.json` and the
+fixtures and their fields leave `schema-fields.json`,
+`time-fields.json` and `not-time.json`, the V29, V29b, V30 and V29c
+entries leave `approved-values.json` and V22 returns to its one
+entry, `audit` leaves `iam.json`, P16, P6's audit configs and P7's
+named entries leave the engine and `policy.test.ts`, and the PT-10a7
+lines of this file, the Roadmap, `infra/README.md`, `tests/README.md`,
+the part 2 gap analysis and `TODO.md` go. Nothing applied needs
+undoing.

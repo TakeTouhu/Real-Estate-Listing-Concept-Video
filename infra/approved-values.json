@@ -179,8 +179,77 @@
     "id": "V22",
     "address": "google_sql_database_instance.main",
     "path": "settings.database_flags.value",
+    "name": "statement_timeout",
     "kind": "absent",
-    "google": "No flag at all, the CTO's guard wider than the owner's three: each time limit stays 0, no limit",
+    "google": "No statement time limit: PostgreSQL's 0, no limit",
     "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:80-81"
+  },
+  {
+    "id": "V22",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.database_flags.value",
+    "name": "lock_timeout",
+    "kind": "absent",
+    "google": "No lock wait limit: PostgreSQL's 0, no limit",
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:80-81"
+  },
+  {
+    "id": "V22",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.database_flags.value",
+    "name": "idle_in_transaction_session_timeout",
+    "kind": "absent",
+    "google": "No idle transaction limit: PostgreSQL's 0, no limit",
+    "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:80-81"
+  },
+  {
+    "id": "V29c",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.database_flags.value",
+    "name": "cloudsql.enable_pgaudit",
+    "kind": "value",
+    "value": "on",
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:85"
+  },
+  {
+    "id": "V29c",
+    "address": "google_sql_database_instance.main",
+    "path": "settings.database_flags.value",
+    "name": "pgaudit.log",
+    "kind": "value",
+    "value": "none",
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:86"
+  },
+  {
+    "id": "V29",
+    "address": "google_logging_project_bucket_config.records",
+    "path": "retention_days",
+    "kind": "value",
+    "value": 2557,
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:82"
+  },
+  {
+    "id": "V30",
+    "address": "google_logging_project_bucket_config.records",
+    "path": "locked",
+    "kind": "value",
+    "value": false,
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:84"
+  },
+  {
+    "id": "V29b",
+    "address": "google_logging_project_bucket_config.app_logs",
+    "path": "retention_days",
+    "kind": "value",
+    "value": 30,
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:83"
+  },
+  {
+    "id": "V30",
+    "address": "google_logging_project_bucket_config.app_logs",
+    "path": "locked",
+    "kind": "value",
+    "value": false,
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:84"
   }
 ]

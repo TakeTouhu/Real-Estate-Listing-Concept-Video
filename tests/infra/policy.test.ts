@@ -8,6 +8,7 @@ import { checkPlan, fieldList, LISTS, type Lists, RULES, TIME_LIKE } from "../..
 import iam from "../../infra/policy/iam.json";
 import notTime from "../../infra/policy/not-time.json";
 import secrets from "../../infra/policy/secrets.json";
+import logging from "../../infra/policy/logging.json";
 import timeFields from "../../infra/policy/time-fields.json";
 
 /**
@@ -16,7 +17,9 @@ import timeFields from "../../infra/policy/time-fields.json";
  * allowlist does not hold is refused by P1 as well, and the list says so. Since PT-10a3 the engine also reads the
  * provider's schema, cut to the types the code plans in `schema-good.json`, for P7. Since PT-10a4 both fixtures hold
  * the network, the bucket and the registry, read from the offline plan and schema with their descriptions dropped;
- * since PT-10a5 also the secret containers, the accounts, the custom role, the bindings and the default accounts.
+ * since PT-10a5 also the secret containers, the accounts, the custom role, the bindings and the default accounts;
+ * since PT-10a6 the Cloud SQL instance and its database; since PT-10a7 the log buckets, sinks, exclusions and view, the
+ * audit configs and the instance's two pgaudit flags.
  */
 const REPO = join(__dirname, "..", "..");
 const ENGINE = "infra/policy/check-plan.ts";
@@ -85,13 +88,17 @@ const instanceOutside = ["P13 google_sql_database_instance.main: region, planned
   "P13 google_sql_database_instance.main: settings.backup_configuration.location, planned outside the region",
   "P15 google_sql_database_instance.main: region, not planned as the region",
   "P15 google_sql_database_instance.main: backup location, not planned as the region"];
+/** The two log buckets planned outside the region, refused by P13 and P16 (PT-10a7). */
+const LOG_BUCKETS = ["app_logs", "records"].map((name) => `google_logging_project_bucket_config.${name}`);
+const logsOutside = [...LOG_BUCKETS.map((b) => `P13 ${b}: location, planned outside the region`),
+  ...LOG_BUCKETS.map((b) => `P16 ${b}: location, not planned as the region`)];
 const noAccount = (type: string): string => `P6 ${type}.x: a Cloud Run resource without service_account`;
 const unknownSecret = "P2 google_secret_manager_secret.x: a secret container not known when planned";
 /** The instance's fields the owner's answers to PT-10 Q3 write (PT-10a6, ADR-0216 Decision 4), in the list's order. */
 const SQL_LISTED = ["backup_configuration.backup_retention_settings.retained_backups",
   "backup_configuration.backup_retention_settings.retention_unit", "backup_configuration.enabled",
   "backup_configuration.point_in_time_recovery_enabled", "backup_configuration.start_time",
-  "backup_configuration.transaction_log_retention_days", "final_backup_config.enabled",
+  "backup_configuration.transaction_log_retention_days", "database_flags.value", "final_backup_config.enabled",
   "final_backup_config.retention_days", "maintenance_window.day", "maintenance_window.hour",
   "maintenance_window.update_track", "retain_backups_on_delete"].map((path) => `settings.${path}`);
 /** The owner's answers to PT-10 Q3 on the list (PT-10a6, ADR-0216 Decision 4): id, field, kind and value. */
@@ -110,7 +117,14 @@ const Q3: [string, string, string, unknown][] = [
   ["V21", "settings.maintenance_window.hour", "value", 18],
   ["V21", "settings.maintenance_window.update_track", "value", "stable"],
   ["V21b", "settings.deny_maintenance_period.start_date", "absent", undefined],
-  ["V22", "settings.database_flags.value", "absent", undefined],
+];
+/** The database flags on the list (ADR-0216 Decision 4, ADR-0217 Decisions 4 and 8): id, name, kind and value. */
+const FLAGS: [string, string, string, unknown][] = [
+  ["V22", "statement_timeout", "absent", undefined],
+  ["V22", "lock_timeout", "absent", undefined],
+  ["V22", "idle_in_transaction_session_timeout", "absent", undefined],
+  ["V29c", "cloudsql.enable_pgaudit", "value", "on"],
+  ["V29c", "pgaudit.log", "value", "none"],
 ];
 /** The one Cloud SQL instance (PT-10a6): its written expressions, or its planned values. */
 const INSTANCE = "google_sql_database_instance.main";
@@ -120,8 +134,8 @@ function instance(plan: Plan, part: "configuration" | "plan"): Record<string, un
 }
 
 describe("the infrastructure policy engine", () => {
-  it("has the rules of PT-10a2 to PT-10a6 and passes the good plan", () => {
-    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P5", "P6", "P7", "P12", "P13", "P15"]);
+  it("has the rules of PT-10a2 to PT-10a7 and passes the good plan", () => {
+    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P5", "P6", "P7", "P12", "P13", "P15", "P16"]);
     expect(printed(GOOD)).toEqual([]);
   });
 
@@ -238,7 +252,8 @@ describe("the infrastructure policy engine", () => {
         "P13 var.region: no planned region",
         "P13 google_artifact_registry_repository.images: location, planned outside the region",
         "P13 google_compute_subnetwork.run: region, planned outside the region",
-        `P13 ${BUCKET}: location, planned outside the region`, ...replicasOutside, ...instanceOutside]],
+        `P13 ${BUCKET}: location, planned outside the region`, ...replicasOutside, ...instanceOutside.slice(0, 2),
+        ...logsOutside.slice(0, 2), ...instanceOutside.slice(2), ...logsOutside.slice(2)]],
     ["the bucket in US", (p) => {
       const declared = p.configuration.root_module.resources.find((r) => r.address === BUCKET);
       if (declared !== undefined) declared.expressions.location = { constant_value: "US" };
@@ -261,14 +276,14 @@ describe("the infrastructure policy engine", () => {
   });
 
   it("P13 leaves a null planned location, one left to Google's default, to the milestone writing it", () => {
-    // A type not listed, since Cloud SQL's instance is listed and checked by P15 since PT-10a6.
-    const plan = bad((p) => add(p, "google_logging_project_bucket_config", {}, { location: null }));
-    expect(printed(plan)).toEqual([notListed("google_logging_project_bucket_config")]);
+    // A type not listed, since Cloud SQL's instance (PT-10a6) and the log buckets (PT-10a7) are listed and checked.
+    const plan = bad((p) => add(p, "google_bigquery_dataset", {}, { location: null }));
+    expect(printed(plan)).toEqual([notListed("google_bigquery_dataset")]);
   });
 
   it("fails closed on a file that is no plan", () => {
     expect(checkPlan({}, {}).map((r) => r.rule)).toEqual(expect.arrayContaining(["P1", "P5", "P7", "P12", "P13",
-      "P15"]));
+      "P15", "P16"]));
   });
 });
 
@@ -308,6 +323,8 @@ describe("P7, the owner's list", () => {
   const unlisted = (address: string, paths: string[], how: string): string[] =>
     paths.map((path) => `P7 ${address}: ${path}, a time field ${how}, not listed`);
   const { value: _, ...ABSENT } = ENTRY;
+  /** Each log bucket's two listed fields, unlisted (PT-10a7). */
+  const logs = (how: string): string[] => LOG_BUCKETS.flatMap((b) => unlisted(b, ["locked", "retention_days"], how));
 
   it("passes a time field written and planned as its entry, cited in the owner's answer", () => {
     expect(printed(LISTED, SCHEMA, owner())).toEqual([]);
@@ -361,9 +378,9 @@ describe("P7, the owner's list", () => {
     ["an owner's list that is no list", GOOD, { ...owner(), approved: {} },
       // Written fields are read in the configuration's order, planned ones in the plan's.
       ["P7 approved-values.json: not a list", ...unlisted(BUCKET, BUCKET_LISTED, "written"),
-        ...unlisted(INSTANCE, SQL_LISTED, "written"), ...unlisted(BUCKET, BUCKET_LISTED, "planned"),
+        ...unlisted(INSTANCE, SQL_LISTED, "written"), ...logs("written"), ...unlisted(BUCKET, BUCKET_LISTED, "planned"),
         ...SECRETS.map((s) => `P7 ${s}: expire_time, a time field planned, not listed`),
-        ...unlisted(INSTANCE, SQL_LISTED, "planned")]],
+        ...unlisted(INSTANCE, SQL_LISTED, "planned"), ...logs("planned")]],
     ["OpenTofu's wait classified", GOOD, { ...owner([]), time: { ...timeFields, google_project_service:
       ["deletion_policy", "timeouts.create"] } },
     ["P7 google_project_service: timeouts.create, OpenTofu's own wait, classified"]],
@@ -469,9 +486,10 @@ describe("P5, the one private bucket", () => {
     `P6 iam.json: ${OBJECTS} ${BUCKET}, not planned`];
   const publicMember = "P6 google_storage_bucket_iam_member.x: a member not a workload account on iam.json";
 
-  it("holds the owner's answers to PT-10 Q2 and Q3 on the list, cited in ADR-0215 and ADR-0216", () => {
+  it("holds the owner's answers to PT-10 Q2 to Q5(b) on the list, cited in ADR-0215 to ADR-0217", () => {
     const entries = LISTS.approved as Record<string, unknown>[];
-    const listed = entries.map((e) => [e.id, e.address, e.path, e.kind, e.value]);
+    const listed = entries.map((e) => [e.id, e.address, "name" in e ? `${String(e.path)} ${String(e.name)}` : e.path,
+      e.kind, e.value]);
     expect(listed).toEqual([
       ["V23", BUCKET, "soft_delete_policy.retention_duration_seconds", "value", 604800],
       ["V24", BUCKET, "versioning.enabled", "value", false],
@@ -482,6 +500,9 @@ describe("P5, the one private bucket", () => {
       ...["ttl", "expire_time", "version_destroy_ttl"].map((path) =>
         ["V28", "google_secret_manager_secret.this", path, "absent", undefined]),
       ...Q3.map(([id, path, kind, value]) => [id, INSTANCE, path, kind, value]),
+      ...FLAGS.map(([id, name, kind, value]) => [id, INSTANCE, `settings.database_flags.value ${name}`, kind, value]),
+      ["V29", LOG_BUCKETS[1], "retention_days", "value", 2557], ["V30", LOG_BUCKETS[1], "locked", "value", false],
+      ["V29b", LOG_BUCKETS[0], "retention_days", "value", 30], ["V30", LOG_BUCKETS[0], "locked", "value", false],
     ]);
     expect(printed(GOOD)).toEqual([]);
   });
@@ -549,7 +570,8 @@ describe("P5, the one private bucket", () => {
       "P13 var.region: no planned region",
       "P13 google_artifact_registry_repository.images: location, planned outside the region",
       "P13 google_compute_subnetwork.run: region, planned outside the region", ...replicasOutside,
-      ...instanceOutside]],
+      ...instanceOutside.slice(0, 2), ...logsOutside.slice(0, 2), ...instanceOutside.slice(2),
+      ...logsOutside.slice(2)]],
     ["a bucket read as data, beside the one bucket, as P1's alone", (p) => {
       const address = "data.google_storage_bucket.x";
       p.configuration.root_module.resources.push({ address, mode: "data", type: "google_storage_bucket",
@@ -723,6 +745,11 @@ describe("P6, least privilege", () => {
   const notAccount = `${X}: a member not a workload account on iam.json`;
   const notDeprived = "P6 google_project_default_service_accounts: the default accounts not deprivileged once, " +
     "restoring nothing";
+  /** The two audit configs of PT-10a7 (ADR-0217 Decision 3), each by its service. */
+  const [SM, SQL] = ["secretmanager.googleapis.com", "cloudsql.googleapis.com"];
+  const AUDITED_ALL = "google_project_iam_audit_config.data_read";
+  const AUDITED = (service: string): string => `${AUDITED_ALL}["${service}"]`;
+  const audit = (p: Plan, service: string): Record<string, unknown> => values(p, AUDITED(service));
   /** A disabled or deprecated role leaves its bindings inactive (PT-10a6, ADR-0216). */
   const stageRefused = `P6 ${ROLE}: a custom role whose stage is not GA or unset`;
 
@@ -838,6 +865,33 @@ describe("P6, least privilege", () => {
     }, [notDeprived]],
     ["a Cloud Run service with no account", (p) => add(p, "google_cloud_run_v2_service", {}, { template: [{}] }),
       [notListed("google_cloud_run_v2_service"), noAccount("google_cloud_run_v2_service")]],
+    ["a member exempt from the secret reads' record (PT-10a7)", (p) => Object.assign(audit(p, SM), {
+      audit_log_config: [{ log_type: "DATA_READ", exempted_members: ["user:runner@example.com"] }] }),
+    [`P6 ${AUDITED(SM)}: an audit config exempting members`]],
+    ["a member exempt, written", (p) => Object.assign(p.configuration.root_module.resources.find((r) =>
+      r.address === AUDITED_ALL)?.expressions ?? {}, { audit_log_config: [{ log_type: { constant_value: "DATA_READ" },
+      exempted_members: { references: ["var.ops_runners"] } }] }),
+    [`P6 ${AUDITED_ALL}: an audit config exempting members`]],
+    ["every service's audit logs", (p) => Object.assign(audit(p, SM), { service: "allServices" }),
+      [`P6 ${AUDITED(SM)}: a service, an audit config not on iam.json`,
+        `P6 google_project_iam_audit_config: ${SM}, not planned`]],
+    ["data writes recorded too", (p) => Object.assign(audit(p, SQL), { audit_log_config: [
+      { log_type: "DATA_READ", exempted_members: [] }, { log_type: "DATA_WRITE", exempted_members: [] }] }),
+    [`P6 ${AUDITED(SQL)}: ${SQL}, log types not iam.json's`]],
+    ["the secret reads not recorded", (p) => Object.assign(audit(p, SM), { audit_log_config: [
+      { log_type: "ADMIN_READ", exempted_members: [] }] }), [`P6 ${AUDITED(SM)}: ${SM}, log types not iam.json's`]],
+    ["an audit config of another project", (p) => Object.assign(audit(p, SM), { project: "other-project-1" }),
+      [`P6 ${AUDITED(SM)}: an audit config of another project`,
+        `P6 google_project_iam_audit_config: ${SM}, not planned`]],
+    ["an audit config planned twice", (p) => {
+      const copy = structuredClone(at(p, AUDITED(SM)));
+      if (copy !== undefined) p.resource_changes.push({ ...copy, address: "google_project_iam_audit_config.x" });
+    }, [`P6 google_project_iam_audit_config.x: ${SM}, an audit config planned twice`]],
+    ["an audit config destroyed", (p) => {
+      const sql = at(p, AUDITED(SQL));
+      if (sql !== undefined) sql.change = { actions: ["delete"], after: null as unknown as Record<string, unknown> };
+    }, [`P6 ${AUDITED(SQL)}: an audit config destroyed or replaced`,
+      `P6 google_project_iam_audit_config: ${SQL}, not planned`]],
   ])("refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
   });
@@ -849,6 +903,7 @@ describe("P6, least privilege", () => {
       "smtp-password", "smtp-user", "storage-signing-secret"];
     expect(iam).toEqual({
       accounts: ["vtv-migrate-job", "vtv-ops-job", "vtv-web-run"],
+      audit: { "cloudsql.googleapis.com": ["DATA_READ"], "secretmanager.googleapis.com": ["DATA_READ"] },
       roles: { vtvWebObjects: ["storage.objects.create", "storage.objects.delete", "storage.objects.get",
         "storage.objects.list"] },
       bindings: {
@@ -903,8 +958,9 @@ describe("P15, one private Cloud SQL instance", () => {
     p.resource_changes.push({ ...planned, address: "google_sql_database_instance.x" });
     p.configuration.root_module.resources.push({ ...resource, address: "google_sql_database_instance.x" });
   };
-  const flag = (name: string) => (p: Plan): void => void Object.assign(settings(p), {
-    database_flags: [{ name, value: "30000" }] });
+  /** One more flag planned beside the two pgaudit flags (PT-10a7). */
+  const flag = (name: string) => (p: Plan): void =>
+    void (settings(p).database_flags as Record<string, unknown>[]).push({ name, value: "30000" });
 
   it("holds the instance's settings in the plan, and passes the good plan", () => {
     expect(instance(GOOD, "plan").database_version).toBe("POSTGRES_16");
@@ -921,7 +977,7 @@ describe("P15, one private Cloud SQL instance", () => {
       p.resource_changes = p.resource_changes.filter((c) => c.address !== INSTANCE);
       const { root_module: root } = p.configuration;
       root.resources = root.resources.filter((r) => r.address !== INSTANCE);
-    }, [...["V16", "V17", "V18", "V19", "V20", "V20b", "V21", "V21b", "V22"].map((id) =>
+    }, [...["V16", "V17", "V18", "V19", "V20", "V20b", "V21", "V21b", "V22", "V29c"].map((id) =>
       `P7 ${id}: ${INSTANCE}, not in the plan`), "P15 google_sql_database_instance: 0 planned, not exactly one " +
       "instance", refused("a database on no planned instance", DATABASE)]],
     ["a public address", (p) => Object.assign(settings(p, "ip_configuration"), { ipv4_enabled: true }),
@@ -1007,9 +1063,9 @@ describe("P15, one private Cloud SQL instance", () => {
       [refused("idle_in_transaction_session_timeout, a database time limit")]],
     ["a lock time limit written", (p) => {
       const [first] = (instance(p, "configuration").settings ?? []) as Record<string, unknown>[];
-      Object.assign(first ?? {}, { database_flags: [{ name: { constant_value: "lock_timeout" },
-        value: { constant_value: "1000" } }] });
-    }, ["P7 V22: settings.database_flags.value, written, but listed absent",
+      (first?.database_flags as Record<string, unknown>[]).push({ name: { constant_value: "lock_timeout" },
+        value: { constant_value: "1000" } });
+    }, ["P7 V22: settings.database_flags.value of lock_timeout, written, but listed absent",
       refused("lock_timeout, a database time limit")]],
     ["the instance replaced", (p) => Object.assign(change(p, INSTANCE)?.change ?? {},
       { actions: ["delete", "create"] }), [refused("destroyed or replaced by this plan")]],
@@ -1023,6 +1079,174 @@ describe("P15, one private Cloud SQL instance", () => {
       { instance: "other" }), [refused("a database on no planned instance", DATABASE)]],
   ])("refuses %s", (_, mutate, refusals) => {
     expect(printed(bad(mutate))).toEqual(refusals);
+  });
+});
+
+/**
+ * P7 reads a database flag by its name (PT-10a7, ADR-0217 Decision 8): V22's three time limits are absent by name and
+ * V29c's two pgaudit flags written as listed; any other flag has no entry of its name.
+ */
+describe("P7, a database flag by its name", () => {
+  const flags = (p: Plan, part: "configuration" | "plan"): Record<string, unknown>[] => {
+    const [first] = (instance(p, part).settings ?? []) as Record<string, unknown>[];
+    return (first?.database_flags ?? []) as Record<string, unknown>[];
+  };
+  /** The flag `name` set to `value`, written and planned, beside or in place of a listed one. */
+  const both = (name: unknown, value: string) => (p: Plan): void => {
+    const [written, planned] = [flags(p, "configuration"), flags(p, "plan")];
+    const at = written.findIndex((f) => object(f.name).constant_value === name);
+    const expression = typeof name === "string" ? { constant_value: name } : name;
+    written.splice(at < 0 ? written.length : at, 1, { name: expression, value: { constant_value: value } });
+    const index = planned.findIndex((f) => f.name === name);
+    // A name from an input plans as the input's value, here the fixture's environment, never printed.
+    planned.splice(index < 0 ? planned.length : index, 1, { name: typeof name === "string" ? name : "staging", value });
+  };
+  const object = (value: unknown): Record<string, unknown> => (value ?? {}) as Record<string, unknown>;
+  const FLAG = "settings.database_flags.value";
+  const field = (problem: string): string => `P7 ${INSTANCE}: ${FLAG} of ${problem}`;
+
+  it("holds both pgaudit flags in the plan, written and planned", () => {
+    expect(flags(GOOD, "plan")).toEqual([{ name: "cloudsql.enable_pgaudit", value: "on" },
+      { name: "pgaudit.log", value: "none" }]);
+    expect(printed(GOOD)).toEqual([]);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a flag with no entry of its name", both("log_min_duration_statement", "1000"),
+      [field("log_min_duration_statement, a time field written, not listed"),
+        field("log_min_duration_statement, a time field planned, not listed")]],
+    ["pgaudit recording every role", both("pgaudit.log", "all"),
+      ["P7 V29c: settings.database_flags.value of pgaudit.log, not written as the listed constant",
+        field("pgaudit.log, not planned as listed")]],
+    ["pgaudit off", (p) => {
+      flags(p, "configuration").shift();
+      flags(p, "plan").shift();
+    }, ["P7 V29c: settings.database_flags.value of cloudsql.enable_pgaudit, left to Google's default, not written",
+      field("cloudsql.enable_pgaudit, not planned as listed")]],
+    ["a flag named by an input", both({ references: ["var.environment"] }, "1000"),
+      [field("a block named by no constant, a time field written, not listed"),
+        field("a block named by no constant, a time field planned, not listed")]],
+    ["an idle transaction limit written", both("idle_in_transaction_session_timeout", "1000"),
+      ["P7 V22: settings.database_flags.value of idle_in_transaction_session_timeout, written, but listed absent",
+        `P15 ${INSTANCE}: idle_in_transaction_session_timeout, a database time limit`]],
+  ])("refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  const LISTED = LISTS.approved as Record<string, unknown>[];
+  const PGAUDIT = LISTED.find((e) => e.name === "pgaudit.log") ?? {};
+  it.each<[string, Record<string, unknown>, string]>([
+    ["a name its lines do not hold", { name: "pgaudit.role" }, "a decision whose lines do not hold its id and value"],
+    ["a name no block has", { name: "Pgaudit Log" }, "a name other than a block's in a list"],
+    ["a name on a field of no list", { path: "edition" }, "a name other than a block's in a list"],
+  ])("refuses an entry with %s", (_, change, problem) => {
+    const lists = { ...LISTS, approved: [...LISTED.filter((e) => e !== PGAUDIT), { ...PGAUDIT, ...change }] };
+    expect(printed(GOOD, SCHEMA, lists)).toEqual(expect.arrayContaining([`P7 V29c: ${problem}`]));
+  });
+
+  it("refuses a flag listed twice by name", () => {
+    const lists = { ...LISTS, approved: [...LISTED, PGAUDIT] };
+    expect(printed(GOOD, SCHEMA, lists)).toEqual(["P7 V29c: a field listed twice"]);
+  });
+});
+
+/**
+ * P16 (PT-10a7, ADR-0217 Decision 9): exactly the listed log buckets, sinks, `_Default` exclusions and view, the record
+ * kept 7 years in the region, app logs kept in the region, and no token URL kept. Each case is the good plan with one
+ * change.
+ */
+describe("P16, the logs", () => {
+  const [RECORDS, APP] = [LOG_BUCKETS[1] ?? "", LOG_BUCKETS[0] ?? ""];
+  const [SINK, APP_SINK] = ["google_logging_project_sink.records", "google_logging_project_sink.app_logs"];
+  const [TOKEN, APP_EXCLUSION] = ["google_logging_project_exclusion.token_urls",
+    "google_logging_project_exclusion.app_logs"];
+  const VIEW = "google_logging_log_view.ops";
+  const planned = (p: Plan, address: string): Record<string, unknown> =>
+    p.resource_changes.find((c) => c.address === address)?.change.after ?? {};
+  const written = (p: Plan, address: string): Expressions =>
+    p.configuration.root_module.resources.find((r) => r.address === address)?.expressions ?? {};
+  const set = (address: string, values: Record<string, unknown>) => (p: Plan): void =>
+    void Object.assign(planned(p, address), values);
+  const gone = (address: string) => (p: Plan): void => {
+    p.resource_changes = p.resource_changes.filter((c) => c.address !== address);
+  };
+  const refused = (address: string, problem: string): string => `P16 ${address}: ${problem}`;
+  const token = logging.tokenUrls.join(" ");
+  const NOT_TOKEN = "exclusions other than the token URLs' alone";
+
+  it("holds the app logs' exclusion of _Default equal to their sink's filter, and the token filter in each", () => {
+    const app = logging.exclusions["google_logging_project_exclusion.app_logs"].filter;
+    expect(app).toEqual(logging.sinks["google_logging_project_sink.app_logs"].filter);
+    expect(logging.exclusions["google_logging_project_exclusion.token_urls"].filter).toEqual(logging.tokenUrls);
+    for (const sink of [SINK, APP_SINK]) {
+      expect(planned(GOOD, sink).exclusions).toEqual([{ description: null, disabled: false, filter: token,
+        name: "vtv-token-urls" }]);
+    }
+    expect([planned(GOOD, RECORDS).retention_days, planned(GOOD, APP).retention_days]).toEqual([2557, 30]);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a second record bucket", (p) => add(p, "google_logging_project_bucket_config", {}, { bucket_id: "vtv-records-2",
+      location: "zz-offline1", locked: false }),
+    ["P7 google_logging_project_bucket_config.x: locked, a time field planned, not listed",
+      refused("google_logging_project_bucket_config.x", "google_logging_project_bucket_config, not on logging.json")]],
+    ["_Default taken over and kept longer", (p) => add(p, "google_logging_project_bucket_config", {},
+      { bucket_id: "_Default", location: "global" }),
+    ["P13 google_logging_project_bucket_config.x: location, planned outside the region",
+      refused("google_logging_project_bucket_config.x", "google_logging_project_bucket_config, not on logging.json")]],
+    ["the record bucket under another id", set(RECORDS, { bucket_id: "vtv-other" }), [refused(RECORDS,
+      "bucket_id, not listed")]],
+    ["the record bucket locked", set(RECORDS, { locked: true }), [`P7 ${RECORDS}: locked, not planned as listed`,
+      refused(RECORDS, "a locked bucket, or one not planned unlocked")]],
+    ["the app bucket's lock left to Google", set(APP, { locked: null }), [`P7 ${APP}: locked, not planned as listed`,
+      refused(APP, "a locked bucket, or one not planned unlocked")]],
+    ["the app logs kept in Google's global store", set(APP, { location: "global" }),
+      [`P13 ${APP}: location, planned outside the region`, refused(APP, "location, not planned as the region")]],
+    ["the record bucket destroyable by an apply", set(RECORDS, { deletion_policy: "DELETE" }),
+      [refused(RECORDS, "deletion_policy, not PREVENT")]],
+    ["the record bucket replaced", (p) => Object.assign(p.resource_changes.find((c) => c.address === RECORDS)?.change ??
+      {}, { actions: ["delete", "create"] }), [refused(RECORDS, "destroyed or replaced by this plan")]],
+    ["the record bucket in another project", set(RECORDS, { project: "other-project-1" }),
+      [refused(RECORDS, "in another project")]],
+    ["the record routed to the app bucket", (p) => Object.assign(written(p, SINK), { destination: { references:
+      ["google_logging_project_bucket_config.app_logs.id", "google_logging_project_bucket_config.app_logs"] } }),
+    [refused(SINK, `destination, not ${RECORDS}`)]],
+    ["the record routed to a destination written as text", (p) => {
+      Object.assign(written(p, SINK), { destination: { constant_value: "storage.googleapis.com/x" } });
+      set(SINK, { destination: "storage.googleapis.com/x" })(p);
+    }, [refused(SINK, `destination, not ${RECORDS}`)]],
+    ["the record's destination planned as another project's", set(SINK, { destination:
+      "logging.googleapis.com/projects/other-project-1/locations/zz-offline1/buckets/vtv-records" }),
+    [refused(SINK, `destination, not ${RECORDS}`)]],
+    ["the record's filter changed", set(SINK, { filter: "resource.type = \"cloud_run_job\"" }),
+      [refused(SINK, "filter, not logging.json's")]],
+    ["the record's sink disabled", set(SINK, { disabled: true }), [refused(SINK, "disabled")]],
+    ["the record written by an account of its own", set(SINK, { custom_writer_identity: "serviceAccount:x" }),
+      [refused(SINK, "a writer identity of its own")]],
+    ["a sink keeping token URLs", set(APP_SINK, { exclusions: [] }), [refused(APP_SINK, NOT_TOKEN)]],
+    ["a sink's token exclusion disabled", set(APP_SINK, { exclusions: [{ name: "vtv-token-urls", filter: token,
+      disabled: true }] }), [refused(APP_SINK, NOT_TOKEN)]],
+    ["a sink dropping break-glass records too", set(SINK, { exclusions: [{ name: "vtv-token-urls", filter: token,
+      disabled: false }, { name: "x", filter: "protoPayload.serviceName = \"secretmanager.googleapis.com\"",
+      disabled: false }] }), [refused(SINK, NOT_TOKEN)]],
+    ["a third sink with no token exclusion", (p) => add(p, "google_logging_project_sink", {}, { exclusions: [] }),
+      [refused("google_logging_project_sink.x", "google_logging_project_sink, not on logging.json"),
+        refused("google_logging_project_sink.x", NOT_TOKEN)]],
+    ["the app logs left in _Default", gone(APP_EXCLUSION), [refused(APP_EXCLUSION, "on logging.json, not planned")]],
+    ["the app logs routed narrower than _Default drops them", set(APP_SINK, { filter:
+      "resource.type = \"cloud_run_revision\"" }), [refused(APP_SINK, "filter, not logging.json's")]],
+    ["token URLs kept in _Default", gone(TOKEN), [refused(TOKEN, "on logging.json, not planned")]],
+    ["the token exclusion disabled", set(TOKEN, { disabled: true }), [refused(TOKEN, "disabled")]],
+    ["the token exclusion under another filter", set(TOKEN, { filter: "httpRequest.requestUrl : \"x\"" }),
+      [refused(TOKEN, "filter, not logging.json's")]],
+    ["the ops view showing every entry", set(VIEW, { filter: "SOURCE(\"projects/offline-google-ci\")" }),
+      [refused(VIEW, "filter, not logging.json's")]],
+    ["the ops view on the app bucket", (p) => Object.assign(written(p, VIEW), { bucket: { references:
+      ["google_logging_project_bucket_config.app_logs.id", "google_logging_project_bucket_config.app_logs"] } }),
+    [refused(VIEW, `bucket, not ${RECORDS}`)]],
+    ["no ops view", gone(VIEW), [refused(VIEW, "on logging.json, not planned")]],
+  ])("refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
   });
 });
 
@@ -1042,7 +1266,7 @@ describe("the engine as CI runs it", () => {
   };
 
   it("runs by type stripping, passing the good plan and refusing a bad one with exit 1", () => {
-    expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P2, P5, P6, P7, P12, P13, P15.\n" });
+    expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P2, P5, P6, P7, P12, P13, P15, P16.\n" });
     const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
     expect(run(domain)).toEqual({ status: 1, out: "Refused: P12 var.domain: not the fixture's fixed fake value\n" });
   });
@@ -1066,7 +1290,7 @@ describe("the engine as CI runs it", () => {
     const imports = [...readFileSync(join(REPO, ENGINE), "utf8").matchAll(/^import .* from (.*);$/gm)];
     const json = (file: string): string => `"${file}" with { type: "json" }`;
     expect(imports.map(([, from]) => from)).toEqual(['"node:fs"', '"node:url"', json("../approved-values.json"),
-      json("./apis.json"), json("./iam.json"), json("./inputs.json"), json("./not-time.json"),
+      json("./apis.json"), json("./iam.json"), json("./inputs.json"), json("./logging.json"), json("./not-time.json"),
       json("./resource-types.json"), json("./schema-fields.json"), json("./secrets.json"), json("./time-fields.json")]);
   });
 
@@ -1084,7 +1308,7 @@ describe("the negative fragments", () => {
 
   it("are fragments alone, each naming the one rule that must refuse it", () => {
     expect(fragments).toEqual(expect.arrayContaining(["database-url.tf.fragment", "second-database.tf.fragment",
-      "timeouts.tf.fragment", "trigger.tf.fragment"]));
+      "timeouts.tf.fragment", "token-urls-kept.tf.fragment", "trigger.tf.fragment"]));
     for (const name of fragments) {
       expect(name).toMatch(/^[a-z][a-z-]*\.tf\.fragment$/);
       const [first = ""] = readFileSync(join(folder, name), "utf8").split("\n");

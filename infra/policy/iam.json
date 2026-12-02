@@ -1,5 +1,6 @@
 {
   "accounts": ["vtv-migrate-job", "vtv-ops-job", "vtv-web-run"],
+  "audit": {"cloudsql.googleapis.com": ["DATA_READ"], "secretmanager.googleapis.com": ["DATA_READ"]},
   "roles": {
     "vtvWebObjects": ["storage.objects.create", "storage.objects.delete", "storage.objects.get", "storage.objects.list"]
   },
