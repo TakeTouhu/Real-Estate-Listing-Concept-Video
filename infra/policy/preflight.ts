@@ -153,17 +153,18 @@ const TEMPLATING: readonly (readonly [string, string])[] = [
 ];
 
 /**
- * A call of a function that reads a local file, or whose value is new at each apply (PT-10a5). A file read would put
- * whatever the operator's machine holds, such as a credential file, into the plan, the state and Google, while CI's
- * plan sees only the fallback. Text wrapped in a new-at-apply call is known only at apply, so P2's scan never reads
- * it; other values known only at apply, such as a resource's attribute, are still not read (TODO). The root needs
- * none of these calls.
+ * A call of a function that reads the operator's machine (a file, or a path there), renders a template, or whose
+ * value is new at each apply (PT-10a5). A file read would put whatever the operator's machine holds, such as a
+ * credential file, into the plan, the state and Google, while CI's plan sees only the fallback. Text wrapped in a
+ * new-at-apply call is known only at apply, so P2 never reads its planned value; other values known only at apply,
+ * such as a resource's attribute, are still not read (TODO). The root needs none of these calls. Every name starting
+ * `file` is refused, so a hash reader added later is too. A name is refused wherever it stands before `(`, even after
+ * `-` or `.`: a `-` may be subtraction, and the root calls nothing whose name ends in one of these.
  */
 const BANNED_CALLS = [
-  "file", "filebase64", "fileexists", "fileset", "filemd5", "filesha1", "filesha256", "filesha512",
-  "templatefile", "templatestring", "pathexpand", "abspath", "uuid", "uuidv5", "timestamp", "bcrypt",
+  "file\\w*", "templatefile", "templatestring", "pathexpand", "abspath", "uuid", "timestamp", "bcrypt",
 ];
-const BANNED_CALL = new RegExp(`(?<![\\w-])(${BANNED_CALLS.join("|")})\\s*\\(`);
+const BANNED_CALL = new RegExp(`(?<!\\w)(${BANNED_CALLS.join("|")})\\s*\\(`);
 
 /**
  * Each root `.tf` file's own refusals: its blocks, its providers and the one `terraform` block. Its raw text holds no
@@ -184,7 +185,7 @@ function checkCode(path: string, name: string, text: string): string[] {
   const code = lines.map((line) => scan(line).unquoted).join(" ");
   if (VAR_ITERATOR.test(code)) problems.push(`${path}: an iterator named var`);
   const call = BANNED_CALL.exec(code)?.[1];
-  if (call !== undefined) problems.push(`${path}: a call of ${call}(), reading a file or new at each apply`);
+  if (call !== undefined) problems.push(`${path}: a call of ${call}(), refused in the root`);
   const located = `${path}: a location not var.region`;
   for (const line of lines) {
     const banned = BANNED_BLOCK.exec(line)?.[1];

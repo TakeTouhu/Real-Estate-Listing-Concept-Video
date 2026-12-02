@@ -3443,13 +3443,15 @@ into on 2026-11-17.
       the default Compute Engine account holds no Editor; ordering the
       deprivileging after the APIs is inferred to be enough (ADR-0215
       Decision 12). Organization policies are Q13's.
-- [ ] **Text known only at apply is not scanned.** P2 reads the
-      plan's planned values; a value built from a resource's attribute
-      is unknown there, so a secret folded into it is seen by neither
-      P2 nor the preflight. The preflight refuses the calls that read
-      a file or are new at each apply (`file`, `templatefile`,
-      `uuid`, `timestamp` and the like); the rest waits for a reader of
-      the code's expressions.
+- [ ] **Planned text known only at apply is not scanned.** P2 reads
+      the plan's values known when planned and the files' text; a
+      value built from a resource's attribute is unknown when planned,
+      so a secret folded into it, if not itself a pattern P2 finds in
+      the files, is not seen. The preflight refuses the calls that
+      read the operator's machine, render a template or are new at
+      each apply (any `file` name, `templatefile`, `uuid`,
+      `timestamp` and the like); the rest waits for a reader of the
+      code's expressions.
 - [ ] **A Cloud Run service's account and environment names must be
       known when planned (PT-10a10).** P6 refuses a service or job with
       no account; it does not yet refuse one whose account or

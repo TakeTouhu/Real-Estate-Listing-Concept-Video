@@ -309,11 +309,15 @@ function p6(plan: unknown): Refusal[] {
   for (const change of managed("google_service_account")) {
     const id = after(change).account_id;
     // An account taken over when it already exists keeps whatever keys and grants were made outside the code.
-    if (after(change).create_ignore_already_exists !== false && after(change).create_ignore_already_exists !== null) {
-      refuse(text(change.address), "an existing account taken over");
+    const ignore = after(change).create_ignore_already_exists;
+    if (ignore !== false && ignore !== null) {
+      const why = "create_ignore_already_exists not false or unset, so an existing account taken over";
+      refuse(text(change.address), why);
     }
     if (elsewhere(plan, change)) refuse(text(change.address), "an account in another project");
-    else if (typeof id === "string" && accounts.has(id)) refuse(text(change.address), `${id}, an account planned twice`);
+    else if (typeof id === "string" && accounts.has(id)) {
+      refuse(text(change.address), `${id}, an account planned twice`);
+    }
     else if (typeof id === "string" && iam.accounts.includes(id)) accounts.add(id);
     else refuse(text(change.address), "an account not on iam.json");
   }

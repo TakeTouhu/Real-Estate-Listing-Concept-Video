@@ -586,8 +586,9 @@ describe("P2, no secret value", () => {
       const copy = structuredClone(container(p, "smtp-user"));
       if (copy !== undefined) p.resource_changes.push({ ...copy, address: 'google_secret_manager_secret.again["x"]' });
     }, ['P2 google_secret_manager_secret.again["x"]: smtp-user, a secret container planned twice',
-      'P6 google_secret_manager_secret_iam_member.web["smtp-user"]: roles/secretmanager.secretAccessor for vtv-web-run ' +
-        'on google_secret_manager_secret.again["x"], not on iam.json',
+      'P6 google_secret_manager_secret_iam_member.web["smtp-user"]: ' +
+        "roles/secretmanager.secretAccessor for vtv-web-run on " +
+        'google_secret_manager_secret.again["x"], not on iam.json',
       "P6 iam.json: roles/secretmanager.secretAccessor for vtv-web-run on " +
         'google_secret_manager_secret.this["smtp-user"], not planned',
       'P7 google_secret_manager_secret.again["x"]: expire_time, a time field planned, not listed']],
@@ -705,7 +706,8 @@ describe("P6, least privilege", () => {
       { project: "other-project-1" }), ["P6 google_service_account.ops: an account in another project",
       "P6 google_service_account: vtv-ops-job, not planned"]],
     ["a listed account taken over if it exists", (p) => Object.assign(values(p, "google_service_account.ops"),
-      { create_ignore_already_exists: true }), ["P6 google_service_account.ops: an existing account taken over"]],
+      { create_ignore_already_exists: true }), ["P6 google_service_account.ops: " +
+        "create_ignore_already_exists not false or unset, so an existing account taken over"]],
     ["a listed account planned twice", (p) => {
       const copy = structuredClone(at(p, "google_service_account.ops"));
       if (copy !== undefined) p.resource_changes.push({ ...copy, address: "google_service_account.again" });

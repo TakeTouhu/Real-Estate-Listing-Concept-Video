@@ -192,16 +192,22 @@ describe("the infrastructure preflight", () => {
   });
 
   // A file read copies the operator's machine into the plan, the state and Google, and a new-at-apply value hides text
-  // from P2's scan; the root needs neither (PT-10a5).
+  // from P2's scan; the root needs neither (PT-10a5). Any name starting `file` is refused, and a `-` before a name may
+  // be subtraction.
   it.each([
+    ['locals {\n  x = try(filebase64sha256("k.json"), "none")\n}\n', "filebase64sha256"],
+    ['locals {\n  x = try(filebase64sha512("k.json"), "none")\n}\n', "filebase64sha512"],
+    ['locals {\n  x = try(0-file("n"), 0)\n}\n', "file"],
+    ['locals {\n  x = try(-file("n"), 0)\n}\n', "file"],
+    ['locals {\n  x = abspath(path.module)\n}\n', "abspath"],
     ['locals {\n  x = try(file(pathexpand("~/.config/gcloud/creds.json")), "none")\n}\n', "file"],
     ['locals {\n  x = core::filebase64 ("k.json")\n}\n', "filebase64"],
     ['locals {\n  x = (templatefile\n    ("t.tftpl", {}))\n}\n', "templatefile"],
     ['locals {\n  x = replace(uuid(), "/.*/", "postgres")\n}\n', "uuid"],
     ['locals {\n  x = timestamp()\n}\n', "timestamp"],
-  ])("refuses a call that reads a file or is new at each apply, %j", (text, name) => {
+  ])("refuses a call that reads the machine, renders a template or is new at each apply, %j", (text, name) => {
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([
-      extra(`a call of ${name}(), reading a file or new at each apply`),
+      extra(`a call of ${name}(), refused in the root`),
     ]);
   });
 

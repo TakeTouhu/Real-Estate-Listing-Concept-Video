@@ -59,9 +59,10 @@ service or job with no account. It prints
 `schema-fields.json` and classified.
 
 `node infra/policy/preflight.ts` now also refuses, in the root files,
-a call of a function that reads a local file (`file`, `templatefile`
-and the like) or is new at each apply (`uuid`, `timestamp`,
-`bcrypt`).
+a call of a function that reads the operator's machine (any name
+starting `file`, `templatefile`, `pathexpand`, `abspath`), renders a
+template (`templatestring`) or is new at each apply (`uuid`,
+`timestamp`, `bcrypt`).
 
 ## Shared lists
 
@@ -80,5 +81,7 @@ bindings.
   `iam.json` is pinned as plan section 6.6's set.
 - `tests/container-images.test.ts`: the whole banned-name list of
   `secrets.json` is pinned, so it shrinks only with the guard.
+- `tests/infra/preflight.test.ts`: each refused call, including one
+  after a `-`, and the same names in a string or a comment passing.
 - `tests/infra/negative/database-url.tf.fragment`: a PostgreSQL URL in
   a network's description, refused by P2 alone in CI.
