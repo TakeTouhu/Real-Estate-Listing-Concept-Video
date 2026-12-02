@@ -34,7 +34,7 @@ worker's default is a `/bin/sh` refusal through the base's
 `docker-entrypoint.sh`, and `worker-image-check` runs FFmpeg and
 `sha256sum`. No CI step runs npm, npx or corepack in a runtime image.
 The build stages and `media-test` keep corepack, which pnpm needs;
-none of them becomes an image or is scanned.
+none of them is shipped or scanned; `media-test` is a CI-only image.
 
 ## Decision 2 — The guard holds it
 

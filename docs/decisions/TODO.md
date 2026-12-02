@@ -3271,7 +3271,7 @@ into on 2026-11-17.
       production image and job and the export's destination is decided
       (ADR-0207, Q7; ADR-0210 Decision 5).
 
-## Open in PT-10a1 — what the infrastructure check leaves open
+## Open in PT-10a1 — what the infrastructure check and npm removal leave open
 
 - [x] **The `infrastructure` job's time limits: the owner's PT-10 Q1
       (T14).** The job at most 20 minutes, its steps 3 to 5 each
