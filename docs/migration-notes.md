@@ -5006,3 +5006,27 @@ engine and `policy.test.ts`, and the PT-10a8 lines of this file, the
 Roadmap, `docs/architecture.md`, `infra/README.md`, `tests/README.md`,
 the part 2 gap analysis and `TODO.md` go. Nothing applied needs
 undoing.
+
+## PT-10a9 — `production-mode` on our ClamAV image
+
+**Not applicable: no migration** (ADR-0218, "Built in PT-10a9"); no
+application or database code, setting or route changes, nothing
+applied, deployed or pushed; **still 12 checks**. No "Safe with the
+previous build" line is due, since no migration is added.
+
+**What changes.** CI's `production-mode` job builds our ClamAV image
+and runs clamd in the web container's network namespace, where the
+web app scans on `127.0.0.1:3310`; the official image's stand-in
+leaves that job, and the image guard's three stand-in rules hold the
+new steps (`docs/api-changes-pt-10a9.md`).
+
+**What changes at deploy.** Nothing: no environment runs the image
+until PT-10a10's sidecar is applied at G1, under the owner's
+authorization A2.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: `production-mode` gets the stand-in back, the guard's
+rules and the new test go, as do `api-changes-pt-10a9.md`, ADR-0218's
+"Built in PT-10a9" section and the PT-10a9 lines of this file, the
+Roadmap, `infra/README.md`, `tests/README.md`, the part 2 gap analysis,
+`architecture.md` and `TODO.md`. Nothing applied needs undoing.

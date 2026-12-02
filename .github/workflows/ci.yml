@@ -1228,8 +1228,9 @@ jobs:
 
   production-mode:
     # The web image as built, run against stand-ins (ADR-0178), with Google's
-    # names as aliases on a network with no way out, behind a TLS front. Every
-    # value is this run's, in files, never printed; Mailpit relays nothing.
+    # names as aliases on a network with no way out, behind a TLS front, and
+    # our ClamAV image in its network namespace (PT-10a9). Every value is this
+    # run's, in files, never printed; Mailpit relays nothing.
     # Nothing is pushed: no registry, login, secret or cache.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -1239,7 +1240,6 @@ jobs:
       REVISION: ${{ github.sha }}
       PG_IMAGE: postgres:16.16-trixie@sha256:07abc3f43c9395b0bdbbab36bc25ddb0e8d83cd4fcafb5fb7d6abe14ff156dd8
       GCS_IMAGE: fsouza/fake-gcs-server:1.56.1@sha256:797ce226d62f947c009dc40246b30cfb456b8473d8241407f9d6f2c04e4d69ef
-      CLAMAV_IMAGE: clamav/clamav:1.5.5@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614
       MAILPIT_IMAGE: axllent/mailpit:v1.33.1@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
       NODE_IMAGE: node:22-trixie-slim@sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6
     steps:
@@ -1295,6 +1295,16 @@ jobs:
           --label "org.opencontainers.image.revision=$REVISION"
           --tag vtavision-ops:ci .
 
+      - name: Build the ClamAV image
+        # The clamav-image job's image, built here too and as there: the web app's uploads are scanned by our clamd
+        # (PT-10a9, ADR-0218 "Built in PT-10a9").
+        timeout-minutes: 10
+        run: >-
+          docker buildx build --provenance=false --load --platform linux/amd64
+          -f infra/clamav/Dockerfile
+          --label "org.opencontainers.image.revision=$REVISION"
+          --tag vtavision-clamav:ci .
+
       - name: Make this run's authority, leaves and settings
         # Files only this user reads, each value masked too. The authority's key is deleted once it has signed the
         # three leaves; each leaf is readable by the one stand-in that mounts it.
@@ -1328,7 +1338,8 @@ jobs:
             echo "APP_BASE_URL=https://app.rd11.test:8443"
             echo "FORWARDED_FOR_TRUSTED_ENTRIES=1"
             echo "GOOGLE_CLOUD_STORAGE_BUCKET=$bucket"
-            echo "CLAMAV_HOST=clamav.rd11.test"
+            echo "CLAMAV_HOST=127.0.0.1"
+            echo "CLAMAV_PORT=3310"
             echo "SMTP_HOST=mail.rd11.test"
             echo "SMTP_PORT=1025"
             echo "SMTP_TLS=starttls"
@@ -1373,14 +1384,12 @@ jobs:
             "$MAILPIT_IMAGE"
           docker network connect --ip 172.30.11.14 --alias mail.rd11.test rd11-int mailpit
           # On the internal network only.
-          docker run -d --name clamav --network rd11-int --ip 172.30.11.13 --network-alias clamav.rd11.test \
-            -e CLAMAV_NO_FRESHCLAMD=true -e CLAMAV_NO_MILTERD=true "$CLAMAV_IMAGE"
           docker run -d --name metadata --network rd11-int --ip 172.30.11.11 --network-alias metadata.google.internal \
             --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges \
             --env-file "$dir/metadata.env" -v "$GITHUB_WORKSPACE/tests/production:/srv/rd11:ro" \
             "$NODE_IMAGE" node /srv/rd11/metadata-server.mjs
-          # Bounded waits, a second apart: ClamAV loads its signatures in about 13 s, the others in a few. A stand-in
-          # that does not answer prints its last lines, none of which holds a value of this run.
+          # Bounded waits, a second apart: each answers in a few. A stand-in that does not answer prints its last
+          # lines, none of which holds a value of this run.
           ready() {
             name="$1"; tries="$2"; shift 2
             for try in $(seq 1 "$tries"); do
@@ -1394,7 +1403,6 @@ jobs:
           ready db 30 pg_isready -h 127.0.0.1 -U rd11 -d rd11
           ready gcs 30 wget -q -O /dev/null http://127.0.0.1:8000/_internal/healthcheck
           ready mailpit 30 /mailpit readyz
-          ready clamav 90 clamdcheck.sh
           ready metadata 30 node -e "require('node:http').get('http://127.0.0.1/',
             (r) => process.exit(r.statusCode === 404 ? 0 : 1)).on('error', () => process.exit(1))"
 
@@ -1471,6 +1479,33 @@ jobs:
           sleep 5
           docker exec web true
 
+      - name: Start our clamd in the web app's network namespace
+        # Our ClamAV image as the clamav-image job runs it, but in the web container's network namespace, as Cloud
+        # Run's sidecar shares the instance's: clamd binds 127.0.0.1 alone, where the web app scans. It joins the web
+        # container, which keeps its own network, name and flags. The clamav-image job's limits: this step's 8
+        # minutes, and at most 200 tries a second apart, past the entrypoint's own 180-second wait (V31). Then clamd
+        # runs as 100:101, the clamav user, in the web app's namespace, and freshclam did not start.
+        timeout-minutes: 8
+        run: |
+          docker run -d --name clamd --network container:web --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges vtavision-clamav:ci
+          for try in $(seq 1 200); do
+            if docker logs clamd 2>&1 | tr '\r' '\n' | grep -qxF 'socket found, clamd started.'; then
+              break
+            fi
+            if [ "$try" -eq 200 ]; then
+              docker logs clamd
+              exit 1
+            fi
+            sleep 1
+          done
+          if docker exec clamd pidof freshclam; then exit 1; fi
+          pid="$(docker exec clamd pidof clamd)"
+          test "$(docker exec clamd grep '^Uid:' "/proc/$pid/status" | tr -s '\t ' ' ')" = "Uid: 100 100 100 100"
+          test "$(docker exec clamd grep '^Gid:' "/proc/$pid/status" | tr -s '\t ' ' ')" = "Gid: 101 101 101 101"
+          test -z "$(docker exec clamd ps -o user,group | sed 1d | grep -vx 'clamav *clamav')"
+          test "$(docker exec clamd readlink /proc/self/ns/net)" = "$(docker exec web readlink /proc/self/ns/net)"
+
       - name: Check liveness, readiness, the names and the way out
         timeout-minutes: 2
         run: |
@@ -1503,10 +1538,13 @@ jobs:
           grep -cF '"path":"/computeMetadata/v1/instance/service-accounts/default/token","flavor":"Google"' \
             "$dir/metadata.log"
           if grep -qF '"authorization":true' "$dir/metadata.log"; then exit 1; fi
-          # ClamAV answers at the address the web app scans with.
-          docker exec web node -e "const s = require('node:net').connect(3310, 'clamav.rd11.test'); let a = '';
+          # Our clamd answers on 127.0.0.1, where the web app scans, and is refused on the web app's own address.
+          docker exec web node -e "const s = require('node:net').connect(3310, '127.0.0.1'); let a = '';
             s.on('connect', () => s.end('zPING\0')).on('data', (d) => (a += d))
             .on('end', () => process.exit(a.startsWith('PONG') ? 0 : 1))"
+          docker exec web node -e "require('node:net').connect(3310, require('node:os').hostname())
+            .on('connect', () => process.exit(1))
+            .on('error', (e) => { console.log(e.code); process.exit(e.code === 'ECONNREFUSED' ? 0 : 1); })"
 
       - name: Read the server's log
         timeout-minutes: 1
@@ -1549,12 +1587,15 @@ jobs:
       - name: Run the browser through the front
         # Mailpit and the emulator are read on loopback, from runner.env, the database only through the ops image:
         # runner.env's DATABASE_URL is still exported here, and nothing reads it. No value is printed. The spec lists
-        # the values it uses in browser-values, which the server's log is checked against too.
+        # the values it uses in browser-values, which the server's log is checked against too. Then our clamd's log
+        # holds the spec's EICAR, found in a stream from 127.0.0.1 (PT-10a9).
         id: browser
         timeout-minutes: 20
         run: |
           set -a; . "$RUNNER_TEMP/rd11/runner.env"; set +a
           pnpm run test:production
+          docker logs clamd > "$RUNNER_TEMP/rd11/clamd.log" 2>&1
+          grep -qE 'instream\(127\.0\.0\.1@[0-9]+\): Eicar-Test-Signature FOUND' "$RUNNER_TEMP/rd11/clamd.log"
 
       - name: Hold the sign-in limit by the front's entry
         # After the browser, whose sign-ins share the key: six typed addresses and six spoofed entries, and the sixth
@@ -1686,7 +1727,8 @@ jobs:
               cat "$dir/web.log"
             fi
           fi
-          docker rm -f web front metadata clamav mailpit gcs db migrate || true
+          docker logs clamd || true
+          docker rm -f clamd web front metadata mailpit gcs db migrate || true
           docker network rm rd11-int rd11-edge || true
           rm -rf "$RUNNER_TEMP/rd11"
 
@@ -1796,7 +1838,7 @@ jobs:
           done
 
   clamav-image:
-    # Our ClamAV image (ADR-0218): the official image at the pin the storage and production-mode jobs run, with our
+    # Our ClamAV image (ADR-0218): the official image at the pin the storage job runs, with our
     # clamd.conf, as the image's own clamav user through its unprivileged entrypoint, and no signature download.
     # clamd runs with no network; the job reads its configuration back, finds EICAR and passes a 30 MiB file. Last,
     # the very image is scanned with pinned Syft and Grype (ADR-0180). Nothing is pushed: no registry, login, secret

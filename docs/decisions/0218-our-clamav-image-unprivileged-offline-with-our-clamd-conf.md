@@ -183,3 +183,109 @@ scanners' registry); CI runs them.
   the image is re-pinned or the CTO changes that format.
 - Signatures age between re-pins; the weekly re-pin is a person's
   step, not a timer.
+
+## Built in PT-10a9
+
+*Appended in PT-10a9, 2026-12-02 (the PT-10 split's ninth PR; the
+CTO's call C-13, finding F7). No new ADR: the next free number stays
+0219. The text above is not edited; where Decision 2 says
+`production-mode` names CI's pin as `CLAMAV_IMAGE`, that held until
+this PR. No owner value and no new time value is added.*
+
+**Decision 7 — `production-mode` runs our image in the web
+container's network namespace.** The job builds
+`infra/clamav/Dockerfile` with the very command of the `clamav-image`
+job, within that step's 10 minutes, and pushes it nowhere. The
+official image's stand-in, at its own address
+(`clamav.rd11.test`), and the job's `CLAMAV_IMAGE` are gone. The web
+app's `web.env` sets `CLAMAV_HOST=127.0.0.1` and `CLAMAV_PORT=3310`,
+as the sidecar's web container will (plan 8.3), and no other ClamAV
+name. clamd runs with `--network container:web`, so it shares the web
+container's network and listens where the web app scans: our
+`clamd.conf` binds `127.0.0.1` alone. Its other flags are the
+`clamav-image` job's: a read-only root, `/tmp` in memory, no
+capability and `no-new-privileges`; it runs as the image's own
+`USER 100:101`, which the step checks as that job does.
+
+clamd joins the web container, not the other way round, so the web
+container keeps every flag it had, word for word: the internal
+network alone, a read-only root, no capability and
+`no-new-privileges`, and the name `web` by which the front reaches it.
+A container started with `--network container:` takes no network,
+address or alias of its own; the web app on clamd's namespace would
+lose its name, and clamd would hold the internal network's address.
+
+So clamd starts once the web app answers, the reverse of Cloud Run,
+where the web container waits on the sidecar (V5): a container can
+join only a namespace that exists. No upload meets a clamd not yet
+started: the step waits for the entrypoint's "socket found" before
+any later step, and readiness does not ask clamd (proposal default
+6). The step's limits are the `clamav-image` job's run step's
+(Decision 6): 8 minutes, and at most 200 tries a second apart, past
+the entrypoint's 180-second wait (V31). The stand-in's 90 tries leave
+with it. The job keeps its 60 minutes.
+
+The step then proves that freshclam did not start, that clamd runs as
+uid 100 and gid 101 with every process `clamav:clamav`, with the
+`clamav-image` job's three lines, and that its network namespace is
+the web container's. The next step proves, from inside the web
+container, that clamd answers `PONG` on `127.0.0.1:3310` and that
+port 3310 is refused on the web container's own address. The browser
+spec, unchanged, then uploads three photos to `ready` and has a JPEG
+with the EICAR file in a ZIP behind it quarantined: through our
+clamd. The browser step then requires clamd's own log to hold
+`Eicar-Test-Signature FOUND` for a stream from `127.0.0.1`. The stop
+step prints clamd's log and removes clamd before the web container.
+
+The `storage` job keeps the official image, at CI's pin, as the
+service its ClamAV suite (`pnpm run test:clamav`) scans with; nothing
+of it changes. Its `image:` line is now the one place the workflow
+names the pin, and our Dockerfile's `FROM` must equal it.
+
+**Decision 8 — The three stand-in guard rules, rewritten (F7).** In
+`tests/container-images.test.ts`:
+
+- *The pins.* `production-mode` names `PG_IMAGE`, `GCS_IMAGE`,
+  `MAILPIT_IMAGE` and `NODE_IMAGE`, and no `CLAMAV_IMAGE`; the two
+  stand-ins the `storage` job runs are its very pins. The ClamAV
+  image's block reads CI's pin from the `storage` job's one `clamav:`
+  service, and requires it pinned and equal to the `FROM` line.
+- *The builds.* The job builds four images in order, our ClamAV
+  image last, each held to the one build command; four tags.
+- *The runs.* The stand-in's run is gone; clamd's is held word for
+  word, after the front's, with `--tmpfs` a known option and
+  `vtavision-clamav:ci` an image built here.
+
+A new test in the ClamAV image's block holds the start step whole,
+its wait lines equal to the `clamav-image` job's, its limit 8, its
+place between the web app's start and the checks, the two ClamAV
+lines of `web.env` as the only lines of the job naming a ClamAV
+setting, the two port checks whole, the browser step's clamd log
+check, and clamd's log in the stop step.
+
+**Measured in PT-10a9.** On 2026-12-02, with Docker on the build
+machine, every `run:` step of `production-mode` from "Build the
+ClamAV image" to "Stop the stand-ins" was run in order, as written in
+`ci.yml`, and each exited 0: clamd answered in the web container's
+namespace, port 3310 was refused on the web container's own address,
+the browser spec passed, and clamd's log shows the EICAR upload
+scanned from `127.0.0.1` and found. Not run as in CI: the web,
+migration and ops images were the ones built here from commit
+`786de214`, whose application code is this commit's (their
+Dockerfiles since only remove npm at run time); the three stand-ins
+were pulled by the same digests from `mirror.gcr.io`, since Docker
+Hub refused; Chromium was the installed build under Playwright's
+expected name; the actions, the dependency and Chromium installs and
+the three application image builds were not run. Separately, with a
+Node.js container in the web container's place and flags, an
+`INSTREAM` scan from it on `127.0.0.1:3310` found EICAR and passed 1
+MiB, and clamd saw that container's interfaces and listened on
+`127.0.0.1:3310` alone.
+
+After review, the start step gained the `clamav-image` job's gid and
+process lines and the browser step its clamd log check. The same
+steps were then run three more times. Once, the start step exited 1
+with no message saying which of its checks failed; that run's log was
+overwritten, so the check is not known. Neither of the two later
+runs, each exiting 0 in every step, nor five runs of that step alone
+repeated it.

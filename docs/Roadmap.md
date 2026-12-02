@@ -2206,6 +2206,15 @@ ships was read on it first and matched the PT-10 decisions. The new
 `clamav-image` job proves, with no network, the configuration clamd
 reads, EICAR found and 30 MiB passed, then scans the image. P9 holds
 the file's settings and P7 the owner's Q8 values. Now 12 checks.*
+*Amended in PT-10a9 — `production-mode` on our ClamAV image (ADR-0218
+"Built in PT-10a9"; no migration, no application code;
+`docs/api-changes-pt-10a9.md`). The job builds our image and runs
+clamd in the web container's network namespace, so the web app scans
+on `127.0.0.1:3310`, as the sidecar's web container will; the
+official image's stand-in leaves it. The browser's uploads, EICAR
+among them, pass through our clamd. The image guard's three stand-in
+rules hold the new steps word for word. No new time value. Still 12
+checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
