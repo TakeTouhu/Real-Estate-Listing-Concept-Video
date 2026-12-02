@@ -8,7 +8,8 @@
 # the state, so a person makes the roles at G1. Tier, availability and disk
 # size are inputs (PT-10 Q12). The backup and maintenance values are the
 # owner's answer to PT-10 Q3 (V16 to V22, infra/approved-values.json); no
-# database flag is written.
+# time-limit flag is written. pgaudit is on and records nothing until a
+# person sets it on the break-glass role at G1 (C-24, V29c; ADR-0217).
 resource "google_sql_database_instance" "main" {
   name                = "vtv-postgres"
   database_version    = "POSTGRES_16"
@@ -49,6 +50,14 @@ resource "google_sql_database_instance" "main" {
     }
     insights_config {
       query_insights_enabled = false
+    }
+    database_flags {
+      name  = "cloudsql.enable_pgaudit"
+      value = "on"
+    }
+    database_flags {
+      name  = "pgaudit.log"
+      value = "none"
     }
   }
   depends_on = [google_service_networking_connection.private_services]

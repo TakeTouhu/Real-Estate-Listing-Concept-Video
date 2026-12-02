@@ -3203,6 +3203,12 @@ into on 2026-11-17.
       one delegate (Q1), and retries 0 and a 300-second timeout, which
       G1 confirms (Q9). These are the preconditions of
       `docs/operator-procedures.md`.*
+      *Amended in PT-10a7 (ADR-0217): the record and the break-glass
+      audit mechanism are in code: a bucket kept 7 years in the
+      region, its sink, Data Access audit logs of Secret Manager and
+      Cloud SQL, and pgaudit on, recording nothing. G1 sets pgaudit on
+      the break-glass role and proves each filter; the jobs and their
+      policy tests stay PT-10a12's.*
 - [ ] **The bundle's inputs are not checked** (ADR-0206, Risks). A new
       dependency of `apps/ops` grows the bundle without a guard
       failing, and third-party code inlined into it (`zod` today)
@@ -3251,6 +3257,8 @@ into on 2026-11-17.
       mechanism (the CTO's call C-10), PT-9e and A4's authorization of
       G3. Until all hold, it stays a target.
       *Amended in PT-9e: PT-9e is built (ADR-0210).*
+      *Amended in PT-10a7: the break-glass audit mechanism is built in
+      code (ADR-0217 Decision 3); G1 proves it.*
 
 ## Open in PT-9d1 — what the Enterprise agreed monthly amount leaves open
 
@@ -3391,6 +3399,9 @@ into on 2026-11-17.
       *Amended in PT-10a6: its two types were read; a database flag's
       `value` and `switch_transaction_logs_to_cloud_storage_enabled`
       are listed as time fields (ADR-0216 Decision 6).*
+      *Amended in PT-10a7: its five types were read; a log bucket's
+      `retention_days` and `locked` are time fields, and no unflagged
+      field holds a time (ADR-0217 Decision 10).*
 
 ## Open in PT-10a4 — what the network, bucket and registry leave open
 
@@ -3473,11 +3484,14 @@ into on 2026-11-17.
       `production-mode` the web app connects as the container's
       superuser, which no revoke binds. Running it as a role holding
       only what it needs is its own change (ADR-0216 Decision 7).
-- [ ] **V22 refuses every database flag.** It is listed `absent` on
+- [x] **V22 refuses every database flag.** It is listed `absent` on
       `settings.database_flags.value`, so the `cloudsql.enable_pgaudit`
       flag of PT-10a7 (C-24) fails P7 until P7 reads a flag by its
       name; P15 keeps refusing the three time-limit flags by name
       (ADR-0216 Decision 4).
+      *Closed in PT-10a7 (ADR-0217 Decision 8): an entry may name one
+      block of a list; V22 is three `absent` entries by flag name, the
+      two pgaudit flags are V29c, and any other flag has no entry.*
 - [ ] **Time fields P15 refuses.** A replica's retry, heartbeat and
       lag limit and a read pool's cooldowns plan unknown and are in
       `not-time.json` because P15 refuses them, written or planned
@@ -3489,6 +3503,65 @@ into on 2026-11-17.
       the provider's `true` with no limit, so storage, and its cost,
       grows unbounded; a limit is a cost question for G1 (Q12;
       ADR-0216 Decision 3).
+
+## Open in PT-10a7 — what the logs leave open
+
+- [ ] **No token in any URL (S3, C-14).** Upload and download links
+      and the invitation, email verification and password reset pages
+      carry `token` in the query string, so Cloud Run's request logs
+      record it; the exclusions drop those entries (ADR-0217 Decision
+      6). Moving the token out of the URL is later application work.
+- [ ] **A token in a request's `Referer`** (C-14): the exclusions read
+      `httpRequest.requestUrl` alone. A request a token page's browser
+      starts before it reads the page's `strict-origin` tag may carry
+      the page's full address in `Referer` and be kept 30 days in
+      `vtv-app-logs` (inferred). G1 checks a token page's own requests
+      for it; widening the filter to `httpRequest.referer` is the
+      CTO's call (ADR-0217 Decision 6).
+- [ ] **G1 proves every logging filter** (ADR-0217, Risks): the
+      record keeps each job's runs, the audit entries that start,
+      change or delete either job, every secret read and every
+      pgaudit entry, and nothing else; the app logs reach their
+      bucket and leave `_Default`; no entry holding `token=` is kept;
+      a sink into its own project's bucket needs no grant; and
+      `cloudsql.googleapis.com` is the service whose data reads and
+      pgaudit entries are recorded; and the sinks' destinations, built
+      as the bucket's id form, are taken. PT-10a13 puts each on G1's
+      list.
+- [ ] **pgaudit on the break-glass role at G1** (C-24): a person
+      creates the extension and sets `pgaudit.log = 'all'` on that
+      role alone, then proves the setting change, a `SELECT`, a write
+      (`INSERT`, `UPDATE` or `DELETE`) and a DDL statement are each
+      recorded with `DATA_READ` alone. If a write is not, `DATA_WRITE`
+      goes back to the CTO; it is not turned on before that (ADR-0217
+      Decision 3).
+- [ ] **The jobs' names and the runners' view (PT-10a12).** The
+      record's filter names the jobs `vtv-migrate-job` and
+      `vtv-ops-job`, their accounts' ids; PT-10a12 names its jobs so,
+      or changes the filter and `logging.json` in the same PR, and
+      binds the runners' `roles/logging.viewAccessor` to `vtv-ops`.
+- [ ] **The ops view shows both jobs: the CTO decides before
+      PT-10a12 binds the runners to it.** A view's filter cannot name
+      one job, so the runners would also read the migrate job's
+      output and the audit entries about both jobs, wider than plan
+      6.10 and C-23. Either a record accepts the wider view, or the
+      ops job's entries get a sink and a bucket of their own, which
+      needs P16's one record bucket changed (ADR-0217 Decision 7).
+- [ ] **Break-glass records also stay in `_Default`.** Secret reads
+      and pgaudit entries are kept 30 days in Google's global store
+      too, readable by anyone with the project's log access, and
+      `_Required` keeps Admin Activity entries 400 days there, which
+      no project can route out (inferred). Whether `_Default` also
+      drops them is the CTO's call (ADR-0217, "Not decided here").
+- [ ] **Cloud SQL's database logs stay in `_Default`** (Q5(b)).
+      Only Cloud Run's entries are routed to the region. PostgreSQL's
+      own log (`cloudsql_database`) can hold a customer's email
+      address in a `DETAIL` line, such as on a unique-key conflict,
+      and is kept 30 days in Google's global store (inferred).
+      Whether it also moves to the region is the CTO's call against
+      the owner's Q5(b) answer (ADR-0217 Decision 5).
+- [ ] **The cost of the record and the Data Access logs** (T4): 7
+      years of entries and every secret read; G1 and the owner.
 
 ## Open in RD-8 — what the work limits leave open
 

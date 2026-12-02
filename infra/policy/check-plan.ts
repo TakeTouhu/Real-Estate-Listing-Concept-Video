@@ -17,6 +17,7 @@ import approved from "../approved-values.json" with { type: "json" };
 import apis from "./apis.json" with { type: "json" };
 import iam from "./iam.json" with { type: "json" };
 import inputs from "./inputs.json" with { type: "json" };
+import logging from "./logging.json" with { type: "json" };
 import notTime from "./not-time.json" with { type: "json" };
 import types from "./resource-types.json" with { type: "json" };
 import schemaFields from "./schema-fields.json" with { type: "json" };
@@ -33,6 +34,7 @@ export const RULES = {
   P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values",
   P13: "Every location referencing var.region alone and planned in that region",
   P15: "Exactly one Cloud SQL instance and database: PostgreSQL 16 Enterprise, private, never deleted, in the region",
+  P16: "Exactly the listed log buckets, sinks, exclusions and view: in the region, unlocked, no token URL kept",
 } as const;
 export type RuleId = keyof typeof RULES;
 
@@ -275,6 +277,8 @@ function p2(plan: unknown, lists: Lists): Refusal[] {
 
 /** The two binding types P6 reads, both adding one member to one resource; any other IAM type is refused. */
 const BINDINGS = new Set(["google_secret_manager_secret_iam_member", "google_storage_bucket_iam_member"]);
+/** The project's audit log settings, the one project-level IAM type P6 allows, exactly as `iam.json` lists them. */
+const AUDIT = "google_project_iam_audit_config";
 const IAM_TYPE = /_iam_(?:member|binding|policy|audit_config)$/;
 /** A workload account's member: its id, then the project's id. */
 const ACCOUNT =
@@ -292,6 +296,8 @@ const shown = (role: string): string => (/^(?:roles\/)?[A-Za-z0-9_.]+$/.test(rol
  * permission on the never list; no key, project-level binding or other IAM type; the project's default accounts
  * deprivileged once, restoring nothing; and every Cloud Run service or job runs as an account. It never prints a
  * member. Since PT-10a6 a custom role's stage is GA or unset, so no binding is made inactive by a disabled role.
+ * Since PT-10a7 the project's audit configs turn on exactly the log types `iam.json` lists for each of its services,
+ * each service once, with no member exempt (C-24, ADR-0217).
  */
 function p6(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -302,8 +308,15 @@ function p6(plan: unknown): Refusal[] {
   for (const resource of [...declared(plan), ...changes(plan)].filter((r) => r.mode === "managed")) {
     const [address, type] = [text(resource.address), text(resource.type)];
     if (type === "google_service_account_key") refuse(address, "an account key");
-    else if (type.startsWith("google_project_iam_") && IAM_TYPE.test(type)) refuse(address, "a project-level binding");
-    else if (IAM_TYPE.test(type) && !BINDINGS.has(type)) refuse(address, `${type}, an IAM type P6 does not allow`);
+    else if (type === AUDIT) {
+      const exempt = at(resource.expressions, ["audit_log_config", "exempted_members"]).length > 0;
+      const planned = at(after(resource), ["audit_log_config", "exempted_members"]);
+      if (exempt || planned.some((members) => list(members).length > 0)) {
+        refuse(address, "an audit config exempting members");
+      }
+    } else if (type.startsWith("google_project_iam_") && IAM_TYPE.test(type)) {
+      refuse(address, "a project-level binding");
+    } else if (IAM_TYPE.test(type) && !BINDINGS.has(type)) refuse(address, `${type}, an IAM type P6 does not allow`);
   }
 
   const accounts = new Set<string>();
@@ -378,6 +391,27 @@ function p6(plan: unknown): Refusal[] {
     }
   }
   for (const binding of listed.filter((b) => !bound.has(b))) refuse("iam.json", `${binding}, not planned`);
+
+  const logged = own(iam.audit);
+  const audited = new Set<string>();
+  for (const change of managed(AUDIT)) {
+    const [address, service] = [text(change.address), text(after(change).service)];
+    const types = list(after(change).audit_log_config).map((config) => text(object(config).log_type)).sort();
+    const shown = API_NAME.test(service) ? service : "a service";
+    if (list(object(change.change).actions).includes("delete")) {
+      refuse(address, "an audit config destroyed or replaced");
+    }
+    if (!isObject(object(change.change).after)) continue;
+    if (elsewhere(plan, change)) refuse(address, "an audit config of another project");
+    else if (!logged.has(service)) refuse(address, `${shown}, an audit config not on iam.json`);
+    else if (audited.has(service)) refuse(address, `${service}, an audit config planned twice`);
+    else {
+      const listed = list(logged.get(service)).map(text).sort();
+      if (!same(types, listed)) refuse(address, `${service}, log types not iam.json's`);
+      audited.add(service);
+    }
+  }
+  for (const service of [...logged.keys()].filter((s) => !audited.has(s))) refuse(AUDIT, `${service}, not planned`);
 
   const defaults = managed("google_project_default_service_accounts");
   const deprived = defaults.filter((c) => {
@@ -491,6 +525,89 @@ function p15(plan: unknown): Refusal[] {
       ...at(written, ["settings", "database_flags", "name"]).map((e) => object(e).constant_value)];
     for (const flag of new Set(flags.map(text).filter((name) => NO_FLAG.has(name)))) {
       refuse(address, `${flag}, a database time limit`);
+    }
+  }
+  return found;
+}
+
+/** The logging types P16 reads, each planned exactly as `logging.json` lists it by address. */
+const [LOG_BUCKET, SINK, EXCLUSION, VIEW] = ["google_logging_project_bucket_config", "google_logging_project_sink",
+  "google_logging_project_exclusion", "google_logging_log_view"] as const;
+const LOGGING = [[LOG_BUCKET, logging.buckets], [SINK, logging.sinks], [EXCLUSION, logging.exclusions],
+  [VIEW, logging.views]] as const;
+/** A listed filter, kept in parts so that each line of `logging.json` stays short. */
+const filterOf = (parts: unknown): string => list(parts).map(text).join(" ");
+
+/**
+ * P16 (PT-10a7, ADR-0217): exactly the log buckets, sinks, `_Default` exclusions and log views `logging.json` lists,
+ * each at its address, in the project, and neither destroyed nor replaced. A bucket has its listed id, is planned in
+ * the region and unlocked, and the record bucket's deletion policy is `PREVENT`; a sink's destination and a view's
+ * bucket reference their listed bucket and no other resource, and are planned known as that bucket's; each has its
+ * listed name and filter; a sink or an exclusion is not disabled, and a sink has no writer of its own; and every
+ * sink, listed or not, excludes exactly the request logs whose URL holds a token, by an exclusion not disabled
+ * (C-14). A filter is compared, never printed.
+ */
+function p16(plan: unknown): Refusal[] {
+  const found: Refusal[] = [];
+  const refuse = (address: string, problem: string): void => void found.push({ rule: "P16", address, problem });
+  const variables = object(object(plan).variables);
+  const [project, region] = [text(object(variables.project_id).value), text(object(variables.region).value)];
+  const buckets = own(logging.buckets);
+  const token = filterOf(logging.tokenUrls);
+  for (const [type, listing] of LOGGING) {
+    const planned = new Set<string>();
+    for (const change of changes(plan).filter((c) => c.type === type && c.mode === "managed")) {
+      const [address, values] = [text(change.address), after(change)];
+      const listed = own(own(listing).get(address));
+      const written = object(declared(plan).find((resource) => resource.address === base(address))?.expressions);
+      if (list(object(change.change).actions).includes("delete")) refuse(address, "destroyed or replaced by this plan");
+      if (!own(listing).has(address)) refuse(address, `${type}, not on logging.json`);
+      else if (elsewhere(plan, change)) refuse(address, "in another project");
+      // Every sink, listed or not, drops the request logs whose address holds a signed token (C-14).
+      const exclusions = list(values.exclusions).map(object);
+      if (type === SINK && (exclusions.length !== 1 || !exclusions.every((e) => e.filter === token && !e.disabled))) {
+        refuse(address, "exclusions other than the token URLs' alone");
+      }
+      if (!own(listing).has(address) || !isObject(object(change.change).after)) continue;
+      planned.add(address);
+      const id = type === LOG_BUCKET ? "bucket_id" : "name";
+      if (values[id] !== listed.get(type === LOG_BUCKET ? "id" : "name")) refuse(address, `${id}, not listed`);
+      if (type !== LOG_BUCKET && values.filter !== filterOf(listed.get("filter"))) {
+        refuse(address, "filter, not logging.json's");
+      }
+      if (type === LOG_BUCKET) {
+        const location = values.location;
+        if (region === "" || typeof location !== "string" || location.toLowerCase() !== region.toLowerCase()) {
+          refuse(address, "location, not planned as the region");
+        }
+        if (values.locked !== false) refuse(address, "a locked bucket, or one not planned unlocked");
+        if (listed.get("prevent") === true && values.deletion_policy !== "PREVENT") {
+          refuse(address, "deletion_policy, not PREVENT");
+        }
+        continue;
+      }
+      if (values.disabled === true) refuse(address, "disabled");
+      if (type === EXCLUSION) continue;
+      // Built from the project, the region and the bucket's id, so the plan knows it and it is compared whole; the
+      // bucket's reference orders the apply. An unknown one, such as a function of the bucket's `id`, is refused.
+      const bucket = text(listed.get("bucket"));
+      const field = type === SINK ? "destination" : "bucket";
+      const refs = list(object(written[field]).references).map(text);
+      const ours = (ref: string): boolean => ref === bucket || ref.startsWith(`${bucket}.`);
+      const where = `projects/${project}/locations/${region}/buckets/${text(own(buckets.get(bucket)).get("id"))}`;
+      const target = type === SINK ? `logging.googleapis.com/${where}` : where;
+      const known = values[field];
+      if (!refs.some(ours) || !refs.every((ref) => ours(ref) || ref === "var.project_id" || ref === "var.region") ||
+        typeof known !== "string" || known.toLowerCase() !== target.toLowerCase()) {
+        refuse(address, `${field}, not ${bucket}`);
+      }
+      if (type === VIEW) continue;
+      if ("custom_writer_identity" in written || isSet(values.custom_writer_identity)) {
+        refuse(address, "a writer identity of its own");
+      }
+    }
+    for (const address of Object.keys(listing).filter((a) => !planned.has(a))) {
+      refuse(address, "on logging.json, not planned");
     }
   }
   return found;
@@ -640,8 +757,13 @@ const ENTRY = {
   address: /^(?:data\.)?google_[a-z0-9_]+\.[A-Za-z_][\w-]*$/,
   path: /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/,
   decision: /^(docs\/decisions\/\d{4}-[a-z0-9-]+\.md):([1-9]\d*)(?:-([1-9]\d*))?$/,
+  name: /^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$/,
 };
-/** Each kind's exact keys: `value` written and equal, `absent` never written, `fixed` Google's alone. */
+/**
+ * Each kind's exact keys: `value` written and equal, `absent` never written, `fixed` Google's alone. Any kind may also
+ * hold `name` (PT-10a7, ADR-0217): the entry is then about the one block of the path's block list whose `name` it is,
+ * such as a database flag, and a time field in such a list is covered block by block.
+ */
 const KEYS = new Map([
   ["value", "address,decision,id,kind,path,value"],
   ["fixed", "address,decision,id,kind,path,value"],
@@ -653,6 +775,7 @@ interface Entry {
   readonly path: string;
   readonly kind: string;
   readonly value: unknown;
+  readonly name?: string | undefined;
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -668,6 +791,18 @@ function at(node: unknown, path: readonly string[], stop: (value: unknown) => bo
   if (stop(node)) return [node];
   const map = own(node);
   return map.has(head) ? at(map.get(head), rest, stop) : [];
+}
+
+/** A block's `name`: the constant written, or the value planned; empty when neither is a string (PT-10a7). */
+const blockName = (block: unknown, written: boolean): string =>
+  text(written ? object(object(block).name).constant_value : object(block).name);
+/** Each block of the block lists at `path` below `node`. */
+const blocks = (node: unknown, path: readonly string[]): unknown[] => at(node, path).flatMap(list);
+/** Each value at `path` below `node`; for a named entry only in the blocks of the path's list named `name`. */
+function within(node: unknown, path: readonly string[], name: string | undefined, written: boolean): unknown[] {
+  if (name === undefined) return at(node, path);
+  const named = blocks(node, path.slice(0, -1)).filter((block) => blockName(block, written) === name);
+  return named.flatMap((block) => at(block, path.slice(-1)));
 }
 
 /** Each leaf path of a schema block: its attributes, a nested attribute's own, and each nested block's. */
@@ -706,10 +841,13 @@ function uncited(entry: Entry, decision: string, cite: Lists["cite"]): string | 
   if (/proposal/i.test(held)) return "a decision citing a proposal, not the owner's answer";
   // The value is a token of its own, outside the id, a date or a decimal: `V10` alone does not hold the value 1.
   const id = `(?<!\\w)${entry.id}(?!\\w)`;
-  const shown = (entry.kind === "absent" ? "absent" : String(entry.value)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const rest = held.replace(new RegExp(id, "g"), " ");
-  const valued = new RegExp(`(?<![\\w.-])${shown}(?![\\w]|[.-]\\w)`).test(rest);
-  return new RegExp(id).test(held) && valued ? undefined : "a decision whose lines do not hold its id and value";
+  const token = (word: string): RegExp =>
+    new RegExp(`(?<![\\w.-])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w]|[.-]\\w)`);
+  const valued = token(entry.kind === "absent" ? "absent" : String(entry.value)).test(rest);
+  const named = entry.name === undefined || token(entry.name).test(held);
+  const whole = new RegExp(id).test(held) && valued && named;
+  return whole ? undefined : "a decision whose lines do not hold its id and value";
 }
 
 /** The owner's list, each entry checked for its shape and its citation; only a sound entry is returned. */
@@ -720,21 +858,25 @@ function entries(lists: Lists, refuse: (address: string, problem: string) => voi
   for (const item of list(lists.approved)) {
     const entry = object(item);
     const [id, kind, address, path] = [text(entry.id), text(entry.kind), text(entry.address), text(entry.path)];
-    const field = `${address} ${path}`;
+    const named = "name" in entry;
+    const name = named ? text(entry.name) : undefined;
+    const field = `${address} ${path} ${name ?? ""}`;
     const value = entry.value === "" ? false : ["string", "number", "boolean"].includes(typeof entry.value);
+    const keys = Object.keys(entry).filter((key) => key !== "name").sort().join();
     const problem =
       (!ENTRY.id.test(id) && "an entry with no V-id") ||
       (!KEYS.has(kind) && "a kind other than value, absent or fixed") ||
-      (Object.keys(entry).sort().join() !== KEYS.get(kind) && `not exactly the keys of an entry of kind ${kind}`) ||
+      (keys !== KEYS.get(kind) && `not exactly the keys of an entry of kind ${kind}`) ||
       (!ENTRY.address.test(address) && "an address other than a resource's or data source's in the root") ||
       (!ENTRY.path.test(path) && "a path other than a schema field's") ||
+      (named && (!ENTRY.name.test(name ?? "") || !path.includes(".")) && "a name other than a block's in a list") ||
       (seen.has(field) && "a field listed twice") ||
       (kind === "absent" ? text(entry.google) === "" && "an absent entry not naming Google's behaviour" : !value &&
         "a value other than a string, a number or true or false") ||
-      uncited({ id, kind, address, path, value: entry.value }, text(entry.decision), lists.cite);
+      uncited({ id, kind, address, path, value: entry.value, name }, text(entry.decision), lists.cite);
     seen.add(field);
     if (problem) refuse(ENTRY.id.test(id) ? id : "approved-values.json", problem);
-    else sound.push({ id, kind, address, path, value: entry.value });
+    else sound.push({ id, kind, address, path, value: entry.value, ...(named ? { name } : {}) });
   }
   return sound;
 }
@@ -780,58 +922,80 @@ function classified(
  * P7 (PT-10a3, C-6 to C-8): the field list is the provider schema's and every time-like field is classified; every
  * time field written or planned not null has an entry on the owner's list; a `value` entry is written as a constant
  * in its resource block and planned as listed; an `absent` or `fixed` one is not written; no entry is stale, and
- * each cites the owner's answer; and no `timeouts` block is written or planned.
+ * each cites the owner's answer; and no `timeouts` block is written or planned. Since PT-10a7 an entry may name one
+ * block of a list, such as one database flag, and such a list's blocks are each covered by an entry of their name.
  */
 function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
   const found: Refusal[] = [];
   const refuse = (address: string, problem: string): void => void found.push({ rule: "P7", address, problem });
   const timed = classified(schema, lists, refuse);
   const owners = entries(lists, refuse);
-  const listed = new Set(owners.map((entry) => `${entry.address} ${entry.path}`));
+  const listed = new Set(owners.filter((e) => e.name === undefined).map((entry) => `${entry.address} ${entry.path}`));
+  const named = new Map<string, Set<string>>();
+  for (const { address, path, name } of owners.filter((e) => e.name !== undefined)) {
+    named.set(`${address} ${path}`, new Set([...(named.get(`${address} ${path}`) ?? []), name ?? ""]));
+  }
   const resources = new Map(declared(plan).map((resource) => [text(resource.address), resource]));
 
   for (const entry of owners) {
     const resource = resources.get(entry.address);
     const path = entry.path.split(".");
+    const field = entry.name === undefined ? entry.path : `${entry.path} of ${entry.name}`;
     const type = entry.address.slice(0, entry.address.lastIndexOf("."));
     if (!timed.get(type)?.includes(entry.path)) refuse(entry.id, `${entry.path}, not a time field of ${type}`);
     else if (resource === undefined) refuse(entry.id, `${entry.address}, not in the plan`);
     else if (entry.kind !== "value") {
-      const written = at(resource.expressions, path).length > 0;
-      if (written) refuse(entry.id, `${entry.path}, written, but listed ${entry.kind}`);
+      const written = within(resource.expressions, path, entry.name, true).length > 0;
+      if (written) refuse(entry.id, `${field}, written, but listed ${entry.kind}`);
     } else {
-      const written = at(resource.expressions, path);
+      const written = within(resource.expressions, path, entry.name, true);
       const constant = (e: unknown): boolean =>
         isObject(e) && "constant_value" in e && !("references" in e) && same(e.constant_value, entry.value);
-      if (written.length === 0) refuse(entry.id, `${entry.path}, left to Google's default, not written`);
-      else if (!written.every(constant)) refuse(entry.id, `${entry.path}, not written as the listed constant`);
+      if (written.length === 0) refuse(entry.id, `${field}, left to Google's default, not written`);
+      else if (!written.every(constant)) refuse(entry.id, `${field}, not written as the listed constant`);
       for (const change of changes(plan).filter((c) => base(text(c.address)) === entry.address)) {
-        const planned = at(after(change), path).filter((v) => v !== null);
+        const planned = within(after(change), path, entry.name, false).filter((v) => v !== null);
         const unknown = at(object(change.change).after_unknown, path, (v) => v === true).includes(true);
         if (unknown || planned.length === 0 || !planned.every((v) => same(v, entry.value))) {
-          refuse(text(change.address), `${entry.path}, not planned as listed`);
+          refuse(text(change.address), `${field}, not planned as listed`);
         }
       }
     }
   }
 
+  /**
+   * Each time field at `path` below `node` with no entry: the field, or in a named list each block not listed, by its
+   * name only when the code writes that name as a constant, so a name taken from an input is never printed.
+   */
+  const unlisted = (node: unknown, address: string, path: string, written: boolean): string[] => {
+    const [steps, names] = [path.split("."), named.get(`${address} ${path}`)];
+    const constants = blocks(resources.get(address)?.expressions, steps.slice(0, -1)).map((b) => blockName(b, true));
+    const present = (v: unknown): boolean => written || (v !== null && v !== undefined);
+    if (listed.has(`${address} ${path}`)) return [];
+    if (names === undefined) return at(node, steps).some(present) ? [path] : [];
+    return blocks(node, steps.slice(0, -1))
+      .filter((block) => at(block, steps.slice(-1)).some(present))
+      .map((block) => blockName(block, written))
+      .filter((name) => !names.has(name))
+      .map((name) => `${path} of ${constants.includes(name) && name !== "" ? name : "a block named by no constant"}`);
+  };
   for (const resource of declared(plan)) {
     const address = text(resource.address);
     if (TIMEOUTS in object(resource.expressions)) refuse(address, "a timeouts block, OpenTofu's own wait");
     for (const path of timed.get(kindOf(resource)) ?? []) {
-      const written = at(resource.expressions, path.split(".")).length > 0;
-      if (written && !listed.has(`${address} ${path}`)) refuse(address, `${path}, a time field written, not listed`);
+      for (const field of unlisted(resource.expressions, address, path, true)) {
+        refuse(address, `${field}, a time field written, not listed`);
+      }
     }
   }
   for (const change of changes(plan)) {
     const address = text(change.address);
     if (isSet(after(change)[TIMEOUTS])) refuse(address, "a timeouts block, OpenTofu's own wait");
     for (const path of timed.get(kindOf(change)) ?? []) {
-      const planned = at(after(change), path.split(".")).some((v) => v !== null && v !== undefined);
       const unknown = at(object(change.change).after_unknown, path.split("."), (v) => v === true).includes(true);
-      if ((planned || unknown) && !listed.has(`${base(address)} ${path}`)) {
-        refuse(address, `${path}, a time field planned, not listed`);
-      }
+      const fields = unlisted(after(change), base(address), path, false);
+      if (unknown && !listed.has(`${base(address)} ${path}`)) fields.push(path);
+      for (const field of fields) refuse(address, `${field}, a time field planned, not listed`);
     }
   }
   return found;
@@ -840,7 +1004,7 @@ function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
 /** Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. */
 export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS): Refusal[] {
   const all = [...p1(plan), ...p2(plan, lists), ...p5(plan), ...p6(plan), ...p7(plan, schema, lists), ...p12(plan),
-    ...p13(plan), ...p15(plan)];
+    ...p13(plan), ...p15(plan), ...p16(plan)];
   const seen = new Set<string>();
   return all.filter((refusal) => {
     const key = `${refusal.rule} ${refusal.address}: ${refusal.problem}`;

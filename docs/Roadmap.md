@@ -2181,6 +2181,20 @@ maintenance on Sunday at 18:00 UTC on the stable track, no deny period
 and no database time limits. `production-mode` revokes `TEMPORARY`
 from `PUBLIC` before the ops command runs. P6 refuses a custom role
 not at `GA`. Measured locally, offline. Still 11 checks.*
+*Amended in PT-10a7 — the 7-year record, app logs in the region, no
+token URL kept, and the break-glass audit (ADR-0217; no migration, no
+application code; `docs/api-changes-pt-10a7.md`). `infra/tofu/` plans
+a log bucket kept 7 years and unlocked, with a sink keeping the
+migrate and ops jobs' entries and the Data Access audit entries of
+Secret Manager and Cloud SQL; pgaudit on, recording nothing until G1
+sets it on the break-glass role; a view of the jobs' entries for the
+runners, wider than planned and open for the CTO; Cloud Run's logs
+kept 30 days in a regional bucket and dropped from `_Default`, Cloud
+SQL's own logs still there; and no request log whose address holds a
+token kept anywhere. P16 refuses anything else, P6 any other audit
+config, and P7 now reads a database flag by its name. The owner's Q4
+and Q5(b) values are on the list. Measured locally, offline. Still 11
+checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

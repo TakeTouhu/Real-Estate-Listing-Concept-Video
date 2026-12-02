@@ -250,6 +250,12 @@ write-only root password fails P2, and the owner's Q3 values are held
 on the list. A fourth fragment, a second database, names P15. The
 image guard pins `infra/database/revoke-public-temporary.sql` to its
 one statement and the provisioning step's line applying it.*
+*Amended in PT-10a7 (ADR-0217): the fixtures also hold the log
+buckets, sinks, exclusions and view, the two audit configs and the
+two pgaudit flags; each P16 case, each audit config case of P6 and
+each flag case of P7 is refused, and the owner's Q4 and Q5(b) values
+and V22 by flag name are held on the list. A fifth fragment, a sink
+keeping token URLs, names P16.*
 
 ## Unit tests
 

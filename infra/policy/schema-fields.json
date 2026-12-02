@@ -152,6 +152,66 @@
     "timeouts.delete",
     "timeouts.update"
   ],
+  "google_logging_log_view": [
+    "bucket",
+    "create_time",
+    "deletion_policy",
+    "description",
+    "filter",
+    "id",
+    "location",
+    "name",
+    "parent",
+    "timeouts.create",
+    "timeouts.delete",
+    "timeouts.update",
+    "update_time"
+  ],
+  "google_logging_project_bucket_config": [
+    "bucket_id",
+    "cmek_settings.kms_key_name",
+    "cmek_settings.kms_key_version_name",
+    "cmek_settings.name",
+    "cmek_settings.service_account_id",
+    "deletion_policy",
+    "description",
+    "enable_analytics",
+    "id",
+    "index_configs.field_path",
+    "index_configs.type",
+    "lifecycle_state",
+    "location",
+    "locked",
+    "name",
+    "project",
+    "retention_days"
+  ],
+  "google_logging_project_exclusion": [
+    "description",
+    "disabled",
+    "filter",
+    "id",
+    "name",
+    "project"
+  ],
+  "google_logging_project_sink": [
+    "bigquery_options.use_partitioned_tables",
+    "custom_writer_identity",
+    "deletion_policy",
+    "description",
+    "destination",
+    "disabled",
+    "exclusions.description",
+    "exclusions.disabled",
+    "exclusions.filter",
+    "exclusions.name",
+    "filter",
+    "id",
+    "name",
+    "project",
+    "unique_writer_identity",
+    "writer_identity"
+  ],
   "google_project_default_service_accounts": [
     "action",
     "id",
@@ -161,6 +221,14 @@
     "timeouts.create",
     "timeouts.delete",
     "timeouts.read"
+  ],
+  "google_project_iam_audit_config": [
+    "audit_log_config.exempted_members",
+    "audit_log_config.log_type",
+    "etag",
+    "id",
+    "project",
+    "service"
   ],
   "google_project_iam_custom_role": [
     "deleted",

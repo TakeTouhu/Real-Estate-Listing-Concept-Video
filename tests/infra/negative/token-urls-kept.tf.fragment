@@ -1,0 +1,11 @@
+# Refused by P16.
+# CI copies this file into a throwaway copy of infra/tofu as negative.tf,
+# plans it with no network, and requires the policy engine to refuse it with
+# that rule alone (ADR-0214). OpenTofu reads no .fragment file, so this folder
+# is no root. A third sink keeping the web service's logs with no exclusion of
+# the request logs whose address holds a signed token (ADR-0217 Decision 9).
+resource "google_logging_project_sink" "negative" {
+  name        = "negative"
+  destination = format("logging.googleapis.com/%s", google_logging_project_bucket_config.app_logs.id)
+  filter      = "resource.type = \"cloud_run_revision\""
+}

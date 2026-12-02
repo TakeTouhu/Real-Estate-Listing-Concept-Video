@@ -674,10 +674,15 @@
                   "point_in_time_recovery_enabled": true, "start_time": "18:00", "transaction_log_retention_days": 7
                 }
               ],
-              "collation": null, "database_flags": [], "deletion_protection_enabled": true,
-              "deny_maintenance_period": [], "disk_autoresize": true, "disk_autoresize_limit": 0, "disk_size": 20,
-              "edition": "ENTERPRISE", "enable_dataplex_integration": null, "enable_google_ml_integration": null,
-              "entraid_config": [], "final_backup_config": [{"enabled": true, "retention_days": 30}],
+              "collation": null,
+              "database_flags": [
+                {"name": "cloudsql.enable_pgaudit", "value": "on"},
+                {"name": "pgaudit.log", "value": "none"}
+              ],
+              "deletion_protection_enabled": true, "deny_maintenance_period": [], "disk_autoresize": true,
+              "disk_autoresize_limit": 0, "disk_size": 20, "edition": "ENTERPRISE", "enable_dataplex_integration": null,
+              "enable_google_ml_integration": null, "entraid_config": [],
+              "final_backup_config": [{"enabled": true, "retention_days": 30}],
               "insights_config": [
                 {
                   "enhanced_query_insights_enabled": null, "query_insights_enabled": false,
@@ -713,7 +718,7 @@
               "backup_configuration": [{"backup_retention_settings": [{}], "backup_tier": true}],
               "connection_pool_config": true, "connector_enforcement": true, "data_api_access": true,
               "data_cache_config": true, "data_disk_provisioned_iops": true, "data_disk_provisioned_throughput": true,
-              "database_flags": [], "deny_maintenance_period": [], "disk_type": true,
+              "database_flags": [{}, {}], "deny_maintenance_period": [], "disk_type": true,
               "effective_availability_type": true, "entraid_config": [], "final_backup_config": [{}],
               "insights_config": [{"query_plans_per_minute": true, "query_string_length": true}],
               "ip_configuration": [
@@ -725,6 +730,153 @@
             }
           ]
         }
+      }
+    },
+    {
+      "address": "google_logging_log_view.ops", "mode": "managed", "type": "google_logging_log_view", "name": "ops",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "bucket": "projects/offline-google-ci/locations/zz-offline1/buckets/vtv-records", "description": null,
+          "filter": "resource.type = \"cloud_run_job\"", "name": "vtv-ops", "timeouts": null
+        },
+        "after_unknown": {
+          "create_time": true, "deletion_policy": true, "id": true, "location": true, "parent": true,
+          "update_time": true
+        }
+      }
+    },
+    {
+      "address": "google_logging_project_bucket_config.app_logs", "mode": "managed",
+      "type": "google_logging_project_bucket_config", "name": "app_logs",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "bucket_id": "vtv-app-logs", "cmek_settings": [], "enable_analytics": null, "index_configs": [],
+          "location": "zz-offline1", "locked": false, "project": "offline-google-ci", "retention_days": 30
+        },
+        "after_unknown": {
+          "cmek_settings": [], "deletion_policy": true, "description": true, "id": true, "index_configs": [],
+          "lifecycle_state": true, "name": true
+        }
+      }
+    },
+    {
+      "address": "google_logging_project_bucket_config.records", "mode": "managed",
+      "type": "google_logging_project_bucket_config", "name": "records",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "bucket_id": "vtv-records", "cmek_settings": [], "deletion_policy": "PREVENT", "enable_analytics": null,
+          "index_configs": [], "location": "zz-offline1", "locked": false, "project": "offline-google-ci",
+          "retention_days": 2557
+        },
+        "after_unknown": {
+          "cmek_settings": [], "description": true, "id": true, "index_configs": [], "lifecycle_state": true,
+          "name": true
+        }
+      }
+    },
+    {
+      "address": "google_logging_project_exclusion.app_logs", "mode": "managed",
+      "type": "google_logging_project_exclusion", "name": "app_logs",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "description": null, "disabled": null,
+          "filter": "resource.type = \"cloud_run_revision\" OR resource.type = \"cloud_run_job\"",
+          "name": "vtv-app-logs"
+        },
+        "after_unknown": {"id": true, "project": true}
+      }
+    },
+    {
+      "address": "google_logging_project_exclusion.token_urls", "mode": "managed",
+      "type": "google_logging_project_exclusion", "name": "token_urls",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "description": null, "disabled": null, "filter": "httpRequest.requestUrl : \"token=\"",
+          "name": "vtv-token-urls"
+        },
+        "after_unknown": {"id": true, "project": true}
+      }
+    },
+    {
+      "address": "google_logging_project_sink.app_logs", "mode": "managed", "type": "google_logging_project_sink",
+      "name": "app_logs", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "custom_writer_identity": null, "deletion_policy": "DELETE", "description": null,
+          "destination": "logging.googleapis.com/projects/offline-google-ci/locations/zz-offline1/buckets/vtv-app-logs",
+          "disabled": null,
+          "exclusions": [
+            {
+              "description": null, "disabled": false, "filter": "httpRequest.requestUrl : \"token=\"",
+              "name": "vtv-token-urls"
+            }
+          ],
+          "filter": "resource.type = \"cloud_run_revision\" OR resource.type = \"cloud_run_job\"",
+          "name": "vtv-app-logs", "unique_writer_identity": true
+        },
+        "after_unknown": {
+          "bigquery_options": true, "exclusions": [{}], "id": true, "project": true, "writer_identity": true
+        }
+      }
+    },
+    {
+      "address": "google_logging_project_sink.records", "mode": "managed", "type": "google_logging_project_sink",
+      "name": "records", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "custom_writer_identity": null, "deletion_policy": "DELETE", "description": null,
+          "destination": "logging.googleapis.com/projects/offline-google-ci/locations/zz-offline1/buckets/vtv-records",
+          "disabled": null,
+          "exclusions": [
+            {
+              "description": null, "disabled": false, "filter": "httpRequest.requestUrl : \"token=\"",
+              "name": "vtv-token-urls"
+            }
+          ],
+          "filter": "(resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"vtv-migrate-job\" OR \"vtv-ops-job\")) OR (log_id(\"cloudaudit.googleapis.com/data_access\") AND protoPayload.serviceName = (\"secretmanager.googleapis.com\" OR \"cloudsql.googleapis.com\"))",
+          "name": "vtv-records", "unique_writer_identity": true
+        },
+        "after_unknown": {
+          "bigquery_options": true, "exclusions": [{}], "id": true, "project": true, "writer_identity": true
+        }
+      }
+    },
+    {
+      "address": "google_project_iam_audit_config.data_read[\"cloudsql.googleapis.com\"]", "mode": "managed",
+      "type": "google_project_iam_audit_config", "name": "data_read",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "audit_log_config": [{"exempted_members": [], "log_type": "DATA_READ"}], "project": "offline-google-ci",
+          "service": "cloudsql.googleapis.com"
+        },
+        "after_unknown": {"audit_log_config": [{"exempted_members": []}], "etag": true, "id": true}
+      }
+    },
+    {
+      "address": "google_project_iam_audit_config.data_read[\"secretmanager.googleapis.com\"]", "mode": "managed",
+      "type": "google_project_iam_audit_config", "name": "data_read",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "audit_log_config": [{"exempted_members": [], "log_type": "DATA_READ"}], "project": "offline-google-ci",
+          "service": "secretmanager.googleapis.com"
+        },
+        "after_unknown": {"audit_log_config": [{"exempted_members": []}], "etag": true, "id": true}
       }
     }
   ],
@@ -941,6 +1093,10 @@
                     "start_time": {"constant_value": "18:00"}, "transaction_log_retention_days": {"constant_value": 7}
                   }
                 ],
+                "database_flags": [
+                  {"name": {"constant_value": "cloudsql.enable_pgaudit"}, "value": {"constant_value": "on"}},
+                  {"name": {"constant_value": "pgaudit.log"}, "value": {"constant_value": "none"}}
+                ],
                 "deletion_protection_enabled": {"constant_value": true},
                 "disk_size": {"references": ["var.sql_disk_gb"]}, "edition": {"constant_value": "ENTERPRISE"},
                 "final_backup_config": [
@@ -967,6 +1123,106 @@
             ]
           },
           "depends_on": ["google_service_networking_connection.private_services"]
+        },
+        {
+          "address": "google_logging_log_view.ops", "mode": "managed", "type": "google_logging_log_view", "name": "ops",
+          "provider_config_key": "google",
+          "expressions": {
+            "bucket": {
+              "references": [
+                "var.project_id",
+                "var.region",
+                "google_logging_project_bucket_config.records.bucket_id",
+                "google_logging_project_bucket_config.records"
+              ]
+            },
+            "filter": {"constant_value": "resource.type = \"cloud_run_job\""}, "name": {"constant_value": "vtv-ops"}
+          }
+        },
+        {
+          "address": "google_logging_project_bucket_config.app_logs", "mode": "managed",
+          "type": "google_logging_project_bucket_config", "name": "app_logs", "provider_config_key": "google",
+          "expressions": {
+            "bucket_id": {"constant_value": "vtv-app-logs"}, "location": {"references": ["var.region"]},
+            "locked": {"constant_value": false}, "project": {"references": ["var.project_id"]},
+            "retention_days": {"constant_value": 30}
+          }
+        },
+        {
+          "address": "google_logging_project_bucket_config.records", "mode": "managed",
+          "type": "google_logging_project_bucket_config", "name": "records", "provider_config_key": "google",
+          "expressions": {
+            "bucket_id": {"constant_value": "vtv-records"}, "deletion_policy": {"constant_value": "PREVENT"},
+            "location": {"references": ["var.region"]}, "locked": {"constant_value": false},
+            "project": {"references": ["var.project_id"]}, "retention_days": {"constant_value": 2557}
+          }
+        },
+        {
+          "address": "google_logging_project_exclusion.app_logs", "mode": "managed",
+          "type": "google_logging_project_exclusion", "name": "app_logs", "provider_config_key": "google",
+          "expressions": {
+            "filter": {"constant_value": "resource.type = \"cloud_run_revision\" OR resource.type = \"cloud_run_job\""},
+            "name": {"constant_value": "vtv-app-logs"}
+          }
+        },
+        {
+          "address": "google_logging_project_exclusion.token_urls", "mode": "managed",
+          "type": "google_logging_project_exclusion", "name": "token_urls", "provider_config_key": "google",
+          "expressions": {
+            "filter": {"constant_value": "httpRequest.requestUrl : \"token=\""},
+            "name": {"constant_value": "vtv-token-urls"}
+          }
+        },
+        {
+          "address": "google_logging_project_sink.app_logs", "mode": "managed", "type": "google_logging_project_sink",
+          "name": "app_logs", "provider_config_key": "google",
+          "expressions": {
+            "destination": {
+              "references": [
+                "var.project_id",
+                "var.region",
+                "google_logging_project_bucket_config.app_logs.bucket_id",
+                "google_logging_project_bucket_config.app_logs"
+              ]
+            },
+            "exclusions": [
+              {
+                "filter": {"constant_value": "httpRequest.requestUrl : \"token=\""},
+                "name": {"constant_value": "vtv-token-urls"}
+              }
+            ],
+            "filter": {"constant_value": "resource.type = \"cloud_run_revision\" OR resource.type = \"cloud_run_job\""},
+            "name": {"constant_value": "vtv-app-logs"}
+          }
+        },
+        {
+          "address": "google_logging_project_sink.records", "mode": "managed", "type": "google_logging_project_sink",
+          "name": "records", "provider_config_key": "google",
+          "expressions": {
+            "destination": {
+              "references": [
+                "var.project_id",
+                "var.region",
+                "google_logging_project_bucket_config.records.bucket_id",
+                "google_logging_project_bucket_config.records"
+              ]
+            },
+            "exclusions": [
+              {
+                "filter": {"constant_value": "httpRequest.requestUrl : \"token=\""},
+                "name": {"constant_value": "vtv-token-urls"}
+              }
+            ],
+            "filter": {}, "name": {"constant_value": "vtv-records"}
+          }
+        },
+        {
+          "address": "google_project_iam_audit_config.data_read", "mode": "managed",
+          "type": "google_project_iam_audit_config", "name": "data_read", "provider_config_key": "google",
+          "expressions": {
+            "audit_log_config": [{"log_type": {"constant_value": "DATA_READ"}}],
+            "project": {"references": ["var.project_id"]}, "service": {"references": ["each.value"]}
+          }
         }
       ],
       "variables": {
