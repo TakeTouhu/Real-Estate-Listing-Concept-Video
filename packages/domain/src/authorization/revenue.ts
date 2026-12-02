@@ -33,6 +33,12 @@ export function createUnavailableBillingCycleRevenueReader(): BillingCycleRevenu
 export interface BillingCycleRevenueFacts {
   /** The plan the period was opened on, frozen at opening. */
   readonly planKey: CustomerPlanKey;
+  /**
+   * Enterprise only: the agreed monthly amount, tax-exclusive, recorded with the
+   * organization's subscription when it was provisioned (ADR-0093 Decision 2,
+   * ADR-0208). `null` when none is recorded. Not read for any other plan.
+   */
+  readonly agreedMonthlyAmountYenExTax: Yen | null;
   /** Every Unit purchase approved on the period, cancelled or not. */
   readonly purchases: readonly {
     readonly priceYenExTax: Yen;
@@ -48,8 +54,10 @@ export interface BillingCycleRevenueFacts {
  * - A cancelled purchase counts nothing: it is withdrawn and not invoiced
  *   (ADR-0070).
  * - Seats and storage blocks are not counted while they are not recorded.
- * - Enterprise is `null`, unknown, until its contracted price is recorded:
- *   its catalog price is a list price, not what any customer agreed to pay.
+ * - Enterprise counts its recorded agreed monthly amount in place of a plan
+ *   price (ADR-0093 Decision 2, ADR-0208): its catalog price is a list price,
+ *   not what any customer agreed to pay. With no recorded amount it is `null`,
+ *   unknown, and the guard keeps pausing.
  *
  * `null` fails the gate closed, as for a plan the catalog does not know.
  */
@@ -57,10 +65,15 @@ export function billingCycleRevenueYen(
   facts: BillingCycleRevenueFacts,
   plans: CustomerPlanCatalog = createCustomerPlanCatalog(),
 ): Yen | null {
-  if (facts.planKey === "enterprise") return null;
-  const plan = plans.find(facts.planKey);
-  if (plan === undefined) return null;
-  let total: number = plan.monthlyPriceYenExTax;
+  let total: number;
+  if (facts.planKey === "enterprise") {
+    if (facts.agreedMonthlyAmountYenExTax === null) return null;
+    total = facts.agreedMonthlyAmountYenExTax;
+  } else {
+    const plan = plans.find(facts.planKey);
+    if (plan === undefined) return null;
+    total = plan.monthlyPriceYenExTax;
+  }
   for (const purchase of facts.purchases) {
     if (!purchase.cancelled) total += purchase.priceYenExTax;
   }

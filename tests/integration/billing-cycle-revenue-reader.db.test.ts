@@ -5,13 +5,16 @@ import { createUnitEntitlementRepository, readBillingCycleRevenueWithin } from "
 import { HAS_DB } from "./orchestration-fixture";
 
 /**
- * A billing cycle's revenue, read from PostgreSQL (GS-5b, ADR-0091).
+ * A billing cycle's revenue, read from PostgreSQL (GS-5b, ADR-0091; an
+ * Enterprise period's agreed amount since PT-9d2, ADR-0208).
  *
  * The rule itself is proved without a database in
  * `packages/domain/src/authorization/revenue.test.ts`. What only a database can
  * prove is here: that the reader finds the cycle's period by organization and
  * key, reads the plan it was opened on, counts its own purchases and no other
- * period's or organization's, and leaves out a cancelled one.
+ * period's or organization's, and leaves out a cancelled one; and that an
+ * Enterprise period counts its own organization's recorded amount, or is
+ * unknown without one.
  *
  * The suite's own organizations, so no period overlaps another suite's.
  */
@@ -33,6 +36,7 @@ async function cleanup(): Promise<void> {
   await prisma.unitPurchase.deleteMany({ where: { organizationId: { in: ORGS } } });
   await prisma.unitAddOnBlock.deleteMany({ where: { organizationId: { in: ORGS } } });
   await prisma.unitEntitlementPeriod.deleteMany({ where: { organizationId: { in: ORGS } } });
+  await prisma.organizationSubscription.deleteMany({ where: { organizationId: { in: ORGS } } });
   await prisma.auditLog.deleteMany({ where: { organizationId: { in: ORGS } } });
 }
 
@@ -104,6 +108,24 @@ async function bought(
   }
 }
 
+/**
+ * The organization's Enterprise subscription, written raw: a row with no amount
+ * is one written before PT-9d1, which the domain no longer writes (ADR-0208).
+ */
+async function enterpriseSubscription(organizationId: string, amount: number | null): Promise<void> {
+  await prisma.organizationSubscription.create({
+    data: {
+      id: `sub_revenue_itest_${organizationId}`,
+      organizationId,
+      planKey: "ENTERPRISE",
+      channel: "SALES_ASSISTED",
+      anchorAt: new Date("2027-05-01T00:00:00.000Z"),
+      commercialReference: `sub_revenue_itest_${organizationId}`,
+      agreedMonthlyAmountYenExTax: amount,
+    },
+  });
+}
+
 const revenueOf = (organizationId: string, billingCycleKey: string) =>
   readBillingCycleRevenueWithin(prisma, { organizationId, billingCycleKey });
 
@@ -145,9 +167,30 @@ RUN("GS-5b — a billing cycle's revenue from its period", () => {
     expect(await revenueOf(ORG_A, "2027-05")).toBe(49_800);
   });
 
-  it("is unknown for an Enterprise period, with or without purchases", async () => {
+  it("is unknown for an Enterprise period with no subscription, with or without purchases", async () => {
     const enterprise = await period(ORG_A, "enterprise", "2027-05");
     expect(await revenueOf(ORG_A, "2027-05")).toBeNull();
+    await bought(ORG_A, enterprise, 89_400);
+    expect(await revenueOf(ORG_A, "2027-05")).toBeNull();
+  });
+
+  it("is an Enterprise period's recorded agreed amount plus its purchases (PT-9d2)", async () => {
+    await enterpriseSubscription(ORG_A, 298_000);
+    const may = await period(ORG_A, "enterprise", "2027-05");
+    expect(await revenueOf(ORG_A, "2027-05")).toBe(298_000);
+    await bought(ORG_A, may, 89_400);
+    await bought(ORG_A, may, 89_400, { cancelled: true });
+    await period(ORG_A, "enterprise", "2027-06");
+    expect(await revenueOf(ORG_A, "2027-05")).toBe(298_000 + 89_400);
+    expect(await revenueOf(ORG_A, "2027-06")).toBe(298_000);
+    // Another organization's amount is never read.
+    await period(ORG_B, "enterprise", "2027-05");
+    expect(await revenueOf(ORG_B, "2027-05")).toBeNull();
+  });
+
+  it("is unknown for an Enterprise period whose subscription records no amount, as before PT-9d1", async () => {
+    await enterpriseSubscription(ORG_A, null);
+    const enterprise = await period(ORG_A, "enterprise", "2027-05");
     await bought(ORG_A, enterprise, 89_400);
     expect(await revenueOf(ORG_A, "2027-05")).toBeNull();
   });
