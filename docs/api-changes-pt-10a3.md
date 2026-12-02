@@ -20,21 +20,23 @@ one adds its entry with the owner's answer cited from its own ADR.
 `node infra/policy/check-plan.ts <plan.json> <schema.json>` now also
 reads the provider's schema and refuses, as **P7**:
 
-- a schema field of a planned type missing from the generated
+- a schema field of an allowlisted type missing from the generated
   `infra/policy/schema-fields.json`, or listed there and gone;
 - a field the widened name lint flags that is classified in neither
   `time-fields.json` nor, with a reason, `not-time.json`;
 - a time field written, or planned not null, with no entry;
 - a `value` entry not written as its constant in the resource block,
   or not planned as listed; an `absent` or `fixed` entry written;
-- a stale entry; an entry whose cited lines do not hold its id and
-  value, or cite a proposal; an entry of any other shape;
+- a stale entry; an entry whose cited lines do not hold its id and,
+  outside the id, its value as a token of its own, or cite a
+  proposal; a field listed twice (one id may name several fields); an
+  entry of any other shape;
 - a `timeouts` block, written or planned.
 
 **P1** also refuses an API planned with `disable_on_destroy` other
-than `false`. `--fields <schema.json>` prints the field list. With one
-file named it exits 2; a schema it cannot read is refused with one
-fixed line.
+than `false`, and one with no planned values, such as a destroy.
+`--fields <schema.json>` prints the field list. With one file named it
+exits 2; a schema it cannot read is refused with one fixed line.
 
 To regenerate the list after a provider upgrade, from the plan of
 `docs/api-changes-pt-10a1.md`:
@@ -51,7 +53,8 @@ then review `fields.json` and copy it over
 ## The preflight
 
 A `location` or `region` key spelled with a `\u` or `\U` escape, a
-template of a literal or parentheses must hold `var.region` alone; a
+template of a literal or parentheses must hold `var.region` alone, on
+one line or across lines HCL reads as one (an open `(` or `${`); a
 template directive (`%{`) is refused.
 
 ## The CI job
@@ -66,10 +69,12 @@ alone. Still 11 checks.
 - `tests/infra/policy.test.ts`: each P7 refusal above on the good plan
   with one change; the field list equals the schema fixture's
   (`tests/infra/fixtures/schema-good.json`, the real schema cut to
-  `google_project_service`); the lint flags each name of the plan and
-  the security review; P1 refuses `disable_on_destroy` true and null;
-  the CLI's `--fields` output is the committed list.
-- `tests/infra/preflight.test.ts`: the three disguised keys and a
-  directive are refused; an escaped key holding `var.region` passes.
+  `google_project_service`, its description fields dropped); the lint
+  flags each name of the plan and the security review; P1 refuses
+  `disable_on_destroy` true and null, and a destroy; the CLI's
+  `--fields` output is the committed list.
+- `tests/infra/preflight.test.ts`: the three disguised keys, on one
+  line and across lines, and a directive are refused; an escaped key
+  holding `var.region` and a call spanning lines pass.
 - `tests/container-images.test.ts`: the step's new lines, word for
   word.

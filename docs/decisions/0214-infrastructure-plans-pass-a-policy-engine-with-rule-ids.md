@@ -189,7 +189,9 @@ entry has exactly `id` (`V` and digits, then an optional letter),
 `address` (a resource's or data source's in the root, no instance
 key), `path` (a schema field, dots between blocks), `kind` and
 `decision`, plus `value` for `value` and `fixed`, or `google` (the
-behaviour the owner accepted) for `absent`. A `file:` or `env:`
+behaviour the owner accepted) for `absent`. Each field is listed
+once; one id may name several fields, as the plan's V3 names four
+probe values, each its own entry. A `file:` or `env:`
 address (clamd.conf, a container's environment) is refused until
 PT-10a8 and PT-10a10 build their comparison.
 
@@ -197,10 +199,13 @@ PT-10a8 and PT-10a10 build their comparison.
 `docs/decisions/<record>.md:<line>` or `:<first>-<last>`, at most 10
 lines (the CTO's value), in an ADR: `TODO.md` is not one, since the
 owner's answer is recorded in the ADR of the PR that writes the
-value. The cited lines, joined, must hold the entry's id as a word and
-its value as written (`absent` for an absent entry); any line holding
-"proposal" fails. So a change to the list needs the owner's answer
-recorded in the same PR.
+value (C-8: "The owner's answers are recorded in the ADR of the PR
+that writes them"). The cited lines, joined, must hold the entry's id
+as a word and, outside the id, its value as written as a token of its
+own, not part of a date or a decimal (`absent` for an absent entry);
+any line holding "proposal" fails. Recording the answer in the same
+PR is the rule; the check enforces only that the cited lines hold the
+id and the value.
 
 **Decision 10 — Classification is complete (C-7, S5).**
 `infra/policy/schema-fields.json` is generated, never edited:
@@ -213,7 +218,9 @@ provider upgrade fails until the list is regenerated and reviewed.
 lists, with a reason, each other leaf the widened name lint
 (`TIME_LIKE`) flags. The lint reads the whole path, word by word, so
 `backup_retention_settings.retained_backups` and
-`lifecycle_rule.condition.age` are flagged. A flagged leaf in neither
+`lifecycle_rule.condition.age` are flagged, and a word starting
+`stale`, `lock` or `date` is, so `cdn_policy.serve_while_stale` and
+`locked` are. A flagged leaf in neither
 list fails, as do a leaf in both, a `not-time.json` leaf the lint
 does not flag, and a classified leaf not in the field list. A leaf of
 the `timeouts` block is classified by P7 itself and listed nowhere.
@@ -234,7 +241,8 @@ wait for an apply step, is refused written or planned.
 **Decision 12 — `disable_on_destroy` (P1).** P1 refuses a
 `google_project_service` planned with `disable_on_destroy` other than
 `false`, true or left out (planned null), so ADR-0212 Decision 6 holds
-in the plan as well as in `apis.tf`. It is P1's, not P7's: it is the
+in the plan as well as in `apis.tf`. A change with no planned values,
+such as a destroy, is refused as such. It is P1's, not P7's: it is the
 API rule P1 already holds, and no time or owner value.
 
 **Decision 13 — The CI step.** **Check the policies** also mounts
@@ -246,16 +254,21 @@ block, must be refused by P7 alone. Still 11 checks.
 
 **Decision 14 — Disguised keys in the preflight.** The Risks above
 say the preflight reads a key "bare, quoted or templated". A quoted
-key spelled with an escape (`"location"`), a parenthesised
+key spelled with an escape (`"loc\u0061tion"`), a parenthesised
 literal (`("location")`) and a partial template (`"${"loc"}ation"`)
 passed it. Now each line is also read with each `\u` or `\U` escape
 decoded, each template of a literal alone and each parenthesised
 literal replaced by the literal, and a `location` or `region` key
-found there must hold `var.region` alone. A template directive (`%{`)
-is refused anywhere in the code. A key computed from anything but a
-literal, such as `(local.k)` or `lower("LOCATION")`, is still not
-read, as the Risks say (TODO). The reading fails closed: a function
-of a literal `"region"` before a conditional's `:` is refused too.
+found there must hold `var.region` alone. HCL reads a line break
+inside parentheses or a template's `${` as a space, so a line that
+leaves a `(` open or ends inside a string is also read joined to the
+next, until both close, and the same check applies to the joined
+text. A template directive (`%{`) is refused anywhere in the code. A
+key computed from anything but a literal, such as `(local.k)` or
+`lower("LOCATION")`, is still not read, as the Risks say (TODO). The
+reading fails closed: a function of a literal `"region"` before a
+conditional's `:` is refused too, as is a quoted key in a call
+spanning lines whose remaining text is more than `var.region`.
 
 **Correction to Decision 5.** "A function of `var.region` … passes
 there" holds only for a function whose value on CI's fake region
@@ -273,8 +286,10 @@ engine; the schema's `google_project_service` fields are
 expression and a planned object of nulls, and both fragments are
 refused by their rule alone. With `disable_on_destroy` left out the
 provider plans it null. The three disguised keys and the directive
-each validate and spell `location` or `region` in `tofu console`;
-`main`'s preflight passed them and this one refuses them.
+each validate and spell `location` or `region` in `tofu console`, as
+do `(`, `"location"`, `)` over three lines, `("location"` then `)`,
+and `"${` then `"reg"}ion"`; `main`'s preflight passed them and this
+one refuses them.
 
 **Left open.** Comparing clamd.conf keys and container environment
 values (PT-10a8, PT-10a10); each later type's classification, written

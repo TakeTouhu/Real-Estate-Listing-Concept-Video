@@ -4,7 +4,8 @@
  * the pinned provider: exactly one provider at its pinned version, in the code and in the lock file; no module,
  * backend, cloud, provisioner or import block; no override file; and no OpenTofu file outside `infra/tofu`. Since
  * PT-10a2 it also holds P13's written half (ADR-0214 Decision 5): each `location` or `region` is `var.region`,
- * since PT-10a3 also when the key is spelled with an escape, a template of a literal or parentheses.
+ * since PT-10a3 also when the key is spelled with an escape, a template of a literal or parentheses, on one line or
+ * across lines HCL reads as one.
  *
  * It imports only `node:` built-ins, so the pinned Node.js image runs it by type stripping, as CI does:
  * `node infra/policy/preflight.ts <repository>`. It prints each refusal with its file and exits 1.
@@ -91,18 +92,42 @@ function codeLines(text: string): string[] {
     .filter((code) => code !== "");
 }
 
-/** Where a line's code ends, at a comment outside a string, and its code with every string's content left out. */
-function scan(line: string): { end: number; unquoted: string } {
+/**
+ * Where a line's code ends, at a comment outside a string, its code with every string's content left out, and
+ * whether it ends inside a string.
+ */
+function scan(line: string): { end: number; unquoted: string; quoted: boolean } {
   let quoted = false;
   let unquoted = "";
   for (let i = 0; i < line.length; i += 1) {
     const c = line[i];
     if (c === "\\") i += 1;
     else if (c === '"') quoted = !quoted;
-    else if (!quoted && (c === "#" || (c === "/" && line[i + 1] === "/"))) return { end: i, unquoted };
+    else if (!quoted && (c === "#" || (c === "/" && line[i + 1] === "/"))) return { end: i, unquoted, quoted };
     if (!quoted && c !== '"') unquoted += c;
   }
-  return { end: line.length, unquoted };
+  return { end: line.length, unquoted, quoted };
+}
+
+/**
+ * The code's lines with each line that leaves a `(` open, or ends inside a string (a template's `${` open across
+ * the break), joined to the next (PT-10a3). HCL reads a line break there as a space, so a key such as
+ * `(` / `"location"` / `)` over three lines is read whole. It only adds a reading: each line is still read alone.
+ */
+function joined(lines: readonly string[]): string[] {
+  const whole: string[] = [];
+  let open = "";
+  for (const line of lines) {
+    const text = open === "" ? line : `${open} ${line}`;
+    const { unquoted, quoted } = scan(text);
+    const depth = unquoted.split("(").length - unquoted.split(")").length;
+    if (depth > 0 || quoted) open = text;
+    else {
+      whole.push(text);
+      open = "";
+    }
+  }
+  return open === "" ? whole : [...whole, open];
 }
 
 /** Each root `.tf` file's own refusals: its blocks, its providers and the one `terraform` block. */
@@ -111,6 +136,7 @@ function checkCode(path: string, name: string, text: string): string[] {
   // A block comment could hide a header from a line-by-line read, so none is allowed: comments use `#`.
   if (text.includes("/*")) problems.push(`${path}: a block comment; use #`);
   const lines = codeLines(text);
+  const located = `${path}: a location not var.region`;
   for (const line of lines) {
     const banned = BANNED_BLOCK.exec(line)?.[1];
     if (banned !== undefined) problems.push(`${path}: a ${banned} block`);
@@ -122,11 +148,13 @@ function checkCode(path: string, name: string, text: string): string[] {
     if (META_ARGUMENT.test(scan(line).unquoted)) problems.push(`${path}: a provider meta-argument`);
     const keyed = (code: string): RegExpExecArray | null => QUOTED_LOCATION.exec(code);
     const written = [LOCATION.exec(scan(line).unquoted), keyed(line), keyed(spelled(line))];
-    if (written.some((found) => found !== null && !VAR_REGION.test(found[1] ?? ""))) {
-      problems.push(`${path}: a location not var.region`);
-    }
+    if (written.some((found) => found !== null && !VAR_REGION.test(found[1] ?? ""))) problems.push(located);
     // A template directive could spell any key, so none is allowed in the code.
     if (line.includes("%{")) problems.push(`${path}: a template directive`);
+  }
+  const across = joined(lines).map((line) => QUOTED_LOCATION.exec(spelled(line)));
+  if (across.some((found) => found !== null && !VAR_REGION.test(found[1] ?? "")) && !problems.includes(located)) {
+    problems.push(located);
   }
   if (name === "versions.tf") {
     if (JSON.stringify(lines) !== JSON.stringify(VERSIONS)) problems.push(`${path}: not the pinned terraform block`);

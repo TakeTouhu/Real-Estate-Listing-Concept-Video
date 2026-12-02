@@ -70,7 +70,9 @@ the types the code plans; each later milestone adds its own types and
 rules. CI runs it on the plan and on each
 `tests/infra/negative/*.tf.fragment`, which must be refused by the
 rule its first line names. To run it locally on a plan's JSON:
-`node infra/policy/check-plan.ts plan.json`.
+`node infra/policy/check-plan.ts plan.json`. *Since PT-10a3 it also
+takes the provider's schema: `node infra/policy/check-plan.ts
+plan.json schema.json`.*
 
 ## The owner's list and P7 (PT-10a3)
 

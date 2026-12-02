@@ -99,6 +99,10 @@ function p1(plan: unknown): Refusal[] {
   // leaves each on (ADR-0212 Decision 6; PT-10a3).
   const enabled = new Set<string>();
   for (const change of changes(plan).filter((c) => c.type === "google_project_service" && c.mode === "managed")) {
+    if (!isObject(object(change.change).after)) {
+      refuse(text(change.address), "an API with no planned values, such as one destroyed");
+      continue;
+    }
     if (after(change).disable_on_destroy !== false) refuse(text(change.address), "disable_on_destroy, not false");
     const service = after(change).service;
     if (typeof service !== "string") refuse(text(change.address), "an API not known when planned");
@@ -224,7 +228,7 @@ export const TIME_LIKE = new RegExp(
   "(?:^|[._])(?:(?:time|times|sec|secs|ms|age|ttl|days?|hours?|weeks?|months?|years?|start|soft|track|alive|cron|" +
     "versioning)(?=$|[._])|timeout|second|millis|minute|period|interval|window|delay|deadline|duration|expir|" +
     "retr[iy]|retain|retention|backoff|attempt|threshold|eject|drain|fresh|rotat|backup|maintenance|lifecycle|" +
-    "cleanup|destroy|delet|schedul|hourly|daily|weekly|monthly)",
+    "cleanup|destroy|delet|schedul|hourly|daily|weekly|monthly|stale|lock|date)",
 );
 /** OpenTofu's own wait for an apply step, refused whether written or planned: never a value of the owner's list. */
 const TIMEOUTS = "timeouts";
@@ -299,9 +303,12 @@ function uncited(entry: Entry, decision: string, cite: Lists["cite"]): string | 
   if (lines.length < last) return "a decision citing lines its record does not have";
   const held = lines.slice(first - 1, last).map((line) => line.trim()).join(" ");
   if (/proposal/i.test(held)) return "a decision citing a proposal, not the owner's answer";
-  const shown = entry.kind === "absent" ? "absent" : String(entry.value);
-  const named = new RegExp(`(?<!\\w)${entry.id}(?!\\w)`).test(held);
-  return named && held.includes(shown) ? undefined : "a decision whose lines do not hold its id and value";
+  // The value is a token of its own, outside the id, a date or a decimal: `V10` alone does not hold the value 1.
+  const id = `(?<!\\w)${entry.id}(?!\\w)`;
+  const shown = (entry.kind === "absent" ? "absent" : String(entry.value)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rest = held.replace(new RegExp(id, "g"), " ");
+  const valued = new RegExp(`(?<![\\w.-])${shown}(?![\\w]|[.-]\\w)`).test(rest);
+  return new RegExp(id).test(held) && valued ? undefined : "a decision whose lines do not hold its id and value";
 }
 
 /** The owner's list, each entry checked for its shape and its citation; only a sound entry is returned. */
@@ -316,7 +323,6 @@ function entries(lists: Lists, refuse: (address: string, problem: string) => voi
     const value = entry.value === "" ? false : ["string", "number", "boolean"].includes(typeof entry.value);
     const problem =
       (!ENTRY.id.test(id) && "an entry with no V-id") ||
-      (seen.has(id) && "an id listed twice") ||
       (!KEYS.has(kind) && "a kind other than value, absent or fixed") ||
       (Object.keys(entry).sort().join() !== KEYS.get(kind) && `not exactly the keys of an entry of kind ${kind}`) ||
       (!ENTRY.address.test(address) && "an address other than a resource's or data source's in the root") ||
@@ -325,7 +331,7 @@ function entries(lists: Lists, refuse: (address: string, problem: string) => voi
       (kind === "absent" ? text(entry.google) === "" && "an absent entry not naming Google's behaviour" : !value &&
         "a value other than a string, a number or true or false") ||
       uncited({ id, kind, address, path, value: entry.value }, text(entry.decision), lists.cite);
-    seen.add(id).add(field);
+    seen.add(field);
     if (problem) refuse(ENTRY.id.test(id) ? id : "approved-values.json", problem);
     else sound.push({ id, kind, address, path, value: entry.value });
   }

@@ -130,6 +130,11 @@ describe("the infrastructure policy engine", () => {
       if (run !== undefined) run.change.after = { disable_on_destroy: false };
     }, ["P1 google_project_service.this[\"run.googleapis.com\"]: an API not known when planned",
       "P1 google_project_service: the API run.googleapis.com, on apis.json but not enabled"]],
+    ["an API planned for destruction, with no planned values", (p) => {
+      const run = service(p, "run.googleapis.com");
+      if (run !== undefined) run.change = { actions: ["delete"], after: null as unknown as Record<string, unknown> };
+    }, ["P1 google_project_service.this[\"run.googleapis.com\"]: an API with no planned values, such as one destroyed",
+      "P1 google_project_service: the API run.googleapis.com, on apis.json but not enabled"]],
     ...[true, null].map((value): [string, (plan: Plan) => void, string[]] => [`an API turned off on destroy (${value})`,
       (p) => Object.assign(service(p, "run.googleapis.com")?.change.after ?? {}, { disable_on_destroy: value }),
       ["P1 google_project_service.this[\"run.googleapis.com\"]: disable_on_destroy, not false"]]),
@@ -231,6 +236,14 @@ describe("P7, the owner's list", () => {
   });
   const each = (problem: string): string[] => GOOD.resource_changes.map((c) => `P7 ${c.address}: ${problem}`);
   const LISTED = policy({ constant_value: "ABANDON" }, "ABANDON");
+  /** `plan` with `deletion_policy` planned unknown, as `after_unknown` marks a value known only after apply. */
+  const unknown = (plan: Plan): Plan => {
+    const copy = structuredClone(plan);
+    for (const change of copy.resource_changes) {
+      Object.assign(change.change, { after_unknown: { deletion_policy: true } });
+    }
+    return copy;
+  };
   const UNPLANNED = "deletion_policy, not planned as listed";
   const { value: _, ...ABSENT } = ENTRY;
 
@@ -267,6 +280,25 @@ describe("P7, the owner's list", () => {
     ["a field in not-time.json the lint does not flag", GOOD, { ...owner([]), notTime: { google_project_service:
       { disable_on_destroy: "Not a time", service: "Not a time" } } },
     ["P7 google_project_service: service, in not-time.json, not flagged as time-like"]],
+    ["a fixed field written", LISTED, owner([{ ...ENTRY, kind: "fixed" }]),
+      ["P7 V90: deletion_policy, written, but listed fixed"]],
+    ["a time field planned unknown, with no entry", unknown(GOOD), owner([]),
+      each("deletion_policy, a time field planned, not listed")],
+    ["a listed field planned unknown", unknown(LISTED), owner(), each(UNPLANNED)],
+    ["a field classified twice", GOOD, { ...owner([]), notTime: { google_project_service:
+      { deletion_policy: "Not a time", disable_on_destroy: "Not a time" } } },
+    ["P7 google_project_service: deletion_policy, classified twice"]],
+    ["a classified field the field list lacks", GOOD, { ...owner([]), time: { google_project_service:
+      ["deletion_policy", "retention_days"] } },
+    ["P7 google_project_service: retention_days, classified, not in schema-fields.json"]],
+    ["a field in not-time.json with no reason", GOOD, { ...owner([]), notTime: { google_project_service:
+      { disable_on_destroy: "" } } },
+    ["P7 google_project_service: disable_on_destroy, in not-time.json with no reason"]],
+    ["a type classified, not on resource-types.json", GOOD, { ...owner([]), time: { google_project_service:
+      ["deletion_policy"], google_storage_bucket: [] } },
+    ["P7 google_storage_bucket: listed or classified, not on resource-types.json"]],
+    ["an owner's list that is no list", GOOD, { ...owner(), approved: {} },
+      ["P7 approved-values.json: not a list"]],
     ["OpenTofu's wait classified", GOOD, { ...owner([]), time: { google_project_service: ["deletion_policy",
       "timeouts.create"] } }, ["P7 google_project_service: timeouts.create, OpenTofu's own wait, classified"]],
   ])("refuses %s", (_, plan, lists, refusals) => {
@@ -289,9 +321,24 @@ describe("P7, the owner's list", () => {
     ["a clamd.conf address, read from PT-10a8", { address: "file:infra/clamav/clamd.conf" },
       "an address other than a resource's or data source's in the root"],
     ["an empty value", { value: "" }, "a value other than a string, a number or true or false"],
+    ["a path no schema field has", { path: "Deletion-Policy" }, "a path other than a schema field's"],
+    ["a value only in its id", { value: 90 }, "a decision whose lines do not hold its id and value"],
+    ["a value only in a date", { value: 12 }, "a decision whose lines do not hold its id and value"],
   ])("refuses an entry with %s", (_, change, problem) => {
     const entry = { ...ENTRY, ...change };
     expect(printed(GOOD, SCHEMA, owner([entry]))).toEqual([`P7 ${entry.id}: ${problem}`]);
+  });
+
+  it("lets one id name several fields, each listed once, and refuses an absent entry naming no behaviour", () => {
+    const record = `${RECORD}- V90 \`disable_on_destroy\`: **false**.\n`;
+    const both = (approved: object[]): Lists => ({ ...owner(approved, record), notTime: {},
+      time: { google_project_service: ["deletion_policy", "disable_on_destroy"] } });
+    const second = { ...ENTRY, path: "disable_on_destroy", value: false, decision: "docs/decisions/9999-test.md:2-4" };
+    expect(printed(LISTED, SCHEMA, both([ENTRY, second]))).toEqual([]);
+    expect(printed(LISTED, SCHEMA, both([ENTRY, second, ENTRY]))).toEqual(["P7 V90: a field listed twice"]);
+    const absent = { ...ABSENT, kind: "absent", google: "" };
+    expect(printed(GOOD, SCHEMA, owner([absent], RECORD.replace("**ABANDON**", "absent"))))
+      .toEqual(["P7 V90: an absent entry not naming Google's behaviour"]);
   });
 
   it("refuses a citation of a CTO proposal", () => {
@@ -318,7 +365,8 @@ describe("P7, the owner's list", () => {
       "start_time", "interval", "period", "keep_alive", "ejection", "threshold", "delay", "update_track",
       "lifecycle_rule", "soft_delete", "versioning", "cleanup", "backup", "maintenance", "retained_backups",
       "max_stream_duration", "lifecycle_rule.condition.age", "deadline", "days", "hours", "minutes", "rotation",
-      "backoff", "attempts", "drain", "freshness", "deletion_protection", "force_destroy"];
+      "backoff", "attempts", "drain", "freshness", "deletion_protection", "force_destroy",
+      "cdn_policy.serve_while_stale", "locked", "expire_date"];
     expect(names.filter((name) => !TIME_LIKE.test(name))).toEqual([]);
     const plain = ["service", "project", "id", "disable_dependent_services", "image", "storage_class", "usage",
       "secret", "message", "section", "agent"];

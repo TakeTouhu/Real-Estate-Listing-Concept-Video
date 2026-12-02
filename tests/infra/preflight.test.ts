@@ -103,6 +103,10 @@ describe("the infrastructure preflight", () => {
     'locals {\n  x = { ("location") = "US" }\n}\n',
     'locals {\n  x = { "${"loc"}ation" = "US" }\n}\n',
     'locals {\n  x = { ("${ "reg" }${"ion"}") = var.region, "z" = "US" }\n}\n',
+    // And the same keys across lines HCL reads as one.
+    'locals {\n  x = { (\n    "location"\n  ) = "US" }\n}\n',
+    'locals {\n  x = { ("location"\n  ) = "US" }\n}\n',
+    'locals {\n  x = { "${\n    "reg"}ion" = "US" }\n}\n',
   ])("refuses a location or region written %j, not var.region alone", (text) => {
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([`${ROOT}/extra.tf: a location not var.region`]);
   });
@@ -116,7 +120,8 @@ describe("the infrastructure preflight", () => {
     const text =
       'resource "google_secret_manager_secret" "x" {\n  replication {\n    user_managed {\n' +
       '      replicas { location = var.region }\n    }\n  }\n  annotations = { note = "region = US" }\n}\n' +
-      'locals {\n  x = { "loc\\u0061tion" = var.region }\n}\n';
+      'locals {\n  x = { "loc\\u0061tion" = var.region }\n}\n' +
+      'locals {\n  y = merge(\n    { z = 1 },\n    { location = var.region }\n  )\n}\n';
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([]);
   });
 

@@ -3331,9 +3331,14 @@ into on 2026-11-17.
       code owner rule (S6; ADR-0214 Decision 9).
 - [ ] **A computed location key is not read by the preflight**, such
       as `(local.k)` or `lower("LOCATION")`; escapes, templates of a
-      literal and parentheses are (ADR-0214 Decision 14). Revisited
-      when a milestone allowlists a type taking an object with a
-      location field.
+      literal and parentheses are, on one line or across lines HCL
+      reads as one (ADR-0214 Decision 14). Revisited when a milestone
+      allowlists a type taking an object with a location field.
+- [ ] **The name lint flags words, not meanings.** A time or lock
+      field whose words match no stem is never classified, so each
+      milestone adding a type reads its unflagged fields for a time
+      value and adds a stem or lists it in `time-fields.json`
+      (ADR-0214 Decision 10).
 
 ## Open in RD-8 — what the work limits leave open
 
