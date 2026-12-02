@@ -4,9 +4,10 @@
  * the pinned provider: exactly one provider at its pinned version, in the code and in the lock file; no module,
  * backend, cloud, provisioner or import block; no override file; and no OpenTofu file outside `infra/tofu`. Since
  * PT-10a2 it also holds P13's written half (ADR-0214 Decision 5): each `location` or `region` is `var.region`,
- * since PT-10a3 also when the key is spelled with an escape, a template of a literal or parentheses, on one line or
- * across lines HCL reads as one. A code line that ends inside a string is refused: HCL allows one only inside an open
- * `${`, where a `#` or `//` comment, which this read takes for quoted text, would hide the key.
+ * since PT-10a3 also when the key is spelled with an escape or parentheses, on one line or across an open `(`. A root
+ * file holds no template interpolation, directive or strip marker and no heredoc, comments included, so no quoted
+ * string spans lines and quote parity is exact; a code line ending inside a string is refused as a second guard. A key
+ * computed by an expression, such as `(local.k)` or `lower("LOCATION")`, is not read.
  *
  * It imports only `node:` built-ins, so the pinned Node.js image runs it by type stripping, as CI does:
  * `node infra/policy/preflight.ts <repository>`. It prints each refusal with its file and exits 1.
@@ -63,8 +64,8 @@ const PLAIN_HEADER = /^(?:(?:resource|data|ephemeral) "google_[a-z0-9_]+" "[A-Za
 const LOCATION = /(?<![\w.-])(?:location|region)\s*[=:](?!=)(.*)$/;
 const QUOTED_LOCATION = /"(?:location|region)"\s*[=:](?!=)(.*)$/;
 /**
- * A line with each literal key spelled out (PT-10a3): a `\u` or `\U` escape decoded, a template of a literal alone,
- * `"${"loc"}ation"`, and a parenthesised literal, `("location")`, read as the plain literal HCL makes of them.
+ * A line with each literal key spelled out (PT-10a3): a `\u` or `\U` escape decoded and a parenthesised literal,
+ * `("location")`, read as the plain literal HCL makes of them. HCL reads a decoded `\u0024{` as text, not a template.
  */
 function spelled(line: string): string {
   let text = line.replace(/\\u([0-9A-Fa-f]{4})|\\U([0-9A-Fa-f]{8})/g, (escape, four?: string, eight?: string) => {
@@ -73,7 +74,7 @@ function spelled(line: string): string {
   });
   for (let last = ""; last !== text; ) {
     last = text;
-    text = text.replace(/\$\{~?\s*"([^"\\{}$%]*)"\s*~?\}/g, "$1").replace(/\(\s*("[^"\\]*")\s*\)/g, "$1");
+    text = text.replace(/\(\s*("[^"\\]*")\s*\)/g, "$1");
   }
   return text;
 }
@@ -111,9 +112,9 @@ function scan(line: string): { end: number; unquoted: string; quoted: boolean } 
 }
 
 /**
- * The code's lines with each line that leaves a `(` open, or ends inside a string (a template's `${` open across
- * the break, refused as well), joined to the next (PT-10a3). HCL reads a line break there as a space, so a key such
- * as `(` / `"location"` / `)` over three lines is read whole. It only adds a reading: each line is still read alone.
+ * The code's lines with each line that leaves a `(` open, or ends inside a string (refused as well), joined to the
+ * next (PT-10a3). HCL reads a line break inside `(` as a space, so a key such as `(` / `"location"` / `)` over three
+ * lines is read whole. It only adds a reading: each line is still read alone.
  */
 function joined(lines: readonly string[]): string[] {
   const whole: string[] = [];
@@ -131,14 +132,26 @@ function joined(lines: readonly string[]): string[] {
   return open === "" ? whole : [...whole, open];
 }
 
-/** Each root `.tf` file's own refusals: its blocks, its providers and the one `terraform` block. */
+/** What a root file may not hold anywhere in its text, comments included, each with its refusal (PT-10a3). */
+const TEMPLATING: readonly (readonly [string, string])[] = [
+  ["${", "a template interpolation"],
+  ["%{", "a template directive"],
+  ["~}", "a template strip marker"],
+  ["<<", "a heredoc"],
+];
+
+/**
+ * Each root `.tf` file's own refusals: its blocks, its providers and the one `terraform` block. No template or heredoc
+ * is allowed in its raw text, so a string cannot span lines and the line-by-line read below sees every quote.
+ */
 function checkCode(path: string, name: string, text: string): string[] {
   const problems: string[] = [];
   // A block comment could hide a header from a line-by-line read, so none is allowed: comments use `#`.
   if (text.includes("/*")) problems.push(`${path}: a block comment; use #`);
+  for (const [mark, kind] of TEMPLATING) if (text.includes(mark)) problems.push(`${path}: ${kind}`);
   const lines = codeLines(text);
-  // HCL lets a string run past a line's end only inside an open `${`. A `#` or `//` there starts a comment, which this
-  // read, cutting one outside a string only, keeps in the joined line, so a key it splits would be missed (PT-10a3).
+  // With no `${` a string cannot run past a line's end, so this is a second guard: a `#` or `//` inside an open `${`
+  // starts a comment that this read, cutting one outside a string only, would keep in the joined line (PT-10a3).
   if (lines.some((line) => scan(line).quoted)) problems.push(`${path}: a line ending inside a string`);
   const located = `${path}: a location not var.region`;
   for (const line of lines) {
@@ -153,8 +166,6 @@ function checkCode(path: string, name: string, text: string): string[] {
     const keyed = (code: string): RegExpExecArray | null => QUOTED_LOCATION.exec(code);
     const written = [LOCATION.exec(scan(line).unquoted), keyed(line), keyed(spelled(line))];
     if (written.some((found) => found !== null && !VAR_REGION.test(found[1] ?? ""))) problems.push(located);
-    // A template directive could spell any key, so none is allowed in the code.
-    if (line.includes("%{")) problems.push(`${path}: a template directive`);
   }
   const across = joined(lines).map((line) => QUOTED_LOCATION.exec(spelled(line)));
   if (across.some((found) => found !== null && !VAR_REGION.test(found[1] ?? "")) && !problems.includes(located)) {

@@ -256,22 +256,25 @@ block, must be refused by P7 alone. Still 11 checks.
 say the preflight reads a key "bare, quoted or templated". A quoted
 key spelled with an escape (`"loc\u0061tion"`), a parenthesised
 literal (`("location")`) and a partial template (`"${"loc"}ation"`)
-passed it. Now each line is also read with each `\u` or `\U` escape
-decoded, each template of a literal alone and each parenthesised
-literal replaced by the literal, and a `location` or `region` key
-found there must hold `var.region` alone. HCL reads a line break
-inside parentheses as a space, so a line that leaves a `(` open is
-also read joined to the next, until it closes, and the same check
-applies to the joined text. A code line that ends inside a string is
-refused: HCL allows that only inside a template's open `${`, where a
-`#` or `//` comment is code to HCL but quoted text to the preflight,
-so it would stay in the joined text and hide a key it splits, as in
-`"loc${ # c` then `"a"}tion"`. No line of `infra/tofu` ends inside a
-string. A template directive (`%{`) is refused anywhere in the code.
-A key computed by any expression other than a literal, an escape, a
-template of a literal or parentheses around a literal, such as
-`(local.k)` or `lower("LOCATION")`, is still not read, as the Risks
-say (TODO). The reading fails closed: a function of a literal
+passed it, and two rechecks then found templates spelling a key past
+each fix: a nested `${` open across a line break, and the strip
+markers. No root file uses a template or a heredoc, so the CTO's call
+is to refuse them outright, on a root file's raw text, comments
+included: any `${` (so also `$${` and `${~`), any `%{` (so also
+`%%{`), any `~}` and any `<<`, each refused as a template
+interpolation, a template directive, a template strip marker or a
+heredoc. So the Risks' "templated" key is refused, not read. With
+these gone a quoted string cannot span lines and the line read's
+quote parity is exact; a code line ending inside a string is still
+refused, as a second guard. Each line is also read with each `\u` or
+`\U` escape decoded and each parenthesised literal replaced by the
+literal, and a `location` or `region` key found there must hold
+`var.region` alone. HCL reads a line break inside parentheses as a
+space, so a line that leaves a `(` open is also read joined to the
+next, until it closes, and the same check applies to the joined
+text. **Still not read:** a key computed by an expression, such as
+`(local.k)` or `lower("LOCATION")`, as the Risks say (TODO). The
+reading fails closed: a function of a literal
 `"region"` before a conditional's `:` is refused too, as is a quoted
 key in a call spanning lines whose remaining text is more than
 `var.region`.
@@ -301,7 +304,17 @@ section's preflight without the line check passed both, and with it
 refuses each as a line ending inside a string, while the
 repository's own root still passes. A quoted string broken across a
 line outside a `${` fails `tofu init` as an invalid multi-line
-string.
+string. Then each recheck's case validates and spells `location`:
+`"loc${"${ # c` then `"a"}"}tion"`, `"location ${~""}"`,
+`"loc ${~"ation"}"`, `"location${""~} "` and a parenthesised heredoc
+whose line is `location${""~}`; the previous commit's preflight
+passed all five. `"$${x}"`, `"%%{x}"`, `<<EOT` and `<<-EOT` heredocs
+and a `${` in a comment validate too. This section's preflight
+refuses every one, each case in its test, while the repository's
+own root, which holds none of these marks, still passes. An escape
+starts no template: `"\u0024{local.b}"` is the text `${local.b}`,
+and `\u0025{if true}` the text `%{if true}`, so no escape is
+refused.
 
 **Left open.** Comparing clamd.conf keys and container environment
 values (PT-10a8, PT-10a10); each later type's classification, written

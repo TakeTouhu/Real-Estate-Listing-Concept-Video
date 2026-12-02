@@ -225,10 +225,11 @@ also gives the engine `tests/infra/fixtures/schema-good.json`, the
 provider's schema cut to the planned type, and refuses each P7 case
 on the good plan with one change and a list and record of the test's
 own; a second fragment names P7. The preflight's suite refuses a
-location key spelled with an escape, a template or parentheses, on
-one line or across lines, a template directive and a code line
-ending inside a string, and passes code spanning lines whose every
-line closes its strings.*
+location key spelled with an escape or parentheses, on one line or
+across lines, each template and heredoc form by kind, comments
+included, and a code line ending inside a string, and passes code
+spanning lines whose every line closes its strings. A key computed
+by an expression is not read (TODO).*
 
 ## Unit tests
 

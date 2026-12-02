@@ -93,16 +93,13 @@ describe("the infrastructure preflight", () => {
   it.each([
     bucket('lookup({ "zz-offline1" = "zz-offline1" }, var.region, "US")'),
     bucket("upper(var.region)"),
-    bucket('"${var.region}"'),
     bucket("(\n    var.region\n  )"),
     'locals {\n  x = { "region" = "US" }\n}\n',
     'provider "google" {\n  alias  = "us"\n  region = "us-central1"\n}\n',
-    // Since PT-10a3: a key spelled with an escape, a template of a literal or parentheses.
+    // Since PT-10a3: a key spelled with an escape or parentheses.
     'locals {\n  x = { "loc\\u0061tion" = "US" }\n}\n',
     'locals {\n  x = { "\\U00000072egion" = "US" }\n}\n',
     'locals {\n  x = { ("location") = "US" }\n}\n',
-    'locals {\n  x = { "${"loc"}ation" = "US" }\n}\n',
-    'locals {\n  x = { ("${ "reg" }${"ion"}") = var.region, "z" = "US" }\n}\n',
     // And the same keys across lines HCL reads as one.
     'locals {\n  x = { (\n    "location"\n  ) = "US" }\n}\n',
     'locals {\n  x = { ("location"\n  ) = "US" }\n}\n',
@@ -110,26 +107,36 @@ describe("the infrastructure preflight", () => {
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([`${ROOT}/extra.tf: a location not var.region`]);
   });
 
-  it("refuses a template directive, which could spell any key", () => {
-    const text = 'locals {\n  x = { "%{if true}location%{endif}" = "US" }\n}\n';
-    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([`${ROOT}/extra.tf: a template directive`]);
-  });
-
-  // A string runs past a line's end only inside an open `${`, where a `#` or `//` comment is quoted text to the
-  // preflight and so stays in the joined line: the first two spell `location` and `region` in OpenTofu 1.13.11.
-  const quoted = `${ROOT}/extra.tf: a line ending inside a string`;
+  // No root file holds a template or heredoc, comments included (PT-10a3): the rechecks spelled keys past a line
+  // read with them, and each form is valid HCL in OpenTofu 1.13.11. A line ending inside a string is a second guard.
+  const extra = (problem: string): string => `${ROOT}/extra.tf: ${problem}`;
+  const [interpolation, directive] = [extra("a template interpolation"), extra("a template directive")];
+  const [strip, heredoc] = [extra("a template strip marker"), extra("a heredoc")];
+  const [quoted, located] = [extra("a line ending inside a string"), extra("a location not var.region")];
   it.each([
-    ['locals {\n  x = { "loc${ # c\n  "a"}tion" = "US" }\n}\n', [quoted]],
-    ['locals {\n  x = { "reg${ // c\n  "i"}on" = "US" }\n}\n', [quoted]],
-    ['locals {\n  x = { "${\n    "reg"}ion" = "US" }\n}\n', [quoted, `${ROOT}/extra.tf: a location not var.region`]],
-    ['output "x" {\n  value = "${upper(\n    "a")}"\n}\n', [quoted]],
-  ])("refuses a line ending inside a string, %j", (text, problems) => {
+    ['locals {\n  x = { "loc${"${ # c\n"a"}"}tion" = "US" }\n}\n', [interpolation]],
+    ['locals {\n  x = { "location ${~""}" = "US" }\n}\n', [interpolation]],
+    ['locals {\n  x = { "loc ${~"ation"}" = "US" }\n}\n', [interpolation]],
+    ['locals {\n  x = { "location${""~} " = "US" }\n}\n', [interpolation, strip]],
+    ['locals {\n  x = { (<<EOT\nlocation${""~}\nEOT\n) = "US" }\n}\n', [interpolation, strip, heredoc]],
+    ['locals {\n  x = { "loc${ # c\n  "a"}tion" = "US" }\n}\n', [interpolation, quoted]],
+    ['locals {\n  x = { "reg${ // c\n  "i"}on" = "US" }\n}\n', [interpolation, quoted]],
+    ['locals {\n  x = { "${\n    "reg"}ion" = "US" }\n}\n', [interpolation, quoted]],
+    ['output "x" {\n  value = "${upper(\n    "a")}"\n}\n', [interpolation, quoted]],
+    [bucket('"${var.region}"'), [interpolation, located]],
+    ['locals {\n  x = { "$${x}" = "US" }\n}\n', [interpolation]],
+    ['locals {\n  x = { "%{if true}location%{endif}" = "US" }\n}\n', [directive]],
+    ['locals {\n  x = { "%%{x}" = "US" }\n}\n', [directive]],
+    ['locals {\n  x = <<EOT\nregion = "US"\nEOT\n}\n', [heredoc, located]],
+    ['output "x" {\n  value = <<-EOT\n    a\n  EOT\n}\n', [heredoc]],
+    ['locals {\n  # "${"loc"}ation" = "US"\n  x = 1\n}\n', [interpolation]],
+  ])("refuses a template or heredoc, %j", (text, problems) => {
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual(problems);
   });
 
   it("passes code spanning lines whose every line closes its strings", () => {
     const text =
-      'locals {\n  x = merge(\n    { "a" = "${var.region}-x" }, # "an odd quote in a comment\n' +
+      'locals {\n  x = merge(\n    { "a" = "b-x" }, # "an odd quote in a comment\n' +
       '    { b = upper(\n      "c"\n    ) }, // and "another\n  )\n  y = [\n    "a\\"b",\n    "d",\n  ]\n}\n';
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([]);
   });
@@ -138,7 +145,7 @@ describe("the infrastructure preflight", () => {
     const text =
       'resource "google_secret_manager_secret" "x" {\n  replication {\n    user_managed {\n' +
       '      replicas { location = var.region }\n    }\n  }\n  annotations = { note = "region = US" }\n}\n' +
-      'locals {\n  x = { "loc\\u0061tion" = var.region }\n}\n' +
+      'locals {\n  x = { "loc\\u0061tion" = var.region }\n  w = { "\\u0024{x}" = "US" }\n}\n' +
       'locals {\n  y = merge(\n    { z = 1 },\n    { location = var.region }\n  )\n}\n';
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([]);
   });

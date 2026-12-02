@@ -52,12 +52,16 @@ then review `fields.json` and copy it over
 
 ## The preflight
 
-A `location` or `region` key spelled with a `\u` or `\U` escape, a
-template of a literal or parentheses must hold `var.region` alone, on
-one line or across lines HCL reads as one (an open `(`); a template
-directive (`%{`) is refused, and so is a code line ending inside a
-string, which HCL allows only in an open `${`, where a `#` or `//`
-comment could hide a key from the preflight.
+A root file may hold no template or heredoc anywhere in its text,
+comments included: any `${` (also `$${` and `${~`), `%{` (also
+`%%{`), `~}` or `<<` is refused as a template interpolation, a
+template directive, a template strip marker or a heredoc. So no
+quoted string spans lines; a code line ending inside a string is
+still refused, as a second guard. A `location` or `region` key
+spelled with a `\u` or `\U` escape or parentheses must hold
+`var.region` alone, on one line or across lines HCL reads as one (an
+open `(`). Not read: a key computed by an expression, such as
+`(local.k)` or `lower("LOCATION")` (TODO).
 
 ## The CI job
 
@@ -75,11 +79,13 @@ alone. Still 11 checks.
   flags each name of the plan and the security review; P1 refuses
   `disable_on_destroy` true and null, and a destroy; the CLI's
   `--fields` output is the committed list.
-- `tests/infra/preflight.test.ts`: the three disguised keys, on one
-  line and across an open `(`, and a directive are refused; a line
-  ending inside a string is refused, with a `#` or `//` comment after
-  the `${` and without; an escaped key holding `var.region`, a call
-  spanning lines and code spanning lines whose every line closes its
-  strings pass.
+- `tests/infra/preflight.test.ts`: a key spelled with an escape or
+  parentheses, on one line and across an open `(`, is refused; each
+  template and heredoc form is refused by kind (both rechecks' cases,
+  the `#` and `//` cases, `$${`, `%{`, `%%{`, heredocs with and
+  without a strip marker, a `${` in a comment), with a line ending
+  inside a string where one does; an escaped key holding
+  `var.region`, an escaped `\u0024{`, a call spanning lines and code
+  spanning lines whose every line closes its strings pass.
 - `tests/container-images.test.ts`: the step's new lines, word for
   word.
