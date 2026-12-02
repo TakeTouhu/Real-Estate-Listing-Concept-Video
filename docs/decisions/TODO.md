@@ -3478,13 +3478,13 @@ into on 2026-11-17.
       flag of PT-10a7 (C-24) fails P7 until P7 reads a flag by its
       name; P15 keeps refusing the three time-limit flags by name
       (ADR-0216 Decision 4).
-- [ ] **Time fields this instance cannot carry.** A MySQL replica's
-      retry and heartbeat, a read replica's lag limit and a read
-      pool's cooldowns plan unknown and are in `not-time.json`, and
-      the managed connection pool's flags are left unclassified. The
-      milestone that adds a replica, a read pool or the pool lists
-      them as time fields with the owner's values (ADR-0216
-      Decision 6).
+- [ ] **Time fields P15 refuses.** A replica's retry, heartbeat and
+      lag limit and a read pool's cooldowns plan unknown and are in
+      `not-time.json` because P15 refuses them, written or planned
+      set; the managed connection pool's flags are left unclassified,
+      as P15 refuses the pool. The milestone that adds a replica, a
+      read pool or the pool lifts that refusal and lists them as time
+      fields with the owner's values (ADR-0216 Decision 6).
 - [ ] **Disk auto-resize has no limit.** `disk_autoresize` is left at
       the provider's `true` with no limit, so storage, and its cost,
       grows unbounded; a limit is a cost question for G1 (Q12;

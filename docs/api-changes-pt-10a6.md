@@ -32,7 +32,8 @@ citing ADR-0216 Decision 4: V16 backups on; V17 start `18:00`; V18 7
 backups, counted; V19 point-in-time recovery on, 7 days of logs; V20
 a final backup kept 30 days; V20b backups kept on deletion; V21
 maintenance on day 7 (Sunday) at hour 18, track `stable`; V21b no
-deny period and V22 no database flag, each `absent`.
+deny period and V22 no database flag, each `absent`. V22's entry
+refuses every flag, wider than the owner's three: the CTO's guard.
 
 ## The engine
 
@@ -46,8 +47,11 @@ than `ENCRYPTED_ONLY`, Query Insights not written off, a region or a
 backup location outside the region, an authorized network, a private
 network not written as the one network, no wait for the peering, and
 a `statement_timeout`, `lock_timeout` or
-`idle_in_transaction_session_timeout` flag. As **P6**, a custom role
-whose stage is not `GA` or unset; as **P2**, a `root_password_wo`. It
+`idle_in_transaction_session_timeout` flag; and, written or planned
+set, a replica's settings, a read pool, the managed connection pool,
+Private Service Connect or Google's services' private path. As
+**P6**, a custom role whose stage is not `GA` or unset; as **P2**, a
+`root_password_wo`. It
 prints `Policies passed: P1, P2, P5, P6, P7, P12, P13, P15.` The two
 types are on `resource-types.json`, their fields in the regenerated
 `schema-fields.json` and classified.

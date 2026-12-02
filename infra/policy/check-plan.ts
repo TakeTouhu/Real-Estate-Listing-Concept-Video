@@ -416,13 +416,28 @@ const INSTANCE_VALUES: readonly (readonly [string, unknown])[] = [
   ["settings.ip_configuration.ssl_mode", "ENCRYPTED_ONLY"],
   ["settings.insights_config.query_insights_enabled", false],
 ];
+/**
+ * What the one instance may not hold, written or planned set: a replica's or a read pool's settings, whose time values
+ * no entry lists and whose replica password a state would keep, the managed connection pool, and any path in but the
+ * one network's, Private Service Connect or Google's services' private path. Each plans unknown when unwritten.
+ */
+const NOT_ON_INSTANCE = [
+  "master_instance_name",
+  "replica_configuration",
+  "settings.connection_pool_config",
+  "settings.read_pool_auto_scale_config",
+  "settings.replication_lag_max_seconds",
+  "settings.ip_configuration.enable_private_path_for_google_cloud_services",
+  "settings.ip_configuration.psc_config",
+];
 
 /**
  * P15 (PT-10a6, ADR-0216): exactly one Cloud SQL instance and one database on it are planned, neither destroyed or
  * replaced, and each with the deletion policy `PREVENT`; the instance holds each of `INSTANCE_VALUES` as planned:
  * PostgreSQL 16 on the Enterprise edition with both deletion guards on, no public address and no Query Insights; it
  * has no authorized network, written or planned; its private network is written as the one network's and it waits for
- * the peering; it and its backups are planned in the region; and no database flag in `NO_FLAG` is written or planned.
+ * the peering; it and its backups are planned in the region; nothing in `NOT_ON_INSTANCE` is written or planned set;
+ * and no database flag in `NO_FLAG` is written or planned.
  */
 function p15(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -465,6 +480,10 @@ function p15(plan: unknown): Refusal[] {
       refuse(address, "private_network, not the network's");
     }
     if (!list(resource.depends_on).includes(PEERING)) refuse(address, "not waiting for the private services peering");
+    for (const path of NOT_ON_INSTANCE.map((field) => field.split("."))) {
+      const set = at(written, path).length > 0 || at(values, path).some(isSet);
+      if (set) refuse(address, `${path.join(".")}, written or planned`);
+    }
     const flags = [...at(values, ["settings", "database_flags", "name"]),
       ...at(written, ["settings", "database_flags", "name"]).map((e) => object(e).constant_value)];
     for (const flag of new Set(flags.map(text).filter((name) => NO_FLAG.has(name)))) {

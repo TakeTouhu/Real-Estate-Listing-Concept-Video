@@ -137,8 +137,9 @@ Tier, availability and disk size are the inputs `sql_tier`,
 values are the owner's answers to PT-10 Q3, listed in
 `approved-values.json`. P15 refuses a second instance or database, a
 public address, an authorized network, another encryption mode,
-version, edition or region, Query Insights, either guard off and any
-database time-limit flag. `database/revoke-public-temporary.sql`
+version, edition or region, Query Insights, either guard off, any
+database time-limit flag, a replica, a read pool, the connection pool
+and Private Service Connect. `database/revoke-public-temporary.sql`
 revokes `TEMPORARY` on the connected database from `PUBLIC`; CI's
 `production-mode` applies it before the ops command runs, and G1
 applies it to the production database.

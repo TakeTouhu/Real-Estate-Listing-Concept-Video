@@ -4945,4 +4945,3 @@ of this file, the Roadmap, `infra/README.md`, `tests/README.md`, the
 part 2 gap analysis and `TODO.md` go. A database where the revoke was
 applied gets it back with `GRANT TEMPORARY ON DATABASE <name> TO
 PUBLIC`.
-

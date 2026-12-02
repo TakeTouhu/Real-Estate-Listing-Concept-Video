@@ -56,9 +56,9 @@ the smallest dedicated-core Enterprise tier); `sql_availability_type`,
 `ZONAL` or `REGIONAL`; and `sql_disk_gb`, a whole number of at least
 10 (Google's minimum, inferred). The real values are written at G1,
 outside the repository. `ci-fixture.tfvars` gives `db-custom-1-3840`,
-`ZONAL` and 20, only shaped like real ones, and `inputs.json` pins
-the eight inputs. Disk auto-resize is left at the provider's `true`,
-with no limit.
+`ZONAL` and 20: Q12's recommended sizes, but a fixture, not G1's
+input; `inputs.json` pins the eight inputs. Disk auto-resize is left
+at the provider's `true`, with no limit.
 
 ## Decision 4 — The owner's answers to PT-10 Q3
 
@@ -88,8 +88,10 @@ field names read in 8.12.0's schema. The backup location is
 `var.region` (P13, P15). V21b is listed on `start_date`, a field every
 such period must hold. V22 is listed on `settings.database_flags.value`:
 no flag is written, so the three keep PostgreSQL's 0, no limit, as CI
-runs today. A deny period or any flag written fails as "written, but
-listed absent".
+runs today. That entry refuses every flag, wider than the owner's
+answer, which names three: the CTO's guard until P7 reads a flag by
+its name (TODO). A deny period or any flag written fails as "written,
+but listed absent".
 
 ## Decision 5 — P15: one private, undeletable instance
 
@@ -105,10 +107,15 @@ too), a region or a
 backup location not planned as the region (compared without case),
 an authorized network written or planned, a `private_network` not
 written as `google_compute_network.this`, no `depends_on` the peering,
-and any of V22's three flags written or planned, whatever the list
-says. It prints an address, a field and the fixed value it wants,
-never a planned value. The PT-10 plan names no rule for Cloud SQL
-(its P1 to P14 cover other resources), so P15 is a new id, the CTO's.
+any of V22's three flags written or planned, whatever the list says,
+and, written or planned set, a `master_instance_name`, a
+`replica_configuration` (which also holds a replica's password and
+key), a replication lag limit, a read pool's settings, the managed
+connection pool, a Private Service Connect configuration or Google's
+services' private path. It prints an address, a field and the fixed
+value it wants, never a planned value. The PT-10 plan names no rule
+for Cloud SQL (its P1 to P14 cover other resources), so P15 is a new
+id, the CTO's.
 P2 now also refuses `root_password_wo`, the write-only form of the
 root password, which a root file would hold as a literal.
 
@@ -124,16 +131,18 @@ policy's `password_change_interval`, SQL Server's audit intervals, and
 it moves point-in-time logs, so it is lifecycle behaviour). Every
 other flagged field is in `not-time.json` with its reason: a guard, a
 location, a version, a description, a restore's or clone's input, a
-zone, a count or a reported value. Five are time values that this
-instance cannot carry and that plan unknown, so listing them as time
-fields would make P7 require an owner entry for a setting no one
-writes: a MySQL replica's `connect_retry_interval` and
-`master_heartbeat_period`, a read replica's
-`replication_lag_max_seconds`, and a read pool's two cooldowns, an
-Enterprise Plus feature P15's edition excludes. A milestone adding a
-replica or a read pool lists them as time fields (TODO). The managed
-connection pool's flags plan unknown and are not flagged; they are
-left unclassified for the same reason (TODO).
+zone, a count or a reported value. Five are time values that plan
+unknown when unwritten, so listing them as time fields would make P7
+require an owner entry for a setting no one writes: a replica's
+`connect_retry_interval` and `master_heartbeat_period`, a replica's
+`replication_lag_max_seconds`, and a read pool's two cooldowns. They
+are in `not-time.json` only because P15 refuses each, written or
+planned set, by refusing its block or field, as ADR-0215 Decision 15
+leaves a binding's condition to P6. The managed connection pool's
+flags, which could hold a time and are not flagged, are left
+unclassified for the same reason: P15 refuses the pool. A milestone
+adding a replica, a read pool or the pool lifts P15's refusal and
+lists them as time fields (TODO).
 
 ## Decision 7 — `TEMPORARY` revoked from `PUBLIC` (C12, C-18)
 
@@ -157,6 +166,12 @@ line.
 `second-database.tf.fragment`, a second database on the one instance
 with the deletion policy `PREVENT`, must be refused by P15 alone. CI's
 steps are unchanged but the one `psql` line; still 11 checks.
+
+## Decision 9 — The `postgres` user at G1 (C-21)
+
+No `google_sql_user` and no root password are written (P2 refuses
+both). At G1 the `postgres` user gets a generated password kept
+outside the repository: the CTO's call C-21.
 
 ## Measured
 
@@ -183,14 +198,18 @@ PostgreSQL 16, after the migrations and the grants file, a role
 holding only those privileges created a temporary table before the
 revoke file was applied and was refused after it, and
 `provision-subscription`, run as that role, still provisioned a plan
-and exited 0.
+and exited 0. After review, copies of the root with, one at a time, a
+replication lag limit, a `replica_configuration` holding a retry
+interval and a password, a `master_instance_name`, a read pool, the
+managed connection pool, a Private Service Connect configuration for
+another project and Google's services' private path each planned and
+were refused by P15 alone.
 
 ## Not decided here
 
 - Who reaches the private-IP instance at G1 to make the roles and
   apply the grants and revoke files, and how: PT-10a13 names it for
-  G1 (C-17). The `postgres` user then gets a generated password kept
-  outside the repository (C-21).
+  G1 (C-17).
 - Disk auto-resize and its limit, and the tier's connection count
   against Prisma's pools: cost and sizing, G1 (Q12).
 - The `cloudsql.enable_pgaudit` flag: PT-10a7 (C-24), which then reads
@@ -201,8 +220,9 @@ and exited 0.
 
 - A plan that opens the instance to the internet, unencrypted
   connections or Query Insights, lets an apply delete the instance or
-  drop the database, changes the edition or version, or adds a second
-  instance fails the `infrastructure` check.
+  drop the database, changes the edition or version, adds a second
+  instance, a replica, a read pool, the connection pool or a path in
+  through Private Service Connect fails the `infrastructure` check.
 - A change of a backup or maintenance value, a maintenance deny
   period or any database flag fails until the owner answers again
   and the list is changed in a reviewed PR.
@@ -214,7 +234,8 @@ and exited 0.
   for the bucket.
 - **Private IP cannot be removed once set** (Google's page, read in
   the plan's research), and the instance is reachable only from the
-  network; G1 proves Cloud Run's path (PT-10a10).
+  network, as P15 refuses Private Service Connect; G1 proves Cloud
+  Run's path (PT-10a10).
 - **The ops role alone is proved** under the revoke; the web app's
   role is not, until it stops being the superuser in CI.
 

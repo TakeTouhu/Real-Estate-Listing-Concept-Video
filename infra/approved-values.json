@@ -180,7 +180,7 @@
     "address": "google_sql_database_instance.main",
     "path": "settings.database_flags.value",
     "kind": "absent",
-    "google": "No database flag: PostgreSQL's statement, lock and idle-in-transaction limits stay 0, no limit",
+    "google": "No flag at all, the CTO's guard wider than the owner's three: each time limit stays 0, no limit",
     "decision": "docs/decisions/0216-cloud-sql-private-and-undeletable-with-the-owners-backup-values.md:80-81"
   }
 ]

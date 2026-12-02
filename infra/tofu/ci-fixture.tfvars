@@ -1,7 +1,8 @@
 # Fake inputs for CI's offline plan, never a choice (ADR-0212 Decision 2).
 # Google refuses a project id holding "google" (inferred), the region name
 # is not a real one, the domain is under RFC 2606's example.com, and the
-# runner is no one. The Cloud SQL sizes are only shaped like real ones.
+# runner is no one. The Cloud SQL sizes equal Q12's recommended ones but are
+# a fixture, not G1's input.
 project_id            = "offline-google-ci"
 region                = "zz-offline1"
 domain                = "app.example.com"
