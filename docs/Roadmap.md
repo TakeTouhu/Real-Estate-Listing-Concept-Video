@@ -2045,6 +2045,21 @@ PostgreSQL 16 through the command's development path: the same three
 outcomes as such a role, and each table privilege, revoked alone,
 exit 3. The image's own run against a database is first seen in CI.
 Still 10 checks.*
+*Amended in PT-9c2 — the operator procedure for provisioning a plan,
+and the owner's answers of 2026-12-02 (ADR-0207; no migration, no
+code; `docs/api-changes-pt-9c2.md`). ADR-0207 records the owner's
+answers, all as recommended, to Owner calls 1 and 2 of the launch
+gates and to PT-9's Q1 to Q9: deletion launches with PT-3c's four
+departures, and the trash lifecycle is not a launch gate; a
+review-rejected photo keeps its files, as built; a `FAILED` photo's
+original is to be deleted (PT-2d); the owner and at most one delegate
+run the ops job, standing; Enterprise is recorded from ¥1 (PT-9d1,
+PT-9d2) and shown at its agreed amount (PT-9d3); the purchase page is
+to close in production until generation exists (PT-9e); retries 0
+and 300 seconds. `docs/operator-procedures.md` is the target
+procedure, not in force until PT-10 and G1 provide the job;
+`docs/local-setup.md` gains section 9, the ops image against the
+development database. Still 10 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
