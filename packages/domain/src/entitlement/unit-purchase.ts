@@ -28,6 +28,9 @@ import {
  *
  * Only invoice-paid organizations buy here: card payment through Stripe is not
  * built, and an Enterprise package goes through sales (ADR-0053 Decision 5A).
+ *
+ * Where sales are closed, as in production until generation is activated
+ * (PT-9e, ADR-0210), nothing is offered and every approval is refused.
  */
 
 export const UNIT_PURCHASE_AUDIT_ACTION = {
@@ -96,9 +99,18 @@ export interface ApproveUnitPurchaseInput {
   readonly idempotencyKey: string;
 }
 
+/**
+ * Whether this build sells additional Units. `CLOSED` in production until
+ * generation is activated (PT-9e, ADR-0210): the owner's answer Q7 of
+ * 2026-12-02 (ADR-0207). Reopening is a code change, never a setting.
+ */
+export type UnitPurchaseSales = "OPEN" | "CLOSED";
+
 export type UnitPurchaseRefusal =
   /** The approver does not hold `billing.manage`, or no longer does. */
   | "LACKS_BILLING_MANAGE"
+  /** This build sells no additional Units (ADR-0210). */
+  | "SALES_CLOSED"
   | "NO_PLAN"
   /** The subscription's first period has not started. */
   | "NOT_STARTED"
@@ -216,6 +228,8 @@ export type UnitPurchaseOutcome =
  * ADR-0068), decided by the check a purchase is written under.
  */
 export type UnitPurchaseOffers =
+  /** This build sells no additional Units (ADR-0210): nothing is offered, whatever the plan. */
+  | { readonly kind: "SALES_CLOSED" }
   | { readonly kind: "NO_PLAN" }
   /** The subscription's first period has not started. */
   | { readonly kind: "NOT_STARTED"; readonly planKey: CustomerPlanKey; readonly startsAt: Date }
@@ -249,6 +263,8 @@ export interface UnitPurchaseDeps {
   readonly subscriptions: Pick<SubscriptionRepository, "findByOrganization">;
   readonly ledger: Pick<UnitEntitlementRepository, "openPeriod" | "findPeriodAt">;
   readonly purchases: UnitPurchaseRepository;
+  /** Required, so every place that builds the service decides it (ADR-0210). */
+  readonly sales: UnitPurchaseSales;
 }
 
 export class UnitPurchaseService {
@@ -266,6 +282,8 @@ export class UnitPurchaseService {
    */
   async offers(actorUserId: string, organizationId: string): Promise<UnitPurchaseOffers> {
     const actor = await authorizeOrganization(this.deps.identity, actorUserId, organizationId, "billing.manage");
+    // After the permission, so only a holder of `billing.manage` learns that sales are closed.
+    if (this.deps.sales === "CLOSED") return { kind: "SALES_CLOSED" };
     const now = this.deps.identity.clock.now();
     const subscription = await this.deps.subscriptions.findByOrganization(organizationId);
     if (subscription === null) return { kind: "NO_PLAN" };
@@ -331,6 +349,8 @@ export class UnitPurchaseService {
     }
     const actor = await authorizeOrganization(this.deps.identity, actorUserId, input.organizationId);
     if (!actor.permissions.includes("billing.manage")) return this.refuse(actor, input, "LACKS_BILLING_MANAGE");
+    // Before any purchase is read or any period, block or purchase written: only the refusal's audit entry is.
+    if (this.deps.sales === "CLOSED") return this.refuse(actor, input, "SALES_CLOSED");
 
     const existing = await this.deps.purchases.findByIdempotencyKey(input.organizationId, input.idempotencyKey);
     if (existing !== null) return this.replay(actor, input, existing);

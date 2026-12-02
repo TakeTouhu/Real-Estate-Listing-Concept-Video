@@ -2088,6 +2088,17 @@ an Enterprise plan with a recorded amount shows that amount in place
 of the ¥298,000 list price, and one with none keeps the list price (a
 CTO default, in `TODO.md`). Standard and Premium are unchanged. Still
 10 checks.*
+*Amended in PT-9e — additional Unit purchases are closed in production
+until generation is activated (ADR-0210, which builds ADR-0207 Q7; no
+migration; `docs/api-changes-pt-9e.md`). Where the configured or the
+ambient `NODE_ENV` is `production`, the rule the test provider's route
+is refused by, the purchase service offers nothing and refuses every
+approval of a `billing.manage` holder, audited as `SALES_CLOSED`,
+before anything else is read or written; others are refused as
+before. The buy page and the Units page say "Additional Units are not
+sold yet." with no form or link. No setting or break-glass reopens
+it: a later PR does, with the owner's yes once A6 is authorized.
+`production-mode` checks it. Still 10 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

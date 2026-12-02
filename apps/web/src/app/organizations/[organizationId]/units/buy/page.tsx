@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import type { AddOnPackageOffer, UnitPurchaseOffers } from "@app/domain";
 import { AppError } from "@app/shared";
 import { getCurrentUser } from "@/lib/auth";
+import { SALES_CLOSED } from "@/lib/unit-purchase-form";
 import { getUnitPurchaseService } from "@/lib/unit-purchases";
 import { PLAN_NAMES, QUALITY_NAMES, formatJst, formatYenExTax, packageName } from "@/lib/units-view";
 
@@ -10,7 +11,9 @@ export const dynamic = "force-dynamic";
 /**
  * Buying an additional Unit package (ADR-0068): the packages the plan sells, and
  * the confirmation step for one of them (`?package=NORMAL` or `HIGH_QUALITY`).
- * Only a holder of `billing.manage` sees either. Viewing writes nothing.
+ * Only a holder of `billing.manage` sees either. Viewing writes nothing. Where
+ * this build sells no additional Units, as in production until generation is
+ * activated (ADR-0210), it says so and shows neither.
  */
 export default async function BuyUnitsPage({
   params,
@@ -76,6 +79,8 @@ export default async function BuyUnitsPage({
 
 function Offers({ offers }: { offers: UnitPurchaseOffers }) {
   switch (offers.kind) {
+    case "SALES_CLOSED":
+      return <p>{SALES_CLOSED}</p>;
     case "NO_PLAN":
       return <p>This organization has no plan yet. VTaVision sets it up when your contract starts.</p>;
     case "NOT_STARTED":

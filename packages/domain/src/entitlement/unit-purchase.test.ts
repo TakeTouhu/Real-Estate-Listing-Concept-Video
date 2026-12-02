@@ -40,7 +40,13 @@ beforeEach(async () => {
   deps = createTestDeps();
   reader = new InMemoryUnitsReader();
   store = new InMemoryUnitPurchases(reader, deps);
-  service = new UnitPurchaseService({ identity: deps, subscriptions: reader, ledger: store, purchases: store });
+  service = new UnitPurchaseService({
+    identity: deps,
+    subscriptions: reader,
+    ledger: store,
+    purchases: store,
+    sales: "OPEN",
+  });
   const auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
   const register = async (name: string) =>
     (await auth.register({ email: `${name}@example.com`, name, password: "password-123456" })).id;
@@ -542,6 +548,58 @@ describe("what the purchase screen offers (UP-3)", () => {
       });
       expect([offer.quality, outcome.kind]).toEqual([offer.quality, "APPROVED"]);
     }
+  });
+});
+
+describe("while this build sells no additional Units (PT-9e, ADR-0210)", () => {
+  let closed: UnitPurchaseService;
+  beforeEach(() => {
+    subscribe();
+    closed = new UnitPurchaseService({
+      identity: deps,
+      subscriptions: reader,
+      ledger: store,
+      purchases: store,
+      sales: "CLOSED",
+    });
+  });
+
+  it("offers a holder of billing.manage nothing, whatever the plan, reading nothing of it", async () => {
+    const plan = vi.spyOn(reader, "findByOrganization");
+    expect(await closed.offers(ids.OWNER, orgId)).toEqual({ kind: "SALES_CLOSED" });
+    expect(await closed.offers(ids.BILLING, orgId)).toEqual({ kind: "SALES_CLOSED" });
+    expect(plan).not.toHaveBeenCalled();
+  });
+
+  it("tells no one else that sales are closed", async () => {
+    await expect(closed.offers(ids.outsider, orgId)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(closed.offers(ids.MANAGER, orgId)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(closed.approve(ids.outsider, request())).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(closed.approve(ids.ADMIN, request())).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: "Role ADMIN may not buy Units here",
+    });
+    expect(refusals().map((entry) => entry.metadata?.reason)).toEqual(["LACKS_BILLING_MANAGE"]);
+  });
+
+  it("refuses an approval before reading a purchase or writing anything but its audit entry", async () => {
+    const find = vi.spyOn(store, "findByIdempotencyKey");
+    const write = vi.spyOn(store, "approve");
+    expect(await closed.approve(ids.OWNER, request())).toEqual({ kind: "REFUSED", reason: "SALES_CLOSED" });
+    expect([find, write].map((spy) => spy.mock.calls.length)).toEqual([0, 0]);
+    expect([store.purchases, store.blocks, reader.periods]).toEqual([[], [], []]);
+    expect(refusals()).toEqual([
+      expect.objectContaining({
+        actorUserId: ids.OWNER,
+        metadata: expect.objectContaining({ reason: "SALES_CLOSED", actorRole: "OWNER" }),
+      }),
+    ]);
+  });
+
+  it("refuses even the replay of an approval made while sales were open", async () => {
+    expect((await service.approve(ids.OWNER, request())).kind).toBe("APPROVED");
+    expect(await closed.approve(ids.OWNER, request())).toEqual({ kind: "REFUSED", reason: "SALES_CLOSED" });
+    expect(store.purchases).toHaveLength(1);
   });
 });
 

@@ -53,7 +53,11 @@ export const NOT_USABLE = "The purchase request could not be read. Nothing was b
 export const CANCELLED_SINCE =
   "This confirmation was for a purchase VTaVision has since cancelled, which is not invoiced. Nothing new was bought. Review the purchase again.";
 
+/** What the buy page and the Units page say while this build sells no additional Units (ADR-0210). */
+export const SALES_CLOSED = "Additional Units are not sold yet.";
+
 const REFUSALS: Record<Exclude<UnitPurchaseRefusal, "LACKS_BILLING_MANAGE">, string> = {
+  SALES_CLOSED: `${SALES_CLOSED} Nothing was bought.`,
   NO_PLAN: "This organization has no plan yet. Nothing was bought.",
   NOT_STARTED: "Your plan has not started yet. Nothing was bought.",
   THROUGH_SALES: "Enterprise additional Units are bought through your VTaVision representative. Nothing was bought.",

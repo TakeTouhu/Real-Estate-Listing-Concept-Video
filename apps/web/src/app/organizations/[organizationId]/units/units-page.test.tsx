@@ -379,6 +379,24 @@ describe("buying additional Units (UP-3)", () => {
     await renderUnits("BILLING");
     expect(screen.queryByRole("status")).toBeNull();
   });
+
+  it.each(["OWNER", "BILLING"] as const)(
+    "shows a %s no link to buy in production, only that they are not sold yet (PT-9e, ADR-0210)",
+    async (role) => {
+      env.value = { ...env.value, NODE_ENV: "production" };
+      subscribe("premium");
+      const text = await renderUnits(role);
+      expect(screen.queryByRole("link", { name: "Buy additional Units" })).toBeNull();
+      expect(document.querySelector('a[href$="/units/buy"]')).toBeNull();
+      expect(text).toContain("Additional Units are not sold yet.");
+    },
+  );
+
+  it("tells a member who may not buy nothing of sales in production", async () => {
+    env.value = { ...env.value, NODE_ENV: "production" };
+    subscribe("premium");
+    expect(await renderUnits("MANAGER")).not.toContain("not sold yet");
+  });
 });
 
 describe("this period's purchases (UP-4)", () => {
