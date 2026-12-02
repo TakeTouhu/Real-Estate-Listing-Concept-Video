@@ -2094,9 +2094,10 @@ migration; `docs/api-changes-pt-9e.md`). Where the configured or the
 ambient `NODE_ENV` is `production`, the rule the test provider's route
 is refused by, the purchase service offers nothing and refuses every
 approval of a `billing.manage` holder, audited as `SALES_CLOSED`,
-before anything else is read or written; others are refused as
-before. The buy page and the Units page say "Additional Units are not
-sold yet." with no form or link. No setting or break-glass reopens
+before any purchase is read by its key or anything but its audit
+entry is written; others are refused as before. The buy page and the
+Units page say "Additional Units are not sold yet." with no form or
+link. No setting or break-glass reopens
 it: a later PR does, with the owner's yes once A6 is authorized.
 `production-mode` checks it. Still 10 checks.*
 

@@ -63,15 +63,4 @@ change-log entry (the CTO's call).
 
 ## Tests
 
-- `packages/domain/src/entitlement/unit-purchase.test.ts`: closed
-  sales offer nothing and refuse an approval, a replay included,
-  audited, reading no purchase and writing nothing else; non-members
-  and members without `billing.manage` are refused as before.
-- `apps/web/src/lib/unit-purchase-sales.test.ts`: closed in
-  production, configured or ambient; open otherwise; the service is
-  built with it.
-- `tests/api/unit-purchase-routes.test.ts`: the route in production.
-- The buy page's and the Units page's tests, in production.
-- `tests/production/sign-up-to-storage.spec.ts` (`production-mode`):
-  the Units page, the buy page and a posted approval, against the
-  production image.
+As listed in ADR-0210, Consequences.

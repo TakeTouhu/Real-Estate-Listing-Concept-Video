@@ -2763,6 +2763,8 @@ into on 2026-11-17.
       *Amended in PT-3b2: add PT-3b2 once it merges. An earlier build
       completes photos past the storage cap, by a multiple of it
       (ADR-0201, Risks).*
+      *Amended in PT-9e: add PT-9e. An earlier build sells additional
+      Units in production (ADR-0210, Consequences).*
       *Amended in PT-3c: add PT-3c once it merges (the CTO confirmed).
       An earlier build has no customer deletion, so an organization at
       100% cannot free space (ADR-0202, Risks).*
@@ -3248,9 +3250,6 @@ into on 2026-11-17.
 
 ## Open in PT-9e — what closing additional Unit purchases leaves open
 
-- [ ] **Do not roll back past PT-9e in production.** A build before it
-      sells additional Units to a provisioned plan. PT-10 and G2 are to
-      name it beside PT-1 (ADR-0210, Consequences).
 - [ ] **Reopen sales only by a later PR**, with the owner's yes once
       Paid Provider Activation (A6) is authorized, and after
       `cancel-unit-purchase` and `export-unit-purchases` each have a

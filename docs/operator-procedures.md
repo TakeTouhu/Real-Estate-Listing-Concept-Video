@@ -55,8 +55,7 @@ All of these hold before the first production run:
    mistaken provision is corrected only that way (below).
 5. **The purchase page is closed in production** (PT-9e; ADR-0207,
    Q7), since a provisioned plan reaches it.
-   *Amended in PT-9e: built (ADR-0210). After step 4 the Units page
-   says "Additional Units are not sold yet." and nothing can be
+   *Amended in PT-9e: built (ADR-0210). After step 4 nothing can be
    bought.*
 6. **G3 is authorized** (A4).
 

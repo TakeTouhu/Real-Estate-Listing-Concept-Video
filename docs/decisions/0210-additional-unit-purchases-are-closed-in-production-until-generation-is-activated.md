@@ -35,8 +35,10 @@ by which the test provider's route is refused (ADR-0090,
 `createFakeRouteKit`) and by which a production start is judged
 (ADR-0150 Decision 2, `webStartProblems`). A production start runs
 only with production adapters, or it is ended. So purchases are
-closed exactly where the app runs with production adapters, and
-wherever generation cannot start.
+closed exactly where the app runs with production adapters, all of
+them places where generation cannot start, since the test provider's
+route is refused there. A development process without
+`VIDEO_PROVIDER=fake` cannot start generation either, yet stays open.
 
 `unitPurchaseSales(env)` (`apps/web/src/lib/unit-purchase-sales.ts`)
 answers `CLOSED` there and `OPEN` elsewhere. No environment variable,
@@ -61,7 +63,9 @@ together; no other code writes a purchase.
   non-member, audited `LACKS_BILLING_MANAGE` for a member), a closed
   build refuses `SALES_CLOSED`. That is before a purchase is read by
   its key, a period is opened, or a purchase or block is written.
-  A replay of a key is refused too.
+  A replay of a key is refused too: in a closed build this departs
+  from ADR-0067 Decision 3, where a replay comes before the plan's
+  checks. It is harmless, since no production purchase predates PT-9e.
 
 ## Decision 3 — The refusal and its order (CTO call)
 
@@ -85,6 +89,10 @@ together; no other code writes a purchase.
   are not sold yet." and the link back to the Units page; no package,
   price, confirmation step or form, whatever `?package` asks for.
   Anyone else keeps "You cannot buy Units for this organization."
+- Whatever the plan or channel, Enterprise through sales included:
+  Enterprise's package list and "bought through your VTaVision
+  representative" text, and a card-paid plan's notice, are replaced
+  by the same line while sales are closed.
 - **The Units page**: where it linked a holder of `billing.manage` to
   the buy page, it says "Additional Units are not sold yet." Other
   members see no change.

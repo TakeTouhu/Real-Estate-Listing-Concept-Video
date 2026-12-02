@@ -468,4 +468,4 @@ activated (ADR-0207, Q7), additional Units are not sold. A holder of
 Units page, where the "Buy additional Units" link was, and on the buy
 page, which shows no package, price or form. Other members see no
 change. The words name no provider or model and promise no date.
-Outside production the purchase flow is as described above.
+Outside production the purchase flow is unchanged (ADR-0068).
