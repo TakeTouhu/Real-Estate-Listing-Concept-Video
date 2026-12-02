@@ -218,7 +218,8 @@ step and its new **Check the policies** step are held word for word
 too. A new suite, `tests/infra/policy.test.ts`, runs the policy engine
 on `tests/infra/fixtures/plan-good.json` and on copies with one change
 each, runs it as CI does with Node.js, and holds each negative
-fragment in `tests/infra/negative/` to name one rule.*
+fragment in `tests/infra/negative/` to name one rule. The preflight's
+suite also refuses a location not written as `var.region` alone.*
 
 ## Unit tests
 

@@ -3313,6 +3313,11 @@ into on 2026-11-17.
       jobs with `workloads` on, none with it off. They come with that
       input and those resources, PT-10a10 and PT-10a12 (ADR-0214
       Decision 3).
+- [ ] **A location left to Google's default passes P13.** A location
+      planned null, such as Cloud SQL's backup location left
+      unwritten, is not refused (ADR-0214 Decision 5). PT-10a6 and
+      each milestone adding a type with an optional location write it
+      as `var.region`, or P13 requires it for that type.
 
 ## Open in RD-8 — what the work limits leave open
 

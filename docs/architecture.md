@@ -241,4 +241,7 @@ Google APIs in code. CI's `infrastructure` job, the eleventh check,
 runs `infra/policy/preflight.ts` before the provider is fetched, then
 plans the root on fake inputs with no network and no credential.
 Nothing applies it before G1; later PT-10 milestones add the
-resources.
+resources. *Amended in PT-10a2 (ADR-0214): the job then runs
+`infra/policy/check-plan.ts` in the pinned Node.js image with no
+network, on the plan and on each negative fragment's plan, and the
+preflight also refuses a location not written as `var.region`.*

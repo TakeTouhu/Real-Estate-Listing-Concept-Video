@@ -20,12 +20,17 @@ CI step that runs them (the CTO's calls C-3, C-5 and C-19, and S11).
 
 `infra/policy/check-plan.ts` reads the JSON of `tofu show -json` and
 returns every refusal, each with its rule id, an address and the
-problem, never an input's value. It imports only `node:` built-ins and
+problem. It prints no input's value: a planned API's name only when it
+has a Google API's form, and an address as the plan writes it, so only
+an instance key the code took from an input would show one. It
+imports only `node:` built-ins and
 its own JSON lists, with `with { type: "json" }` (C-5), so the pinned
 Node.js image runs it by type stripping with no network, as it runs
 the preflight. Run as `node infra/policy/check-plan.ts <plan.json>`, it
 prints `Refused: <id> <address>: <problem>` for each and exits 1, exits
-0 with none, and exits 2 with no file named. Vitest imports the same
+0 with none, and exits 2 with no file named. A file it cannot read as
+JSON is refused with the fixed line `Refused: not a plan's JSON` and
+exit 1, never a piece of the file. Vitest imports the same
 rules. A file that is no plan is refused by all three rules, since
 each finds what it needs missing.
 
@@ -53,6 +58,10 @@ pinned; a module; a provisioner; and a written or planned
 (ADR-0212 Decision 6), so an API not listed, one listed but not
 enabled, and one not known when planned are each refused.
 
+The prefixes only name the refusal; the allowlist is the guard, so
+a type matching none, such as a transfer job with a schedule, is
+still refused, and adding a type to `allowed` is the reviewed act.
+
 **The allowlist holds only the types the code plans today**,
 `google_project_service`. Each later milestone adds its own types, so
 each is reviewed where it is written. The counts of C-17, one service
@@ -65,20 +74,31 @@ input and those resources (PT-10a10, PT-10a12).
 fake value. The declared inputs must be exactly its names (C-6: no new
 input can feed a value), each `required`, with no `default`, and the
 plan's value of each must equal the fake one. A value is compared,
-never printed. P12 is a check of CI's fixture plan; how a plan with
-G1's real inputs is checked is not decided here.
+never printed. Each name is read as the plan's own key, so an input
+named `__proto__` or `constructor` is an input not listed. P12 is a
+check of CI's fixture plan; how a plan with G1's real inputs is
+checked is not decided here.
 
 ## Decision 5 — P13: the region
 
-Storage locations follow the one region (C-19, S8): the provider's
-`region` and every `location` or `region` written in a resource, at
-any depth, must be the expression `var.region` alone, not a name, a
-local or a computed value; every such field planned must equal the
-region's value compared without case, since the provider upper-cases
-a bucket's location (F16); and a secret replicated automatically is
-refused. A resource with no such field, such as a global one, is not
-P13's to see; where the entrance and logs sit is the owner's Q5,
-answered, and its milestones' (PT-10a7, PT-10a11).
+Storage locations follow the one region (C-19, S8). In the plan: each
+configuration of the provider, an alias included, and every `location`
+or `region` written in a resource, at any depth, must reference
+`var.region` and nothing else, so a name, a local or a computed value
+with no reference is refused; every such field planned with a value
+must equal the region's, compared without case, since the provider
+upper-cases a bucket's location (F16); and a secret replicated
+automatically is refused. The plan's JSON keeps an expression's
+references, not its text, so `upper(var.region)` or a `lookup` keyed
+on CI's fake region would pass there and plan outside the region at
+G1. **The preflight therefore reads each root file's text** and
+refuses a `location` or `region` argument or object key written as
+anything but `var.region` alone. A location planned null, left
+unwritten for Google's default, is not refused by P13: the milestone
+adding a type with an optional location writes it (TODO). A resource
+with no such field, such as a global one, is not P13's to see; where
+the entrance and logs sit is the owner's Q5, answered, and its
+milestones' (PT-10a7, PT-10a11).
 
 ## Decision 6 — The negative fragments
 
@@ -116,6 +136,12 @@ container, fail when a fragment names another rule, when its plan
 passes, and when it names no rule. `plan-good.json` is that root's
 plan, cut to what the rules read.
 
+In review, the same offline plan of a root adding a bucket at
+`lookup({ "zz-offline1" = "zz-offline1" }, var.region, "US")`, an
+aliased provider in `us-central1` and an input named `__proto__`
+passed P12 and P13. Now the engine refuses the alias and the input,
+and the preflight refuses both written regions.
+
 ## Not decided here
 
 - P2 to P11 and P14: the milestones that build what they guard.
@@ -137,3 +163,6 @@ plan, cut to what the rules read.
   it.
 - **A fragment is not preflighted.** It is planned in a copy with the
   provider already fetched and no network, so it can fetch nothing.
+- **The preflight reads text line by line.** It fails closed, so a
+  heredoc line holding `region = x` is refused too; a
+  location written across lines is refused, never read as one.

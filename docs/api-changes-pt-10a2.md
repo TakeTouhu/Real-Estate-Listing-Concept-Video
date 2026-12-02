@@ -21,9 +21,16 @@ It reads a plan's JSON and refuses, each line naming its rule:
   ten of `apis.json`.
 - **P12:** an input not on `inputs.json`, a listed one not declared,
   a default, and a fixture value other than its fake one.
-- **P13:** a provider region or a written location other than
-  `var.region`, a planned location outside the region (compared
-  without case), and a secret replicated automatically.
+- **P13:** a provider region, an alias's included, or a written
+  location referencing anything but `var.region` alone, a planned
+  location outside the region (compared without case), and a secret
+  replicated automatically. The plan keeps references, not text, so
+  the preflight now also refuses a `location` or `region` written as
+  anything but `var.region` alone, such as `upper(var.region)`. A
+  location planned null is not refused.
+
+A file that is not JSON is refused with one fixed line, quoting none
+of it, and an API name is printed only in a Google API's form.
 
 To check a plan locally, after the plan of `docs/api-changes-pt-10a1.md`:
 
@@ -49,5 +56,8 @@ by exactly the rule its first line names. Still 11 checks.
   the engine run by Node.js exits 0 and 1; it imports only `node:` and
   its JSON; `apis.json` is the list `apis.tf` enables; and each
   fragment names one rule the engine holds.
+- `tests/infra/preflight.test.ts`: a location or region written as a
+  function of `var.region`, a template, a name or across lines is
+  refused, and `var.region` at any depth passes.
 - `tests/container-images.test.ts`: the offline step's new lines and
   the new step, word for word.

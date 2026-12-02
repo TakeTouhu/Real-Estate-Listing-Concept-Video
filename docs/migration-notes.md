@@ -4818,8 +4818,9 @@ G1, under the owner's authorization A2.
 
 **Rolling back** is a revert, allowed because this PR adds no
 migration: the engine, its three lists, `tests/infra/policy.test.ts`,
-its fixture and `tests/infra/negative/` go, the job's new lines leave
-`ci.yml` and `container-images.test.ts`, and ADR-0214,
-`api-changes-pt-10a2.md` and the PT-10a2 lines of this file, the
-Roadmap, `infra/README.md`, `tests/README.md`, the part 2 gap analysis
-and `TODO.md` go.
+its fixture and `tests/infra/negative/` go, the preflight's location
+check and its cases leave `preflight.ts` and `preflight.test.ts`, the
+job's new lines leave `ci.yml` and `container-images.test.ts`, and
+ADR-0214, `api-changes-pt-10a2.md` and the PT-10a2 lines of this file,
+the Roadmap, `architecture.md`, `infra/README.md`, `tests/README.md`,
+the part 2 gap analysis and `TODO.md` go.

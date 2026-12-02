@@ -87,6 +87,27 @@ describe("the infrastructure preflight", () => {
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([]);
   });
 
+  // P13's written half (PT-10a2, ADR-0214 Decision 5): the plan's JSON reads each of these as `var.region`, or the
+  // last as an alias it does not plan, so only the text tells them apart.
+  const bucket = (location: string): string => `resource "google_storage_bucket" "x" {\n  location = ${location}\n}\n`;
+  it.each([
+    bucket('lookup({ "zz-offline1" = "zz-offline1" }, var.region, "US")'),
+    bucket("upper(var.region)"),
+    bucket('"${var.region}"'),
+    bucket("(\n    var.region\n  )"),
+    'locals {\n  x = { "region" = "US" }\n}\n',
+    'provider "google" {\n  alias  = "us"\n  region = "us-central1"\n}\n',
+  ])("refuses a location or region written %j, not var.region alone", (text) => {
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([`${ROOT}/extra.tf: a location not var.region`]);
+  });
+
+  it("passes a location written var.region alone, at any depth, and the words inside a string", () => {
+    const text =
+      'resource "google_secret_manager_secret" "x" {\n  replication {\n    user_managed {\n' +
+      '      replicas { location = var.region }\n    }\n  }\n  annotations = { note = "region = US" }\n}\n';
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([]);
+  });
+
   it.each([
     `${ROOT}/override.tf`,
     `${ROOT}/main_override.tf`,

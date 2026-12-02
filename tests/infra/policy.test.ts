@@ -58,6 +58,9 @@ function add(plan: Plan, type: string, expressions: Expressions, after: Record<s
     change: { actions: ["create"], after } });
 }
 
+/** Sets `key` as an own property, as JSON.parse does, even when it is `__proto__`. */
+const own = (target: object, key: string, value: unknown): void =>
+  void Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
 const printed = (plan: unknown): string[] => checkPlan(plan).map((r) => `${r.rule} ${r.address}: ${r.problem}`);
 const notListed = (type: string): string => `P1 ${type}.x: ${type}, not on resource-types.json`;
 
@@ -79,6 +82,10 @@ describe("the infrastructure policy engine", () => {
     ["a job with an execution token", (p) => add(p, "google_cloud_run_v2_job", { location: REGION,
       start_execution_token: { constant_value: "x" } }, { start_execution_token: "x" }),
     [notListed("google_cloud_run_v2_job"), "P1 google_cloud_run_v2_job.x: start_execution_token, which starts or " +
+      "triggers work"]],
+    ["an execution token written, not known when planned", (p) => add(p, "google_cloud_run_v2_job",
+      { location: REGION, run_execution_token: { references: ["var.domain"] } }, { location: "zz-offline1" }),
+    [notListed("google_cloud_run_v2_job"), "P1 google_cloud_run_v2_job.x: run_execution_token, which starts or " +
       "triggers work"]],
     ["a secret with rotation", (p) => add(p, "google_secret_manager_secret", {}, { rotation: [{}] }),
       [notListed("google_secret_manager_secret"), "P1 google_secret_manager_secret.x: rotation, which starts or " +
@@ -105,6 +112,11 @@ describe("the infrastructure policy engine", () => {
         change: { actions: ["create"], after: { service: "cloudscheduler.googleapis.com" } } });
     }, ["P1 google_project_service.this[\"cloudscheduler.googleapis.com\"]: the API cloudscheduler.googleapis.com, " +
       "not on apis.json"]],
+    ["an API not named as a Google API, its name not printed", (p) => {
+      p.resource_changes.push({ ...structuredClone(p.resource_changes[0] as Change),
+        address: "google_project_service.y",
+        change: { actions: ["create"], after: { service: "user:runner@example.com" } } });
+    }, ["P1 google_project_service.y: an API, not on apis.json"]],
     ["a listed API not enabled", (p) => {
       p.resource_changes = p.resource_changes.filter((c) => c !== service(p, "run.googleapis.com"));
     }, ["P1 google_project_service: the API run.googleapis.com, on apis.json but not enabled"]],
@@ -122,6 +134,10 @@ describe("the infrastructure policy engine", () => {
   it.each<[string, (plan: Plan) => void, string[]]>([
     ["an input with a default", (p) => (variables(p).project_id = { type: "string", default: "offline-google-ci" }),
       ["P12 var.project_id: a default"]],
+    ["an input with a default, marked required", (p) => (variables(p).project_id = { type: "string",
+      default: "offline-google-ci", required: true }), ["P12 var.project_id: a default"]],
+    ["an input not required, with no default", (p) => (variables(p).project_id = { type: "string", required: false }),
+      ["P12 var.project_id: a default"]],
     ["a fixture domain not under example.com", (p) => (p.variables.domain = { value: "app.example.org" }),
       ["P12 var.domain: not the fixture's fixed fake value"]],
     ["a second runner", (p) => (p.variables.ops_runners = { value: ["user:runner@example.com", "user:b@example.com"] }),
@@ -138,11 +154,24 @@ describe("the infrastructure policy engine", () => {
     expect(printed(bad(change))).toEqual(refusals);
   });
 
+  it.each(["__proto__", "constructor", "toString"])("P12 refuses an input named %s, read as its own key", (name) => {
+    const plan = bad((p) => {
+      own(variables(p), name, { type: ["map", "string"], required: true });
+      own(p.variables, name, { value: {} });
+    });
+    expect(printed(plan)).toEqual([`P12 var.${name}: an input not on inputs.json`]);
+  });
+
   const google = (p: Plan): Expressions => p.configuration.provider_config.google?.expressions ?? {};
   it.each<[string, (plan: Plan) => void, string[]]>([
     ["the provider's region written as a name", (p) => (google(p).region = { constant_value: "asia-northeast1" }),
       ["P13 provider.google: region, not var.region"]],
     ["the provider with no region", (p) => delete google(p).region, ["P13 provider.google: region, not var.region"]],
+    ["an alias of the provider in another region", (p) => (p.configuration.provider_config["google.us"] = {
+      full_name: PROVIDER, expressions: { region: { constant_value: "us-central1" } } }),
+    ["P13 provider.google.us: region, not var.region"]],
+    ["no planned region", (p) => delete p.variables.region,
+      ["P12 var.region: not the fixture's fixed fake value", "P13 var.region: no planned region"]],
     ["a bucket in US", (p) => add(p, "google_storage_bucket", { location: { constant_value: "US" } },
       { location: "US" }),
       [notListed("google_storage_bucket"), "P13 google_storage_bucket.x: location, not var.region",
@@ -164,6 +193,11 @@ describe("the infrastructure policy engine", () => {
     expect(printed(plan)).toEqual([notListed("google_storage_bucket")]);
   });
 
+  it("P13 leaves a null planned location, one left to Google's default, to the milestone writing it", () => {
+    const plan = bad((p) => add(p, "google_storage_bucket", {}, { location: null }));
+    expect(printed(plan)).toEqual([notListed("google_storage_bucket")]);
+  });
+
   it("fails closed on a file that is no plan", () => {
     expect(checkPlan({}).map((r) => r.rule)).toEqual(expect.arrayContaining(["P1", "P12", "P13"]));
   });
@@ -173,7 +207,7 @@ describe("the engine as CI runs it", () => {
   const run = (plan: unknown): { status: number | null; out: string } => {
     const dir = mkdtempSync(join(tmpdir(), "pt10a2-"));
     try {
-      writeFileSync(join(dir, "plan.json"), JSON.stringify(plan));
+      writeFileSync(join(dir, "plan.json"), typeof plan === "string" ? plan : JSON.stringify(plan));
       const ran = spawnSync(process.execPath, [ENGINE, join(dir, "plan.json")], { cwd: REPO, encoding: "utf8" });
       return { status: ran.status, out: `${ran.stdout}${ran.stderr}` };
     } finally {
@@ -185,6 +219,11 @@ describe("the engine as CI runs it", () => {
     expect(run(GOOD)).toEqual({ status: 0, out: "Policies passed: P1, P12, P13.\n" });
     const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
     expect(run(domain)).toEqual({ status: 1, out: "Refused: P12 var.domain: not the fixture's fixed fake value\n" });
+  });
+
+  it("refuses a file that is not JSON with a fixed line, quoting none of it", () => {
+    const cut = '{"variables":{"domain":{"value":"app.example.org"}}';
+    expect(run(cut)).toEqual({ status: 1, out: "Refused: not a plan's JSON\n" });
   });
 
   it("imports only node: built-ins and its own JSON lists", () => {

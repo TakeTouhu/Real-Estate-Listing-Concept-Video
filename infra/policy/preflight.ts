@@ -2,7 +2,8 @@
  * The infrastructure job's preflight (PT-10a1, ADR-0212 Decision 4). It reads the repository as text, with no
  * network, before `tofu init` fetches anything, so a pull request cannot make the job fetch or run code other than
  * the pinned provider: exactly one provider at its pinned version, in the code and in the lock file; no module,
- * backend, cloud, provisioner or import block; no override file; and no OpenTofu file outside `infra/tofu`.
+ * backend, cloud, provisioner or import block; no override file; and no OpenTofu file outside `infra/tofu`. Since
+ * PT-10a2 it also holds P13's written half (ADR-0214 Decision 5): each `location` or `region` is `var.region`.
  *
  * It imports only `node:` built-ins, so the pinned Node.js image runs it by type stripping, as CI does:
  * `node infra/policy/preflight.ts <repository>`. It prints each refusal with its file and exits 1.
@@ -51,6 +52,15 @@ const TYPED_BLOCK = new RegExp(`${header("resource|data|ephemeral|provider").sou
  * label, which HCL decodes, and no body on the header's line, where a provider meta-argument could sit.
  */
 const PLAIN_HEADER = /^(?:(?:resource|data|ephemeral) "google_[a-z0-9_]+" "[A-Za-z_][\w-]*"|provider "google") \{$/;
+/**
+ * A `location` or `region` argument or object key and what follows it: bare in a line's code outside its strings, or
+ * quoted in the line itself. The plan's JSON keeps an expression's references, not its text, so `upper(var.region)`
+ * looks like `var.region` there; here it does not (P13, ADR-0214 Decision 5).
+ */
+const LOCATION = /(?<![\w.-])(?:location|region)\s*[=:](?!=)(.*)$/;
+const QUOTED_LOCATION = /"(?:location|region)"\s*[=:](?!=)(.*)$/;
+/** All a location may hold: `var.region` alone, then only the ends of blocks on its line. */
+const VAR_REGION = /^\s*var\.region\s*(?:\}\s*)*$/;
 /** A provider meta-argument anywhere in a line's code outside its strings. */
 const META_ARGUMENT = /(?<![\w-])providers?\s*=(?!=)/;
 
@@ -94,6 +104,10 @@ function checkCode(path: string, name: string, text: string): string[] {
       problems.push(`${path}: ${kind} ${type}, of another provider`);
     } else if (kind !== undefined && !PLAIN_HEADER.test(line)) problems.push(`${path}: a ${kind} header, not plain`);
     if (META_ARGUMENT.test(scan(line).unquoted)) problems.push(`${path}: a provider meta-argument`);
+    const written = [LOCATION.exec(scan(line).unquoted)?.[1], QUOTED_LOCATION.exec(line)?.[1]];
+    if (written.some((rest) => rest !== undefined && !VAR_REGION.test(rest))) {
+      problems.push(`${path}: a location not var.region`);
+    }
   }
   if (name === "versions.tf") {
     if (JSON.stringify(lines) !== JSON.stringify(VERSIONS)) problems.push(`${path}: not the pinned terraform block`);

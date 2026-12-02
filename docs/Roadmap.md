@@ -2132,7 +2132,9 @@ no migration, no application code; `docs/api-changes-pt-10a2.md`).
 rule id, an unlisted type, a scheduler or trigger, another provider, a
 module, a provisioner or an API other than the ten listed (P1); an
 input other than the fixed five, a default or a fixture value other
-than its fake one (P12); and a location other than `var.region` (P13).
+than its fake one (P12); and a location not written as `var.region`
+alone, read by the preflight in the text, or planned outside the
+region (P13).
 A negative fragment, a paused scheduler job, is planned in CI and must
 be refused by P1 alone. Measured locally with the pinned tool and
 provider, offline. Still 11 checks.*
