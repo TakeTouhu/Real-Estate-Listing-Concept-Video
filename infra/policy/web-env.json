@@ -1,0 +1,24 @@
+{
+  "plain": [
+    "APP_BASE_URL",
+    "CLAMAV_HOST",
+    "CLAMAV_PORT",
+    "EMAIL_FROM",
+    "FORWARDED_FOR_TRUSTED_ENTRIES",
+    "GOOGLE_CLOUD_STORAGE_BUCKET",
+    "KEEP_ALIVE_TIMEOUT",
+    "SMTP_EHLO_NAME",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_TLS"
+  ],
+  "secrets": {
+    "DATABASE_URL": "database-url-web",
+    "HEALTHCHECK_API_TOKEN": "healthcheck-api-token",
+    "MFA_SECRET_KEY": "mfa-secret-key",
+    "SESSION_SECRET": "session-secret",
+    "SMTP_PASSWORD": "smtp-password",
+    "SMTP_USER": "smtp-user",
+    "STORAGE_SIGNING_SECRET": "storage-signing-secret"
+  }
+}

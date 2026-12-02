@@ -12,6 +12,21 @@
     "cleanup_policies.most_recent_versions.package_name_prefixes",
     "cleanup_policy_dry_run"
   ],
+  "google_cloud_run_v2_service": [
+    "template.containers.liveness_probe.failure_threshold",
+    "template.containers.liveness_probe.initial_delay_seconds",
+    "template.containers.liveness_probe.period_seconds",
+    "template.containers.liveness_probe.timeout_seconds",
+    "template.containers.readiness_probe.failure_threshold",
+    "template.containers.readiness_probe.period_seconds",
+    "template.containers.readiness_probe.success_threshold",
+    "template.containers.readiness_probe.timeout_seconds",
+    "template.containers.startup_probe.failure_threshold",
+    "template.containers.startup_probe.initial_delay_seconds",
+    "template.containers.startup_probe.period_seconds",
+    "template.containers.startup_probe.timeout_seconds",
+    "template.timeout"
+  ],
   "google_compute_global_address": [],
   "google_compute_network": [],
   "google_compute_subnetwork": ["log_config.aggregation_interval"],

@@ -4,6 +4,14 @@
     "deletion_policy": "Whether OpenTofu may destroy the repository: no time or retention value",
     "update_time": "When Google last changed the repository, reported: no setting"
   },
+  "google_cloud_run_v2_service": {
+    "create_time": "When Google made the service, reported: no setting",
+    "delete_time": "When Google deleted the service, reported: no setting",
+    "deletion_policy": "Whether OpenTofu may destroy the service: no time or retention value",
+    "deletion_protection": "OpenTofu's guard against a destroy: no time or retention value",
+    "expire_time": "When Google removes a deleted service, reported: no setting",
+    "update_time": "When Google last changed the service, reported: no setting"
+  },
   "google_compute_global_address": {
     "deletion_policy": "Whether OpenTofu may destroy the range: no time or retention value"
   },

@@ -96,3 +96,117 @@ variable "sql_disk_gb" {
     error_message = "sql_disk_gb must be a whole number of at least 10."
   }
 }
+variable "workloads" {
+  description = "Whether the web service is planned: off for G1's first apply, on after (C-17, ADR-0219)."
+  type        = bool
+  nullable    = false
+}
+variable "web_image" {
+  description = "The web image, by digest."
+  type        = string
+  nullable    = false
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}$", var.web_image))
+    error_message = "web_image must name an image by its sha256 digest alone, with no tag."
+  }
+}
+variable "clamav_image" {
+  description = "Our ClamAV image (infra/clamav), by digest: the web service's sidecar."
+  type        = string
+  nullable    = false
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}$", var.clamav_image))
+    error_message = "clamav_image must name an image by its sha256 digest alone, with no tag."
+  }
+}
+variable "secret_versions" {
+  description = "Each secret container's version the services read, a number a person adds at G1 (C10)."
+  type        = map(string)
+  nullable    = false
+  validation {
+    condition     = alltrue([for name, version in var.secret_versions : can(regex("^[1-9][0-9]{0,8}$", version))])
+    error_message = "Each of secret_versions must be a version's number, never latest."
+  }
+}
+variable "forwarded_for_trusted_entries" {
+  description = "How many X-Forwarded-For entries our own infrastructure writes, measured at G1 (ADR-0170)."
+  type        = number
+  nullable    = false
+  validation {
+    condition     = contains([1, 2, 3, 4, 5], var.forwarded_for_trusted_entries)
+    error_message = "forwarded_for_trusted_entries must be a whole number from 1 to 5."
+  }
+}
+variable "smtp_host" {
+  description = "The SMTP server's DNS name (ADR-0168)."
+  type        = string
+  nullable    = false
+}
+variable "smtp_port" {
+  description = "The SMTP server's port: 465 or 587."
+  type        = number
+  nullable    = false
+  validation {
+    condition     = contains([465, 587], var.smtp_port)
+    error_message = "smtp_port must be 465 or 587."
+  }
+}
+variable "smtp_tls" {
+  description = "implicit or starttls (ADR-0167)."
+  type        = string
+  nullable    = false
+  validation {
+    condition     = contains(["implicit", "starttls"], var.smtp_tls)
+    error_message = "smtp_tls must be implicit or starttls."
+  }
+}
+variable "smtp_ehlo_name" {
+  description = "The DNS name the web app gives in EHLO (ADR-0166)."
+  type        = string
+  nullable    = false
+}
+variable "email_from" {
+  description = "The sender's one plain address, in lower case."
+  type        = string
+  nullable    = false
+}
+variable "web_cpu" {
+  description = "The web container's CPU limit (PT-10 Q12)."
+  type        = string
+  nullable    = false
+}
+variable "web_memory" {
+  description = "The web container's memory limit (PT-10 Q12)."
+  type        = string
+  nullable    = false
+}
+variable "clamav_cpu" {
+  description = "The ClamAV sidecar's CPU limit (PT-10 Q12)."
+  type        = string
+  nullable    = false
+}
+variable "clamav_memory" {
+  description = "The ClamAV sidecar's memory limit (PT-10 Q12)."
+  type        = string
+  nullable    = false
+}
+variable "web_min_instances" {
+  description = "The fewest instances kept running (PT-10 Q12)."
+  type        = number
+  nullable    = false
+}
+variable "web_max_instances" {
+  description = "The most instances (PT-10 Q12)."
+  type        = number
+  nullable    = false
+}
+variable "web_concurrency" {
+  description = "The most requests one instance takes at once (PT-10 Q12)."
+  type        = number
+  nullable    = false
+}
+variable "web_cpu_always_allocated" {
+  description = "Whether CPU is kept between requests, billed by instance (PT-10 Q12)."
+  type        = bool
+  nullable    = false
+}

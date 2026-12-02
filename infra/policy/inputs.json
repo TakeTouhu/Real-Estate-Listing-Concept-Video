@@ -1,10 +1,36 @@
 {
+  "clamav_cpu": "1",
+  "clamav_image": "ci.invalid/clamav@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "clamav_memory": "3Gi",
   "domain": "app.example.com",
+  "email_from": "noreply@example.com",
   "environment": "staging",
+  "forwarded_for_trusted_entries": 1,
   "ops_runners": ["user:runner@example.com"],
   "project_id": "offline-google-ci",
   "region": "zz-offline1",
+  "secret_versions": {
+    "database-url-web": "1",
+    "healthcheck-api-token": "1",
+    "mfa-secret-key": "1",
+    "session-secret": "1",
+    "smtp-password": "1",
+    "smtp-user": "1",
+    "storage-signing-secret": "1"
+  },
+  "smtp_ehlo_name": "app.example.com",
+  "smtp_host": "smtp.example.com",
+  "smtp_port": 587,
+  "smtp_tls": "starttls",
   "sql_availability_type": "ZONAL",
   "sql_disk_gb": 20,
-  "sql_tier": "db-custom-1-3840"
+  "sql_tier": "db-custom-1-3840",
+  "web_concurrency": 20,
+  "web_cpu": "1",
+  "web_cpu_always_allocated": false,
+  "web_image": "ci.invalid/web@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "web_max_instances": 10,
+  "web_memory": "1Gi",
+  "web_min_instances": 0,
+  "workloads": true
 }

@@ -274,6 +274,15 @@ job's `clamav:` service, its `FROM` equal to it, and holds the new
 start step whole, the two `web.env` ClamAV lines as the job's only
 ClamAV settings, the two port checks, the browser step's clamd log
 check and the stop step's log line.*
+*Amended in PT-10a10 (ADR-0219): the policy suite plans the web
+service in its good plan. It refuses each P1, P3, P6, P7, P9, P10 and
+P14 case on it with one change, `SESSION_TTL_SECONDS` and `LOG_LEVEL`
+set among them, and holds the owner's V1 to V6 on the list. It holds
+`web-env.json`'s names to the environment schema, its secrets to
+`secrets.json` and the web account's bindings, and the four names a
+production start needs among them. It reads the installed Next.js's
+`KEEP_ALIVE_TIMEOUT` code. No negative fragment is added: each rule's
+cases are Vitest's (ADR-0219 Decision 7).*
 
 ## Unit tests
 

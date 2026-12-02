@@ -2077,7 +2077,9 @@ into on 2026-11-17.
       *Amended in PT-10a5 (ADR-0215 Decisions 11 and 12): the web
       service's own account, `vtv-web-run`, exists, and the default
       accounts lose Editor; the service runs as it from PT-10a10. The
-      token checks stay open.*
+      token checks stay open.* *Amended in PT-10a10 (ADR-0219 Decision
+      2): the service is written to run as `vtv-web-run`, and P6
+      refuses another account; nothing is applied before G1.*
 - [ ] **Decide whether Google's regional or Private Service Connect endpoints
       may be sent a token.** Only `https://storage.googleapis.com` is
       (ADR-0158 Decision 2): another of Google's endpoints is sent none, and
@@ -3338,7 +3340,9 @@ into on 2026-11-17.
 - [ ] **P1's counts of the CTO's call C-17**: one service and two
       jobs with `workloads` on, none with it off. They come with that
       input and those resources, PT-10a10 and PT-10a12 (ADR-0214
-      Decision 3).
+      Decision 3). *Amended in PT-10a10 (ADR-0219 Decision 1): P1
+      counts the service, one with `workloads` on and none with it
+      off, and refuses any other; the jobs' counts are PT-10a12's.*
 - [ ] **A location left to Google's default passes P13.** A location
       planned null, such as Cloud SQL's backup location left
       unwritten, is not refused (ADR-0214 Decision 5). PT-10a6 and
@@ -3350,13 +3354,16 @@ into on 2026-11-17.
 
 ## Open in PT-10a3 — what the owner's list and P7 leave open
 
-- [ ] **clamd.conf keys and container environment values on the
+- [x] **clamd.conf keys and container environment values on the
       list.** P7 refuses a `file:` or `env:` address today; PT-10a8
       and PT-10a10 compare them when they write those values
       (ADR-0214 Decision 8). *Amended in PT-10a8 (ADR-0218 Decision
       5): our `clamd.conf`'s keys and our ClamAV image's `ENV` values
       are listed under `file:` and compared; a container's
-      environment in the plan stays PT-10a10's.*
+      environment in the plan stays PT-10a10's.* *Amended in PT-10a10
+      (ADR-0219 Decision 7): `env:web/KEEP_ALIVE_TIMEOUT` is listed
+      (V2), and P7 refuses it not written or planned as listed, and an
+      owner's setting of a container with no entry.*
 - [ ] **The citation check reads text, not meaning.** Cited lines that
       hold an entry's id and value pass; a reviewer still checks that
       they record the owner's answer, since the repository has no
@@ -3450,7 +3457,10 @@ into on 2026-11-17.
       the container that name belongs to, such as `DATABASE_URL` to
       `database-url-web` on the web service. The first Cloud Run
       resource's milestone adds that mapping (ADR-0215, "Not decided
-      here").
+      here"). *Amended in PT-10a10 (ADR-0219 Decision 3):
+      `infra/policy/web-env.json` binds the web service's seven names,
+      and P14 refuses another container or a version not a number;
+      the jobs' names are PT-10a12's.*
 - [ ] **Grants made outside the code are not seen offline.** P6 reads
       the code's bindings: a binding added by hand, or an Editor grant
       made after the deprivileging, passes. G1 reads the project's,
@@ -3479,6 +3489,10 @@ into on 2026-11-17.
       no account; it does not yet refuse one whose account or
       environment name is known only at apply, or an account not on
       `iam.json`. The milestone that lists those types adds both.
+      *Amended in PT-10a10 (ADR-0219 Decision 7): P6 refuses a service
+      or job whose account is known only at apply or not on
+      `iam.json`; P14 refuses a web container name not written as a
+      constant. The jobs' names are PT-10a12's.*
 
 ## Open in PT-10a6 — what Cloud SQL leaves open
 
@@ -3593,7 +3607,7 @@ into on 2026-11-17.
       by name (T14).** A pull request shows 12 checks since PT-10a8;
       its 30 minutes are the owner's Q1 answer; naming it is the
       owner's action after the merge.
-- [ ] **`production-mode` on our image (PT-10a9) and the sidecar
+- [x] **`production-mode` on our image (PT-10a9) and the sidecar
       (PT-10a10).** P9's plan half, PT-10a10's: the sidecar runs
       `var.clamav_image` by digest with no `ports` and
       `CLAMAV_NO_FRESHCLAMD=true`, the web container depends on it and
@@ -3603,7 +3617,11 @@ into on 2026-11-17.
       (ADR-0218 Decisions 7 and 8): `production-mode` half done; it
       builds our image and runs clamd in the web container's network
       namespace, and the browser's uploads are scanned on
-      `127.0.0.1:3310`. The sidecar stays PT-10a10's.*
+      `127.0.0.1:3310`. The sidecar stays PT-10a10's.* *Amended in
+      PT-10a10 (ADR-0219 Decision 4): the sidecar is written and P9
+      holds it. `CLAMAV_NO_FRESHCLAMD=true` is the image's own, so the
+      sidecar sets no environment; that it runs is G1's ("Open in
+      PT-10a10").*
 
 ## Open in PT-10a9 — what `production-mode` on our image leaves open
 
@@ -3611,10 +3629,40 @@ into on 2026-11-17.
       on Cloud Run.** A container joins only a namespace that exists,
       so CI starts clamd once the web app answers; the sidecar's order
       and its startup probe (V5) are PT-10a10's and are proved at G1
-      (C-22), not here (ADR-0218 Decision 7).
+      (C-22), not here (ADR-0218 Decision 7). *Amended in PT-10a10
+      (ADR-0219 Decision 4): the order is written; the web container
+      `depends_on` the sidecar, so it starts once clamd's startup
+      probe passes. G1 proves it ("Open in PT-10a10").*
 - [ ] **The `storage` job's ClamAV suite still scans with the official
       image's own configuration**, not our `clamd.conf`; whether it
       moves to our image is the CTO's (ADR-0218 Decision 7).
+
+## Open in PT-10a10 — what the web service leaves open
+
+- [ ] **`KEEP_ALIVE_TIMEOUT` 620 s is measured at G1 (Q6).** It is
+      Google's example, not measured; G1 counts 5xx with and without
+      it. Another value is the owner's (V2; ADR-0219, Risks).
+- [ ] **The sidecar's order and probe, proved at G1 (C-22).** Whether
+      Cloud Run's TCP probe reaches clamd's loopback bind, and whether
+      a 1-vCPU clamd loads within V5's 180 s, are inferred; C-22's
+      fallbacks apply (ADR-0219 Decision 4).
+- [ ] **CI plans `workloads` on alone (C-17).** Planning it off as
+      well comes with the jobs, PT-10a12. Measured offline: off, from
+      a tfvars file, plans no service, and only P12 refuses, for the
+      fixture's value. Given as `-var=workloads=false` it plans the
+      string `"false"`, which P1 refuses, so an off plan reads it
+      from a file.
+- [ ] **The service's sizes are G1's (Q12).** CPU, memory, instances
+      and concurrency are inputs; the fixture's equal Q12's
+      recommended ones but are a fixture. CPU between requests
+      (`web_cpu_always_allocated`, off in the fixture, Cloud Run's
+      default) is not among Q12's answers. With min instances 0,
+      every cold start waits for clamd (F14).
+- [ ] **Reaching the service is PT-10a11's**: the load balancer, the
+      `run.app` address and who may invoke it (P4). Until then
+      nothing reaches it (ADR-0219 Decision 2).
+- [ ] **The jobs' halves of P1 and P3 are PT-10a12's**, with their
+      environment names and secret containers.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -3872,7 +3920,8 @@ into on 2026-11-17.
       `AlertBrokenMedia` off, `AlertExceedsMax` and
       `ScanImageFuzzyHash` on; freshclam's daemon is off and
       signatures come with the pin (the owner's Q8). The sidecar is
-      PT-10a10's.*
+      PT-10a10's.* *Amended in PT-10a10 (ADR-0219): the sidecar is
+      written, on loopback; nothing is applied before G1.*
 - [ ] **Measure the idle limit on the deployment's CPUs.** Sixty seconds
       held for 60 large photos at once on 4 CPUs; the silence a photo waits
       through grows with the photos ahead of it (ADR-0163 Decision 3).
