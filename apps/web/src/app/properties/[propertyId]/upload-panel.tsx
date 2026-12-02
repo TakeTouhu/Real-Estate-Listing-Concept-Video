@@ -16,6 +16,8 @@ interface UploadItem {
   message?: string;
   /** The bytes are stored and the check was refused before it read them, so Retry checks them again. */
   stored?: boolean;
+  /** The server failed the photo and did not keep its file, so Retry sends it again (ADR-0211). */
+  sendAgain?: boolean;
 }
 
 interface Props {
@@ -86,6 +88,7 @@ export function UploadPanel({ organizationId, propertyId, remainingSlots, blocke
       const completeJson = (await completeRes.json()) as {
         readonly status?: string;
         readonly failureReason?: string | null;
+        readonly sendAgain?: boolean;
         readonly error?: { readonly message?: string; readonly details?: { readonly reason?: string } };
       };
       if (!completeRes.ok) {
@@ -101,6 +104,8 @@ export function UploadPanel({ organizationId, propertyId, remainingSlots, blocke
         state: status === "READY" ? "done" : "error",
         status,
         message: completeJson.failureReason ?? undefined,
+        stored: false,
+        sendAgain: completeJson.sendAgain === true,
       });
     },
     [organizationId, patch],
@@ -173,6 +178,8 @@ export function UploadPanel({ organizationId, propertyId, remainingSlots, blocke
    * again from those bytes; one whose bytes never arrived is given a new
    * upload link for the same photo and sent the kept file. The server refuses
    * a failed photo where the Property has no place left for it (ADR-0165).
+   * A photo whose image could not be processed kept no file on the server, so
+   * it is given a new link and sent the kept file too (ADR-0211).
    */
   const retry = useCallback(
     async (item: UploadItem) => {
@@ -181,7 +188,8 @@ export function UploadPanel({ organizationId, propertyId, remainingSlots, blocke
       patch(item.localId, { state: "queued", message: undefined, progress: 0 });
       try {
         let uploadUrl: string | null = null;
-        if (item.status !== "FAILED" && item.stored !== true) {
+        const checkAgain = item.stored === true || (item.status === "FAILED" && item.sendAgain !== true);
+        if (!checkAgain) {
           const res = await fetch(`/api/assets/${assetId}/retry`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

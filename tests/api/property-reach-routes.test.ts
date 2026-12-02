@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AssetService,
   AuthService,
+  IMAGE_NOT_PROCESSED_REASON,
   NO_PLAN_UPLOAD_MESSAGE,
   OrganizationService,
   PropertyService,
+  SEND_AGAIN_MESSAGE,
   STORAGE_FULL_READY_REASON,
   STORAGE_FULL_UPLOAD_MESSAGE,
   type ObjectStorage,
@@ -40,6 +42,8 @@ const limits = vi.hoisted(() => ({ value: null as unknown }));
 let planned = true;
 /** Whether processing a photo fails, leaving it `FAILED`; each test starts with it succeeding. */
 let failing = false;
+/** Whether the scan fails, leaving the photo `FAILED` with its original kept (ADR-0211); each test starts without. */
+let scanFails = false;
 
 vi.mock("@/lib/auth", () => ({
   getCurrentUser: () => Promise.resolve(currentUser.value),
@@ -114,6 +118,7 @@ beforeEach(async () => {
   identity.value = { deps };
   planned = true;
   failing = false;
+  scanFails = false;
   limits.value = limitsOf({});
   const auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
   const owner = await auth.register({ email: "o@e.com", password: PASSWORD, name: "Owner" });
@@ -136,7 +141,7 @@ beforeEach(async () => {
     properties: propertyRepo,
     assets: assetRepo,
     storage,
-    scanner: { scan: () => Promise.resolve({ verdict: "CLEAN" as const }) },
+    scanner: { scan: () => Promise.resolve({ verdict: scanFails ? "SCAN_FAILED" : "CLEAN" }) },
     images: {
       process: () =>
         failing ? Promise.reject(new Error("processing failed")) : Promise.resolve({
@@ -491,12 +496,12 @@ describe("the upload routes of an organization at its storage cap (ADR-0200, 020
   });
 
   it("refuses completing a failed photo with the reason and the message, no figure, and audits it", async () => {
-    failing = true;
+    scanFails = true;
     expect(await seen(await routes["POST complete"]!.call(ctx.mine.pending))).toMatchObject({
       status: 200,
-      body: { status: "FAILED" },
+      body: { status: "FAILED", sendAgain: false },
     });
-    failing = false;
+    scanFails = false;
     full();
     expect(await seen(await routes["POST complete"]!.call(ctx.mine.pending))).toEqual({
       status: 422,
@@ -516,10 +521,25 @@ describe("the upload routes of an organization at its storage cap (ADR-0200, 020
         assetId: ctx.mine.pending,
         status: "REJECTED",
         failureReason: STORAGE_FULL_READY_REASON,
+        sendAgain: false,
         width: null,
         height: null,
       },
     });
+  });
+
+  it("answers a photo whose image could not be processed with sendAgain, its completion refused", async () => {
+    failing = true;
+    expect(await seen(await routes["POST complete"]!.call(ctx.mine.pending))).toMatchObject({
+      status: 200,
+      body: { status: "FAILED", failureReason: IMAGE_NOT_PROCESSED_REASON, sendAgain: true },
+    });
+    failing = false;
+    expect(await seen(await routes["POST complete"]!.call(ctx.mine.pending))).toEqual({
+      status: 422,
+      body: { error: { code: "VALIDATION_FAILED", message: SEND_AGAIN_MESSAGE, details: {} } },
+    });
+    expect((await routes["POST retry"]!.call(ctx.mine.pending)).status).toBe(200);
   });
 
   it("leaves another organization's uploads alone while this one is full", async () => {

@@ -2772,6 +2772,9 @@ into on 2026-11-17.
       an earlier build starts videos past the cap (ADR-0203).*
       *Amended in PT-9e: add PT-9e once it merges. An earlier build
       sells additional Units in production (ADR-0210, Consequences).*
+      *Amended in PT-2d: add PT-2d once it merges. An earlier build
+      keeps the original of each photo whose processing fails,
+      uncounted, the bound Owner call 2(b) closed (ADR-0211, Risks).*
 
 ## Open in PT-2a — what the stored sizes leave open
 
@@ -2809,7 +2812,14 @@ into on 2026-11-17.
       row names those keys; they follow from the id and the variant,
       so the same command is to look for them under each `REJECTED`
       row with no thumbnail key.*
-- [ ] **A `FAILED` photo's original stays, not counted** (Q7), until
+      *Amended in PT-2d: a photo whose image could not be processed
+      leaves its original the same way (ADR-0211 Decision 2), logged
+      "A failed photo's original could not be deleted" with the same
+      code and audited `originalDeleted: false`. The command is to walk
+      `FAILED` rows whose reason is "Image could not be processed"
+      too; their completion is refused, and a retry deletes the
+      leftover before it signs.*
+- [x] **A `FAILED` photo's original stays, not counted** (Q7), until
       Owner call 2(b) is answered. One photo's retries overwrite its own
       `original.bin`, while each new `FAILED` photo adds one of up to
       25 MiB, bounded only by the per-account `UPLOAD` limit
@@ -2823,6 +2833,11 @@ into on 2026-11-17.
       2026-12-02 (ADR-0207): the original is deleted when image
       processing fails and kept after a scanner outage, neither
       counted. PT-2d builds it, with its own ADR; open until then.*
+      *Amended in PT-2d: built (ADR-0211). The original is deleted once
+      `FAILED` is written for a photo whose image could not be
+      processed; the photo is completed again only after a retry's new
+      link takes its file. After a scanner outage it is kept, and the
+      bound above applies to that case only. Neither counts.*
 - [x] **A photo rejected in analysis review keeps every file**, until
       Owner call 2(a) is answered (the CTO's decision 4). If the owner
       says Q17 covers it, deleting its files is a PR of its own.
@@ -3849,6 +3864,7 @@ them is **built**. Each item below records the settled decision and what remains
       on the usage read's time ("Open in PT-3a2").*
       *Amended in PT-9c2: Owner calls 1 and 2 are answered (ADR-0207);
       2(b) is PT-2d's ("Open in PT-2b").*
+      *Amended in PT-2d: 2(b) is built (ADR-0211).*
 - [ ] **Produce and store a durable overlay-free Clean Master** at final
       composition (ADR-0052 Decision 17) and produce every customer deliverable
       from it by applying the disclosure/logo layer. Retain and delete it with

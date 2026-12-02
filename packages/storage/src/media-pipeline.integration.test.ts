@@ -215,4 +215,29 @@ describe("end-to-end secure upload flow (storage + domain + real images)", () =>
     // Not kept (Q17, ADR-0196).
     expect(await ctx.storage.exists(asset.storageKey)).toBe(false);
   });
+
+  it("deletes the original of a photo whose image could not be processed; a retry's link takes a file", async () => {
+    const ctx = await setup();
+    const photo = await jpegWithMetadata(1600, 1200);
+    const { asset } = await ctx.assets.requestUpload(ctx.ownerId, {
+      organizationId: ctx.orgId,
+      propertyId: ctx.propertyId,
+      originalFilename: "broken.jpg",
+      declaredSizeBytes: photo.byteLength,
+    });
+    // A JPEG's first bytes and nothing an image decoder can read: the type check passes, the processor throws.
+    const broken = new Uint8Array(64).fill(7);
+    broken.set([0xff, 0xd8, 0xff, 0xe0]);
+    await ctx.storage.putObject(asset.storageKey, broken);
+    const { asset: failed } = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id);
+    expect([failed.status, failed.failureReason]).toEqual(["FAILED", "Image could not be processed"]);
+    // Not kept (Owner call 2(b), ADR-0211).
+    expect(await ctx.storage.exists(asset.storageKey)).toBe(false);
+
+    const { upload } = await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, asset.id);
+    const token = new URL(`http://x${upload.url}`).searchParams.get("token")!;
+    expect(verifyStorageToken(token, SECRET, "upload")?.key).toBe(asset.storageKey);
+    await ctx.storage.putObject(asset.storageKey, new Uint8Array(photo));
+    expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id)).asset.status).toBe("READY");
+  });
 });

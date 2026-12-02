@@ -13,11 +13,15 @@ import { PropertyService } from "./property-service";
 import {
   AssetService,
   DERIVATIVE_NOT_DELETED,
+  IMAGE_NOT_PROCESSED_REASON,
   LARGER_THAN_DECLARED_REASON,
   NO_PLAN_UPLOAD_MESSAGE,
   ORIGINAL_NOT_DELETED,
+  SCAN_NOT_COMPLETED_REASON,
+  SEND_AGAIN_MESSAGE,
   STORAGE_FULL_READY_REASON,
   STORAGE_FULL_UPLOAD_MESSAGE,
+  mustSendAgain,
 } from "./asset-service";
 import { buildAssetStorageKey } from "./media";
 import type { ImageProcessor, MalwareScanner, ObjectStorage, ProcessedImage, PropertyRepository } from "./ports";
@@ -972,7 +976,6 @@ describe("upload-rejected and quarantined originals are not kept (ADR-0196)", ()
   it.each([
     ["READY", () => undefined],
     ["FAILED by the scanner", () => (ctx.scanner.verdict = "SCAN_FAILED")],
-    ["FAILED in processing", () => (ctx.images.shouldThrow = true)],
   ])("keeps the original of a photo %s", async (_, set) => {
     const { id, original } = await uploaded();
     set();
@@ -1028,6 +1031,95 @@ describe("upload-rejected and quarantined originals are not kept (ADR-0196)", ()
       code: "VALIDATION_FAILED",
     });
     expect([ctx.storage.deleted, await ctx.storage.exists(original)]).toEqual([[], true]);
+  });
+});
+
+describe("a photo whose image could not be processed keeps no original (Owner call 2(b), ADR-0211)", () => {
+  let ctx: Ctx;
+  let id: string;
+  let original: string;
+  beforeEach(async () => {
+    ctx = await setup();
+    const propertyId = (
+      await ctx.properties.create(ctx.ownerId, {
+        organizationId: ctx.orgId,
+        name: "Listing",
+        propertyType: "APARTMENT",
+        rightsConfirmed: true,
+      })
+    ).id;
+    const { asset } = await ctx.assets.requestUpload(ctx.ownerId, {
+      organizationId: ctx.orgId,
+      propertyId,
+      originalFilename: "photo.jpg",
+      declaredSizeBytes: 2048,
+    });
+    await ctx.storage.putObject(asset.storageKey, jpegBytes());
+    [id, original] = [asset.id, asset.storageKey];
+  });
+  const failedEntry = async () =>
+    (await ctx.deps.repos.auditLogs.listByOrganization(ctx.orgId)).find(
+      (entry) => entry.resourceId === id && entry.action === "asset.failed",
+    )?.metadata;
+  const complete = () => ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, id);
+
+  it("deletes the original once FAILED is written, and audits it", async () => {
+    ctx.images.shouldThrow = true;
+    const seen: (string | undefined)[] = [];
+    ctx.storage.failDeleteFor = () => {
+      seen.push(ctx.assetRepo.snapshot().get(id)?.status);
+      return false;
+    };
+    const { asset } = await complete();
+    expect([asset.status, asset.failureReason, seen]).toEqual(["FAILED", IMAGE_NOT_PROCESSED_REASON, ["FAILED"]]);
+    expect([ctx.storage.deleted, await ctx.storage.exists(original)]).toEqual([[original], false]);
+    expect(await failedEntry()).toEqual({ reason: IMAGE_NOT_PROCESSED_REASON, originalDeleted: true });
+    expect([mustSendAgain(asset), ctx.logged]).toEqual([true, []]);
+  });
+
+  it("keeps the original after a scanner outage, audited as before", async () => {
+    ctx.scanner.failure = new Error("scanner down");
+    const { asset } = await complete();
+    expect([asset.failureReason, ctx.storage.deleted, await ctx.storage.exists(original)]).toEqual([
+      SCAN_NOT_COMPLETED_REASON,
+      [],
+      true,
+    ]);
+    expect([await failedEntry(), mustSendAgain(asset)]).toEqual([{ reason: SCAN_NOT_COMPLETED_REASON }, false]);
+  });
+
+  it("still records FAILED when the delete fails, logging a code and the id, never the key", async () => {
+    ctx.images.shouldThrow = true;
+    ctx.storage.failDeleteFor = (key) => key === original;
+    const { asset } = await complete();
+    expect([asset.status, (await ctx.assetRepo.findById(ctx.orgId, id))?.status]).toEqual(["FAILED", "FAILED"]);
+    expect(await failedEntry()).toEqual({ reason: IMAGE_NOT_PROCESSED_REASON, originalDeleted: false });
+    expect(ctx.logged).toEqual([
+      {
+        message: "A failed photo's original could not be deleted",
+        fields: { code: ORIGINAL_NOT_DELETED, assetId: id },
+      },
+    ]);
+    expect(JSON.stringify(ctx.logged)).not.toMatch(/original\.bin|org\/|storage down/);
+  });
+
+  it("refuses completing it, even with its original left, until a retry's new link sends the file again", async () => {
+    ctx.images.shouldThrow = true;
+    ctx.storage.failDeleteFor = () => true;
+    await complete();
+    ctx.images.shouldThrow = false;
+    ctx.storage.failDeleteFor = undefined;
+    const [before, processed] = [await ctx.assetRepo.findById(ctx.orgId, id), ctx.images.processed];
+    await expect(complete()).rejects.toMatchObject({ code: "VALIDATION_FAILED", message: SEND_AGAIN_MESSAGE });
+    expect([await ctx.assetRepo.findById(ctx.orgId, id), ctx.images.processed]).toEqual([before, processed]);
+    const { asset, upload } = await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, id);
+    expect([asset.status, upload.url, await ctx.storage.exists(original)]).toEqual([
+      "PENDING_UPLOAD",
+      `upload://${original}`,
+      false,
+    ]);
+    await ctx.storage.putObject(original, jpegBytes());
+    expect((await complete()).asset.status).toBe("READY");
   });
 });
 
@@ -1105,9 +1197,10 @@ describe("no plan, no upload (ADR-0194)", () => {
       const { asset } = await request();
       await ctx.storage.putObject(asset.storageKey, jpegBytes());
       if (status === "FAILED") {
-        ctx.images.shouldThrow = true;
+        // Failed by the scanner, so its original is kept and it can be completed again (ADR-0211).
+        ctx.scanner.verdict = "SCAN_FAILED";
         expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id)).asset.status).toBe("FAILED");
-        ctx.images.shouldThrow = false;
+        ctx.scanner.verdict = "CLEAN";
       }
       ctx.plans.subscriptions.clear();
       return { id: asset.id, before: await ctx.assetRepo.findById(ctx.orgId, asset.id) };
@@ -1787,13 +1880,13 @@ describe("the storage cap at the link, a failed photo's retry and completion, an
     (await ctx.deps.repos.auditLogs.listByOrganization(ctx.orgId))
       .filter((e) => e.action === "asset.upload_refused")
       .map((e) => [e.actorUserId, e.resourceType, e.resourceId, e.metadata]);
-  /** A photo whose processing failed, so it counts nothing (Q7). */
+  /** A photo the scanner failed, so it counts nothing (Q7) and keeps its original to be completed (ADR-0211). */
   async function failed(declaredSizeBytes: number): Promise<MediaAsset> {
     const { asset } = await request(declaredSizeBytes);
     await ctx.storage.putObject(asset.storageKey, jpegBytes(declaredSizeBytes));
-    ctx.images.shouldThrow = true;
+    ctx.scanner.verdict = "SCAN_FAILED";
     const done = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id);
-    ctx.images.shouldThrow = false;
+    ctx.scanner.verdict = "CLEAN";
     expect(done.asset.status).toBe("FAILED");
     return done.asset;
   }
@@ -1908,7 +2001,7 @@ describe("the storage cap at the link, a failed photo's retry and completion, an
       expect(await rejectedEntry(id)).toEqual({ reason: LARGER_THAN_DECLARED_REASON, originalDeleted: true });
     }
     expect(LARGER_THAN_DECLARED_REASON).toBe("The file is larger than the size declared when its upload started");
-    expect([ctx.images.processed, await refusals()]).toEqual([1, []]);
+    expect([ctx.images.processed, await refusals()]).toEqual([0, []]);
     // A row with no declared size, from before PT-2a, meets the 25 MiB limit as before.
     ctx.assetRepo.restore(new Map([...ctx.assetRepo.snapshot(), [old.id, { ...old, declaredSizeBytes: null }]]));
     await ctx.storage.putObject(old.storageKey, jpegBytes(MAX_FILE + 1));
@@ -1919,7 +2012,7 @@ describe("the storage cap at the link, a failed photo's retry and completion, an
     const photo = await failed(2_048);
     stored(CAP - 2_047);
     await expect(complete(photo.id)).rejects.toMatchObject(full);
-    expect([await ctx.assetRepo.findById(ctx.orgId, photo.id), ctx.images.processed]).toEqual([photo, 1]);
+    expect([await ctx.assetRepo.findById(ctx.orgId, photo.id), ctx.images.processed]).toEqual([photo, 0]);
     expect(await ctx.storage.exists(photo.storageKey)).toBe(true);
     expect(await refusals()).toEqual([
       [ctx.ownerId, "media_asset", photo.id, { reason: "STORAGE_FULL", propertyId, declaredSizeBytes: 2_048 }],
@@ -1935,7 +2028,7 @@ describe("the storage cap at the link, a failed photo's retry and completion, an
     stored(CAP - 2_048);
     const { asset } = await complete(photo.id);
     expect([asset.status, asset.failureReason]).toEqual(["REJECTED", STORAGE_FULL_READY_REASON]);
-    expect([ctx.images.processed, await refusals()]).toEqual([2, []]);
+    expect([ctx.images.processed, await refusals()]).toEqual([1, []]);
   });
 
   it("admits completing a failed photo with no declared size by its bytes", async () => {

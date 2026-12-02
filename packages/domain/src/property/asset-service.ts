@@ -52,6 +52,23 @@ export const ORIGINAL_NOT_DELETED = "ORIGINAL_NOT_DELETED";
 /** The code logged when a derivative of a photo refused at `READY` for space could not be deleted (ADR-0201). */
 export const DERIVATIVE_NOT_DELETED = "DERIVATIVE_NOT_DELETED";
 
+/** The reason a photo is `FAILED` with when its image could not be processed: its original is deleted (ADR-0211). */
+export const IMAGE_NOT_PROCESSED_REASON = "Image could not be processed";
+
+/** The reason a photo is `FAILED` with when the scanner could not answer: its original is kept (ADR-0211). */
+export const SCAN_NOT_COMPLETED_REASON = "Malware scan could not be completed";
+
+/** Why a photo whose image could not be processed is not completed: its file was not kept (ADR-0211). */
+export const SEND_AGAIN_MESSAGE = "This photo's file was not kept, so it must be sent again through a new upload link.";
+
+/**
+ * Whether a photo's file must be sent again through a new upload link before it is completed (ADR-0211): a photo
+ * `FAILED` because its image could not be processed, whose original is deleted. A retry gives that link.
+ */
+export function mustSendAgain(asset: Pick<MediaAsset, "status" | "failureReason">): boolean {
+  return asset.status === "FAILED" && asset.failureReason === IMAGE_NOT_PROCESSED_REASON;
+}
+
 export interface RequestUploadInput {
   readonly organizationId: string;
   readonly propertyId: string;
@@ -253,6 +270,8 @@ export class AssetService {
     if (asset.status !== "PENDING_UPLOAD" && asset.status !== "FAILED") {
       throw new AppError("VALIDATION_FAILED", `Asset is not awaiting upload (status ${asset.status})`);
     }
+    // Its original is deleted (ADR-0211): never read again, even where the delete failed; a retry's link sends it.
+    if (mustSendAgain(asset)) throw new AppError("VALIDATION_FAILED", SEND_AGAIN_MESSAGE);
     // A backstop, before the bytes are read: a link the previous build signed, and a `FAILED` row tried again.
     const plan = await this.assertPlan(actorUserId, organizationId, asset.propertyId, {
       operation: "complete",
@@ -333,7 +352,7 @@ export class AssetService {
     }
     if (verdict !== "CLEAN") {
       return {
-        asset: await this.fail(actorUserId, current, "Malware scan could not be completed"),
+        asset: await this.fail(actorUserId, current, SCAN_NOT_COMPLETED_REASON, false),
         duplicateOf: [],
       };
     }
@@ -350,7 +369,7 @@ export class AssetService {
       processed = await this.deps.images.process(data);
     } catch {
       return {
-        asset: await this.fail(actorUserId, current, "Image could not be processed"),
+        asset: await this.fail(actorUserId, current, IMAGE_NOT_PROCESSED_REASON, true),
         duplicateOf: [],
       };
     }
@@ -892,9 +911,10 @@ export class AssetService {
    * An upload's rejected or quarantined original is not kept (Q17, ADR-0196). Called once the status is written,
    * so the refusal stands whatever storage answers: a failed delete is logged with a constant code and the asset's
    * id, never its key, and the asset is still returned. Only an upload's own refusal calls this; a rejection in
-   * analysis review deletes nothing (the CTO's decision 4). Answers whether the original is gone.
+   * analysis review deletes nothing (the CTO's decision 4). A photo whose image could not be processed is deleted
+   * the same way, with its own message (ADR-0211). Answers whether the original is gone.
    */
-  private async deleteOriginal(asset: MediaAsset): Promise<boolean> {
+  private async deleteOriginal(asset: MediaAsset, failed = false): Promise<boolean> {
     const key = buildAssetStorageKey({
       organizationId: asset.organizationId,
       propertyId: asset.propertyId,
@@ -907,10 +927,9 @@ export class AssetService {
       return true;
     } catch {
       // The caught value is dropped: a storage error can carry the key or a credential.
-      this.deps.log.error("An upload's refused original could not be deleted", {
-        code: ORIGINAL_NOT_DELETED,
-        assetId: asset.id,
-      });
+      const fields = { code: ORIGINAL_NOT_DELETED, assetId: asset.id };
+      if (failed) this.deps.log.error("A failed photo's original could not be deleted", fields);
+      else this.deps.log.error("An upload's refused original could not be deleted", fields);
       return false;
     }
   }
@@ -982,7 +1001,16 @@ export class AssetService {
     }
   }
 
-  private async fail(actorUserId: string, asset: MediaAsset, reason: string): Promise<MediaAsset> {
+  /**
+   * A photo `FAILED`. Where its image could not be processed, its original is deleted once the status is written,
+   * as an upload's refusal deletes one (Owner call 2(b), ADR-0211); after a scanner outage it is kept.
+   */
+  private async fail(
+    actorUserId: string,
+    asset: MediaAsset,
+    reason: string,
+    deleteOriginal: boolean,
+  ): Promise<MediaAsset> {
     const updated = this.mustOwnLifecycle(
       await this.deps.assets.updateIfCurrent(
         {
@@ -994,13 +1022,14 @@ export class AssetService {
         asset.status,
       ),
     );
+    const originalDeleted = deleteOriginal && (await this.deleteOriginal(updated, true));
     await recordAudit(this.deps.identity, {
       organizationId: asset.organizationId,
       actorUserId,
       action: PropertyAuditAction.AssetFailed,
       resourceType: "media_asset",
       resourceId: asset.id,
-      metadata: { reason },
+      metadata: deleteOriginal ? { reason, originalDeleted } : { reason },
     });
     return updated;
   }

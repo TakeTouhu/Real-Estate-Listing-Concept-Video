@@ -2100,6 +2100,17 @@ buy page and the Units page say "Additional Units are not sold yet."
 with no form or link. No setting or break-glass reopens it: a later
 PR does, with the owner's yes once A6 is authorized.
 `production-mode` checks it. Still 10 checks.*
+*Amended in PT-2d — a photo whose image processing fails has its
+original deleted (ADR-0211, which builds ADR-0207's Owner call 2(b); no
+migration; `docs/api-changes-pt-2d.md`). Once a completion writes
+`FAILED` because the image processor failed, `original.bin` is
+deleted, as an upload's refusal deletes one; a failed delete still
+returns the photo, logs `ORIGINAL_NOT_DELETED` with the asset's id
+and is audited `originalDeleted: false`. After a scanner outage the
+original is kept. Neither counts. Such a photo is not completed again:
+the answer's `sendAgain` sends the panel's Retry through a new link
+with the kept file. Run locally on PostgreSQL 16: the database suite.
+Still 10 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
