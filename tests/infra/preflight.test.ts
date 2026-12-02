@@ -83,7 +83,7 @@ describe("the infrastructure preflight", () => {
   it("reads a comment as no code, a # inside a string as part of it, and an argument as no block", () => {
     const text =
       '# module "x" {}\n// backend "gcs" {}\noutput "x" {\n  value = "a # b // c provider = x"\n}\n' +
-      'locals {\n  module = {}\n  data   = "x"\n}\n';
+      'locals {\n  module = {}\n  data   = "x"\n  dynamic = true\n}\n';
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([]);
   });
 
@@ -165,11 +165,30 @@ describe("the infrastructure preflight", () => {
     `locals {\n  x = [for k,\n    var in [${shadowed}] : {\n    location = var.region\n  }][0]\n}\n`,
     `locals {\n  x = [for é, var in [${shadowed}] : {\n    location = var.region\n  }][0]\n}\n`,
     `locals {\n  x = [for kñ,\n    var in [${shadowed}] : {\n    location = var.region\n  }][0]\n}\n`,
-    'resource "google_secret_manager_secret" "x" {\n  replication {\n    user_managed {\n' +
-      '      dynamic "replicas" {\n        for_each = [1]\n        iterator = var\n' +
-      "        content {\n          location = var.region\n        }\n      }\n    }\n  }\n}\n",
   ])("refuses an iterator named var, %j", (text) => {
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([iterator]);
+  });
+
+  it("refuses an iterator named var in a dynamic block, and the dynamic block itself (PT-10a4)", () => {
+    const text =
+      'resource "google_secret_manager_secret" "x" {\n  replication {\n    user_managed {\n' +
+      '      dynamic "replicas" {\n        for_each = [1]\n        iterator = var\n' +
+      "        content {\n          location = var.region\n        }\n      }\n    }\n  }\n}\n";
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([iterator, extra("a dynamic block")]);
+  });
+
+  // A dynamic block is left out of the plan's configuration (measured in OpenTofu 1.13.11), so P7 would read what it
+  // writes only through the planned value; the preflight refuses one in any root file (PT-10a4, ADR-0215 Decision 7).
+  const rule = '      action {\n        type = "Delete"\n      }\n      condition {\n        age = 30\n      }\n';
+  it.each([
+    `resource "google_storage_bucket" "x" {\n  dynamic "lifecycle_rule" {\n    for_each = [1]\n    content {\n${rule}` +
+      "    }\n  }\n}\n",
+    'resource "google_storage_bucket" "x" {\n  dynamic"soft_delete_policy"{\n    for_each = []\n' +
+      "    content {\n      retention_duration_seconds = 0\n    }\n  }\n}\n",
+    'resource "google_storage_bucket" "x" {\n  lifecycle_rule {\n    dynamic "condition" {\n      for_each = [1]\n' +
+      "      content {\n        age = 30\n      }\n    }\n  }\n}\n",
+  ])("refuses a dynamic block, %j", (text) => {
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([extra("a dynamic block")]);
   });
 
   it("passes code spanning lines whose every line closes its strings", () => {

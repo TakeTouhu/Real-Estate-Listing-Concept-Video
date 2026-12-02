@@ -3,6 +3,377 @@
   "provider_schemas": {
     "registry.opentofu.org/hashicorp/google": {
       "resource_schemas": {
+        "google_artifact_registry_repository": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "cleanup_policy_dry_run": {"type": "bool", "optional": true},
+              "create_time": {"type": "string", "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true},
+              "disallow_unspecified_mode": {"type": "bool", "optional": true},
+              "effective_labels": {"type": ["map", "string"], "computed": true},
+              "format": {"type": "string", "required": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "kms_key_name": {"type": "string", "optional": true},
+              "labels": {"type": ["map", "string"], "optional": true},
+              "location": {"type": "string", "optional": true, "computed": true},
+              "mode": {"type": "string", "optional": true}, "name": {"type": "string", "computed": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "registry_uri": {"type": "string", "computed": true},
+              "repository_id": {"type": "string", "required": true},
+              "terraform_labels": {"type": ["map", "string"], "computed": true},
+              "update_time": {"type": "string", "computed": true}
+            },
+            "block_types": {
+              "cleanup_policies": {
+                "nesting_mode": "set",
+                "block": {
+                  "attributes": {
+                    "action": {"type": "string", "optional": true}, "id": {"type": "string", "required": true}
+                  },
+                  "block_types": {
+                    "condition": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "newer_than": {"type": "string", "optional": true},
+                          "older_than": {"type": "string", "optional": true},
+                          "package_name_prefixes": {"type": ["list", "string"], "optional": true},
+                          "tag_prefixes": {"type": ["list", "string"], "optional": true},
+                          "tag_state": {"type": "string", "optional": true},
+                          "version_name_prefixes": {"type": ["list", "string"], "optional": true}
+                        }
+                      }
+                    },
+                    "most_recent_versions": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "keep_count": {"type": "number", "optional": true},
+                          "package_name_prefixes": {"type": ["list", "string"], "optional": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "docker_config": {
+                "nesting_mode": "list", "block": {"attributes": {"immutable_tags": {"type": "bool", "optional": true}}}
+              },
+              "maven_config": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "allow_snapshot_overwrites": {"type": "bool", "optional": true},
+                    "version_policy": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "platform_logs_config": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "logging_state": {"type": "string", "optional": true},
+                    "severity_level": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "remote_repository_config": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "description": {"type": "string", "optional": true},
+                    "disable_upstream_validation": {"type": "bool", "optional": true}
+                  },
+                  "block_types": {
+                    "apt_repository": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "block_types": {
+                          "public_repository": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "repository_base": {"type": "string", "required": true},
+                                "repository_path": {"type": "string", "required": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "common_repository": {
+                      "nesting_mode": "list", "block": {"attributes": {"uri": {"type": "string", "required": true}}}
+                    },
+                    "docker_repository": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {"public_repository": {"type": "string", "optional": true}},
+                        "block_types": {
+                          "custom_repository": {
+                            "nesting_mode": "list",
+                            "block": {"attributes": {"uri": {"type": "string", "optional": true}}}
+                          }
+                        }
+                      }
+                    },
+                    "maven_repository": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {"public_repository": {"type": "string", "optional": true}},
+                        "block_types": {
+                          "custom_repository": {
+                            "nesting_mode": "list",
+                            "block": {"attributes": {"uri": {"type": "string", "optional": true}}}
+                          }
+                        }
+                      }
+                    },
+                    "no_cache": {"nesting_mode": "list", "block": {}},
+                    "npm_repository": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {"public_repository": {"type": "string", "optional": true}},
+                        "block_types": {
+                          "custom_repository": {
+                            "nesting_mode": "list",
+                            "block": {"attributes": {"uri": {"type": "string", "optional": true}}}
+                          }
+                        }
+                      }
+                    },
+                    "python_repository": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {"public_repository": {"type": "string", "optional": true}},
+                        "block_types": {
+                          "custom_repository": {
+                            "nesting_mode": "list",
+                            "block": {"attributes": {"uri": {"type": "string", "optional": true}}}
+                          }
+                        }
+                      }
+                    },
+                    "upstream_credentials": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "block_types": {
+                          "username_password_credentials": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "password_secret_version": {"type": "string", "optional": true},
+                                "username": {"type": "string", "optional": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "yum_repository": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "block_types": {
+                          "public_repository": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "repository_base": {"type": "string", "required": true},
+                                "repository_path": {"type": "string", "required": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "virtual_repository_config": {
+                "nesting_mode": "list",
+                "block": {
+                  "block_types": {
+                    "upstream_policies": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "id": {"type": "string", "optional": true}, "priority": {"type": "number", "optional": true},
+                          "repository": {"type": "string", "optional": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "vulnerability_scanning_config": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "enablement_config": {"type": "string", "optional": true},
+                    "enablement_state": {"type": "string", "computed": true},
+                    "enablement_state_reason": {"type": "string", "computed": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_compute_global_address": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "address": {"type": "string", "optional": true, "computed": true},
+              "address_type": {"type": "string", "optional": true},
+              "creation_timestamp": {"type": "string", "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true},
+              "effective_labels": {"type": ["map", "string"], "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "ip_version": {"type": "string", "optional": true},
+              "label_fingerprint": {"type": "string", "computed": true},
+              "labels": {"type": ["map", "string"], "optional": true}, "name": {"type": "string", "required": true},
+              "network": {"type": "string", "optional": true},
+              "prefix_length": {"type": "number", "optional": true, "computed": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "purpose": {"type": "string", "optional": true}, "self_link": {"type": "string", "computed": true},
+              "terraform_labels": {"type": ["map", "string"], "computed": true}
+            },
+            "block_types": {
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_compute_network": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "auto_create_subnetworks": {"type": "bool", "optional": true},
+              "bgp_always_compare_med": {"type": "bool", "optional": true, "computed": true},
+              "bgp_best_path_selection_mode": {"type": "string", "optional": true, "computed": true},
+              "bgp_inter_region_cost": {"type": "string", "optional": true, "computed": true},
+              "delete_bgp_always_compare_med": {"type": "bool", "optional": true},
+              "delete_default_routes_on_create": {"type": "bool", "optional": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true},
+              "enable_ula_internal_ipv6": {"type": "bool", "optional": true},
+              "gateway_ipv4": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "internal_ipv6_range": {"type": "string", "optional": true, "computed": true},
+              "mtu": {"type": "number", "optional": true, "computed": true},
+              "name": {"type": "string", "required": true},
+              "network_firewall_policy_enforcement_order": {"type": "string", "optional": true},
+              "network_id": {"type": "string", "computed": true},
+              "network_profile": {"type": "string", "optional": true},
+              "numeric_id": {"type": "string", "computed": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "routing_mode": {"type": "string", "optional": true, "computed": true},
+              "self_link": {"type": "string", "computed": true}
+            },
+            "block_types": {
+              "params": {
+                "nesting_mode": "list",
+                "block": {"attributes": {"resource_manager_tags": {"type": ["map", "string"], "optional": true}}}
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_compute_subnetwork": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "allow_subnet_cidr_routes_overlap": {"type": "bool", "optional": true, "computed": true},
+              "creation_timestamp": {"type": "string", "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true},
+              "external_ipv6_prefix": {"type": "string", "optional": true, "computed": true},
+              "fingerprint": {"type": "string", "computed": true},
+              "gateway_address": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "internal_ipv6_prefix": {"type": "string", "optional": true, "computed": true},
+              "ip_cidr_range": {"type": "string", "optional": true, "computed": true},
+              "ip_collection": {"type": "string", "optional": true},
+              "ipv6_access_type": {"type": "string", "optional": true},
+              "ipv6_cidr_range": {"type": "string", "computed": true},
+              "ipv6_gce_endpoint": {"type": "string", "computed": true}, "name": {"type": "string", "required": true},
+              "network": {"type": "string", "required": true},
+              "private_ip_google_access": {"type": "bool", "optional": true, "computed": true},
+              "private_ipv6_google_access": {"type": "string", "optional": true, "computed": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "purpose": {"type": "string", "optional": true, "computed": true},
+              "region": {"type": "string", "optional": true, "computed": true},
+              "reserved_internal_range": {"type": "string", "optional": true},
+              "resolve_subnet_mask": {"type": "string", "optional": true}, "role": {"type": "string", "optional": true},
+              "self_link": {"type": "string", "computed": true},
+              "send_secondary_ip_range_if_empty": {"type": "bool", "optional": true},
+              "stack_type": {"type": "string", "optional": true, "computed": true},
+              "state": {"type": "string", "computed": true}, "subnetwork_id": {"type": "number", "computed": true}
+            },
+            "block_types": {
+              "log_config": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "aggregation_interval": {"type": "string", "optional": true},
+                    "filter_expr": {"type": "string", "optional": true},
+                    "flow_sampling": {"type": "number", "optional": true},
+                    "metadata": {"type": "string", "optional": true},
+                    "metadata_fields": {"type": ["set", "string"], "optional": true}
+                  }
+                }
+              },
+              "params": {
+                "nesting_mode": "list",
+                "block": {"attributes": {"resource_manager_tags": {"type": ["map", "string"], "optional": true}}}
+              },
+              "secondary_ip_range": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "ip_cidr_range": {"type": "string", "optional": true, "computed": true},
+                    "range_name": {"type": "string", "required": true},
+                    "reserved_internal_range": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
         "google_project_service": {
           "version": 0,
           "block": {
@@ -19,10 +390,236 @@
                 "nesting_mode": "single",
                 "block": {
                   "attributes": {
-                    "create": {"type": "string", "optional": true},
-                    "delete": {"type": "string", "optional": true},
-                    "read": {"type": "string", "optional": true},
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "read": {"type": "string", "optional": true}, "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_service_networking_connection": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "network": {"type": "string", "required": true}, "peering": {"type": "string", "computed": true},
+              "reserved_peering_ranges": {"type": ["list", "string"], "required": true},
+              "service": {"type": "string", "required": true},
+              "update_on_creation_fail": {"type": "bool", "optional": true}
+            },
+            "block_types": {
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
                     "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_storage_bucket": {
+          "version": 4,
+          "block": {
+            "attributes": {
+              "default_event_based_hold": {"type": "bool", "optional": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "effective_labels": {"type": ["map", "string"], "computed": true},
+              "enable_object_retention": {"type": "bool", "optional": true},
+              "force_destroy": {"type": "bool", "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "labels": {"type": ["map", "string"], "optional": true}, "location": {"type": "string", "required": true},
+              "name": {"type": "string", "required": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "project_number": {"type": "number", "computed": true},
+              "public_access_prevention": {"type": "string", "optional": true, "computed": true},
+              "requester_pays": {"type": "bool", "optional": true},
+              "rpo": {"type": "string", "optional": true, "computed": true},
+              "self_link": {"type": "string", "computed": true}, "storage_class": {"type": "string", "optional": true},
+              "terraform_labels": {"type": ["map", "string"], "computed": true},
+              "time_created": {"type": "string", "computed": true},
+              "uniform_bucket_level_access": {"type": "bool", "optional": true, "computed": true},
+              "updated": {"type": "string", "computed": true}, "url": {"type": "string", "computed": true}
+            },
+            "block_types": {
+              "autoclass": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "enabled": {"type": "bool", "required": true},
+                    "terminal_storage_class": {"type": "string", "optional": true, "computed": true}
+                  }
+                }
+              },
+              "cors": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "max_age_seconds": {"type": "number", "optional": true},
+                    "method": {"type": ["list", "string"], "optional": true},
+                    "origin": {"type": ["list", "string"], "optional": true},
+                    "response_header": {"type": ["list", "string"], "optional": true}
+                  }
+                }
+              },
+              "custom_placement_config": {
+                "nesting_mode": "list",
+                "block": {"attributes": {"data_locations": {"type": ["set", "string"], "required": true}}}
+              },
+              "encryption": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {"default_kms_key_name": {"type": "string", "optional": true}},
+                  "block_types": {
+                    "customer_managed_encryption_enforcement_config": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "effective_time": {"type": "string", "computed": true},
+                          "restriction_mode": {"type": "string", "required": true}
+                        }
+                      }
+                    },
+                    "customer_supplied_encryption_enforcement_config": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "effective_time": {"type": "string", "computed": true},
+                          "restriction_mode": {"type": "string", "required": true}
+                        }
+                      }
+                    },
+                    "google_managed_encryption_enforcement_config": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "effective_time": {"type": "string", "computed": true},
+                          "restriction_mode": {"type": "string", "required": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "hierarchical_namespace": {
+                "nesting_mode": "list", "block": {"attributes": {"enabled": {"type": "bool", "required": true}}}
+              },
+              "ip_filter": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "allow_all_service_agent_access": {"type": "bool", "optional": true},
+                    "allow_cross_org_vpcs": {"type": "bool", "optional": true},
+                    "mode": {"type": "string", "required": true}
+                  },
+                  "block_types": {
+                    "public_network_source": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {"allowed_ip_cidr_ranges": {"type": ["list", "string"], "required": true}}
+                      }
+                    },
+                    "vpc_network_sources": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "allowed_ip_cidr_ranges": {"type": ["list", "string"], "required": true},
+                          "network": {"type": "string", "required": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "lifecycle_rule": {
+                "nesting_mode": "list",
+                "block": {
+                  "block_types": {
+                    "action": {
+                      "nesting_mode": "set",
+                      "block": {
+                        "attributes": {
+                          "storage_class": {"type": "string", "optional": true},
+                          "type": {"type": "string", "required": true}
+                        }
+                      }
+                    },
+                    "condition": {
+                      "nesting_mode": "set",
+                      "block": {
+                        "attributes": {
+                          "age": {"type": "number", "optional": true},
+                          "created_before": {"type": "string", "optional": true},
+                          "custom_time_before": {"type": "string", "optional": true},
+                          "days_since_custom_time": {"type": "number", "optional": true},
+                          "days_since_noncurrent_time": {"type": "number", "optional": true},
+                          "matches_prefix": {"type": ["list", "string"], "optional": true},
+                          "matches_storage_class": {"type": ["list", "string"], "optional": true},
+                          "matches_suffix": {"type": ["list", "string"], "optional": true},
+                          "noncurrent_time_before": {"type": "string", "optional": true},
+                          "num_newer_versions": {"type": "number", "optional": true},
+                          "send_age_if_zero": {"type": "bool", "optional": true},
+                          "send_days_since_custom_time_if_zero": {"type": "bool", "optional": true},
+                          "send_days_since_noncurrent_time_if_zero": {"type": "bool", "optional": true},
+                          "send_num_newer_versions_if_zero": {"type": "bool", "optional": true},
+                          "size_above_bytes": {"type": "number", "optional": true},
+                          "size_below_bytes": {"type": "number", "optional": true},
+                          "with_state": {"type": "string", "optional": true, "computed": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "logging": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "log_bucket": {"type": "string", "required": true},
+                    "log_object_prefix": {"type": "string", "optional": true, "computed": true}
+                  }
+                }
+              },
+              "retention_policy": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "is_locked": {"type": "bool", "optional": true},
+                    "retention_period": {"type": "string", "required": true}
+                  }
+                }
+              },
+              "soft_delete_policy": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "effective_time": {"type": "string", "computed": true},
+                    "retention_duration_seconds": {"type": "number", "optional": true}
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "read": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "versioning": {
+                "nesting_mode": "list", "block": {"attributes": {"enabled": {"type": "bool", "required": true}}}
+              },
+              "website": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "main_page_suffix": {"type": "string", "optional": true},
+                    "not_found_page": {"type": "string", "optional": true}
                   }
                 }
               }

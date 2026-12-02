@@ -2148,6 +2148,16 @@ time-like field of the provider's schema is classified; P1 refuses an
 API turned off on destroy; the preflight reads disguised location
 keys. A second fragment must be refused by P7 alone. Still 11
 checks.*
+*Amended in PT-10a4 — the network, the private bucket and the image
+registry (ADR-0215; no migration, no application code;
+`docs/api-changes-pt-10a4.md`). `infra/tofu/` plans a subnet, one
+bucket and one Docker repository in the region, and a global VPC and
+reserved range peered for Cloud SQL's private IP. P5 refuses a second bucket,
+one not private, one an apply could destroy and any public member.
+The owner's answers to PT-10 Q2 are on the list: soft delete 7 days,
+no versioning, no lifecycle rule, no retention, no registry cleanup.
+The preflight refuses a `dynamic` block, which the plan does not
+show. Measured locally, offline. Still 11 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

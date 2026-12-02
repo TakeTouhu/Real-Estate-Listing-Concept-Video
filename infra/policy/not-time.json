@@ -1,6 +1,38 @@
 {
+  "google_artifact_registry_repository": {
+    "create_time": "When Google made the repository, reported: no setting",
+    "deletion_policy": "Whether OpenTofu may destroy the repository: no time or retention value",
+    "update_time": "When Google last changed the repository, reported: no setting"
+  },
+  "google_compute_global_address": {
+    "deletion_policy": "Whether OpenTofu may destroy the range: no time or retention value"
+  },
+  "google_compute_network": {
+    "delete_bgp_always_compare_med": "Whether a routing setting is cleared: no time",
+    "delete_default_routes_on_create": "Whether the default routes are removed at creation: no time",
+    "deletion_policy": "Whether OpenTofu may destroy the network: no time or retention value"
+  },
+  "google_compute_subnetwork": {
+    "deletion_policy": "Whether OpenTofu may destroy the subnet: no time or retention value",
+    "secondary_ip_range.ip_cidr_range": "An address range: no time",
+    "secondary_ip_range.range_name": "An address range's name: no time",
+    "secondary_ip_range.reserved_internal_range": "An address range's reservation: no time",
+    "send_secondary_ip_range_if_empty": "Whether an empty range list is sent: no time"
+  },
   "google_project_service": {
     "deletion_policy": "Whether OpenTofu may destroy an API's record: no time or retention value",
     "disable_on_destroy": "Whether destroying the code turns an API off: no time; P1 holds it false"
+  },
+  "google_service_networking_connection": {
+    "deletion_policy": "Whether OpenTofu may destroy the peering: no time or retention value"
+  },
+  "google_storage_bucket": {
+    "deletion_policy": "Whether an apply may destroy the bucket: no time or retention value; P5 holds it PREVENT",
+    "encryption.customer_managed_encryption_enforcement_config.effective_time": "A time Google reports: no setting",
+    "encryption.customer_supplied_encryption_enforcement_config.effective_time": "A time Google reports: no setting",
+    "encryption.google_managed_encryption_enforcement_config.effective_time": "A time Google reports: no setting",
+    "force_destroy": "Whether destroying the bucket deletes its files first: no time; P5 holds it false",
+    "soft_delete_policy.effective_time": "When the soft delete period took effect, reported: no setting",
+    "time_created": "When Google made the bucket, reported: no setting"
   }
 }

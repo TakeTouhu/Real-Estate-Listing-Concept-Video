@@ -9,7 +9,8 @@
  * heredoc, comments included, so no quoted string spans lines and quote parity is exact; a code line ending inside a
  * string is refused as a second guard. A code line starting with `=>` is refused, so a for expression's key and its
  * arrow share a line, and so is an iterator named `var`, which would shadow `var.region`. A key computed by an
- * expression, such as `(local.k)`, `lower("LOCATION")`, an index or a conditional, is not read.
+ * expression, such as `(local.k)`, `lower("LOCATION")`, an index or a conditional, is not read. Since PT-10a4 a
+ * `dynamic` block is refused (ADR-0215 Decision 7).
  *
  * It imports only `node:` built-ins, so the pinned Node.js image runs it by type stripping, as CI does:
  * `node infra/policy/preflight.ts <repository>`. It prints each refusal with its file and exits 1.
@@ -49,8 +50,11 @@ const HASH = /^"(?:h1:[A-Za-z0-9+/]{43}=|zh:[0-9a-f]{64})",$/;
  * `module"x"{` is one. `module = {` is an argument, not a block. HCL puts no line break inside a header.
  */
 const header = (keywords: string): RegExp => new RegExp(`^(${keywords})(?=[\\s"{]|$)(?!\\s*=)`);
-/** A block that fetches or runs other code, or holds state elsewhere. */
-const BANNED_BLOCK = header("module|backend|cloud|provisioner|connection|import");
+/**
+ * A block that fetches or runs other code, or holds state elsewhere; or a `dynamic` block, which the plan's JSON
+ * leaves out of its configuration, so P7 could not see what it writes (PT-10a4, ADR-0215 Decision 7).
+ */
+const BANNED_BLOCK = header("module|backend|cloud|provisioner|connection|import|dynamic");
 /** A block whose type names its provider, or that names one, with its first label as written. */
 const TYPED_BLOCK = new RegExp(`${header("resource|data|ephemeral|provider").source} ?"?([^\\s"{]*)`);
 /**
