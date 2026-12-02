@@ -2215,6 +2215,16 @@ official image's stand-in leaves it. The browser's uploads, EICAR
 among them, pass through our clamd. The image guard's three stand-in
 rules hold the new steps word for word. No new time value. Still 12
 checks.*
+*Amended in PT-10a10 — the web service with its ClamAV sidecar,
+behind `workloads` (ADR-0219; no migration, no application code;
+`docs/api-changes-pt-10a10.md`). The code plans `vtv-web` as the web
+account. The web image's own entrypoint runs, with exactly
+`web-env.json`'s names, and each secret comes by reference at a
+version number. Our ClamAV image runs beside it on loopback, and the
+web container waits for it. P3, P9's plan half, P10 and P14 hold them,
+and the owner's V1 to V6 are listed. Its ingress blocks direct
+internet requests; no load balancer or invoker grant exists before
+PT-10a11. Still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

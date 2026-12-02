@@ -5030,3 +5030,30 @@ rules and the new test go, as do `api-changes-pt-10a9.md`, ADR-0218's
 "Built in PT-10a9" section and the PT-10a9 lines of this file, the
 Roadmap, `infra/README.md`, `tests/README.md`, the part 2 gap analysis,
 `architecture.md` and `TODO.md`. Nothing applied needs undoing.
+
+## PT-10a10 — The web service with its ClamAV sidecar, behind `workloads`
+
+**Not applicable: no migration** (ADR-0219). No application or
+database code, setting or route changes. Nothing is applied, deployed
+or pushed, and there are **still 12 checks**. No "Safe with the
+previous build" line is due, since no migration is added.
+
+**What changes.** `infra/tofu/web.tf` plans the web service and its
+ClamAV sidecar when `workloads` is on, as CI's fixture sets it. The
+policy engine holds them with P3, P9's plan half, P10 and P14, and
+the owner's V1 to V6 are on the list
+(`docs/api-changes-pt-10a10.md`).
+
+**What changes at deploy.** Nothing yet. The first apply is G1's,
+under the owner's authorization A2, with `workloads` off; the service
+comes once its images and secret versions exist. Its ingress blocks
+direct internet requests, and no load balancer or invoker grant
+exists before PT-10a11.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration. The service, its eighteen inputs, the fixture's values,
+`web-env.json`, the type's lists, the twelve entries, the rules and
+their tests leave. So do `api-changes-pt-10a10.md`, ADR-0219 and the
+PT-10a10 lines of this file, the Roadmap, `infra/README.md`,
+`tests/README.md`, the part 2 gap analysis and `TODO.md`. Nothing
+applied needs undoing.

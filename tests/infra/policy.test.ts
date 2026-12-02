@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { serverEnvSchema } from "@app/shared";
@@ -10,6 +11,7 @@ import notTime from "../../infra/policy/not-time.json";
 import secrets from "../../infra/policy/secrets.json";
 import logging from "../../infra/policy/logging.json";
 import timeFields from "../../infra/policy/time-fields.json";
+import webEnvList from "../../infra/policy/web-env.json";
 
 /**
  * The infrastructure policy engine (PT-10a2, ADR-0214): the good plan passes, and each bad plan, the good one with
@@ -19,7 +21,7 @@ import timeFields from "../../infra/policy/time-fields.json";
  * the network, the bucket and the registry, read from the offline plan and schema with their descriptions dropped;
  * since PT-10a5 also the secret containers, the accounts, the custom role, the bindings and the default accounts;
  * since PT-10a6 the Cloud SQL instance and its database; since PT-10a7 the log buckets, sinks, exclusions and view, the
- * audit configs and the instance's two pgaudit flags.
+ * audit configs and the instance's two pgaudit flags; since PT-10a10 the web service.
  */
 const REPO = join(__dirname, "..", "..");
 const ENGINE = "infra/policy/check-plan.ts";
@@ -103,6 +105,12 @@ const CLAMAV_OWNED: [string, string, string, unknown][] = [
   [IMAGE, "CLAMD_STARTUP_TIMEOUT", "V31", 180], [IMAGE, "CLAMAV_NO_FRESHCLAMD", "V32", "true"],
 ];
 const noAccount = (type: string): string => `P6 ${type}.x: a Cloud Run resource without service_account`;
+/** The web service (PT-10a10): its address, its planned instance, its account, and P1's refusals of a second one. */
+const WEB = "google_cloud_run_v2_service.web";
+const WEB0 = `${WEB}[0]`;
+const WEB_ACCOUNT = "vtv-web-run@offline-google-ci.iam.gserviceaccount.com";
+const SECOND = ["P1 google_cloud_run_v2_service: 2 planned with workloads on, not exactly one",
+  `P1 google_cloud_run_v2_service.x: a Cloud Run service other than ${WEB}`];
 const unknownSecret = "P2 google_secret_manager_secret.x: a secret container not known when planned";
 /** The instance's fields the owner's answers to PT-10 Q3 write (PT-10a6, ADR-0216 Decision 4), in the list's order. */
 const SQL_LISTED = ["backup_configuration.backup_retention_settings.retained_backups",
@@ -136,6 +144,18 @@ const FLAGS: [string, string, string, unknown][] = [
   ["V29c", "cloudsql.enable_pgaudit", "value", "on"],
   ["V29c", "pgaudit.log", "value", "none"],
 ];
+/** The probes on the list (PT-10a10, ADR-0219 Decision 5): id, field, container, kind and value. */
+const [STARTUP, LIVENESS] = ["template.containers.startup_probe", "template.containers.liveness_probe"];
+const Q6: [string, string, string, string, unknown][] = [
+  ["V3", `${STARTUP}.initial_delay_seconds`, "web", "value", 0],
+  ["V3", `${STARTUP}.timeout_seconds`, "web", "value", 1],
+  ["V3", `${STARTUP}.period_seconds`, "web", "value", 5], ["V3", `${STARTUP}.failure_threshold`, "web", "value", 12],
+  ["V5", `${STARTUP}.initial_delay_seconds`, "clamav", "value", 0],
+  ["V5", `${STARTUP}.timeout_seconds`, "clamav", "value", 1], ["V5", `${STARTUP}.period_seconds`, "clamav", "value", 5],
+  ["V5", `${STARTUP}.failure_threshold`, "clamav", "value", 36],
+  ["V4", `${LIVENESS}.period_seconds`, "web", "absent", undefined],
+  ["V6", `${LIVENESS}.period_seconds`, "clamav", "absent", undefined],
+];
 /** The one Cloud SQL instance (PT-10a6): its written expressions, or its planned values. */
 const INSTANCE = "google_sql_database_instance.main";
 function instance(plan: Plan, part: "configuration" | "plan"): Record<string, unknown> {
@@ -144,8 +164,9 @@ function instance(plan: Plan, part: "configuration" | "plan"): Record<string, un
 }
 
 describe("the infrastructure policy engine", () => {
-  it("has the rules of PT-10a2 to PT-10a8 and passes the good plan", () => {
-    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P5", "P6", "P7", "P9", "P12", "P13", "P15", "P16"]);
+  it("has the rules of PT-10a2 to PT-10a10 and passes the good plan", () => {
+    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P3", "P5", "P6", "P7", "P9", "P10", "P12", "P13", "P14", "P15",
+      "P16"]);
     expect(printed(GOOD)).toEqual([]);
   });
 
@@ -263,7 +284,8 @@ describe("the infrastructure policy engine", () => {
         "P13 google_artifact_registry_repository.images: location, planned outside the region",
         "P13 google_compute_subnetwork.run: region, planned outside the region",
         `P13 ${BUCKET}: location, planned outside the region`, ...replicasOutside, ...instanceOutside.slice(0, 2),
-        ...logsOutside.slice(0, 2), ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
+        ...logsOutside.slice(0, 2), `P13 ${WEB0}: location, planned outside the region`, ...instanceOutside.slice(2),
+        ...logsOutside.slice(2), ...logsUnplaced]],
     ["the bucket in US", (p) => {
       const declared = p.configuration.root_module.resources.find((r) => r.address === BUCKET);
       if (declared !== undefined) declared.expressions.location = { constant_value: "US" };
@@ -330,6 +352,9 @@ describe("P7, the owner's list", () => {
   };
   const UNPLANNED = "deletion_policy, not planned as listed";
   const BUCKET_LISTED = ["soft_delete_policy.retention_duration_seconds", "versioning.enabled"];
+  /** The web service's listed time fields (PT-10a10), in time-fields.json's order. */
+  const WEB_LISTED = [...["failure_threshold", "initial_delay_seconds", "period_seconds", "timeout_seconds"]
+    .map((f) => `template.containers.startup_probe.${f}`), "template.timeout"];
   const unlisted = (address: string, paths: string[], how: string): string[] =>
     paths.map((path) => `P7 ${address}: ${path}, a time field ${how}, not listed`);
   const { value: _, ...ABSENT } = ENTRY;
@@ -383,15 +408,17 @@ describe("P7, the owner's list", () => {
       { disable_on_destroy: "" } } },
     ["P7 google_project_service: disable_on_destroy, in not-time.json with no reason"]],
     ["a type classified, not on resource-types.json", GOOD, { ...owner([]), time: { ...timeFields,
-      google_project_service: ["deletion_policy"], google_cloud_run_v2_service: [] } },
-    ["P7 google_cloud_run_v2_service: listed or classified, not on resource-types.json"]],
+      google_project_service: ["deletion_policy"], google_cloud_run_v2_job: [] } },
+    ["P7 google_cloud_run_v2_job: listed or classified, not on resource-types.json"]],
     ["an owner's list that is no list", GOOD, { ...owner(), approved: {} },
       // Written fields are read in the configuration's order, planned ones in the plan's.
       ["P7 approved-values.json: not a list", ...CLAMAV_OWNED.map(([file, key]) =>
-        `P7 ${file}: ${key}, an owner's setting written, not listed`), ...unlisted(BUCKET, BUCKET_LISTED, "written"),
-        ...unlisted(INSTANCE, SQL_LISTED, "written"), ...logs("written"), ...unlisted(BUCKET, BUCKET_LISTED, "planned"),
+        `P7 ${file}: ${key}, an owner's setting written, not listed`),
+        "P7 env:web/KEEP_ALIVE_TIMEOUT: an owner's setting written, not listed",
+        ...unlisted(BUCKET, BUCKET_LISTED, "written"), ...unlisted(INSTANCE, SQL_LISTED, "written"),
+        ...logs("written"), ...unlisted(WEB, WEB_LISTED, "written"), ...unlisted(BUCKET, BUCKET_LISTED, "planned"),
         ...SECRETS.map((s) => `P7 ${s}: expire_time, a time field planned, not listed`),
-        ...unlisted(INSTANCE, SQL_LISTED, "planned"), ...logs("planned")]],
+        ...unlisted(INSTANCE, SQL_LISTED, "planned"), ...logs("planned"), ...unlisted(WEB0, WEB_LISTED, "planned")]],
     ["OpenTofu's wait classified", GOOD, { ...owner([]), time: { ...timeFields, google_project_service:
       ["deletion_policy", "timeouts.create"] } },
     ["P7 google_project_service: timeouts.create, OpenTofu's own wait, classified"]],
@@ -413,9 +440,11 @@ describe("P7, the owner's list", () => {
     ["a kind no list has", { kind: "proposed" }, "a kind other than value, absent or fixed"],
     ["a key no kind has", { note: "x" }, "not exactly the keys of an entry of kind value"],
     ["another file's address", { address: "file:infra/clamav/other.conf" },
-      "an address other than a resource's or data source's in the root, or a listed file's"],
-    ["a container env address, read from PT-10a10", { address: "env:web/KEEP_ALIVE_TIMEOUT" },
-      "an address other than a resource's or data source's in the root, or a listed file's"],
+      "an address other than a resource's or data source's in the root, a listed file's or environment setting's"],
+    ["another container's env address (PT-10a10)", { address: "env:clamav/KEEP_ALIVE_TIMEOUT" },
+      "an address other than a resource's or data source's in the root, a listed file's or environment setting's"],
+    ["another env name's address (PT-10a10)", { address: "env:web/LOG_LEVEL" },
+      "an address other than a resource's or data source's in the root, a listed file's or environment setting's"],
     ["an empty value", { value: "" }, "a value other than a string, a number or true or false"],
     ["a path no schema field has", { path: "Deletion-Policy" }, "a path other than a schema field's"],
     ["a value only in its id", { value: 90 }, "a decision whose lines do not hold its id and value"],
@@ -499,7 +528,7 @@ describe("P5, the one private bucket", () => {
     `P6 iam.json: ${OBJECTS} ${BUCKET}, not planned`];
   const publicMember = "P6 google_storage_bucket_iam_member.x: a member not a workload account on iam.json";
 
-  it("holds the owner's answers to PT-10 Q2 to Q5(b) and Q8 on the list, cited in ADR-0215 to ADR-0218", () => {
+  it("holds the owner's answers to PT-10 Q2 to Q8 on the list, cited in ADR-0215 to ADR-0219", () => {
     const entries = LISTS.approved as Record<string, unknown>[];
     const listed = entries.map((e) => [e.id, e.address, "name" in e ? `${String(e.path)} ${String(e.name)}` : e.path,
       e.kind, e.value]);
@@ -517,6 +546,9 @@ describe("P5, the one private bucket", () => {
       ["V29", LOG_BUCKETS[1], "retention_days", "value", 2557], ["V30", LOG_BUCKETS[1], "locked", "value", false],
       ["V29b", LOG_BUCKETS[0], "retention_days", "value", 30], ["V30", LOG_BUCKETS[0], "locked", "value", false],
       ...CLAMAV_OWNED.map(([file, key, id, value]) => [id, `file:${file}`, key, "value", value]),
+      ["V1", WEB, "template.timeout", "value", "300s"],
+      ["V2", "env:web/KEEP_ALIVE_TIMEOUT", "value", "value", "620000"],
+      ...Q6.map(([id, path, name, kind, value]) => [id, WEB, `${path} ${name}`, kind, value]),
     ]);
     expect(printed(GOOD)).toEqual([]);
   });
@@ -584,8 +616,8 @@ describe("P5, the one private bucket", () => {
       "P13 var.region: no planned region",
       "P13 google_artifact_registry_repository.images: location, planned outside the region",
       "P13 google_compute_subnetwork.run: region, planned outside the region", ...replicasOutside,
-      ...instanceOutside.slice(0, 2), ...logsOutside.slice(0, 2), ...instanceOutside.slice(2),
-      ...logsOutside.slice(2), ...logsUnplaced]],
+      ...instanceOutside.slice(0, 2), ...logsOutside.slice(0, 2), `P13 ${WEB0}: location, planned outside the region`,
+      ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
     ["a bucket read as data, beside the one bucket, as P1's alone", (p) => {
       const address = "data.google_storage_bucket.x";
       p.configuration.root_module.resources.push({ address, mode: "data", type: "google_storage_bucket",
@@ -615,12 +647,11 @@ describe("P2, no secret value", () => {
   };
   /** A Cloud Run service run as an account, its one container with the given environment. */
   const service = (env: Record<string, unknown>[]) => (p: Plan): void =>
-    add(p, "google_cloud_run_v2_service", {}, { template: [{ service_account: "x", containers: [{ env }] }] });
+    add(p, "google_cloud_run_v2_service", {}, { template: [{ service_account: WEB_ACCOUNT, containers: [{ env }] }] });
   const fromSecret = (name: string): Record<string, unknown> =>
     ({ name, value: null, value_source: [{ secret_key_ref: [{ secret: "x", version: "1" }] }] });
   const plain = (name: string): Record<string, unknown> => ({ name, value: "x", value_source: [] });
-  const SERVICE = notListed("google_cloud_run_v2_service");
-  const env = (problem: string): string[] => [SERVICE, `P2 google_cloud_run_v2_service.x: ${problem}`];
+  const env = (problem: string): string[] => [...SECOND, `P2 google_cloud_run_v2_service.x: ${problem}`];
   const LEAKS: [string, string][] = [
     [["-----BEGIN", "PRIVATE KEY-----"].join(" "), "a PEM block"],
     ["https://negative" + ":negative@example.invalid/", "a URL with a password"],
@@ -691,7 +722,8 @@ describe("P2, no secret value", () => {
     ["a name from a secret not listed", service([fromSecret("API_TOKEN")]),
       env("API_TOKEN, from a secret, not on secrets.json")],
     ["a job's plain secret name", (p) => add(p, "google_cloud_run_v2_job", {},
-      { template: [{ template: [{ service_account: "x", containers: [{ env: [plain("SMTP_PASSWORD")] }] }] }] }),
+      { template: [{ template: [{ service_account: WEB_ACCOUNT,
+        containers: [{ env: [plain("SMTP_PASSWORD")] }] }] }] }),
     [notListed("google_cloud_run_v2_job"), "P2 google_cloud_run_v2_job.x: SMTP_PASSWORD, a secret's name as a " +
       "plain value"]],
     ["a token in an input's value, read anywhere in the plan", (p) => (p.variables.domain = { value: LEAKS[4]?.[0] }),
@@ -700,8 +732,8 @@ describe("P2, no secret value", () => {
     expect(printed(bad(change))).toEqual(refusals);
   });
 
-  it("passes a secret name from a secret and a plain setting", () => {
-    expect(printed(bad(service([fromSecret("SESSION_SECRET"), plain("LOG_LEVEL")])))).toEqual([SERVICE]);
+  it("passes a secret name from a secret and a plain setting, as P2", () => {
+    expect(printed(bad(service([fromSecret("SESSION_SECRET"), plain("LOG_LEVEL")])))).toEqual(SECOND);
   });
 
   it.each(LEAKS)("refuses %j in a written and planned string and in a scanned file, unprinted", (leak, kind) => {
@@ -878,7 +910,7 @@ describe("P6, least privilege", () => {
       p.resource_changes = p.resource_changes.filter((c) => c.address !== DEFAULTS);
     }, [notDeprived]],
     ["a Cloud Run service with no account", (p) => add(p, "google_cloud_run_v2_service", {}, { template: [{}] }),
-      [notListed("google_cloud_run_v2_service"), noAccount("google_cloud_run_v2_service")]],
+      [...SECOND, noAccount("google_cloud_run_v2_service")]],
     ["a member exempt from the secret reads' record (PT-10a7)", (p) => Object.assign(audit(p, SM), {
       audit_log_config: [{ log_type: "DATA_READ", exempted_members: ["user:runner@example.com"] }] }),
     [`P6 ${AUDITED(SM)}: an audit config exempting members`]],
@@ -928,13 +960,14 @@ describe("P6, least privilege", () => {
     });
   });
 
-  it("passes a Cloud Run service whose account is known only after apply", () => {
+  it("refuses a Cloud Run service whose account is known only after apply (PT-10a10)", () => {
     const plan = bad((p) => {
       add(p, "google_cloud_run_v2_service", {}, { template: [{}] });
       const unknown = { after_unknown: { template: [{ service_account: true }] } };
       Object.assign(p.resource_changes.at(-1)?.change ?? {}, unknown);
     });
-    expect(printed(plan)).toEqual([notListed("google_cloud_run_v2_service")]);
+    expect(printed(plan)).toEqual([...SECOND,
+      "P6 google_cloud_run_v2_service.x: a Cloud Run resource whose account is not known when planned"]);
   });
 
   it("refuses a public member on a secret by P5 as well", () => {
@@ -1377,7 +1410,7 @@ describe("the engine as CI runs it", () => {
 
   it("runs by type stripping, passing the good plan and refusing a bad one with exit 1", () => {
     expect(run(GOOD)).toEqual({ status: 0,
-      out: "Policies passed: P1, P2, P5, P6, P7, P9, P12, P13, P15, P16.\n" });
+      out: "Policies passed: P1, P2, P3, P5, P6, P7, P9, P10, P12, P13, P14, P15, P16.\n" });
     const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
     expect(run(domain)).toEqual({ status: 1, out: "Refused: P12 var.domain: not the fixture's fixed fake value\n" });
   });
@@ -1402,7 +1435,8 @@ describe("the engine as CI runs it", () => {
     const json = (file: string): string => `"${file}" with { type: "json" }`;
     expect(imports.map(([, from]) => from)).toEqual(['"node:fs"', '"node:url"', json("../approved-values.json"),
       json("./apis.json"), json("./iam.json"), json("./inputs.json"), json("./logging.json"), json("./not-time.json"),
-      json("./resource-types.json"), json("./schema-fields.json"), json("./secrets.json"), json("./time-fields.json")]);
+      json("./resource-types.json"), json("./schema-fields.json"), json("./secrets.json"), json("./time-fields.json"),
+      json("./web-env.json")]);
   });
 
   it("lists the APIs apis.tf enables", () => {
@@ -1426,5 +1460,307 @@ describe("the negative fragments", () => {
       const rule = /^# Refused by (P\d+)\.$/.exec(first)?.[1] ?? "";
       expect(`${name}: ${rule in RULES}`).toBe(`${name}: true`);
     }
+  });
+});
+
+/** A written or planned block of the web service (PT-10a10). */
+type Block = Record<string, unknown>;
+type Part = "configuration" | "plan";
+const PARTS: Part[] = ["configuration", "plan"];
+/** A written block's name is an expression, a planned one's a string. */
+const nameOf = (block: Block): unknown =>
+  typeof block.name === "object" && block.name !== null ? (block.name as Block).constant_value : block.name;
+/** The web service's template, as written or as planned. */
+function webTemplate(plan: Plan, part: Part): Block {
+  const template = part === "plan" ? plan.resource_changes.find((c) => c.address === WEB0)?.change.after.template :
+    plan.configuration.root_module.resources.find((r) => r.address === WEB)?.expressions.template;
+  return (template as Block[] | undefined)?.[0] ?? {};
+}
+const containers = (plan: Plan, part: Part): Block[] => (webTemplate(plan, part).containers ?? []) as Block[];
+const container = (plan: Plan, name: string, part: Part): Block =>
+  containers(plan, part).find((c) => nameOf(c) === name) ?? {};
+const envList = (plan: Plan, name: string, part: Part): Block[] => (container(plan, name, part).env ?? []) as Block[];
+const envEntry = (plan: Plan, name: string, part: Part): Block =>
+  envList(plan, "web", part).find((e) => nameOf(e) === name) ?? {};
+/** A plain environment entry, as written or as planned. */
+const plainEnv = (name: string, value: string, part: Part): Block => part === "plan" ?
+  { name, value, value_source: [] } : { name: { constant_value: name }, value: { constant_value: value } };
+const sets = (part: Part, value: unknown): unknown => (part === "plan" ? value : { constant_value: value });
+/** The web container's environment names, from web-env.json. */
+const WEB_ENV_NAMES = [...webEnvList.plain, ...Object.keys(webEnvList.secrets)];
+/** A refusal of P14 for the service, written and planned. */
+const p14 = (problem: string): string[] => [`P14 ${WEB}: ${problem}`, `P14 ${WEB0}: ${problem}`];
+const p9 = (problem: string): string[] => [`P9 ${WEB}: ${problem}`, `P9 ${WEB0}: ${problem}`];
+
+describe("the web service and its sidecar (PT-10a10)", () => {
+  it("passes the good plan, its service as ADR-0219 writes it", () => {
+    expect(printed(GOOD)).toEqual([]);
+    expect(containers(GOOD, "plan").map(nameOf)).toEqual(["web", "clamav"]);
+    expect(envList(GOOD, "web", "plan").map(nameOf).sort()).toEqual([...WEB_ENV_NAMES].sort());
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["the service planned with workloads off", (p) => (p.variables.workloads = { value: false }),
+      ["P1 google_cloud_run_v2_service: 1 planned with workloads off, not none",
+        "P12 var.workloads: not the fixture's fixed fake value"]],
+    ["no service planned with workloads on",
+      (p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== WEB0)),
+      ["P1 google_cloud_run_v2_service: 0 planned with workloads on, not exactly one"]],
+    ["workloads planned as a string", (p) => (p.variables.workloads = { value: "false" }),
+      ["P1 var.workloads: not planned true or false", "P12 var.workloads: not the fixture's fixed fake value"]],
+  ])("P1 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a command written on the web container", (p) => (container(p, "web", "configuration").command =
+      { constant_value: ["node", "server.js"] }), [`P3 ${WEB}: command on the web image, not its own entrypoint`]],
+    ["args planned on the web container", (p) => (container(p, "web", "plan").args = ["--inspect"]),
+      [`P3 ${WEB0}: args on the web image, not its own entrypoint`]],
+    ["the web image written as a constant", (p) => (container(p, "web", "configuration").image =
+      { constant_value: "example.invalid/web:latest" }),
+    [`P3 ${WEB}: the web container's image, not var.web_image alone`]],
+    ["a job of the web image with a command", (p) => add(p, "google_cloud_run_v2_job",
+      { template: [{ template: [{ containers: [{ image: { references: ["var.web_image"] }, command: {} }] }] }] },
+      { template: [{ template: [{ service_account: WEB_ACCOUNT, containers: [{ image: "x" }] }] }] }),
+    [notListed("google_cloud_run_v2_job"), "P3 google_cloud_run_v2_job.x: command on the web image, not its own " +
+      "entrypoint"]],
+  ])("P3 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it.each<[string, (plan: Plan) => void, string]>([
+    ["an account known only after apply", (p) => {
+      const c = p.resource_changes.find((r) => r.address === WEB0);
+      if (c) Object.assign(c.change, { after_unknown: { template: [{ service_account: true }] } });
+    }, "a Cloud Run resource whose account is not known when planned"],
+    ["the operator's account", (p) => (webTemplate(p, "plan").service_account =
+      WEB_ACCOUNT.replace("vtv-web-run", "vtv-ops-job")),
+    "a Cloud Run resource not running as its own account on iam.json"],
+    ["an account of another project", (p) => (webTemplate(p, "plan").service_account =
+      WEB_ACCOUNT.replace("offline-google-ci", "another-project")),
+    "a Cloud Run resource not running as its own account on iam.json"],
+  ])("P6 refuses %s", (_, change, problem) => {
+    expect(printed(bad(change))).toEqual([`P6 ${WEB0}: ${problem}`]);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["KEEP_ALIVE_TIMEOUT other than V2", (p) => PARTS.forEach((part) =>
+      (envEntry(p, "KEEP_ALIVE_TIMEOUT", part).value = sets(part, "600000"))),
+    ["P7 V2: KEEP_ALIVE_TIMEOUT, not written as listed", `P7 ${WEB0}: KEEP_ALIVE_TIMEOUT, not planned as listed`]],
+    ["KEEP_ALIVE_TIMEOUT left out", (p) => PARTS.forEach((part) => {
+      const web = container(p, "web", part);
+      web.env = (web.env as Block[]).filter((e) => nameOf(e) !== "KEEP_ALIVE_TIMEOUT");
+    }), ["P7 V2: KEEP_ALIVE_TIMEOUT, not written on the web container",
+      `P7 ${WEB0}: KEEP_ALIVE_TIMEOUT, not planned on the web container`,
+      ...p14("KEEP_ALIVE_TIMEOUT, on web-env.json, not set")]],
+    ["the sidecar's startup period other than V5", (p) => {
+      (container(p, "clamav", "configuration").startup_probe as Block[])[0]!.period_seconds = { constant_value: 10 };
+      (container(p, "clamav", "plan").startup_probe as Block[])[0]!.period_seconds = 10;
+    }, [`P7 V5: ${STARTUP}.period_seconds of clamav, not written as the listed constant`,
+      `P7 ${WEB0}: ${STARTUP}.period_seconds of clamav, not planned as listed`]],
+  ])("P7 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it("P7 refuses a liveness probe, written or planned, and a readiness probe", () => {
+    const probe = bad((p) => {
+      container(p, "web", "configuration").liveness_probe = [{ tcp_socket: [{ port: { constant_value: 3000 } }] }];
+      container(p, "web", "plan").liveness_probe = [{ failure_threshold: 3, initial_delay_seconds: 0,
+        period_seconds: 10, timeout_seconds: 1, tcp_socket: [{ port: 3000 }] }];
+    });
+    // Its period is V4's, absent: Google's own. Its other time fields have no entry, so it is refused.
+    expect(printed(probe)).toEqual(["failure_threshold", "initial_delay_seconds", "timeout_seconds"]
+      .map((f) => `P7 ${WEB0}: ${LIVENESS}.${f}, a time field planned, not listed`));
+    const period = bad((p) => {
+      container(p, "clamav", "configuration").liveness_probe = [{ period_seconds: { constant_value: 10 } }];
+    });
+    expect(printed(period)).toEqual([`P7 V6: ${LIVENESS}.period_seconds of clamav, written, but listed absent`]);
+    const readiness = bad((p) => {
+      container(p, "web", "plan").readiness_probe = [{ failure_threshold: 3, period_seconds: 10,
+        success_threshold: 1, timeout_seconds: 1, http_get: [{ path: "/api/ready", port: 3000 }] }];
+    });
+    expect(printed(readiness).length).toBeGreaterThan(0);
+    const prefix = `P7 ${WEB0}: template.containers.readiness_probe.`;
+    expect(printed(readiness).every((r) => r.startsWith(prefix))).toBe(true);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a port on the sidecar", (p) => {
+      container(p, "clamav", "configuration").ports = [{ container_port: { constant_value: 3310 } }];
+      container(p, "clamav", "plan").ports = [{ container_port: 3310 }];
+    }, p9("ports on the ClamAV container")],
+    ["freshclam's daemon set on the sidecar", (p) => {
+      container(p, "clamav", "configuration").env = [plainEnv("CLAMAV_NO_FRESHCLAMD", "false", "configuration")];
+      container(p, "clamav", "plan").env = [plainEnv("CLAMAV_NO_FRESHCLAMD", "false", "plan")];
+    }, p9("env on the ClamAV container")],
+    ["the sidecar's image by tag", (p) => {
+      container(p, "clamav", "configuration").image = { constant_value: "clamav/clamav:1.4" };
+      container(p, "clamav", "plan").image = "clamav/clamav:1.4";
+    }, [`P9 ${WEB}: the ClamAV container's image, not var.clamav_image alone`,
+      `P9 ${WEB0}: the ClamAV container's image, not var.clamav_image by digest`]],
+    ["a command on the sidecar", (p) => {
+      container(p, "clamav", "configuration").command = { constant_value: ["clamd"] };
+      container(p, "clamav", "plan").command = ["clamd"];
+    }, p9("command on the ClamAV container")],
+    ["the web container not waiting", (p) => PARTS.forEach((part) => delete container(p, "web", part).depends_on),
+      p9("the web container, not waiting for the ClamAV container alone")],
+    ["clamd looked for off the instance", (p) => PARTS.forEach((part) =>
+      (envEntry(p, "CLAMAV_HOST", part).value = sets(part, "clamav.internal"))), p9("CLAMAV_HOST, not 127.0.0.1")],
+    ["a third container", (p) => PARTS.forEach((part) => containers(p, part).push(
+      { name: sets(part, "proxy"), image: part === "plan" ? "x" : { references: ["var.clamav_image"] } })),
+    p9("containers other than the web and ClamAV containers, once")],
+    ["the sidecar's probe on another port", (p) => PARTS.forEach((part) => {
+      const probe = (container(p, "clamav", part).startup_probe as Block[])[0]!;
+      probe.tcp_socket = [{ port: sets(part, 3311) }];
+    }), p9("the ClamAV container's startup probe, not TCP on 3310")],
+    ["args on the sidecar", (p) => {
+      container(p, "clamav", "configuration").args = { constant_value: ["--debug"] };
+      container(p, "clamav", "plan").args = ["--debug"];
+    }, p9("args on the ClamAV container")],
+    ["a volume on the sidecar", (p) => {
+      container(p, "clamav", "configuration").volume_mounts = [{ mount_path: { constant_value: "/etc/clamav" } }];
+      container(p, "clamav", "plan").volume_mounts = [{ mount_path: "/etc/clamav", name: "conf" }];
+    }, p9("volume_mounts on the ClamAV container")],
+    ["the web container waiting for itself", (p) => PARTS.forEach((part) =>
+      (container(p, "web", part).depends_on = sets(part, ["web"]))),
+    p9("the web container, not waiting for the ClamAV container alone")],
+    ["the web container waiting for another as well", (p) => PARTS.forEach((part) =>
+      (container(p, "web", part).depends_on = sets(part, ["clamav", "proxy"]))),
+    p9("the web container, not waiting for the ClamAV container alone")],
+  ])("P9 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it("P9 refuses a planned sidecar image equal to an image input not by digest", () => {
+    const tag = bad((p) => {
+      p.variables.clamav_image = { value: "ci.invalid/clamav:1.4" };
+      container(p, "clamav", "plan").image = "ci.invalid/clamav:1.4";
+    });
+    expect(printed(tag).filter((r) => r.startsWith("P9"))).toEqual(
+      [`P9 ${WEB0}: the ClamAV container's image, not var.clamav_image by digest`]);
+  });
+
+  const OWNERS = LISTS.approved as Record<string, unknown>[];
+  const V2 = OWNERS.find((e) => e.id === "V2") ?? {};
+  const { value: _value, ...UNVALUED } = V2;
+  it.each<[string, Record<string, unknown>]>([
+    ["of kind absent", { ...UNVALUED, kind: "absent", google: "Node's own 5000 ms" }],
+    ["on another path", { ...V2, path: "name" }],
+  ])("P7 refuses the V2 entry %s", (_, entry) => {
+    const lists = { ...LISTS, approved: [...OWNERS.filter((e) => e !== V2), entry] };
+    expect(printed(GOOD, SCHEMA, lists))
+      .toContain("P7 V2: an environment setting's entry of a kind or path other than value");
+  });
+
+  it("P7 refuses KEEP_ALIVE_TIMEOUT neither written nor listed", () => {
+    const lists = { ...LISTS, approved: OWNERS.filter((e) => e !== V2) };
+    const left = bad((p) => PARTS.forEach((part) => {
+      const web = container(p, "web", part);
+      web.env = (web.env as Block[]).filter((e) => nameOf(e) !== "KEEP_ALIVE_TIMEOUT");
+    }));
+    expect(printed(left, SCHEMA, lists).filter((r) => r.startsWith("P7")))
+      .toEqual(["P7 env:web/KEEP_ALIVE_TIMEOUT: an owner's setting neither written nor listed"]);
+    expect(printed(GOOD, SCHEMA, lists).filter((r) => r.startsWith("P7")))
+      .toEqual(["P7 env:web/KEEP_ALIVE_TIMEOUT: an owner's setting written, not listed"]);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["KEEP_ALIVE_TIMEOUT as 0, which Next.js ignores", (p) => PARTS.forEach((part) =>
+      (envEntry(p, "KEEP_ALIVE_TIMEOUT", part).value = sets(part, "0"))),
+    [`P10 ${WEB}: KEEP_ALIVE_TIMEOUT, not written as whole milliseconds above 0`,
+      `P10 ${WEB0}: KEEP_ALIVE_TIMEOUT, not planned as whole milliseconds above 0`]],
+    ["KEEP_ALIVE_TIMEOUT in seconds, which Next.js reads as 620 ms", (p) => PARTS.forEach((part) =>
+      (envEntry(p, "KEEP_ALIVE_TIMEOUT", part).value = sets(part, "620s"))),
+    [`P10 ${WEB}: KEEP_ALIVE_TIMEOUT, not written as whole milliseconds above 0`,
+      `P10 ${WEB0}: KEEP_ALIVE_TIMEOUT, not planned as whole milliseconds above 0`]],
+    ["KEEP_ALIVE_TIMEOUT on the sidecar", (p) => PARTS.forEach((part) =>
+      (container(p, "clamav", part).env = [plainEnv("KEEP_ALIVE_TIMEOUT", "620000", part)])),
+    [...p9("env on the ClamAV container"),
+      `P10 ${WEB}: KEEP_ALIVE_TIMEOUT, set on a container other than the web service's web container`,
+      `P10 ${WEB0}: KEEP_ALIVE_TIMEOUT, set on a container other than the web service's web container`]],
+  ])("P10 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change)).filter((r) => !r.startsWith("P7"))).toEqual(refusals);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a session length set", (p) => PARTS.forEach((part) =>
+      envList(p, "web", part).push(plainEnv("SESSION_TTL_SECONDS", "3600", part))),
+    p14("SESSION_TTL_SECONDS, not on web-env.json")],
+    ["the log level set", (p) => PARTS.forEach((part) =>
+      envList(p, "web", part).push(plainEnv("LOG_LEVEL", "debug", part))),
+      p14("LOG_LEVEL, not on web-env.json")],
+    ["a name mistyped", (p) => PARTS.forEach((part) => {
+      envEntry(p, "CLAMAV_HOST", part).name = sets(part, "CLAMAV_HOSTNAME");
+    }), [...p9("CLAMAV_HOST, not 127.0.0.1"), `P14 ${WEB}: CLAMAV_HOST, on web-env.json, not set`,
+      `P14 ${WEB}: CLAMAV_HOSTNAME, not on web-env.json`, `P14 ${WEB0}: CLAMAV_HOST, on web-env.json, not set`,
+      `P14 ${WEB0}: CLAMAV_HOSTNAME, not on web-env.json`]],
+    ["a name a production start needs left out", (p) => PARTS.forEach((part) => {
+      const web = container(p, "web", part);
+      web.env = (web.env as Block[]).filter((e) => nameOf(e) !== "APP_BASE_URL");
+    }), p14("APP_BASE_URL, on web-env.json, not set")],
+    ["a name set twice", (p) => PARTS.forEach((part) =>
+      envList(p, "web", part).push(plainEnv("SMTP_TLS", "implicit", part))), p14("SMTP_TLS, set more than once")],
+    ["a secret as a plain value", (p) => PARTS.forEach((part) => {
+      Object.assign(envEntry(p, "SESSION_SECRET", part), plainEnv("SESSION_SECRET", "x", part));
+    }), p14("SESSION_SECRET, not from session-secret by a version's number alone")],
+    ["a plain name from a secret", (p) => PARTS.forEach((part) => {
+      const entry = envEntry(p, "SMTP_HOST", part);
+      entry.value_source = envEntry(p, "SMTP_USER", part).value_source;
+      if (part === "configuration") delete entry.value;
+    }), p14("SMTP_HOST, not a plain value")],
+  ])("P14 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change)).filter((r) => !r.startsWith("P2") && !r.startsWith("P7"))).toEqual(refusals);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["the database's URL from another container", (p) => {
+      const ref = (part: Part): Block =>
+        ((envEntry(p, "DATABASE_URL", part).value_source as Block[])[0]!.secret_key_ref as Block[])[0]!;
+      ref("configuration").secret = { references: ['google_secret_manager_secret.this["database-url-ops"].secret_id',
+        'google_secret_manager_secret.this["database-url-ops"]', "google_secret_manager_secret.this"] };
+      ref("plan").secret = "database-url-ops";
+    }, p14("DATABASE_URL, not from database-url-web by a version's number alone")],
+    ["the latest version", (p) => {
+      const ref = (part: Part): Block =>
+        ((envEntry(p, "MFA_SECRET_KEY", part).value_source as Block[])[0]!.secret_key_ref as Block[])[0]!;
+      ref("configuration").version = { constant_value: "latest" };
+      ref("plan").version = "latest";
+    }, p14("MFA_SECRET_KEY, not from mfa-secret-key by a version's number alone")],
+    ["a secret planned with a value beside its reference", (p) => {
+      envEntry(p, "SESSION_SECRET", "plan").value = "x";
+    }, [`P14 ${WEB0}: SESSION_SECRET, not from session-secret by a version's number alone`]],
+    ["a name not written as a constant", (p) => {
+      envEntry(p, "SMTP_TLS", "configuration").name = { references: ["var.smtp_tls"] };
+    }, [`P14 ${WEB}: SMTP_TLS, on web-env.json, not set`,
+      `P14 ${WEB}: a name not written as one, not on web-env.json`]],
+  ])("P14 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change)).filter((r) => r.startsWith("P14"))).toEqual(refusals);
+  });
+
+  it("lists only names the web app reads, every name a production start needs, and the web account's secrets", () => {
+    const schema = new Set([...Object.keys(serverEnvSchema.shape), "KEEP_ALIVE_TIMEOUT"]);
+    expect(WEB_ENV_NAMES.filter((n) => !schema.has(n))).toEqual([]);
+    expect(Object.keys(webEnvList.secrets).sort()).toEqual([...secrets.env].sort());
+    const granted = iam.bindings["vtv-web-run"]["roles/secretmanager.secretAccessor"];
+    expect(Object.values(webEnvList.secrets).map((c) => `google_secret_manager_secret.this["${c}"]`).sort())
+      .toEqual([...granted].sort());
+    const startup = readFileSync(join(REPO, "apps/web/src/lib/startup.ts"), "utf8");
+    const needed = /const PRODUCTION_SETTINGS = \[([^\]]*)\]/.exec(startup)?.[1]?.match(/"[A-Z_]+"/g) ?? [];
+    expect(needed.length).toBe(4);
+    expect(needed.map((n) => n.slice(1, -1)).filter((n) => !WEB_ENV_NAMES.includes(n))).toEqual([]);
+  });
+
+  it("sets KEEP_ALIVE_TIMEOUT as the installed Next.js reads it: whole milliseconds, ignored at 0", () => {
+    const next = createRequire(join(REPO, "apps/web/package.json"));
+    const template = readFileSync(next.resolve("next/dist/build/utils.js"), "utf8");
+    expect(template).toContain("let keepAliveTimeout = parseInt(process.env.KEEP_ALIVE_TIMEOUT, 10)");
+    expect(template.replace(/\s+/g, " ")).toContain("Number.isNaN(keepAliveTimeout) || " +
+      "!Number.isFinite(keepAliveTimeout) || keepAliveTimeout < 0 ) { keepAliveTimeout = undefined");
+    const start = readFileSync(next.resolve("next/dist/server/lib/start-server.js"), "utf8");
+    expect(start.replace(/\s+/g, " ")).toContain("if (keepAliveTimeout) { server.keepAliveTimeout = keepAliveTimeout;");
+    const v2 = String(envEntry(GOOD, "KEEP_ALIVE_TIMEOUT", "plan").value);
+    expect(String(parseInt(v2, 10))).toBe(v2);
+    expect(parseInt(v2, 10)).toBe(620_000);
   });
 });

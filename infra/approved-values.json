@@ -315,5 +315,111 @@
     "kind": "value",
     "value": "true",
     "decision": "docs/decisions/0218-our-clamav-image-unprivileged-offline-with-our-clamd-conf.md:109"
+  },
+  {
+    "id": "V1",
+    "address": "google_cloud_run_v2_service.web",
+    "path": "template.timeout",
+    "kind": "value",
+    "value": "300s",
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:92"
+  },
+  {
+    "id": "V2",
+    "address": "env:web/KEEP_ALIVE_TIMEOUT",
+    "path": "value",
+    "kind": "value",
+    "value": "620000",
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:93"
+  },
+  {
+    "id": "V3",
+    "address": "google_cloud_run_v2_service.web",
+    "path": "template.containers.startup_probe.initial_delay_seconds",
+    "name": "web",
+    "kind": "value",
+    "value": 0,
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:94"
+  },
+  {
+    "id": "V3",
+    "address": "google_cloud_run_v2_service.web",
+    "path": "template.containers.startup_probe.timeout_seconds",
+    "name": "web",
+    "kind": "value",
+    "value": 1,
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:95"
+  },
+  {
+    "id": "V3",
+    "address": "google_cloud_run_v2_service.web",
+    "path": "template.containers.startup_probe.period_seconds",
+    "name": "web",
+    "kind": "value",
+    "value": 5,
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:96"
+  },
+  {
+    "id": "V3",
+    "address": "google_cloud_run_v2_service.web",
+    "path": "template.containers.startup_probe.failure_threshold",
+    "name": "web",
+    "kind": "value",
+    "value": 12,
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:97"
+  },
+  {
+    "id": "V5",
+    "address": "google_cloud_run_v2_service.web",
+    "path": "template.containers.startup_probe.initial_delay_seconds",
+    "name": "clamav",
+    "kind": "value",
+    "value": 0,
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:99"
+  },
+  {
+    "id": "V5",
+    "address": "google_cloud_run_v2_service.web",
+    "path": "template.containers.startup_probe.timeout_seconds",
+    "name": "clamav",
+    "kind": "value",
+    "value": 1,
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:100"
+  },
+  {
+    "id": "V5",
+    "address": "google_cloud_run_v2_service.web",
+    "path": "template.containers.startup_probe.period_seconds",
+    "name": "clamav",
+    "kind": "value",
+    "value": 5,
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:101"
+  },
+  {
+    "id": "V5",
+    "address": "google_cloud_run_v2_service.web",
+    "path": "template.containers.startup_probe.failure_threshold",
+    "name": "clamav",
+    "kind": "value",
+    "value": 36,
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:102"
+  },
+  {
+    "id": "V4",
+    "address": "google_cloud_run_v2_service.web",
+    "path": "template.containers.liveness_probe.period_seconds",
+    "name": "web",
+    "kind": "absent",
+    "google": "No liveness probe: Cloud Run never restarts a running container on a failed check",
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:98"
+  },
+  {
+    "id": "V6",
+    "address": "google_cloud_run_v2_service.web",
+    "path": "template.containers.liveness_probe.period_seconds",
+    "name": "clamav",
+    "kind": "absent",
+    "google": "No liveness probe: Cloud Run never restarts a running container on a failed check",
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:103"
   }
 ]

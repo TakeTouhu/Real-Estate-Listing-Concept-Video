@@ -188,3 +188,27 @@ container's network namespace, with the `clamav-image` job's flags,
 so the web app scans on `127.0.0.1:3310` as it will beside the
 sidecar. The `storage` job's ClamAV service is the official image at
 the pin this Dockerfile's `FROM` names.*
+
+## The web service and its sidecar (PT-10a10)
+
+*Added in PT-10a10 (ADR-0219).* `tofu/web.tf` plans the web service,
+`vtv-web`, only when `workloads` is on. It is off for the first apply,
+since no image or secret version exists yet (C-17), and on in CI's
+fixture. The service runs as `vtv-web-run` and egresses to private
+ranges through the subnet. Its ingress, Google's "Internal and Cloud
+Load Balancing", blocks direct internet requests to `run.app` but
+admits internal traffic and any Google Cloud load balancer. No load
+balancer exists and no one is granted the invoker role before
+PT-10a11.
+
+- Its `web` container runs `var.web_image` with the image's own
+  entrypoint. Its environment is exactly `policy/web-env.json`'s
+  names, and each secret comes from its own container at the number
+  `secret_versions` gives.
+- Its `clamav` container runs `var.clamav_image`, our image of
+  `clamav/`, with nothing of its own. The web container starts once
+  clamd answers on `127.0.0.1:3310`.
+
+The request limit, `KEEP_ALIVE_TIMEOUT` and both startup probes are
+the owner's V1 to V6 in `approved-values.json`. P3, P9, P10 and P14
+refuse any other image, command, container, name or source.

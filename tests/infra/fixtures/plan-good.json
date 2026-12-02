@@ -2,14 +2,29 @@
   "format_version": "1.2",
   "terraform_version": "1.13.11",
   "variables": {
-    "domain": {"value": "app.example.com"},
-    "environment": {"value": "staging"},
-    "ops_runners": {"value": ["user:runner@example.com"]},
-    "project_id": {"value": "offline-google-ci"},
-    "region": {"value": "zz-offline1"},
-    "sql_availability_type": {"value": "ZONAL"},
-    "sql_disk_gb": {"value": 20},
-    "sql_tier": {"value": "db-custom-1-3840"}
+    "clamav_cpu": {"value": "1"},
+    "clamav_image": {
+      "value": "ci.invalid/clamav@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "clamav_memory": {"value": "3Gi"}, "domain": {"value": "app.example.com"},
+    "email_from": {"value": "noreply@example.com"}, "environment": {"value": "staging"},
+    "forwarded_for_trusted_entries": {"value": 1}, "ops_runners": {"value": ["user:runner@example.com"]},
+    "project_id": {"value": "offline-google-ci"}, "region": {"value": "zz-offline1"},
+    "secret_versions": {
+      "value": {
+        "database-url-web": "1", "healthcheck-api-token": "1", "mfa-secret-key": "1", "session-secret": "1",
+        "smtp-password": "1", "smtp-user": "1", "storage-signing-secret": "1"
+      }
+    },
+    "smtp_ehlo_name": {"value": "app.example.com"}, "smtp_host": {"value": "smtp.example.com"},
+    "smtp_port": {"value": 587}, "smtp_tls": {"value": "starttls"}, "sql_availability_type": {"value": "ZONAL"},
+    "sql_disk_gb": {"value": 20}, "sql_tier": {"value": "db-custom-1-3840"}, "web_concurrency": {"value": 20},
+    "web_cpu": {"value": "1"}, "web_cpu_always_allocated": {"value": false},
+    "web_image": {
+      "value": "ci.invalid/web@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "web_max_instances": {"value": 10}, "web_memory": {"value": "1Gi"}, "web_min_instances": {"value": 0},
+    "workloads": {"value": true}
   },
   "resource_changes": [
     {
@@ -878,6 +893,163 @@
         },
         "after_unknown": {"audit_log_config": [{"exempted_members": []}], "etag": true, "id": true}
       }
+    },
+    {
+      "address": "google_cloud_run_v2_service.web[0]", "mode": "managed", "type": "google_cloud_run_v2_service",
+      "name": "web", "index": 0, "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "annotations": null, "binary_authorization": [], "build_config": [], "client": null, "client_version": null,
+          "custom_audiences": null, "default_uri_disabled": null, "deletion_policy": "DELETE",
+          "deletion_protection": true, "description": null, "effective_labels": {"goog-terraform-provisioned": "true"},
+          "iap_enabled": null, "ingress": "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER", "invoker_iam_disabled": null,
+          "labels": null, "location": "zz-offline1", "multi_region_settings": [], "name": "vtv-web",
+          "project": "offline-google-ci", "ssh_enabled": null, "tags": null,
+          "template": [
+            {
+              "annotations": null,
+              "containers": [
+                {
+                  "args": null, "base_image_uri": null, "command": null, "depends_on": ["clamav"],
+                  "env": [
+                    {"name": "APP_BASE_URL", "value": "https://app.example.com", "value_source": []},
+                    {"name": "CLAMAV_HOST", "value": "127.0.0.1", "value_source": []},
+                    {"name": "CLAMAV_PORT", "value": "3310", "value_source": []},
+                    {
+                      "name": "DATABASE_URL", "value": "",
+                      "value_source": [{"secret_key_ref": [{"secret": "database-url-web", "version": "1"}]}]
+                    },
+                    {"name": "EMAIL_FROM", "value": "noreply@example.com", "value_source": []},
+                    {"name": "FORWARDED_FOR_TRUSTED_ENTRIES", "value": "1", "value_source": []},
+                    {"name": "GOOGLE_CLOUD_STORAGE_BUCKET", "value": "offline-google-ci-content", "value_source": []},
+                    {
+                      "name": "HEALTHCHECK_API_TOKEN", "value": "",
+                      "value_source": [{"secret_key_ref": [{"secret": "healthcheck-api-token", "version": "1"}]}]
+                    },
+                    {"name": "KEEP_ALIVE_TIMEOUT", "value": "620000", "value_source": []},
+                    {
+                      "name": "MFA_SECRET_KEY", "value": "",
+                      "value_source": [{"secret_key_ref": [{"secret": "mfa-secret-key", "version": "1"}]}]
+                    },
+                    {
+                      "name": "SESSION_SECRET", "value": "",
+                      "value_source": [{"secret_key_ref": [{"secret": "session-secret", "version": "1"}]}]
+                    },
+                    {"name": "SMTP_EHLO_NAME", "value": "app.example.com", "value_source": []},
+                    {"name": "SMTP_HOST", "value": "smtp.example.com", "value_source": []},
+                    {
+                      "name": "SMTP_PASSWORD", "value": "",
+                      "value_source": [{"secret_key_ref": [{"secret": "smtp-password", "version": "1"}]}]
+                    },
+                    {"name": "SMTP_PORT", "value": "587", "value_source": []},
+                    {"name": "SMTP_TLS", "value": "starttls", "value_source": []},
+                    {
+                      "name": "SMTP_USER", "value": "",
+                      "value_source": [{"secret_key_ref": [{"secret": "smtp-user", "version": "1"}]}]
+                    },
+                    {
+                      "name": "STORAGE_SIGNING_SECRET", "value": "",
+                      "value_source": [{"secret_key_ref": [{"secret": "storage-signing-secret", "version": "1"}]}]
+                    }
+                  ],
+                  "image": "ci.invalid/web@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                  "liveness_probe": [], "name": "web", "ports": [{"container_port": 3000}], "readiness_probe": [],
+                  "resources": [{"cpu_idle": true, "limits": {"cpu": "1", "memory": "1Gi"}, "startup_cpu_boost": null}],
+                  "sandbox_launcher": null,
+                  "startup_probe": [
+                    {
+                      "failure_threshold": 12, "grpc": [],
+                      "http_get": [{"http_headers": [], "path": "/api/health", "port": 3000}],
+                      "initial_delay_seconds": 0, "period_seconds": 5, "tcp_socket": [], "timeout_seconds": 1
+                    }
+                  ],
+                  "volume_mounts": [], "working_dir": null
+                },
+                {
+                  "args": null, "base_image_uri": null, "command": null, "depends_on": null, "env": [],
+                  "image": "ci.invalid/clamav@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                  "liveness_probe": [], "name": "clamav", "readiness_probe": [],
+                  "resources": [{"cpu_idle": true, "limits": {"cpu": "1", "memory": "3Gi"}, "startup_cpu_boost": null}],
+                  "sandbox_launcher": null,
+                  "startup_probe": [
+                    {
+                      "failure_threshold": 36, "grpc": [], "http_get": [], "initial_delay_seconds": 0,
+                      "period_seconds": 5, "tcp_socket": [{"port": 3310}], "timeout_seconds": 1
+                    }
+                  ],
+                  "volume_mounts": [], "working_dir": null
+                }
+              ],
+              "encryption_key": null, "execution_environment": null, "gpu_zonal_redundancy_disabled": null,
+              "health_check_disabled": null, "labels": null, "max_instance_request_concurrency": 20,
+              "node_selector": [], "revision": null, "sandboxes": [],
+              "scaling": [
+                {
+                  "concurrency_utilization": null, "cpu_utilization": null, "max_instance_count": 10,
+                  "min_instance_count": 0
+                }
+              ],
+              "service_account": "vtv-web-run@offline-google-ci.iam.gserviceaccount.com", "session_affinity": null,
+              "timeout": "300s", "volumes": [],
+              "vpc_access": [
+                {"connector": null, "egress": "PRIVATE_RANGES_ONLY", "network_interfaces": [{"tags": null}]}
+              ],
+              "workload_identity_config": []
+            }
+          ],
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null
+        },
+        "after_unknown": {
+          "binary_authorization": [], "build_config": [], "conditions": true, "create_time": true, "creator": true,
+          "delete_time": true, "effective_annotations": true, "effective_labels": {}, "etag": true, "expire_time": true,
+          "generation": true, "id": true, "last_modifier": true, "latest_created_revision": true,
+          "latest_ready_revision": true, "launch_stage": true, "multi_region_settings": [], "observed_generation": true,
+          "reconciling": true, "scaling": true,
+          "template": [
+            {
+              "containers": [
+                {
+                  "build_info": true, "depends_on": [false],
+                  "env": [
+                    {"value_source": []},
+                    {"value_source": []},
+                    {"value_source": []},
+                    {"value_source": [{"secret_key_ref": [{}]}]},
+                    {"value_source": []},
+                    {"value_source": []},
+                    {"value_source": []},
+                    {"value_source": [{"secret_key_ref": [{}]}]},
+                    {"value_source": []},
+                    {"value_source": [{"secret_key_ref": [{}]}]},
+                    {"value_source": [{"secret_key_ref": [{}]}]},
+                    {"value_source": []},
+                    {"value_source": []},
+                    {"value_source": [{"secret_key_ref": [{}]}]},
+                    {"value_source": []},
+                    {"value_source": []},
+                    {"value_source": [{"secret_key_ref": [{}]}]},
+                    {"value_source": [{"secret_key_ref": [{}]}]}
+                  ],
+                  "liveness_probe": [], "ports": [{"name": true}], "readiness_probe": [], "resources": [{"limits": {}}],
+                  "startup_probe": [{"grpc": [], "http_get": [{"http_headers": []}], "tcp_socket": []}],
+                  "volume_mounts": []
+                },
+                {
+                  "build_info": true, "env": [], "liveness_probe": [], "ports": true, "readiness_probe": [],
+                  "resources": [{"limits": {}}], "startup_probe": [{"grpc": [], "http_get": [], "tcp_socket": [{}]}],
+                  "volume_mounts": []
+                }
+              ],
+              "node_selector": [], "sandboxes": [], "scaling": [{}], "volumes": [],
+              "vpc_access": [{"network_interfaces": [{"network": true, "subnetwork": true}]}],
+              "workload_identity_config": []
+            }
+          ],
+          "terminal_condition": true, "terraform_labels": {}, "traffic": true, "traffic_statuses": true, "uid": true,
+          "update_time": true, "uri": true, "urls": true
+        }
+      }
     }
   ],
   "configuration": {
@@ -1223,17 +1395,272 @@
             "audit_log_config": [{"log_type": {"constant_value": "DATA_READ"}}],
             "project": {"references": ["var.project_id"]}, "service": {"references": ["each.value"]}
           }
+        },
+        {
+          "address": "google_cloud_run_v2_service.web", "mode": "managed", "type": "google_cloud_run_v2_service",
+          "name": "web", "provider_config_key": "google",
+          "expressions": {
+            "deletion_protection": {"constant_value": true},
+            "ingress": {"constant_value": "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"},
+            "location": {"references": ["var.region"]}, "name": {"constant_value": "vtv-web"},
+            "template": [
+              {
+                "containers": [
+                  {
+                    "depends_on": {"constant_value": ["clamav"]},
+                    "env": [
+                      {"name": {"constant_value": "APP_BASE_URL"}, "value": {"references": ["var.domain"]}},
+                      {
+                        "name": {"constant_value": "FORWARDED_FOR_TRUSTED_ENTRIES"},
+                        "value": {"references": ["var.forwarded_for_trusted_entries"]}
+                      },
+                      {
+                        "name": {"constant_value": "GOOGLE_CLOUD_STORAGE_BUCKET"},
+                        "value": {
+                          "references": ["google_storage_bucket.content.name", "google_storage_bucket.content"]
+                        }
+                      },
+                      {"name": {"constant_value": "CLAMAV_HOST"}, "value": {"constant_value": "127.0.0.1"}},
+                      {"name": {"constant_value": "CLAMAV_PORT"}, "value": {"constant_value": "3310"}},
+                      {"name": {"constant_value": "SMTP_HOST"}, "value": {"references": ["var.smtp_host"]}},
+                      {"name": {"constant_value": "SMTP_PORT"}, "value": {"references": ["var.smtp_port"]}},
+                      {"name": {"constant_value": "SMTP_TLS"}, "value": {"references": ["var.smtp_tls"]}},
+                      {"name": {"constant_value": "SMTP_EHLO_NAME"}, "value": {"references": ["var.smtp_ehlo_name"]}},
+                      {"name": {"constant_value": "EMAIL_FROM"}, "value": {"references": ["var.email_from"]}},
+                      {"name": {"constant_value": "KEEP_ALIVE_TIMEOUT"}, "value": {"constant_value": "620000"}},
+                      {
+                        "name": {"constant_value": "DATABASE_URL"},
+                        "value_source": [
+                          {
+                            "secret_key_ref": [
+                              {
+                                "secret": {
+                                  "references": [
+                                    "google_secret_manager_secret.this[\"database-url-web\"].secret_id",
+                                    "google_secret_manager_secret.this[\"database-url-web\"]",
+                                    "google_secret_manager_secret.this"
+                                  ]
+                                },
+                                "version": {
+                                  "references": ["var.secret_versions[\"database-url-web\"]", "var.secret_versions"]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "name": {"constant_value": "HEALTHCHECK_API_TOKEN"},
+                        "value_source": [
+                          {
+                            "secret_key_ref": [
+                              {
+                                "secret": {
+                                  "references": [
+                                    "google_secret_manager_secret.this[\"healthcheck-api-token\"].secret_id",
+                                    "google_secret_manager_secret.this[\"healthcheck-api-token\"]",
+                                    "google_secret_manager_secret.this"
+                                  ]
+                                },
+                                "version": {
+                                  "references": [
+                                    "var.secret_versions[\"healthcheck-api-token\"]",
+                                    "var.secret_versions"
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "name": {"constant_value": "MFA_SECRET_KEY"},
+                        "value_source": [
+                          {
+                            "secret_key_ref": [
+                              {
+                                "secret": {
+                                  "references": [
+                                    "google_secret_manager_secret.this[\"mfa-secret-key\"].secret_id",
+                                    "google_secret_manager_secret.this[\"mfa-secret-key\"]",
+                                    "google_secret_manager_secret.this"
+                                  ]
+                                },
+                                "version": {
+                                  "references": ["var.secret_versions[\"mfa-secret-key\"]", "var.secret_versions"]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "name": {"constant_value": "SESSION_SECRET"},
+                        "value_source": [
+                          {
+                            "secret_key_ref": [
+                              {
+                                "secret": {
+                                  "references": [
+                                    "google_secret_manager_secret.this[\"session-secret\"].secret_id",
+                                    "google_secret_manager_secret.this[\"session-secret\"]",
+                                    "google_secret_manager_secret.this"
+                                  ]
+                                },
+                                "version": {
+                                  "references": ["var.secret_versions[\"session-secret\"]", "var.secret_versions"]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "name": {"constant_value": "SMTP_PASSWORD"},
+                        "value_source": [
+                          {
+                            "secret_key_ref": [
+                              {
+                                "secret": {
+                                  "references": [
+                                    "google_secret_manager_secret.this[\"smtp-password\"].secret_id",
+                                    "google_secret_manager_secret.this[\"smtp-password\"]",
+                                    "google_secret_manager_secret.this"
+                                  ]
+                                },
+                                "version": {
+                                  "references": ["var.secret_versions[\"smtp-password\"]", "var.secret_versions"]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "name": {"constant_value": "SMTP_USER"},
+                        "value_source": [
+                          {
+                            "secret_key_ref": [
+                              {
+                                "secret": {
+                                  "references": [
+                                    "google_secret_manager_secret.this[\"smtp-user\"].secret_id",
+                                    "google_secret_manager_secret.this[\"smtp-user\"]",
+                                    "google_secret_manager_secret.this"
+                                  ]
+                                },
+                                "version": {
+                                  "references": ["var.secret_versions[\"smtp-user\"]", "var.secret_versions"]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "name": {"constant_value": "STORAGE_SIGNING_SECRET"},
+                        "value_source": [
+                          {
+                            "secret_key_ref": [
+                              {
+                                "secret": {
+                                  "references": [
+                                    "google_secret_manager_secret.this[\"storage-signing-secret\"].secret_id",
+                                    "google_secret_manager_secret.this[\"storage-signing-secret\"]",
+                                    "google_secret_manager_secret.this"
+                                  ]
+                                },
+                                "version": {
+                                  "references": [
+                                    "var.secret_versions[\"storage-signing-secret\"]",
+                                    "var.secret_versions"
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "image": {"references": ["var.web_image"]}, "name": {"constant_value": "web"},
+                    "ports": [{"container_port": {"constant_value": 3000}}],
+                    "resources": [
+                      {
+                        "cpu_idle": {"references": ["var.web_cpu_always_allocated"]},
+                        "limits": {"references": ["var.web_cpu", "var.web_memory"]}
+                      }
+                    ],
+                    "startup_probe": [
+                      {
+                        "failure_threshold": {"constant_value": 12},
+                        "http_get": [{"path": {"constant_value": "/api/health"}, "port": {"constant_value": 3000}}],
+                        "initial_delay_seconds": {"constant_value": 0}, "period_seconds": {"constant_value": 5},
+                        "timeout_seconds": {"constant_value": 1}
+                      }
+                    ]
+                  },
+                  {
+                    "image": {"references": ["var.clamav_image"]}, "name": {"constant_value": "clamav"},
+                    "resources": [
+                      {
+                        "cpu_idle": {"references": ["var.web_cpu_always_allocated"]},
+                        "limits": {"references": ["var.clamav_cpu", "var.clamav_memory"]}
+                      }
+                    ],
+                    "startup_probe": [
+                      {
+                        "failure_threshold": {"constant_value": 36}, "initial_delay_seconds": {"constant_value": 0},
+                        "period_seconds": {"constant_value": 5}, "tcp_socket": [{"port": {"constant_value": 3310}}],
+                        "timeout_seconds": {"constant_value": 1}
+                      }
+                    ]
+                  }
+                ],
+                "max_instance_request_concurrency": {"references": ["var.web_concurrency"]},
+                "scaling": [
+                  {
+                    "max_instance_count": {"references": ["var.web_max_instances"]},
+                    "min_instance_count": {"references": ["var.web_min_instances"]}
+                  }
+                ],
+                "service_account": {"references": ["google_service_account.web.email", "google_service_account.web"]},
+                "timeout": {"constant_value": "300s"},
+                "vpc_access": [
+                  {
+                    "egress": {"constant_value": "PRIVATE_RANGES_ONLY"},
+                    "network_interfaces": [
+                      {
+                        "network": {"references": ["google_compute_network.this.id", "google_compute_network.this"]},
+                        "subnetwork": {
+                          "references": ["google_compute_subnetwork.run.id", "google_compute_subnetwork.run"]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "count_expression": {"references": ["var.workloads"]}
         }
       ],
       "variables": {
-        "domain": {"type": "string", "required": true},
-        "environment": {"type": "string", "required": true},
+        "clamav_cpu": {"type": "string", "required": true}, "clamav_image": {"type": "string", "required": true},
+        "clamav_memory": {"type": "string", "required": true}, "domain": {"type": "string", "required": true},
+        "email_from": {"type": "string", "required": true}, "environment": {"type": "string", "required": true},
+        "forwarded_for_trusted_entries": {"type": "number", "required": true},
         "ops_runners": {"type": ["list", "string"], "required": true},
-        "project_id": {"type": "string", "required": true},
-        "region": {"type": "string", "required": true},
+        "project_id": {"type": "string", "required": true}, "region": {"type": "string", "required": true},
+        "secret_versions": {"type": ["map", "string"], "required": true},
+        "smtp_ehlo_name": {"type": "string", "required": true}, "smtp_host": {"type": "string", "required": true},
+        "smtp_port": {"type": "number", "required": true}, "smtp_tls": {"type": "string", "required": true},
         "sql_availability_type": {"type": "string", "required": true},
-        "sql_disk_gb": {"type": "number", "required": true},
-        "sql_tier": {"type": "string", "required": true}
+        "sql_disk_gb": {"type": "number", "required": true}, "sql_tier": {"type": "string", "required": true},
+        "web_concurrency": {"type": "number", "required": true}, "web_cpu": {"type": "string", "required": true},
+        "web_cpu_always_allocated": {"type": "bool", "required": true},
+        "web_image": {"type": "string", "required": true}, "web_max_instances": {"type": "number", "required": true},
+        "web_memory": {"type": "string", "required": true}, "web_min_instances": {"type": "number", "required": true},
+        "workloads": {"type": "bool", "required": true}
       }
     }
   }
