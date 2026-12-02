@@ -4980,3 +4980,29 @@ named entries leave the engine and `policy.test.ts`, and the PT-10a7
 lines of this file, the Roadmap, `infra/README.md`, `tests/README.md`,
 the part 2 gap analysis and `TODO.md` go. Nothing applied needs
 undoing.
+
+## PT-10a8 — Our ClamAV image and the twelfth check
+
+**Not applicable: no migration** (ADR-0218); no application or
+database code, setting or route changes, nothing applied, deployed or
+pushed; **now 12 checks**. No "Safe with the previous build" line is
+due, since no migration is added.
+
+**What changes.** A new image, `infra/clamav/Dockerfile`, with our
+`clamd.conf` and its own ignore file; the `clamav-image` job; P9's
+file half in the policy engine, and P7 reads the image's two files;
+the owner's V31 and V32 on `infra/approved-values.json`
+(`docs/api-changes-pt-10a8.md`).
+
+**What changes at deploy.** Nothing: no environment runs the image
+until PT-10a10's sidecar is applied at G1, under the owner's
+authorization A2.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: `infra/clamav/`, ADR-0218 and `api-changes-pt-10a8.md` go,
+the job leaves `ci.yml` and the image guard, the V31 and V32 entries
+leave `approved-values.json`, P9 and P7's file entries leave the
+engine and `policy.test.ts`, and the PT-10a8 lines of this file, the
+Roadmap, `docs/architecture.md`, `infra/README.md`, `tests/README.md`,
+the part 2 gap analysis and `TODO.md` go. Nothing applied needs
+undoing.

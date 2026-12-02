@@ -245,3 +245,7 @@ resources. *Amended in PT-10a2 (ADR-0214): the job then runs
 `infra/policy/check-plan.ts` in the pinned Node.js image with no
 network, on the plan and on each negative fragment's plan, and the
 preflight also refuses a location not written as `var.region`.*
+*Amended in PT-10a8 (ADR-0218): `infra/clamav/` holds our ClamAV
+image, CI's pin with our `clamd.conf`, run as the image's clamav user;
+CI's `clamav-image` job, the twelfth check, proves it with no network
+and scans it.*

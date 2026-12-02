@@ -164,3 +164,20 @@ Q4 and Q5(b), listed in `approved-values.json`; every filter is
 inferred and proved at G1. `policy/logging.json` holds each bucket,
 sink, exclusion and view: P16 refuses anything else, and P6 any audit
 config but `iam.json`'s.
+
+## Our ClamAV image (PT-10a8)
+
+*Added in PT-10a8 (ADR-0218).* `clamav/Dockerfile` is the web
+service's ClamAV sidecar image: CI's pinned `clamav/clamav:1.5.5`
+digest with `clamav/clamd.conf` copied over the image's, the pinned
+image's clamav user by number (`100:101`) and its unprivileged
+entrypoint, freshclam's daemon off and a 180-second startup wait. Its
+own ignore file, `clamav/Dockerfile.dockerignore`, sends `clamd.conf`
+alone. `clamd.conf` writes every setting: loopback on port 3310, the
+socket the entrypoint waits for, ADR-0163's size floors, a file too
+large to scan fully reported so its scan fails and may be retried, and
+the owner's time values (V31), listed in `approved-values.json`; no
+`User` and no `LogFile` line. P9 refuses any other setting and P7 any
+time value not listed. CI's `clamav-image` job builds it, proves it
+with no network and scans it, and pushes it nowhere. Re-pinning it is
+a person's step (TODO).

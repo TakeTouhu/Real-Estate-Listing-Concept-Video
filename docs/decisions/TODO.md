@@ -3353,7 +3353,10 @@ into on 2026-11-17.
 - [ ] **clamd.conf keys and container environment values on the
       list.** P7 refuses a `file:` or `env:` address today; PT-10a8
       and PT-10a10 compare them when they write those values
-      (ADR-0214 Decision 8).
+      (ADR-0214 Decision 8). *Amended in PT-10a8 (ADR-0218 Decision
+      5): our `clamd.conf`'s keys and our ClamAV image's `ENV` values
+      are listed under `file:` and compared; a container's
+      environment in the plan stays PT-10a10's.*
 - [ ] **The citation check reads text, not meaning.** Cited lines that
       hold an entry's id and value pass; a reviewer still checks that
       they record the owner's answer, since the repository has no
@@ -3562,6 +3565,37 @@ into on 2026-11-17.
       the owner's Q5(b) answer (ADR-0217 Decision 5).
 - [ ] **The cost of the record and the Data Access logs** (T4): 7
       years of entries and every secret read; G1 and the owner.
+
+## Open in PT-10a8 — what our ClamAV image leaves open
+
+- [ ] **Re-pin ClamAV weekly, and at once on a ClamAV security
+      release; the Node.js base monthly (the owner's PT-10 Q8,
+      applying).** A person's reviewed PR, never a timer: signatures
+      are as fresh as the pin, and on 2026-12-02 the pin's were 10
+      days old and clamd warned. A ClamAV re-pin changes the storage
+      service, `production-mode`'s `CLAMAV_IMAGE` and
+      `infra/clamav/Dockerfile` together; CI checks the user ids, the
+      entrypoint's socket wait and clamd's values again (ADR-0218
+      Decision 1). Who re-pins, and from when, is the CTO's.
+- [ ] **Whether V31 grows to `BytecodeTimeout`** (10000 ms, ClamAV's
+      default, unwritten) and the on-access values, unused: the CTO's
+      (ADR-0218 Decision 4).
+- [ ] **An `apk` finding cannot be accepted.** The accepted-finding
+      format holds `deb`, `npm` and `binary` packages; a fixable
+      critical finding in the Alpine image fails `clamav-image` until
+      a re-pin fixes it or the CTO changes the format (ADR-0218,
+      Risks).
+- [ ] **Branch protection names `clamav-image` if checks are listed
+      by name (T14).** A pull request shows 12 checks since PT-10a8;
+      its 30 minutes are the owner's Q1 answer; naming it is the
+      owner's action after the merge.
+- [ ] **`production-mode` on our image (PT-10a9) and the sidecar
+      (PT-10a10).** P9's plan half, PT-10a10's: the sidecar runs
+      `var.clamav_image` by digest with no `ports` and
+      `CLAMAV_NO_FRESHCLAMD=true`, the web container depends on it and
+      sets `CLAMAV_HOST = "127.0.0.1"`. The image's inherited
+      `HEALTHCHECK` is not what Cloud Run runs (inferred); the startup
+      probe is V5's.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -3814,7 +3848,12 @@ into on 2026-11-17.
       since a file past `MaxFileSize` is answered `OK` unscanned;
       `AlertBrokenMedia` off. Whether `AlertExceedsMax` and
       `ScanImageFuzzyHash` are on, and how freshclam updates its
-      signatures, are part 2's.
+      signatures, are part 2's. *Amended in PT-10a8 (ADR-0218): our
+      image's `clamd.conf` writes loopback, the 1.5.5 floors,
+      `AlertBrokenMedia` off, `AlertExceedsMax` and
+      `ScanImageFuzzyHash` on; freshclam's daemon is off and
+      signatures come with the pin (the owner's Q8). The sidecar is
+      PT-10a10's.*
 - [ ] **Measure the idle limit on the deployment's CPUs.** Sixty seconds
       held for 60 large photos at once on 4 CPUs; the silence a photo waits
       through grows with the photos ahead of it (ADR-0163 Decision 3).

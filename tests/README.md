@@ -256,6 +256,15 @@ two pgaudit flags; each P16 case, each audit config case of P6 and
 each flag case of P7 is refused, and the owner's Q4 and Q5(b) values
 and V22 by flag name are held on the list. A fifth fragment, a sink
 keeping token URLs, names P16.*
+*Amended in PT-10a8 (ADR-0218): `IMAGE_JOBS` holds the
+`clamav-image` job (one build, the scan last, the stop step always),
+and the no-`docker`-elsewhere rule counts its Dockerfile, which stays
+out of `DOCKERFILES`: its own block holds its five instructions, its
+`FROM` equal to CI's `CLAMAV_IMAGE`, its ignore file of `clamd.conf`
+alone, the job's step limits, every run and exec, and its two proof
+steps word for word. The policy suite holds the owner's V31 and V32
+on the list and refuses each P9 case and each file case of P7 on the
+repository's ClamAV files with one change.*
 
 ## Unit tests
 
