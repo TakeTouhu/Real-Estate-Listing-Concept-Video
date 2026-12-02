@@ -106,7 +106,6 @@ describe("the infrastructure preflight", () => {
     // And the same keys across lines HCL reads as one.
     'locals {\n  x = { (\n    "location"\n  ) = "US" }\n}\n',
     'locals {\n  x = { ("location"\n  ) = "US" }\n}\n',
-    'locals {\n  x = { "${\n    "reg"}ion" = "US" }\n}\n',
   ])("refuses a location or region written %j, not var.region alone", (text) => {
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([`${ROOT}/extra.tf: a location not var.region`]);
   });
@@ -114,6 +113,25 @@ describe("the infrastructure preflight", () => {
   it("refuses a template directive, which could spell any key", () => {
     const text = 'locals {\n  x = { "%{if true}location%{endif}" = "US" }\n}\n';
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([`${ROOT}/extra.tf: a template directive`]);
+  });
+
+  // A string runs past a line's end only inside an open `${`, where a `#` or `//` comment is quoted text to the
+  // preflight and so stays in the joined line: the first two spell `location` and `region` in OpenTofu 1.13.11.
+  const quoted = `${ROOT}/extra.tf: a line ending inside a string`;
+  it.each([
+    ['locals {\n  x = { "loc${ # c\n  "a"}tion" = "US" }\n}\n', [quoted]],
+    ['locals {\n  x = { "reg${ // c\n  "i"}on" = "US" }\n}\n', [quoted]],
+    ['locals {\n  x = { "${\n    "reg"}ion" = "US" }\n}\n', [quoted, `${ROOT}/extra.tf: a location not var.region`]],
+    ['output "x" {\n  value = "${upper(\n    "a")}"\n}\n', [quoted]],
+  ])("refuses a line ending inside a string, %j", (text, problems) => {
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual(problems);
+  });
+
+  it("passes code spanning lines whose every line closes its strings", () => {
+    const text =
+      'locals {\n  x = merge(\n    { "a" = "${var.region}-x" }, # "an odd quote in a comment\n' +
+      '    { b = upper(\n      "c"\n    ) }, // and "another\n  )\n  y = [\n    "a\\"b",\n    "d",\n  ]\n}\n';
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([]);
   });
 
   it("passes a location written var.region alone, at any depth, and the words inside a string", () => {

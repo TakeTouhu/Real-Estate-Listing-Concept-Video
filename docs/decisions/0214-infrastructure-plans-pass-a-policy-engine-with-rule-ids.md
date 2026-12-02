@@ -260,15 +260,21 @@ passed it. Now each line is also read with each `\u` or `\U` escape
 decoded, each template of a literal alone and each parenthesised
 literal replaced by the literal, and a `location` or `region` key
 found there must hold `var.region` alone. HCL reads a line break
-inside parentheses or a template's `${` as a space, so a line that
-leaves a `(` open or ends inside a string is also read joined to the
-next, until both close, and the same check applies to the joined
-text. A template directive (`%{`) is refused anywhere in the code. A
-key computed from anything but a literal, such as `(local.k)` or
-`lower("LOCATION")`, is still not read, as the Risks say (TODO). The
-reading fails closed: a function of a literal `"region"` before a
-conditional's `:` is refused too, as is a quoted key in a call
-spanning lines whose remaining text is more than `var.region`.
+inside parentheses as a space, so a line that leaves a `(` open is
+also read joined to the next, until it closes, and the same check
+applies to the joined text. A code line that ends inside a string is
+refused: HCL allows that only inside a template's open `${`, where a
+`#` or `//` comment is code to HCL but quoted text to the preflight,
+so it would stay in the joined text and hide a key it splits, as in
+`"loc${ # c` then `"a"}tion"`. No line of `infra/tofu` ends inside a
+string. A template directive (`%{`) is refused anywhere in the code.
+A key computed by any expression other than a literal, an escape, a
+template of a literal or parentheses around a literal, such as
+`(local.k)` or `lower("LOCATION")`, is still not read, as the Risks
+say (TODO). The reading fails closed: a function of a literal
+`"region"` before a conditional's `:` is refused too, as is a quoted
+key in a call spanning lines whose remaining text is more than
+`var.region`.
 
 **Correction to Decision 5.** "A function of `var.region` … passes
 there" holds only for a function whose value on CI's fake region
@@ -289,7 +295,13 @@ provider plans it null. The three disguised keys and the directive
 each validate and spell `location` or `region` in `tofu console`, as
 do `(`, `"location"`, `)` over three lines, `("location"` then `)`,
 and `"${` then `"reg"}ion"`; `main`'s preflight passed them and this
-one refuses them.
+one refuses them. `"loc${ # c` then `"a"}tion"` and `"reg${ // c`
+then `"i"}on"` validate too and spell `location` and `region`; this
+section's preflight without the line check passed both, and with it
+refuses each as a line ending inside a string, while the
+repository's own root still passes. A quoted string broken across a
+line outside a `${` fails `tofu init` as an invalid multi-line
+string.
 
 **Left open.** Comparing clamd.conf keys and container environment
 values (PT-10a8, PT-10a10); each later type's classification, written

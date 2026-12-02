@@ -5,7 +5,8 @@
  * backend, cloud, provisioner or import block; no override file; and no OpenTofu file outside `infra/tofu`. Since
  * PT-10a2 it also holds P13's written half (ADR-0214 Decision 5): each `location` or `region` is `var.region`,
  * since PT-10a3 also when the key is spelled with an escape, a template of a literal or parentheses, on one line or
- * across lines HCL reads as one.
+ * across lines HCL reads as one. A code line that ends inside a string is refused: HCL allows one only inside an open
+ * `${`, where a `#` or `//` comment, which this read takes for quoted text, would hide the key.
  *
  * It imports only `node:` built-ins, so the pinned Node.js image runs it by type stripping, as CI does:
  * `node infra/policy/preflight.ts <repository>`. It prints each refusal with its file and exits 1.
@@ -111,8 +112,8 @@ function scan(line: string): { end: number; unquoted: string; quoted: boolean } 
 
 /**
  * The code's lines with each line that leaves a `(` open, or ends inside a string (a template's `${` open across
- * the break), joined to the next (PT-10a3). HCL reads a line break there as a space, so a key such as
- * `(` / `"location"` / `)` over three lines is read whole. It only adds a reading: each line is still read alone.
+ * the break, refused as well), joined to the next (PT-10a3). HCL reads a line break there as a space, so a key such
+ * as `(` / `"location"` / `)` over three lines is read whole. It only adds a reading: each line is still read alone.
  */
 function joined(lines: readonly string[]): string[] {
   const whole: string[] = [];
@@ -136,6 +137,9 @@ function checkCode(path: string, name: string, text: string): string[] {
   // A block comment could hide a header from a line-by-line read, so none is allowed: comments use `#`.
   if (text.includes("/*")) problems.push(`${path}: a block comment; use #`);
   const lines = codeLines(text);
+  // HCL lets a string run past a line's end only inside an open `${`. A `#` or `//` there starts a comment, which this
+  // read, cutting one outside a string only, keeps in the joined line, so a key it splits would be missed (PT-10a3).
+  if (lines.some((line) => scan(line).quoted)) problems.push(`${path}: a line ending inside a string`);
   const located = `${path}: a location not var.region`;
   for (const line of lines) {
     const banned = BANNED_BLOCK.exec(line)?.[1];

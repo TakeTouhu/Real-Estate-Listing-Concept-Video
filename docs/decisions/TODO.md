@@ -3329,11 +3329,14 @@ into on 2026-11-17.
       hold an entry's id and value pass; a reviewer still checks that
       they record the owner's answer, since the repository has no
       code owner rule (S6; ADR-0214 Decision 9).
-- [ ] **A computed location key is not read by the preflight**, such
-      as `(local.k)` or `lower("LOCATION")`; escapes, templates of a
-      literal and parentheses are, on one line or across lines HCL
-      reads as one (ADR-0214 Decision 14). Revisited when a milestone
-      allowlists a type taking an object with a location field.
+- [ ] **A computed location key is not read by the preflight**: one
+      computed by any expression other than a literal, an escape, a
+      template of a literal or parentheses around a literal, such as
+      `(local.k)` or `lower("LOCATION")`. Those four are read, on one
+      line or across an open `(`; a code line ending inside a string
+      (an open `${`) is refused (ADR-0214 Decision 14). Revisited when
+      a milestone allowlists a type taking an object with a location
+      field.
 - [ ] **The name lint flags words, not meanings.** A time or lock
       field whose words match no stem is never classified, so each
       milestone adding a type reads its unflagged fields for a time

@@ -54,8 +54,10 @@ then review `fields.json` and copy it over
 
 A `location` or `region` key spelled with a `\u` or `\U` escape, a
 template of a literal or parentheses must hold `var.region` alone, on
-one line or across lines HCL reads as one (an open `(` or `${`); a
-template directive (`%{`) is refused.
+one line or across lines HCL reads as one (an open `(`); a template
+directive (`%{`) is refused, and so is a code line ending inside a
+string, which HCL allows only in an open `${`, where a `#` or `//`
+comment could hide a key from the preflight.
 
 ## The CI job
 
@@ -74,7 +76,10 @@ alone. Still 11 checks.
   `disable_on_destroy` true and null, and a destroy; the CLI's
   `--fields` output is the committed list.
 - `tests/infra/preflight.test.ts`: the three disguised keys, on one
-  line and across lines, and a directive are refused; an escaped key
-  holding `var.region` and a call spanning lines pass.
+  line and across an open `(`, and a directive are refused; a line
+  ending inside a string is refused, with a `#` or `//` comment after
+  the `${` and without; an escaped key holding `var.region`, a call
+  spanning lines and code spanning lines whose every line closes its
+  strings pass.
 - `tests/container-images.test.ts`: the step's new lines, word for
   word.
