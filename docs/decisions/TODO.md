@@ -3271,6 +3271,27 @@ into on 2026-11-17.
       production image and job and the export's destination is decided
       (ADR-0207, Q7; ADR-0210 Decision 5).
 
+## Open in PT-10a1 — what the infrastructure check leaves open
+
+- [ ] **The `infrastructure` job's time limits: the owner's PT-10 Q1
+      (T14).** The job at most 20 minutes, its steps 3 to 5 each, are
+      the CTO's default (ADR-0212 Decision 7), not approved. The pull
+      request is opened only once Q1 is answered; a different answer
+      changes them first.
+- [ ] **Confirm that the registry serves the locked build.** The build
+      environment could not reach `registry.opentofu.org`; the lock
+      file holds the hashes of OpenTofu's signed build, read from its
+      release (ADR-0212, Risks). The first CI run of `init
+      -lockfile=readonly` proves it, or fails closed.
+- [ ] **How often OpenTofu and the provider are re-pinned.** Not
+      decided (ADR-0212); PT-10 Q8 names ClamAV's and the Node.js
+      base's cadence only.
+- [ ] **G1 gives the state backend from outside the repository**
+      (ADR-0212 Decision 3), in a copy of the root, with the bucket of
+      PT-10 Q13 by `-backend-config`; and compares the project's
+      enabled services with the output `enabled_services` (Decision
+      6; the CTO's call C-22).
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

@@ -1686,3 +1686,75 @@ jobs:
           docker rm -f web front metadata clamav mailpit gcs db migrate || true
           docker network rm rd11-int rd11-edge || true
           rm -rf "$RUNNER_TEMP/rd11"
+
+  infrastructure:
+    # The infrastructure code (ADR-0212): OpenTofu and its one provider, pinned by checksum and the lock file's
+    # hashes, checked with no network and no credential. The preflight reads the code before anything is fetched;
+    # only the tool's download and the provider's init reach the network, on the runner, with no credential. Nothing
+    # is applied: no backend, state, login, secret or cache. The limits are the CTO's default, pending PT-10 Q1.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      TOFU_VERSION: 1.13.11
+      TOFU_SHA256: 3bbd03884e96daa05e11c94ae3d785ba4506d945993c636868eb9b847e3298ba
+      NODE_IMAGE: node:22-trixie-slim@sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      - name: Fetch OpenTofu
+        # The release's zip, checked against the SHA-256 pinned above before it is opened.
+        timeout-minutes: 3
+        run: |
+          dir="$RUNNER_TEMP/tofu"
+          mkdir -p "$dir"
+          curl -fsSL --proto '=https' -o "$dir/tofu.zip" \
+            "https://github.com/opentofu/opentofu/releases/download/v$TOFU_VERSION/tofu_${TOFU_VERSION}_linux_amd64.zip"
+          printf '%s  %s\n' "$TOFU_SHA256" "$dir/tofu.zip" | sha256sum -c -
+          unzip -q -d "$dir" "$dir/tofu.zip" tofu
+          rm "$dir/tofu.zip"
+
+      - name: Check the code before anything is fetched
+        # infra/policy/preflight.ts: exactly the pinned provider in the code and the lock file, no module, backend,
+        # provisioner or override file, and no OpenTofu file outside infra/tofu.
+        timeout-minutes: 3
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo \
+            "$NODE_IMAGE" node infra/policy/preflight.ts .
+
+      - name: Fetch the provider
+        # Into a copy of the root, with no backend; a provider the lock file's hashes do not match fails.
+        timeout-minutes: 5
+        run: |
+          root="$RUNNER_TEMP/root"
+          cp -R infra/tofu "$root"
+          "$RUNNER_TEMP/tofu/tofu" -chdir="$root" init -backend=false -input=false -lockfile=readonly
+          cmp "$root/.terraform.lock.hcl" infra/tofu/.terraform.lock.hcl
+
+      - name: Check the code offline
+        # Format, validation, the plan on the fake fixture, its JSON and the provider's schema, with no network, as
+        # the runner's user, the plugins' temp folder in the root's copy. The provider is given a fixed dummy token,
+        # which reaches nothing: there is no credential to reach it with.
+        timeout-minutes: 5
+        run: |
+          root="$RUNNER_TEMP/root"
+          mkdir "$root/tmp"
+          tofu() {
+            docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+              --user "$(id -u):$(id -g)" -e TMPDIR=/work/tmp -e GOOGLE_OAUTH_ACCESS_TOKEN=offline-plan-not-a-token \
+              -v "$RUNNER_TEMP/tofu:/tofu:ro" -v "$root:/work" -w /work "$NODE_IMAGE" /tofu/tofu "$@"
+          }
+          test "$(tofu version -json | jq -r .terraform_version)" = "$TOFU_VERSION"
+          tofu fmt -check -recursive -diff
+          tofu validate
+          tofu plan -refresh=false -lock=false -input=false -var-file=ci-fixture.tfvars -out=ci.tfplan
+          tofu show -json ci.tfplan > "$RUNNER_TEMP/plan.json"
+          tofu providers schema -json > "$RUNNER_TEMP/schema.json"
+          jq -e '.terraform_version == env.TOFU_VERSION' "$RUNNER_TEMP/plan.json"
+          jq -r '.resource_changes[] | "\(.change.actions | join(",")) \(.address)"' "$RUNNER_TEMP/plan.json"
+          jq -e '.provider_schemas | keys == ["registry.opentofu.org/hashicorp/google"]' "$RUNNER_TEMP/schema.json"

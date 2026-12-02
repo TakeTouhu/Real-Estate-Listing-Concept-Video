@@ -37,3 +37,19 @@ from the repository root (ADR-0175):
   be run, who may run it and on what terms, is the target procedure
   `docs/operator-procedures.md`, not in force until PT-10 and G1
   provide the job (the owner's answers, ADR-0207).*
+
+## Infrastructure code (PT-10a1)
+
+*Added in PT-10a1 (ADR-0212).* `infra/tofu/` is the one OpenTofu root:
+OpenTofu 1.13.11 and `registry.opentofu.org/hashicorp/google` 8.12.0,
+pinned with the lock file's hashes, no backend, inputs with no
+default, ten Google APIs enabled in code, and `ci-fixture.tfvars`,
+whose values are all fake. Later PT-10 milestones add the resources;
+nothing applies them before G1. `infra/policy/preflight.ts` reads the
+code as text before anything is fetched and refuses a second
+provider, a module, a backend, an override file or OpenTofu code
+outside `infra/tofu/`. CI's `infrastructure` job runs it, then plans
+the root with no network and no credential. To plan locally, work in
+a copy of the root outside the repository
+(`docs/api-changes-pt-10a1.md`): the preflight refuses a `.terraform`
+folder or a state file inside it.

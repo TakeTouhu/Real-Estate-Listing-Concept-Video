@@ -31,6 +31,16 @@ test-results/
 # The test provider's clips for the development pipeline (ADR-0108)
 .dev-provider/
 
+# OpenTofu's provider folder, state, plans and input files: only CI's fake
+# fixture is kept (ADR-0212)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+plan.json
+*.tfvars
+!infra/tofu/ci-fixture.tfvars
+
 # Logs
 *.log
 npm-debug.log*

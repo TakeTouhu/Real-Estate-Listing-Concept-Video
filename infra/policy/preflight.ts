@@ -1,0 +1,141 @@
+/**
+ * The infrastructure job's preflight (PT-10a1, ADR-0212 Decision 4). It reads the repository as text, with no
+ * network, before `tofu init` fetches anything, so a pull request cannot make the job fetch or run code other than
+ * the pinned provider: exactly one provider at its pinned version, in the code and in the lock file; no module,
+ * backend, cloud, provisioner or import block; no override file; and no OpenTofu file outside `infra/tofu`.
+ *
+ * It imports only `node:` built-ins, so the pinned Node.js image runs it by type stripping, as CI does:
+ * `node infra/policy/preflight.ts <repository>`. It prints each refusal with its file and exits 1.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+/** The one root, read as a single flat folder: no module, so no subfolder. */
+export const ROOT = "infra/tofu";
+const LOCK = ".terraform.lock.hcl";
+const FIXTURE = "ci-fixture.tfvars";
+/** A root file's name: lowercase words and hyphens, so no `_override.tf`; `override.tf` is refused by name. */
+const ROOT_FILE = /^[a-z][a-z0-9-]*\.tf$/;
+/** Anything OpenTofu reads, writes or would take as a root, refused outside the root's own listed files. */
+const TOFU_NAME = /\.(?:tf|tofu)(?:\.json)?$|\.tfvars(?:\.json)?$|\.tfstate(?:\.backup)?$|\.tfplan$|^\.terraform/;
+/** Folders the walk does not enter: dependencies and Git's own. */
+const SKIPPED = new Set(["node_modules", ".git"]);
+
+/** The one `terraform` block, line for line once comments and spacing are gone (`versions.tf`). */
+const VERSIONS = [
+  "terraform {",
+  'required_version = "1.13.11"',
+  "required_providers {",
+  "google = {",
+  'source = "registry.opentofu.org/hashicorp/google"',
+  'version = "8.12.0"',
+  "}",
+  "}",
+  "}",
+];
+/** The lock file's one provider, then its hashes, each `h1:` or `zh:`. */
+const LOCKED = ['provider "registry.opentofu.org/hashicorp/google" {', 'version = "8.12.0"', 'constraints = "8.12.0"'];
+const HASH = /^"(?:h1:[A-Za-z0-9+/]{43}=|zh:[0-9a-f]{64})",$/;
+/** A block that fetches or runs other code, or holds state elsewhere, at the start of a line. */
+const BANNED_BLOCK = /^(module|backend|cloud|provisioner|connection|import)(?:\s+"?[\w.-]*"?)*\s*\{/;
+/** A block whose type names its provider, or that names one. */
+const TYPED_BLOCK = /^(resource|data|ephemeral|provider)\s+"?([\w-]+)"?/;
+
+/**
+ * A file's code, line by line: each line trimmed, spacing collapsed, and a `#` or `//` comment cut where it starts
+ * outside a string. A cut can only shorten a line, never hide one, so a header at a line's start is always read.
+ */
+function codeLines(text: string): string[] {
+  const lines: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    let quoted = false;
+    let end = line.length;
+    for (let i = 0; i < line.length; i += 1) {
+      const c = line[i];
+      if (c === "\\") i += 1;
+      else if (c === '"') quoted = !quoted;
+      else if (!quoted && (c === "#" || (c === "/" && line[i + 1] === "/"))) {
+        end = i;
+        break;
+      }
+    }
+    const code = line.slice(0, end).trim().replace(/\s+/g, " ");
+    if (code !== "") lines.push(code);
+  }
+  return lines;
+}
+
+/** Each root `.tf` file's own refusals: its blocks, its providers and the one `terraform` block. */
+function checkCode(path: string, name: string, text: string): string[] {
+  const problems: string[] = [];
+  // A block comment could hide a header from a line-by-line read, so none is allowed: comments use `#`.
+  if (text.includes("/*")) problems.push(`${path}: a block comment; use #`);
+  const lines = codeLines(text);
+  for (const line of lines) {
+    const banned = BANNED_BLOCK.exec(line)?.[1];
+    if (banned !== undefined) problems.push(`${path}: a ${banned} block`);
+    const [, kind, type = ""] = TYPED_BLOCK.exec(line) ?? [];
+    if (kind === "provider" && type !== "google") problems.push(`${path}: provider ${type}`);
+    if (kind !== undefined && kind !== "provider" && !type.startsWith("google_")) {
+      problems.push(`${path}: ${kind} ${type}, of another provider`);
+    }
+    if (/^providers?\s*=/.test(line)) problems.push(`${path}: a provider meta-argument`);
+  }
+  if (name === "versions.tf") {
+    if (JSON.stringify(lines) !== JSON.stringify(VERSIONS)) problems.push(`${path}: not the pinned terraform block`);
+  } else if (lines.some((line) => /^terraform\s*\{/.test(line))) {
+    problems.push(`${path}: a terraform block outside versions.tf`);
+  }
+  return problems;
+}
+
+/** The lock file: the one provider at its pinned version, then at least one `h1:` hash and nothing else. */
+function checkLock(path: string, text: string): string[] {
+  const lines = codeLines(text);
+  const hashes = lines.slice(LOCKED.length + 1, -2);
+  const shape =
+    JSON.stringify(lines.slice(0, LOCKED.length + 1)) === JSON.stringify([...LOCKED, "hashes = ["]) &&
+    JSON.stringify(lines.slice(-2)) === JSON.stringify(["]", "}"]) &&
+    hashes.length > 0 &&
+    hashes.every((line) => HASH.test(line)) &&
+    hashes.some((line) => line.startsWith('"h1:'));
+  return shape ? [] : [`${path}: not the pinned provider alone, with its hashes`];
+}
+
+/** Every refusal for the repository at `repo`, each naming its file; empty when the job may fetch. */
+export function preflight(repo: string): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(join(repo, dir), { withFileTypes: true })) {
+      const path = dir === "" ? entry.name : `${dir}/${entry.name}`;
+      if (dir === ROOT) {
+        const listed = entry.isFile() && (ROOT_FILE.test(entry.name) || [LOCK, FIXTURE].includes(entry.name));
+        if (!listed || entry.name === "override.tf") problems.push(`${path}: not a root file this check reads`);
+        else seen.add(entry.name);
+        if (listed && entry.name.endsWith(".tf")) {
+          problems.push(...checkCode(path, entry.name, readFileSync(join(repo, path), "utf8")));
+        }
+      } else if (TOFU_NAME.test(entry.name)) {
+        problems.push(`${path}: OpenTofu outside ${ROOT}`);
+      } else if (entry.isDirectory() && !SKIPPED.has(entry.name)) {
+        walk(path);
+      }
+    }
+  };
+  walk("");
+  for (const name of ["versions.tf", "providers.tf", LOCK, FIXTURE]) {
+    if (!seen.has(name)) problems.push(`${ROOT}/${name}: missing`);
+  }
+  if (seen.has(LOCK)) problems.push(...checkLock(`${ROOT}/${LOCK}`, readFileSync(join(repo, ROOT, LOCK), "utf8")));
+  return problems;
+}
+
+const invoked = process.argv[1];
+if (invoked !== undefined && import.meta.url === pathToFileURL(invoked).href) {
+  const problems = preflight(process.argv[2] ?? ".");
+  for (const problem of problems) console.error(`Refused: ${problem}`);
+  if (problems.length > 0) process.exit(1);
+  console.log(`Preflight passed: ${ROOT} pins registry.opentofu.org/hashicorp/google 8.12.0 alone.`);
+}

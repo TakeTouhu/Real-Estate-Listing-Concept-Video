@@ -553,6 +553,93 @@ const BANNED_STAND_IN = new RegExp(
     "--privileged|docker\\.sock|--(?:network|net)[= ]host|--cap-add|--entrypoint|services:",
   ].join("|"),
 );
+/** The one value a tool job's dummy token may hold: not shaped like a token, and it reaches nothing (ADR-0212). */
+const DUMMY_TOKEN = "offline-plan-not-a-token";
+/** A tool run's subcommands of OpenTofu: none applies, imports, reads state or logs in (ADR-0212 Decision 5). */
+const TOFU_COMMANDS = ["version", "fmt", "validate", "plan", "show", "providers", "init"];
+/** What would aim a plan, change a provider's source or reach a backend, an input or a cloud identity. */
+const BANNED_TOOL = new RegExp(
+  [
+    "-target\\b|-replace\\b|-destroy\\b|-backend-config|-backend=true|-upgrade\\b|-plugin-dir|-reconfigure",
+    "-migrate-state|TF_VAR_|TF_CLI_CONFIG|TF_PLUGIN|id-token|google-github-actions|CLOUDSDK_|credentials",
+  ].join("|"),
+  "i",
+);
+/** A call of OpenTofu in a tool job's step, and its subcommand. */
+const TOFU_RUN = /(?:^|[\s;(])(?:tofu|"\$RUNNER_TEMP\/tofu\/tofu"|\/tofu\/tofu)(?: -chdir=\S+)? ([a-z-]+)/g;
+/** A step's `run:` text, line by line. */
+const joined = (...text: string[]): string => text.join("\n");
+
+/**
+ * Each job that runs pinned tools and builds no image (PT-10a1, ADR-0212): its env, and its steps word for word.
+ * Every `docker run` is offline, confined and the runner's user; only the tool's download and the provider's init,
+ * on the runner, reach the network.
+ */
+const TOOL_JOBS = [
+  {
+    name: "infrastructure",
+    // The CTO's default, pending the owner's answer to PT-10 Q1 (ADR-0212 Decision 7).
+    timeout: "20",
+    env: ["TOFU_VERSION", "TOFU_SHA256", "NODE_IMAGE"],
+    steps: [
+      [
+        "Fetch OpenTofu",
+        "3",
+        joined(
+          'dir="$RUNNER_TEMP/tofu"',
+          'mkdir -p "$dir"',
+          "curl -fsSL --proto '=https' -o \"$dir/tofu.zip\" \\",
+          '  "https://github.com/opentofu/opentofu/releases/download/' +
+            'v$TOFU_VERSION/tofu_${TOFU_VERSION}_linux_amd64.zip"',
+          "printf '%s  %s\\n' \"$TOFU_SHA256\" \"$dir/tofu.zip\" | sha256sum -c -",
+          'unzip -q -d "$dir" "$dir/tofu.zip" tofu',
+          'rm "$dir/tofu.zip"',
+        ),
+      ],
+      [
+        "Check the code before anything is fetched",
+        "3",
+        joined(
+          `docker run ${CONFINED.replace("--rm", "--rm --network none")} \\`,
+          `  ${SCANNER_USER} -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo \\`,
+          '  "$NODE_IMAGE" node infra/policy/preflight.ts .',
+        ),
+      ],
+      [
+        "Fetch the provider",
+        "5",
+        joined(
+          'root="$RUNNER_TEMP/root"',
+          'cp -R infra/tofu "$root"',
+          '"$RUNNER_TEMP/tofu/tofu" -chdir="$root" init -backend=false -input=false -lockfile=readonly',
+          'cmp "$root/.terraform.lock.hcl" infra/tofu/.terraform.lock.hcl',
+        ),
+      ],
+      [
+        "Check the code offline",
+        "5",
+        joined(
+          'root="$RUNNER_TEMP/root"',
+          'mkdir "$root/tmp"',
+          "tofu() {",
+          `  docker run ${CONFINED.replace("--rm", "--rm --network none")} \\`,
+          `    ${SCANNER_USER} -e TMPDIR=/work/tmp -e GOOGLE_OAUTH_ACCESS_TOKEN=${DUMMY_TOKEN} \\`,
+          '    -v "$RUNNER_TEMP/tofu:/tofu:ro" -v "$root:/work" -w /work "$NODE_IMAGE" /tofu/tofu "$@"',
+          "}",
+          'test "$(tofu version -json | jq -r .terraform_version)" = "$TOFU_VERSION"',
+          "tofu fmt -check -recursive -diff",
+          "tofu validate",
+          "tofu plan -refresh=false -lock=false -input=false -var-file=ci-fixture.tfvars -out=ci.tfplan",
+          'tofu show -json ci.tfplan > "$RUNNER_TEMP/plan.json"',
+          'tofu providers schema -json > "$RUNNER_TEMP/schema.json"',
+          `jq -e '.terraform_version == env.TOFU_VERSION' "$RUNNER_TEMP/plan.json"`,
+          `jq -r '.resource_changes[] | "\\(.change.actions | join(",")) \\(.address)"' "$RUNNER_TEMP/plan.json"`,
+          `jq -e '.provider_schemas | keys == ["registry.opentofu.org/hashicorp/google"]' "$RUNNER_TEMP/schema.json"`,
+        ),
+      ],
+    ],
+  },
+];
 /** `-k` alone or among other one-letter flags, in a command that asks over the network. */
 const INSECURE_FLAG = /(?:^|\s)-[A-Za-z]*k[A-Za-z]*(?=\s|$)/;
 /** The only places such a job names Google's store: its leaf, its alias inside the job's network, its lookup in web. */
@@ -801,15 +888,69 @@ describe("the images together", () => {
     expect(named).not.toMatch(/googleapis|google\.com|googleusercontent/i);
   });
 
-  it("are every one built by a job, with no docker outside those jobs, and nothing pushed or cached", () => {
+  it("are every one built by a job, with no docker outside those jobs or the tool jobs, and nothing pushed", () => {
     const ci = raw(WORKFLOW);
     const all = [...IMAGE_JOBS, ...STAND_IN_JOBS];
     const built = new Set(all.flatMap((image) => image.builds.map(([file]) => file)));
     expect([...built].sort()).toEqual([...DOCKERFILES].sort());
-    const jobs = all.map((image) => readJob(ci, image.name));
+    const jobs = [...all, ...TOOL_JOBS].map((image) => readJob(ci, image.name));
     const outside = ci.split(/\r?\n/).filter((_, i) => jobs.every((job) => i < job.first || i >= job.last));
     expect(outside.filter((line) => /docker/i.test(line))).toEqual([]);
     expect(ci.split(/\r?\n/).filter((line) => BANNED_WORKFLOW.test(line))).toEqual([]);
+  });
+});
+
+describe("the tool jobs", () => {
+  it.each(TOOL_JOBS)("run the $name job's pinned tools, offline but to fetch them, building nothing", (tool) => {
+    const ci = raw(WORKFLOW);
+    const job = readJob(ci, tool.name);
+    const text = ci.split(/\r?\n/).slice(job.first, job.last).join("\n");
+    expect(job.unknown).toEqual([]);
+    expect(job.keys.get("runs-on")).toBe("ubuntu-24.04");
+    expect(job.keys.get("timeout-minutes")).toBe(tool.timeout);
+    expect([...job.keys.keys()].sort()).toEqual(["env", "permissions", "runs-on", "steps", "timeout-minutes"]);
+    expect([...job.permissions]).toEqual([["contents", "read"]]);
+    expect([...job.env.keys()]).toEqual(tool.env);
+    expect(job.env.get("TOFU_VERSION")).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(job.env.get("TOFU_SHA256")).toMatch(/^[0-9a-f]{64}$/);
+    expect(job.env.get("NODE_IMAGE")).toBe(`node:22-trixie-slim@${DIGEST}`);
+
+    const [checkout, ...rest] = job.steps;
+    expect(checkout?.fields.get("uses")).toBe("actions/checkout@v4");
+    expect([...(checkout?.with ?? [])]).toEqual([["persist-credentials", "false"]]);
+    const steps = rest.map((s) => [s.fields.get("name"), s.fields.get("timeout-minutes"), s.fields.get("run")]);
+    expect(steps).toEqual(tool.steps);
+    expect(rest.filter((s) => [...s.fields.keys()].sort().join() !== "name,run,timeout-minutes")).toEqual([]);
+
+    // Every container is the pinned Node.js image, offline, confined, as the runner's user, given only the temp
+    // folder and the dummy token; only the root's copy is mounted writable.
+    const docker = dockerCommands(job);
+    expect(docker.filter(({ sub }) => sub !== "run")).toEqual([]);
+    expect(builds(job)).toEqual([]);
+    for (const { command } of docker) {
+      const confined = command.includes(" --network none ") &&
+        command.replace(" --network none ", " ").startsWith(`docker run ${CONFINED} ${SCANNER_USER} `);
+      expect(`${command}: ${confined && !SCANNER_BANNED.test(command)}`).toBe(`${command}: true`);
+      expect(command).toContain(' "$NODE_IMAGE" ');
+      const words = command.split(" ");
+      const set = words.flatMap((word, i) => (word === "-e" ? [words[i + 1] ?? ""] : []));
+      expect(set.filter((pair) => pair !== "TMPDIR=/work/tmp" && pair !== `GOOGLE_OAUTH_ACCESS_TOKEN=${DUMMY_TOKEN}`))
+        .toEqual([]);
+      const mounts = [...command.matchAll(/ -v "([^"]+)"/g)].map(([, mount = ""]) => mount);
+      expect(mounts.filter((mount) => !mount.endsWith(":ro") && mount !== "$root:/work")).toEqual([]);
+    }
+
+    // OpenTofu reads, plans and shows, never applies, imports, reads state or logs in, and inits with no backend.
+    const all = job.steps.flatMap((s) => commands(s.fields.get("run") ?? ""));
+    const tofu = all.flatMap((c) => [...c.matchAll(TOFU_RUN)].map(([, sub = ""]) => sub));
+    expect(tofu.filter((sub) => !TOFU_COMMANDS.includes(sub))).toEqual([]);
+    expect(all.filter((c) => / init /.test(c))).toEqual([
+      '"$RUNNER_TEMP/tofu/tofu" -chdir="$root" init -backend=false -input=false -lockfile=readonly',
+    ]);
+    expect(all.filter((c) => BANNED_TOOL.test(c))).toEqual([]);
+    const asking = all.filter((c) => /\b(?:curl|wget)\b/.test(c));
+    expect(asking.filter((c) => INSECURE_FLAG.test(c))).toEqual([]);
+    expect([...text.matchAll(/\bGOOGLE_\w+/g)].map(([name]) => name)).toEqual(["GOOGLE_OAUTH_ACCESS_TOKEN"]);
   });
 });
 
