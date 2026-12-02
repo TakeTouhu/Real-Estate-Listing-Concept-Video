@@ -106,7 +106,9 @@ guard not `true`, `ipv4_enabled` not `false`, `ssl_mode` other than
 too), a region or a
 backup location not planned as the region (compared without case),
 an authorized network written or planned, a `private_network` not
-written as `google_compute_network.this`, no `depends_on` the peering,
+written as `google_compute_network.this` alone (a reference to any
+other value, such as a second network a condition could pick, is
+refused), no `depends_on` the peering,
 any of V22's three flags written or planned, whatever the list says,
 and, written or planned set, a `master_instance_name`, a
 `replica_configuration` (which also holds a replica's password and

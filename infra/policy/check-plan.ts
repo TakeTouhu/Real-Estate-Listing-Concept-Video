@@ -477,7 +477,9 @@ function p15(plan: unknown): Refusal[] {
     const networks = ["settings", "ip_configuration", "authorized_networks"];
     if (at(written, networks).length > 0 || at(values, networks).some(isSet)) refuse(address, "an authorized network");
     const network = at(written, ["settings", "ip_configuration", "private_network"]).map((e) => object(e).references);
-    if (network.length !== 1 || !list(network[0]).includes(NETWORK)) {
+    // Every reference is the one network or an attribute of it: a conditional naming another network is refused.
+    const refs = network.length === 1 ? list(network[0]).map(text) : [];
+    if (refs.length === 0 || !refs.every((ref) => ref === NETWORK || ref.startsWith(`${NETWORK}.`))) {
       refuse(address, "private_network, not the network's");
     }
     if (!list(resource.depends_on).includes(PEERING)) refuse(address, "not waiting for the private services peering");

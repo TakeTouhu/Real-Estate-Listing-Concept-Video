@@ -45,7 +45,8 @@ version other than `POSTGRES_16`, an edition other than `ENTERPRISE`,
 either deletion guard off, a public address, an encryption mode other
 than `ENCRYPTED_ONLY`, Query Insights not written off, a region or a
 backup location outside the region, an authorized network, a private
-network not written as the one network, no wait for the peering, and
+network not written as the one network alone, no wait for the
+peering, and
 a `statement_timeout`, `lock_timeout` or
 `idle_in_transaction_session_timeout` flag; and, written or planned
 set, a replica's settings, a read pool, the managed connection pool,
