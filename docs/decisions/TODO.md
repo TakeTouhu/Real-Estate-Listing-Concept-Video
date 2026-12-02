@@ -3341,13 +3341,13 @@ into on 2026-11-17.
       Decision 14).
       Revisited when a milestone allowlists a type taking an object
       with a location field, or needs a template.
-- [ ] **P7 does not see a field written in a `dynamic` block.** An
+- [ ] **P7 does not see where a `dynamic` block writes a field.** An
       `absent` or `fixed` entry for such a field is not refused when
       written there; only its planned value is read. No time field is
       listed today, so the milestone that first lists one in a nested
       block (such as a bucket's `lifecycle_rule.condition.age`)
       refuses `dynamic` blocks on that type or reads them (ADR-0214,
-      correction to the Risks).
+      "A further risk").
 - [ ] **The name lint flags words, not meanings.** A time or lock
       field whose words match no stem is never classified, so each
       milestone adding a type reads its unflagged fields for a time

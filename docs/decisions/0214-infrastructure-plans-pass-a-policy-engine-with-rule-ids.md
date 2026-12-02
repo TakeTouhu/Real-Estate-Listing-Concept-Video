@@ -306,16 +306,24 @@ planned check as well as by the preflight.
 
 **Correction to Decision 1.** The engine now runs as
 `node infra/policy/check-plan.ts <plan.json> <schema.json>` and exits
-2 unless both files are named. It has four rules, P1, P7, P12 and
-P13, and a file that is no plan is refused by each.
+2 unless both files are named; `--fields <schema.json>` prints the
+field list instead. A schema it cannot read as JSON is refused with
+the fixed line `Refused: not a provider schema's JSON` and exit 1. It
+has four rules, P1, P7, P12 and P13. A file that is no plan is still
+refused by P1, P12 and P13; P7, with the owner's list empty and no
+resource to read, has nothing in it to refuse.
 
 **Correction to the Risks.** "A location written across lines is
 refused, never read as one" no longer holds for a key across an open
 `(`: such a key is read joined, and passes only when it holds
-`var.region` (Decision 14). P7 sees a field written in a `dynamic`
-block only through its planned value, so an `absent` or `fixed`
-entry for such a field is not refused when it is written there
-(TODO). No time field is listed today, so no entry can be either.
+`var.region` (Decision 14).
+
+**A further risk.** P7 decides that a field is written from the
+plan's configuration, which leaves out a field written in a `dynamic`
+block; such a field is read only through its planned value. So an
+`absent` or `fixed` entry for it is not refused when it is written
+there (TODO). No time field is listed today, so no entry can be
+either.
 
 **Measured.** On 2026-12-02, offline in an empty network namespace
 with an empty `HOME`, OpenTofu 1.13.11 (zip SHA-256 equal to
