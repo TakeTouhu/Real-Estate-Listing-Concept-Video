@@ -241,7 +241,9 @@ or not.*
 containers, the accounts, the role, the bindings and the default
 accounts; each P2 and P6 case is refused, each leak in a plan string
 and in a scanned file, never printed. The leaks are built from pieces
-in the suite, since P2 scans `tests/infra` too.*
+in the suite, since P2 scans `tests/infra` too. The preflight's
+suite refuses a call of `file`, `templatefile`, `uuid` or
+`timestamp`.*
 
 ## Unit tests
 

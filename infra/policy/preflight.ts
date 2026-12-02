@@ -153,6 +153,19 @@ const TEMPLATING: readonly (readonly [string, string])[] = [
 ];
 
 /**
+ * A call of a function that reads a local file, or whose value is new at each apply (PT-10a5). A file read would put
+ * whatever the operator's machine holds, such as a credential file, into the plan, the state and Google, while CI's
+ * plan sees only the fallback. Text wrapped in a new-at-apply call is known only at apply, so P2's scan never reads
+ * it; other values known only at apply, such as a resource's attribute, are still not read (TODO). The root needs
+ * none of these calls.
+ */
+const BANNED_CALLS = [
+  "file", "filebase64", "fileexists", "fileset", "filemd5", "filesha1", "filesha256", "filesha512",
+  "templatefile", "templatestring", "pathexpand", "abspath", "uuid", "uuidv5", "timestamp", "bcrypt",
+];
+const BANNED_CALL = new RegExp(`(?<![\\w-])(${BANNED_CALLS.join("|")})\\s*\\(`);
+
+/**
  * Each root `.tf` file's own refusals: its blocks, its providers and the one `terraform` block. Its raw text holds no
  * template or heredoc (refused for every root file), so a string cannot span lines and the line read sees every quote.
  */
@@ -168,9 +181,10 @@ function checkCode(path: string, name: string, text: string): string[] {
   // refusing that keeps them on one line, where QUOTED_LOCATION reads the `=` of `=>` (PT-10a3).
   const arrow = `${path}: a for expression's => not on its key's line`;
   if (lines.some((line) => line.startsWith("=>"))) problems.push(arrow);
-  if (VAR_ITERATOR.test(lines.map((line) => scan(line).unquoted).join(" "))) {
-    problems.push(`${path}: an iterator named var`);
-  }
+  const code = lines.map((line) => scan(line).unquoted).join(" ");
+  if (VAR_ITERATOR.test(code)) problems.push(`${path}: an iterator named var`);
+  const call = BANNED_CALL.exec(code)?.[1];
+  if (call !== undefined) problems.push(`${path}: a call of ${call}(), reading a file or new at each apply`);
   const located = `${path}: a location not var.region`;
   for (const line of lines) {
     const banned = BANNED_BLOCK.exec(line)?.[1];

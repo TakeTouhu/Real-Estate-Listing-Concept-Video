@@ -267,7 +267,8 @@ or `google_sql_user`, declared or planned; a `root_password` or
 planned secret container not on `secrets.json`, or named for a
 provider (a word of its name is `fal`, `stripe`, `vertex` or
 `wavespeed`), or not known, or planned in a project other than
-`var.project_id`; and a listed one not planned. On every container of
+`var.project_id`; a listed one planned twice; and a listed one not
+planned. On every container of
 a later service or job, a name matching `^WAVESPEED_`, `^FAL_` or
 `VIDEO_PROVIDER` is refused in either form; a name taken from a secret
 must be one of the seven secret names of `secrets.json`; a plain value
@@ -282,6 +283,13 @@ any written or planned string and in any file under `infra` and
 path, and a link or any other entry that is not a plain file is
 refused unread, so nothing is followed outside the repository. It
 prints a path, an address or an environment name, never what matched.
+The scan reads planned values only: text known only at apply is not
+read, so the preflight now refuses, in the root files, a call of a
+function that reads a local file (`file`, `filebase64`, `fileset`,
+`templatefile` and the like) or is new at each apply (`uuid`,
+`timestamp`, `bcrypt`); a file read would put the operator's local
+file into the plan, the state and Google while CI plans the fallback.
+A value built from a resource's attribute is still not read (TODO).
 The dummy token stays `offline-plan-not-a-token`, pinned by the
 workflow guard since PT-10a1, and `variables.tf` already holds
 `ops_runners` to one or two `user:` entries (S15).
@@ -293,7 +301,10 @@ project other than `var.project_id`, or with a `project` written in
 the code and unknown when planned, since an expression known only at
 apply could name any project (one neither written nor known is the
 provider's, so the input's), so another project's secret of the same
-name never stands in for a planned one; a custom role whose
+name never stands in for a planned one; an account planned twice, or
+one whose `create_ignore_already_exists` is not false, since an
+account taken over keeps the keys and grants made outside the code; a
+custom role whose
 permissions are not `iam.json`'s, or that holds a `storage.buckets.*`,
 `setIamPolicy` or `iam.serviceAccounts.*` permission; a binding to
 `roles/owner`, `editor` or `viewer`, `roles/iam.serviceAccountUser` or

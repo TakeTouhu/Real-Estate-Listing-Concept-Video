@@ -582,6 +582,15 @@ describe("P2, no secret value", () => {
       'P6 google_secret_manager_secret_iam_member.web["smtp-user"]: a binding on no planned bucket or secret',
       "P6 iam.json: roles/secretmanager.secretAccessor for vtv-web-run on " +
         'google_secret_manager_secret.this["smtp-user"], not planned']],
+    ["a listed container planned twice", (p) => {
+      const copy = structuredClone(container(p, "smtp-user"));
+      if (copy !== undefined) p.resource_changes.push({ ...copy, address: 'google_secret_manager_secret.again["x"]' });
+    }, ['P2 google_secret_manager_secret.again["x"]: smtp-user, a secret container planned twice',
+      'P6 google_secret_manager_secret_iam_member.web["smtp-user"]: roles/secretmanager.secretAccessor for vtv-web-run ' +
+        'on google_secret_manager_secret.again["x"], not on iam.json',
+      "P6 iam.json: roles/secretmanager.secretAccessor for vtv-web-run on " +
+        'google_secret_manager_secret.this["smtp-user"], not planned',
+      'P7 google_secret_manager_secret.again["x"]: expire_time, a time field planned, not listed']],
     ["a listed container not planned", (p) => {
       p.resource_changes = p.resource_changes.filter((c) => c !== container(p, "smtp-user"));
     }, ["P2 google_secret_manager_secret: smtp-user, on secrets.json but not planned",
@@ -695,6 +704,12 @@ describe("P6, least privilege", () => {
     ["a listed account in another project", (p) => Object.assign(values(p, "google_service_account.ops"),
       { project: "other-project-1" }), ["P6 google_service_account.ops: an account in another project",
       "P6 google_service_account: vtv-ops-job, not planned"]],
+    ["a listed account taken over if it exists", (p) => Object.assign(values(p, "google_service_account.ops"),
+      { create_ignore_already_exists: true }), ["P6 google_service_account.ops: an existing account taken over"]],
+    ["a listed account planned twice", (p) => {
+      const copy = structuredClone(at(p, "google_service_account.ops"));
+      if (copy !== undefined) p.resource_changes.push({ ...copy, address: "google_service_account.again" });
+    }, ["P6 google_service_account.again: vtv-ops-job, an account planned twice"]],
     ["a role not listed", (p) => Object.assign(values(p, ROLE), { role_id: "vtvOther" }),
       [`P6 ${ROLE}: a custom role not on iam.json`, "P6 google_project_iam_custom_role: vtvWebObjects, not planned"]],
     ["Editor on a secret", binding({ role: "roles/editor" }), [`${X}: roles/editor, a role no account may hold`,

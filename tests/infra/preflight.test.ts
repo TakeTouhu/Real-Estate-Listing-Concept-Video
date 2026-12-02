@@ -191,6 +191,25 @@ describe("the infrastructure preflight", () => {
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([extra("a dynamic block")]);
   });
 
+  // A file read copies the operator's machine into the plan, the state and Google, and a new-at-apply value hides text
+  // from P2's scan; the root needs neither (PT-10a5).
+  it.each([
+    ['locals {\n  x = try(file(pathexpand("~/.config/gcloud/creds.json")), "none")\n}\n', "file"],
+    ['locals {\n  x = core::filebase64 ("k.json")\n}\n', "filebase64"],
+    ['locals {\n  x = (templatefile\n    ("t.tftpl", {}))\n}\n', "templatefile"],
+    ['locals {\n  x = replace(uuid(), "/.*/", "postgres")\n}\n', "uuid"],
+    ['locals {\n  x = timestamp()\n}\n', "timestamp"],
+  ])("refuses a call that reads a file or is new at each apply, %j", (text, name) => {
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([
+      extra(`a call of ${name}(), reading a file or new at each apply`),
+    ]);
+  });
+
+  it("passes those names in a string, a comment or a longer name", () => {
+    const text = 'locals {\n  # file("x") and uuid()\n  x = "file(y) timestamp()"\n  y = { filex = 1 }\n}\n';
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([]);
+  });
+
   it("passes code spanning lines whose every line closes its strings", () => {
     const text =
       'locals {\n  x = merge(\n    { "a" = "b-x" }, # "an odd quote in a comment\n' +

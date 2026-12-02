@@ -3443,6 +3443,18 @@ into on 2026-11-17.
       the default Compute Engine account holds no Editor; ordering the
       deprivileging after the APIs is inferred to be enough (ADR-0215
       Decision 12). Organization policies are Q13's.
+- [ ] **Text known only at apply is not scanned.** P2 reads the
+      plan's planned values; a value built from a resource's attribute
+      is unknown there, so a secret folded into it is seen by neither
+      P2 nor the preflight. The preflight refuses the calls that read
+      a file or are new at each apply (`file`, `templatefile`,
+      `uuid`, `timestamp` and the like); the rest waits for a reader of
+      the code's expressions.
+- [ ] **A Cloud Run service's account and environment names must be
+      known when planned (PT-10a10).** P6 refuses a service or job with
+      no account; it does not yet refuse one whose account or
+      environment name is known only at apply, or an account not on
+      `iam.json`. The milestone that lists those types adds both.
 
 ## Open in RD-8 — what the work limits leave open
 

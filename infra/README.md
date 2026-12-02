@@ -118,4 +118,6 @@ alone; each account's secret accessor bindings; and the default
 accounts deprivileged. `policy/iam.json` holds that set exactly: P6
 refuses anything else, and P2 refuses a secret value, a key or a leak
 in the plan or under `infra` and `tests/infra`. The image guard's
-banned environment names live in `policy/secrets.json` too.
+banned environment names live in `policy/secrets.json` too. A root
+file calls no function that reads a local file or is new at each
+apply, such as `file()` or `timestamp()`: the preflight refuses it.

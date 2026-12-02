@@ -34,7 +34,8 @@ PT-10 Q2, citing ADR-0215 Decision 10: V28, `ttl`, `expire_time` and
 refuses, as **P2**, a secret version, an account key or a database
 user; a root password or a secret's data; an input marked `sensitive`;
 a container not one of the nine, named for a provider, not known or in
-another project, and one of the nine not planned; a provider's setting
+another project, one planned twice, and one of the nine not planned;
+a provider's setting
 in a container's environment, a secret name given as a plain value, a
 plain value with a banned name, and a name from a secret not listed;
 and a PEM block, a URL with a password, a PostgreSQL URL, an `AIza`
@@ -43,7 +44,8 @@ file under `infra` or `tests/infra`, the negative fragments and a
 local `infra/tofu/.terraform` skipped, and a link there refused
 unread.
 As **P6**, it refuses an account, custom role or binding not on
-`infra/policy/iam.json`, and one listed but not planned; an account,
+`infra/policy/iam.json`, and one listed but not planned; an account
+planned twice or taken over when it already exists; an account,
 role or secret binding in another project, or with a `project`
 written in the code and known only at apply; a permission on buckets,
 policies or accounts; an owner, editor, viewer, admin, account user or
@@ -55,6 +57,11 @@ service or job with no account. It prints
 `Policies passed: P1, P2, P5, P6, P7, P12, P13.` The six types are on
 `resource-types.json`, their fields in the regenerated
 `schema-fields.json` and classified.
+
+`node infra/policy/preflight.ts` now also refuses, in the root files,
+a call of a function that reads a local file (`file`, `templatefile`
+and the like) or is new at each apply (`uuid`, `timestamp`,
+`bcrypt`).
 
 ## Shared lists
 

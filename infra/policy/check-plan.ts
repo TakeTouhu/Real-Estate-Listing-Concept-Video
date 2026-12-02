@@ -248,6 +248,7 @@ function p2(plan: unknown, lists: Lists): Refusal[] {
     else if (id.split(/[^A-Za-z0-9]+/).some((word) => secrets.providers.includes(word.toLowerCase()))) {
       refuse(address, "a secret container named for a provider");
     } else if (!secrets.containers.includes(id)) refuse(address, "a secret container not on secrets.json");
+    else if (planned.has(id)) refuse(address, `${id}, a secret container planned twice`);
     else planned.add(id);
   }
   for (const id of secrets.containers.filter((name) => !planned.has(name))) {
@@ -307,7 +308,12 @@ function p6(plan: unknown): Refusal[] {
   const accounts = new Set<string>();
   for (const change of managed("google_service_account")) {
     const id = after(change).account_id;
+    // An account taken over when it already exists keeps whatever keys and grants were made outside the code.
+    if (after(change).create_ignore_already_exists !== false && after(change).create_ignore_already_exists !== null) {
+      refuse(text(change.address), "an existing account taken over");
+    }
     if (elsewhere(plan, change)) refuse(text(change.address), "an account in another project");
+    else if (typeof id === "string" && accounts.has(id)) refuse(text(change.address), `${id}, an account planned twice`);
     else if (typeof id === "string" && iam.accounts.includes(id)) accounts.add(id);
     else refuse(text(change.address), "an account not on iam.json");
   }

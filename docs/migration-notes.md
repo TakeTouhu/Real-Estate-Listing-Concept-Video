@@ -4902,9 +4902,10 @@ secret's value by hand.
 migration: `secrets.tf`, `iam.tf`, `iam.json`, `secrets.json`,
 `database-url.tf.fragment` and `api-changes-pt-10a5.md` go, the image
 guard's `BANNED_ENV` returns to its own text, the six types leave
-`resource-types.json`, `schema-fields.json`, `time-fields.json`,
-`not-time.json` and the fixtures, the V28 entries leave
-`approved-values.json`, P2 and P6 leave the engine and
-`policy.test.ts`, and the PT-10a5 lines of ADR-0215, this file, the
+`resource-types.json` and the fixtures and their fields leave
+`schema-fields.json`, `time-fields.json` and `not-time.json`, the
+V28 entries leave `approved-values.json`, P2 and P6 leave the engine
+and `policy.test.ts`, the preflight's refused calls leave it and
+`preflight.test.ts`, and the PT-10a5 lines of ADR-0215, this file, the
 Roadmap, `infra/README.md`, `tests/README.md`, the part 2 gap
 analysis and `TODO.md` go.
