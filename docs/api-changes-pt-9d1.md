@@ -30,7 +30,7 @@ database.
 | --- | --- |
 | `--plan enterprise` with no `--monthly-amount-yen` | `--monthly-amount-yen is required for --plan enterprise` |
 | `--monthly-amount-yen` with `--plan standard` or `premium` | `--monthly-amount-yen is accepted only with --plan enterprise` |
-| A value that is not digits once spaces at either end are trimmed (a sign given inline, `.`, `e`, `,`, `¥`, a tab or line break), is 0, or is over 2147483647 | `--monthly-amount-yen must be whole yen in digits, from 1 to 2147483647` |
+| A value that is not digits once spaces at either end are trimmed (a `+` sign, or a `-` given inline, `.`, `e`, `,`, `¥`, a tab or line break), is 0, or is over 2147483647 | `--monthly-amount-yen must be whole yen in digits, from 1 to 2147483647` |
 | `--monthly-amount-yen` with no value, or followed by a separate argument starting with `-` (such as `-1`) | `--monthly-amount-yen needs a value.` |
 
 ## What an operator reads

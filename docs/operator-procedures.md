@@ -199,7 +199,7 @@ required:
   invoice-paid, ¥298,000 a month tax-exclusive, from …`. Check it
   against the contract. A replay with the same amount writes nothing;
   a different amount is refused (exit 1), and a mistaken amount is a
-  mistaken provision (Q6, above). A refusal says only that an amount
-  is recorded, never the figure.
+  mistaken provision (Q6, above). A refusal says only whether an
+  amount is recorded, never the figure.
 - First Enterprise contracts stay at the catalog's 30 users and 500 GB
   (ADR-0194, Q15).

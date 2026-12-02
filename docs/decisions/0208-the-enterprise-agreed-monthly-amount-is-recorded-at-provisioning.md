@@ -136,9 +136,9 @@ organization id prints another organization's plan, start and
 contract reference into the job's log. It is not widened to a price.
 A conflict says only whether an Enterprise amount is recorded, so a
 different-amount conflict reads like any other conflict on the same
-plan, start and reference; the operator's own run names the amount
-they gave. Showing the stored figure would widen that accepted cost,
-which is the CTO's call, not this ADR's.
+plan, start and reference; only the operator's own command line
+names the amount they gave. Showing the stored figure would widen
+that accepted cost, which is the CTO's call, not this ADR's.
 
 ## Built in PT-9d2
 
