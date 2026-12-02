@@ -4824,3 +4824,30 @@ job's new lines leave `ci.yml` and `container-images.test.ts`, and
 ADR-0214, `api-changes-pt-10a2.md` and the PT-10a2 lines of this file,
 the Roadmap, `architecture.md`, `infra/README.md`, `tests/README.md`,
 the part 2 gap analysis and `TODO.md` go.
+
+## PT-10a3 — The approved-values list and P7
+
+**Not applicable: no migration** (ADR-0214, "Built in PT-10a3"); no
+application, database code, setting or route changes, nothing applied,
+deployed or pushed; **still 11 checks**. No "Safe with the previous
+build" line is due, since no migration is added.
+
+**What changes.** `infra/approved-values.json`, empty, and P7 in the
+policy engine, with its field list, classification and citation
+check; P1 refuses an API turned off on destroy; the preflight reads
+disguised location keys; CI's policy step passes the provider's
+schema (`docs/api-changes-pt-10a3.md`).
+
+**What changes at deploy.** Nothing: nothing applies the code until
+G1, under the owner's authorization A2.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: `approved-values.json`, `schema-fields.json`,
+`time-fields.json`, `not-time.json`, `schema-good.json` and
+`timeouts.tf.fragment` go, P7 and P1's new check leave the engine and
+`policy.test.ts`, the preflight's key reading and its cases leave
+`preflight.ts` and `preflight.test.ts`, the step's schema lines leave
+`ci.yml` and `container-images.test.ts`, and `api-changes-pt-10a3.md`
+and the PT-10a3 lines of ADR-0214, this file, the Roadmap,
+`infra/README.md`, `tests/README.md`, the part 2 gap analysis and
+`TODO.md` go.

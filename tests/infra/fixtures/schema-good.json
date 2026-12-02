@@ -1,0 +1,35 @@
+{
+  "format_version": "1.0",
+  "provider_schemas": {
+    "registry.opentofu.org/hashicorp/google": {
+      "resource_schemas": {
+        "google_project_service": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "disable_dependent_services": {"type": "bool", "optional": true},
+              "disable_on_destroy": {"type": "bool", "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "service": {"type": "string", "required": true}
+            },
+            "block_types": {
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true},
+                    "delete": {"type": "string", "optional": true},
+                    "read": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

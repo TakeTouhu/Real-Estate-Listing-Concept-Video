@@ -1,0 +1,75 @@
+# API Changes — PT-10a3
+
+The approved-values list and P7: every written time or retention value
+is the owner's (ADR-0214, section "Built in PT-10a3"). Production
+readiness, part 2. **No API change**: no route, request, response,
+stored value, setting, permission or migration changes, and no
+application code. What changes is the policy engine, its lists, the
+preflight and one step of CI's `infrastructure` job. Nothing is
+applied, deployed or pushed. The repository keeps no OpenAPI file;
+this summary is the change record.
+
+## The owner's list
+
+`infra/approved-values.json` is `[]`: the code plans no time, retry,
+backup, retention or lifecycle value yet. Each later PR that writes
+one adds its entry with the owner's answer cited from its own ADR.
+
+## The engine
+
+`node infra/policy/check-plan.ts <plan.json> <schema.json>` now also
+reads the provider's schema and refuses, as **P7**:
+
+- a schema field of a planned type missing from the generated
+  `infra/policy/schema-fields.json`, or listed there and gone;
+- a field the widened name lint flags that is classified in neither
+  `time-fields.json` nor, with a reason, `not-time.json`;
+- a time field written, or planned not null, with no entry;
+- a `value` entry not written as its constant in the resource block,
+  or not planned as listed; an `absent` or `fixed` entry written;
+- a stale entry; an entry whose cited lines do not hold its id and
+  value, or cite a proposal; an entry of any other shape;
+- a `timeouts` block, written or planned.
+
+**P1** also refuses an API planned with `disable_on_destroy` other
+than `false`. `--fields <schema.json>` prints the field list. With one
+file named it exits 2; a schema it cannot read is refused with one
+fixed line.
+
+To regenerate the list after a provider upgrade, from the plan of
+`docs/api-changes-pt-10a1.md`:
+
+```bash
+tofu providers schema -json > schema.json
+node <repository>/infra/policy/check-plan.ts --fields schema.json \
+  > fields.json
+```
+
+then review `fields.json` and copy it over
+`infra/policy/schema-fields.json`.
+
+## The preflight
+
+A `location` or `region` key spelled with a `\u` or `\U` escape, a
+template of a literal or parentheses must hold `var.region` alone; a
+template directive (`%{`) is refused.
+
+## The CI job
+
+**Check the policies** mounts the schema CI already writes and passes
+it to each run; its limit stays 3 minutes. A second fragment,
+`tests/infra/negative/timeouts.tf.fragment`, must be refused by P7
+alone. Still 11 checks.
+
+## Tests
+
+- `tests/infra/policy.test.ts`: each P7 refusal above on the good plan
+  with one change; the field list equals the schema fixture's
+  (`tests/infra/fixtures/schema-good.json`, the real schema cut to
+  `google_project_service`); the lint flags each name of the plan and
+  the security review; P1 refuses `disable_on_destroy` true and null;
+  the CLI's `--fields` output is the committed list.
+- `tests/infra/preflight.test.ts`: the three disguised keys and a
+  directive are refused; an escaped key holding `var.region` passes.
+- `tests/container-images.test.ts`: the step's new lines, word for
+  word.

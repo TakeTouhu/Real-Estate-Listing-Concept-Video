@@ -3,7 +3,8 @@
  * network, before `tofu init` fetches anything, so a pull request cannot make the job fetch or run code other than
  * the pinned provider: exactly one provider at its pinned version, in the code and in the lock file; no module,
  * backend, cloud, provisioner or import block; no override file; and no OpenTofu file outside `infra/tofu`. Since
- * PT-10a2 it also holds P13's written half (ADR-0214 Decision 5): each `location` or `region` is `var.region`.
+ * PT-10a2 it also holds P13's written half (ADR-0214 Decision 5): each `location` or `region` is `var.region`,
+ * since PT-10a3 also when the key is spelled with an escape, a template of a literal or parentheses.
  *
  * It imports only `node:` built-ins, so the pinned Node.js image runs it by type stripping, as CI does:
  * `node infra/policy/preflight.ts <repository>`. It prints each refusal with its file and exits 1.
@@ -59,6 +60,21 @@ const PLAIN_HEADER = /^(?:(?:resource|data|ephemeral) "google_[a-z0-9_]+" "[A-Za
  */
 const LOCATION = /(?<![\w.-])(?:location|region)\s*[=:](?!=)(.*)$/;
 const QUOTED_LOCATION = /"(?:location|region)"\s*[=:](?!=)(.*)$/;
+/**
+ * A line with each literal key spelled out (PT-10a3): a `\u` or `\U` escape decoded, a template of a literal alone,
+ * `"${"loc"}ation"`, and a parenthesised literal, `("location")`, read as the plain literal HCL makes of them.
+ */
+function spelled(line: string): string {
+  let text = line.replace(/\\u([0-9A-Fa-f]{4})|\\U([0-9A-Fa-f]{8})/g, (escape, four?: string, eight?: string) => {
+    const point = Number.parseInt(four ?? eight ?? "", 16);
+    return point <= 0x10ffff ? String.fromCodePoint(point) : escape;
+  });
+  for (let last = ""; last !== text; ) {
+    last = text;
+    text = text.replace(/\$\{~?\s*"([^"\\{}$%]*)"\s*~?\}/g, "$1").replace(/\(\s*("[^"\\]*")\s*\)/g, "$1");
+  }
+  return text;
+}
 /** All a location may hold: `var.region` alone, then only the ends of blocks on its line. */
 const VAR_REGION = /^\s*var\.region\s*(?:\}\s*)*$/;
 /** A provider meta-argument anywhere in a line's code outside its strings. */
@@ -104,10 +120,13 @@ function checkCode(path: string, name: string, text: string): string[] {
       problems.push(`${path}: ${kind} ${type}, of another provider`);
     } else if (kind !== undefined && !PLAIN_HEADER.test(line)) problems.push(`${path}: a ${kind} header, not plain`);
     if (META_ARGUMENT.test(scan(line).unquoted)) problems.push(`${path}: a provider meta-argument`);
-    const written = [LOCATION.exec(scan(line).unquoted)?.[1], QUOTED_LOCATION.exec(line)?.[1]];
-    if (written.some((rest) => rest !== undefined && !VAR_REGION.test(rest))) {
+    const keyed = (code: string): RegExpExecArray | null => QUOTED_LOCATION.exec(code);
+    const written = [LOCATION.exec(scan(line).unquoted), keyed(line), keyed(spelled(line))];
+    if (written.some((found) => found !== null && !VAR_REGION.test(found[1] ?? ""))) {
       problems.push(`${path}: a location not var.region`);
     }
+    // A template directive could spell any key, so none is allowed in the code.
+    if (line.includes("%{")) problems.push(`${path}: a template directive`);
   }
   if (name === "versions.tf") {
     if (JSON.stringify(lines) !== JSON.stringify(VERSIONS)) problems.push(`${path}: not the pinned terraform block`);

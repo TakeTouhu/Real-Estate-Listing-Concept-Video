@@ -97,14 +97,26 @@ describe("the infrastructure preflight", () => {
     bucket("(\n    var.region\n  )"),
     'locals {\n  x = { "region" = "US" }\n}\n',
     'provider "google" {\n  alias  = "us"\n  region = "us-central1"\n}\n',
+    // Since PT-10a3: a key spelled with an escape, a template of a literal or parentheses.
+    'locals {\n  x = { "loc\\u0061tion" = "US" }\n}\n',
+    'locals {\n  x = { "\\U00000072egion" = "US" }\n}\n',
+    'locals {\n  x = { ("location") = "US" }\n}\n',
+    'locals {\n  x = { "${"loc"}ation" = "US" }\n}\n',
+    'locals {\n  x = { ("${ "reg" }${"ion"}") = var.region, "z" = "US" }\n}\n',
   ])("refuses a location or region written %j, not var.region alone", (text) => {
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([`${ROOT}/extra.tf: a location not var.region`]);
+  });
+
+  it("refuses a template directive, which could spell any key", () => {
+    const text = 'locals {\n  x = { "%{if true}location%{endif}" = "US" }\n}\n';
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([`${ROOT}/extra.tf: a template directive`]);
   });
 
   it("passes a location written var.region alone, at any depth, and the words inside a string", () => {
     const text =
       'resource "google_secret_manager_secret" "x" {\n  replication {\n    user_managed {\n' +
-      '      replicas { location = var.region }\n    }\n  }\n  annotations = { note = "region = US" }\n}\n';
+      '      replicas { location = var.region }\n    }\n  }\n  annotations = { note = "region = US" }\n}\n' +
+      'locals {\n  x = { "loc\\u0061tion" = var.region }\n}\n';
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([]);
   });
 

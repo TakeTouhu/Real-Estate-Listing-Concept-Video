@@ -173,3 +173,109 @@ and the preflight refuses both written regions.
   `(local.k)`, is not. No type the code plans today takes an object
   with such a field, so this is revisited when a milestone allowlists
   one.
+
+## Built in PT-10a3
+
+*Appended in PT-10a3, 2026-12-02 (the PT-10 split's third PR; the
+CTO's calls C-6 to C-8, findings F10, F11, S5 and S6). No new ADR: the
+next free number stays 0215. The text above is not edited; where it
+needs correcting, this section says so. It writes no owner value.*
+
+**Decision 8 — P7 and the owner's list.** `infra/approved-values.json`
+is the one place every time, retry, backup, retention and lifecycle
+value is read (C-6). It is `[]`: the code plans no such value, so no
+entry is due, and V12 and V13 enter with the ops job (PT-10a12). An
+entry has exactly `id` (`V` and digits, then an optional letter),
+`address` (a resource's or data source's in the root, no instance
+key), `path` (a schema field, dots between blocks), `kind` and
+`decision`, plus `value` for `value` and `fixed`, or `google` (the
+behaviour the owner accepted) for `absent`. A `file:` or `env:`
+address (clamd.conf, a container's environment) is refused until
+PT-10a8 and PT-10a10 build their comparison.
+
+**Decision 9 — The citation (C-8, S6).** `decision` must cite
+`docs/decisions/<record>.md:<line>` or `:<first>-<last>`, at most 10
+lines (the CTO's value), in an ADR: `TODO.md` is not one, since the
+owner's answer is recorded in the ADR of the PR that writes the
+value. The cited lines, joined, must hold the entry's id as a word and
+its value as written (`absent` for an absent entry); any line holding
+"proposal" fails. So a change to the list needs the owner's answer
+recorded in the same PR.
+
+**Decision 10 — Classification is complete (C-7, S5).**
+`infra/policy/schema-fields.json` is generated, never edited:
+`node infra/policy/check-plan.ts --fields schema.json` prints every
+leaf path of each type on `resource-types.json` from
+`tofu providers schema -json`. CI's step gives the engine that schema,
+and P7 refuses a leaf the list lacks and one the schema lacks, so a
+provider upgrade fails until the list is regenerated and reviewed.
+`time-fields.json` lists each type's time fields; `not-time.json`
+lists, with a reason, each other leaf the widened name lint
+(`TIME_LIKE`) flags. The lint reads the whole path, word by word, so
+`backup_retention_settings.retained_backups` and
+`lifecycle_rule.condition.age` are flagged. A flagged leaf in neither
+list fails, as do a leaf in both, a `not-time.json` leaf the lint
+does not flag, and a classified leaf not in the field list. A leaf of
+the `timeouts` block is classified by P7 itself and listed nowhere.
+Today `deletion_policy` and `disable_on_destroy` of
+`google_project_service` are `not-time`; no field is a time field.
+
+**Decision 11 — Coverage and values (C-6, F10, F11).** A time field
+that is written, or planned not null or unknown, must have an entry,
+so a field Google fills with a default is caught. A `value` entry must
+be written in its resource block as a constant equal to the value, not
+through a reference (the plan's JSON shows a local or an input only as
+a reference), and planned equal to it on every instance; left
+unwritten it fails. An `absent` or `fixed` entry fails if written. An
+entry whose address is not declared, or whose path is not a time field
+of its type, is stale and fails. A `timeouts` block, OpenTofu's own
+wait for an apply step, is refused written or planned.
+
+**Decision 12 — `disable_on_destroy` (P1).** P1 refuses a
+`google_project_service` planned with `disable_on_destroy` other than
+`false`, true or left out (planned null), so ADR-0212 Decision 6 holds
+in the plan as well as in `apis.tf`. It is P1's, not P7's: it is the
+API rule P1 already holds, and no time or owner value.
+
+**Decision 13 — The CI step.** **Check the policies** also mounts
+the provider's schema read-only and passes it to each run; its limit
+stays the CTO's 3 minutes inside the owner's 20-minute job limit, and
+`tests/container-images.test.ts` holds it word for word. A second
+fragment, `timeouts.tf.fragment`, a listed API with a `timeouts`
+block, must be refused by P7 alone. Still 11 checks.
+
+**Decision 14 — Disguised keys in the preflight.** The Risks above
+say the preflight reads a key "bare, quoted or templated". A quoted
+key spelled with an escape (`"location"`), a parenthesised
+literal (`("location")`) and a partial template (`"${"loc"}ation"`)
+passed it. Now each line is also read with each `\u` or `\U` escape
+decoded, each template of a literal alone and each parenthesised
+literal replaced by the literal, and a `location` or `region` key
+found there must hold `var.region` alone. A template directive (`%{`)
+is refused anywhere in the code. A key computed from anything but a
+literal, such as `(local.k)` or `lower("LOCATION")`, is still not
+read, as the Risks say (TODO). The reading fails closed: a function
+of a literal `"region"` before a conditional's `:` is refused too.
+
+**Correction to Decision 5.** "A function of `var.region` … passes
+there" holds only for a function whose value on CI's fake region
+equals that region, compared without case, such as
+`upper(var.region)` or a `lookup` keyed on `zz-offline1`. One whose
+CI value differs, such as `"${var.region}-b"`, is refused by P13's
+planned check as well as by the preflight.
+
+**Measured.** On 2026-12-02, offline in an empty network namespace
+with an empty `HOME`, OpenTofu 1.13.11 (zip SHA-256 equal to
+`TOFU_SHA256`) and the provider's zip (SHA-256 equal to the lock
+file's `zh:3d9eee56…7eb5c`): the root's plan and schema pass the
+engine; the schema's `google_project_service` fields are
+`schema-fields.json`'s; a `timeouts {}` block plans as an empty
+expression and a planned object of nulls, and both fragments are
+refused by their rule alone. With `disable_on_destroy` left out the
+provider plans it null. The three disguised keys and the directive
+each validate and spell `location` or `region` in `tofu console`;
+`main`'s preflight passed them and this one refuses them.
+
+**Left open.** Comparing clamd.conf keys and container environment
+values (PT-10a8, PT-10a10); each later type's classification, written
+with its type; the computed-key residual.

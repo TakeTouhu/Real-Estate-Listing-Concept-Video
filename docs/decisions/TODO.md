@@ -3319,6 +3319,22 @@ into on 2026-11-17.
       each milestone adding a type with an optional location write it
       as `var.region`, or P13 requires it for that type.
 
+## Open in PT-10a3 — what the owner's list and P7 leave open
+
+- [ ] **clamd.conf keys and container environment values on the
+      list.** P7 refuses a `file:` or `env:` address today; PT-10a8
+      and PT-10a10 compare them when they write those values
+      (ADR-0214 Decision 8).
+- [ ] **The citation check reads text, not meaning.** Cited lines that
+      hold an entry's id and value pass; a reviewer still checks that
+      they record the owner's answer, since the repository has no
+      code owner rule (S6; ADR-0214 Decision 9).
+- [ ] **A computed location key is not read by the preflight**, such
+      as `(local.k)` or `lower("LOCATION")`; escapes, templates of a
+      literal and parentheses are (ADR-0214 Decision 14). Revisited
+      when a milestone allowlists a type taking an object with a
+      location field.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

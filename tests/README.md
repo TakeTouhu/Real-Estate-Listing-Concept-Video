@@ -220,6 +220,13 @@ on `tests/infra/fixtures/plan-good.json` and on copies with one change
 each, runs it as CI does with Node.js, and holds each negative
 fragment in `tests/infra/negative/` to name one rule. The preflight's
 suite also refuses a location not written as `var.region` alone.*
+*Amended in PT-10a3 (ADR-0214, "Built in PT-10a3"): the policy suite
+also gives the engine `tests/infra/fixtures/schema-good.json`, the
+provider's schema cut to the planned type, and refuses each P7 case
+on the good plan with one change and a list and record of the test's
+own; a second fragment names P7. The preflight's suite refuses a
+location key spelled with an escape, a template or parentheses, and a
+template directive.*
 
 ## Unit tests
 

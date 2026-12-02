@@ -1770,15 +1770,16 @@ jobs:
           done
 
       - name: Check the policies
-        # infra/policy/check-plan.ts, with no network: the plan must pass, and each negative fragment's plan must be
-        # refused, exit 1, by exactly the rule the fragment's first line names (ADR-0214). The step limit is the
-        # CTO's, inside the job's.
+        # infra/policy/check-plan.ts, with no network, on each plan and the provider's schema: the plan must pass,
+        # and each negative fragment's plan must be refused, exit 1, by exactly the rule the fragment's first line
+        # names (ADR-0214). The step limit is the CTO's, inside the job's.
         timeout-minutes: 3
         run: |
           check() {
             docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
               --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/repo:ro" -v "$RUNNER_TEMP/plan.json:/plan.json:ro" \
-              -v "$RUNNER_TEMP/negative:/negative:ro" -w /repo "$NODE_IMAGE" node infra/policy/check-plan.ts "$1"
+              -v "$RUNNER_TEMP/schema.json:/schema.json:ro" -v "$RUNNER_TEMP/negative:/negative:ro" -w /repo \
+              "$NODE_IMAGE" node infra/policy/check-plan.ts "$1" /schema.json
           }
           check /plan.json
           for fragment in tests/infra/negative/*.tf.fragment; do

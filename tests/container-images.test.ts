@@ -666,14 +666,16 @@ const TOOL_JOBS = [
       ],
       [
         // The policy engine (PT-10a2, ADR-0214): the plan passes, and each negative fragment's plan is refused by
-        // exactly the rule its first line names. The step limit is the CTO's, inside the job's.
+        // exactly the rule its first line names. Since PT-10a3 each run also reads the provider's schema, for P7.
+        // The step limit is the CTO's, inside the job's.
         "Check the policies",
         "3",
         joined(
           "check() {",
           `  docker run ${CONFINED.replace("--rm", "--rm --network none")} \\`,
           `    ${SCANNER_USER} -v "$GITHUB_WORKSPACE:/repo:ro" -v "$RUNNER_TEMP/plan.json:/plan.json:ro" \\`,
-          '    -v "$RUNNER_TEMP/negative:/negative:ro" -w /repo "$NODE_IMAGE" node infra/policy/check-plan.ts "$1"',
+          '    -v "$RUNNER_TEMP/schema.json:/schema.json:ro" -v "$RUNNER_TEMP/negative:/negative:ro" -w /repo \\',
+          '    "$NODE_IMAGE" node infra/policy/check-plan.ts "$1" /schema.json',
           "}",
           "check /plan.json",
           "for fragment in tests/infra/negative/*.tf.fragment; do",

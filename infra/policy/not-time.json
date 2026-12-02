@@ -1,0 +1,6 @@
+{
+  "google_project_service": {
+    "deletion_policy": "Whether OpenTofu may destroy an API's record: no time or retention value",
+    "disable_on_destroy": "Whether destroying the code turns an API off: no time; P1 holds it false"
+  }
+}
