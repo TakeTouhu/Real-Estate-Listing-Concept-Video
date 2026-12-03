@@ -43,8 +43,16 @@ export interface AssetServiceDeps {
 
 /** A structured log line: a constant message, a constant code and an asset id, never a key or a URL. */
 export interface AssetServiceLog {
+  /** An upload's event an alert counts (ADR-0222): a `WARNING` line, whose failure changes nothing stored. */
+  warn(message: string, fields: { readonly code: string; readonly assetId: string }): void;
   error(message: string, fields: { readonly code: string; readonly assetId: string }): void;
 }
+
+/** The code logged once when an upload's scan answers `INFECTED` and the photo is quarantined (ADR-0222). */
+export const MALWARE_FOUND = "MALWARE_FOUND";
+
+/** The code logged once when a photo's image could not be processed; the caught error is dropped (ADR-0222). */
+export const IMAGE_NOT_PROCESSED = "IMAGE_NOT_PROCESSED";
 
 /** The code logged when an upload-rejected or quarantined original could not be deleted (ADR-0196). */
 export const ORIGINAL_NOT_DELETED = "ORIGINAL_NOT_DELETED";
@@ -351,6 +359,13 @@ export class AssetService {
       verdict = undefined;
     }
     if (verdict === "INFECTED") {
+      // The code and the id alone (ADR-0222): never the signature's name, a key, the organization or the file name.
+      this.warnFor(() =>
+        this.deps.log.warn("The malware scan found an upload infected", {
+          code: MALWARE_FOUND,
+          assetId: current.id,
+        }),
+      );
       return { asset: await this.quarantine(actorUserId, current), duplicateOf: [] };
     }
     if (verdict !== "CLEAN") {
@@ -371,6 +386,10 @@ export class AssetService {
     try {
       processed = await this.deps.images.process(data);
     } catch {
+      // The caught error stays dropped (ADR-0222): its text is the image library's, never a constant.
+      this.warnFor(() =>
+        this.deps.log.warn("A photo could not be processed", { code: IMAGE_NOT_PROCESSED, assetId: current.id }),
+      );
       return {
         asset: await this.fail(actorUserId, current, IMAGE_NOT_PROCESSED_REASON, true),
         duplicateOf: [],
@@ -884,6 +903,18 @@ export class AssetService {
       metadata: refusedForSpace ? { reason, originalDeleted, code: STORAGE_FULL } : { reason, originalDeleted },
     });
     return updated;
+  }
+
+  /**
+   * Writes one warning an alert counts (ADR-0222). A logger that throws is ignored, so the upload answers and stores
+   * exactly what it would have: the line is a signal, never a step of the upload.
+   */
+  private warnFor(write: () => void): void {
+    try {
+      write();
+    } catch {
+      // The upload's outcome stands whether or not the line could be written.
+    }
   }
 
   private async quarantine(actorUserId: string, asset: MediaAsset): Promise<MediaAsset> {

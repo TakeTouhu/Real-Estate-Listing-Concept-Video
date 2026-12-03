@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { AssetService, ORIGINAL_NOT_DELETED, SEND_AGAIN_MESSAGE } from "@app/domain";
+import { AssetService, IMAGE_NOT_PROCESSED, ORIGINAL_NOT_DELETED, SEND_AGAIN_MESSAGE } from "@app/domain";
 import {
   createPrismaIdentityRepositories,
   createPrismaPropertyRepositories,
@@ -42,6 +42,7 @@ class Store extends LocalObjectStorage {
 }
 let storage: Store;
 let logged: { message: string; fields: object }[];
+let warned: { message: string; fields: object }[];
 const fake = { scanFails: false, processFails: false };
 
 function service(): AssetService {
@@ -67,7 +68,10 @@ function service(): AssetService {
     clock: deps.clock,
     ids: deps.ids,
     subscriptions: everyOrganizationHasAPlan(),
-    log: { error: (message, fields) => logged.push({ message, fields }) },
+    log: {
+      warn: (message, fields) => warned.push({ message, fields }),
+      error: (message, fields) => logged.push({ message, fields }),
+    },
   });
 }
 
@@ -84,6 +88,7 @@ beforeEach(async () => {
   await cleanup();
   storage = new Store({ secret: "integration-storage-secret-1234" });
   logged = [];
+  warned = [];
   Object.assign(fake, { scanFails: false, processFails: false });
   await prisma.user.create({ data: { id: OWNER, email: `${OWNER}@example.com`, name: OWNER } });
   await prisma.organization.create({ data: { id: ORG, name: ORG, slug: `slug-${ORG}` } });
@@ -126,6 +131,10 @@ describe.skipIf(!HAS_DB)("a FAILED photo's original, in PostgreSQL (ADR-0211)", 
       { reason: "Image could not be processed", originalDeleted: true },
     ]);
     expect([await usage.usageOf(ORG), logged]).toEqual([0, []]);
+    // The one line an alert counts (ADR-0222): its code and the id, never the caught error's text.
+    expect(warned).toEqual([
+      { message: "A photo could not be processed", fields: { code: IMAGE_NOT_PROCESSED, assetId: asset.id } },
+    ]);
   });
 
   it("is kept after a scanner outage, and counts nothing", async () => {
@@ -136,6 +145,7 @@ describe.skipIf(!HAS_DB)("a FAILED photo's original, in PostgreSQL (ADR-0211)", 
       { reason: "Malware scan could not be completed" },
       0,
     ]);
+    expect(warned).toEqual([]);
   });
 
   it("whose delete fails stays, the photo still FAILED, logged by code and id with no key", async () => {

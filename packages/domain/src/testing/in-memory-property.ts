@@ -430,8 +430,14 @@ export class StandInProperties implements Pick<PropertyRepository, "findById"> {
   }
 }
 
-/** An `AssetService` log for a test whose storage never fails a delete: a line fails the call (ADR-0196). */
+/**
+ * An `AssetService` log for a test whose storage never fails a delete: an error line fails the call (ADR-0196). A
+ * warning an alert counts (ADR-0222) is not this log's concern and is dropped.
+ */
 export const noLeftoverOriginal: AssetServiceLog = {
+  warn() {
+    // Dropped: a quarantine or an image not processed is what some of these tests do.
+  },
   error(message) {
     throw new Error(`Unexpected log line: ${message}`);
   },

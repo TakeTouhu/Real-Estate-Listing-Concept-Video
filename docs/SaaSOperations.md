@@ -419,3 +419,26 @@ backlog, security incident, and customer communication procedures.
 - incident contacts and on-call rota
 - load and failure-recovery test
 - first-customer onboarding and rollback plan
+
+## Upload lines an alert can count (PT-10b1)
+
+Since PT-10b1 (ADR-0222), the upload's completion writes two
+`WARNING` lines of the component `assets`, each with `code` and
+`assetId` alone, never a signature's name, a storage key, the
+organization, the file name or an error's text:
+
+- `MALWARE_FOUND`, `"The malware scan found an upload infected"`,
+  once when the scan answers `INFECTED`;
+- `IMAGE_NOT_PROCESSED`, `"A photo could not be processed"`, once when
+  the image library fails on a photo.
+
+The operator's query in Cloud Logging is
+`jsonPayload.component="assets"` with `jsonPayload.code`
+*(inference: no deployment exists yet to run it)*. A customer can
+cause either line, with a test virus file or a broken photo; how many
+lines raise an alert is the owner's (Q2, Q3). No metric or alert
+counts them yet: the counters are PT-10b4's, the alerts and their
+runbooks PT-10b6 to PT-10b8's, on the owner's answers. CI's
+production-mode job quarantines one file, and its log report requires
+exactly one `MALWARE_FOUND` line and refuses any other warning of the
+component.
