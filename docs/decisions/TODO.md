@@ -4309,10 +4309,10 @@ into on 2026-11-17.
       cannot tell whether a word a check declares is itself a value
       of the run, such as a bucket name: each check's review must.
 - [ ] **The probe and the views ask for a token each.** The probe's
-      `ask` is its own (C-3), and each asks the metadata server only
-      when it first sends a request, so a `google` run asks once for
-      each of the two (views, probe) that sends one, and again on a
-      renewal. No limit or wait follows from it.
+      `ask` is its own (C-3). Each of the two (views, probe) asks the
+      metadata server when it first sends a request, and again on a
+      renewal, after a failed ask or after a 401 drops the token. No
+      limit or wait follows from it.
 - [ ] **The a6 stand-in run cannot print `runtime: other`.** C-2
       reads `runtime` from the same two names that open `google`,
       so every open `google` run is `cloud-run-job`; yet the
