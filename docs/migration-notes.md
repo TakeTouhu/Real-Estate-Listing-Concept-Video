@@ -5088,3 +5088,31 @@ preflight's one exception, the fragment and their tests leave. So do
 the PT-10a11 lines of this file, the Roadmap, `infra/README.md`,
 `tests/README.md`, the part 2 gap analysis and `TODO.md`. Nothing
 applied needs undoing.
+
+## PT-10a12 — The migrate and ops jobs, each as its own account, images from the project's registry
+
+**Not applicable: no migration** (ADR-0220). No application or
+database code, setting or route changes. Nothing is applied, deployed,
+run or pushed, and there are **still 12 checks**. No "Safe with the
+previous build" line is due, since no migration is added.
+
+**What changes.** `infra/tofu/jobs.tf` plans, with `workloads` on,
+the jobs `vtv-migrate-job` and `vtv-ops-job`, each one task as its own
+account, `DATABASE_URL` its one name, from its own secret by
+reference. Neither stores a command or arguments, and neither has an
+execution token, so no apply starts a run. P11 holds every image to a
+digest in the project's own registry, and CI also plans and checks
+the fixture with `workloads` off (`docs/api-changes-pt-10a12.md`).
+
+**What changes at deploy.** Nothing yet. The first apply is G1's, with
+`workloads` off. Once on, the migrate job runs the image's own
+`migrate deploy` only when a person starts it; the release order is
+PT-10a13's, and who may run the ops job is PT-10a12b's.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration. The jobs, the two inputs, the fixture's registry paths,
+`jobs.json`, the type's lists, V12 to V15, P11, the job halves of P1,
+P3, P6, P7 and P14, CI's second plan and their tests leave. So do
+`api-changes-pt-10a12.md`, ADR-0220 and the PT-10a12 lines of this
+file, the Roadmap, `infra/README.md`, `tests/README.md`, the part 2
+gap analysis and `TODO.md`. Nothing applied needs undoing.

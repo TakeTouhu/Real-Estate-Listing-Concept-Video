@@ -658,8 +658,14 @@ const TOOL_JOBS = [
           'tofu show -json ci.tfplan > "$RUNNER_TEMP/plan.json"',
           'tofu providers schema -json > "$RUNNER_TEMP/schema.json"',
           `jq -e '.terraform_version == env.TOFU_VERSION' "$RUNNER_TEMP/plan.json"`,
+          `jq -e '.variables.workloads.value == true' "$RUNNER_TEMP/plan.json"`,
           `jq -r '.resource_changes[] | "\\(.change.actions | join(",")) \\(.address)"' "$RUNNER_TEMP/plan.json"`,
           `jq -e '.provider_schemas | keys == ["registry.opentofu.org/hashicorp/google"]' "$RUNNER_TEMP/schema.json"`,
+          `printf 'workloads = false\\n' > "$root/workloads-off.tfvars"`,
+          "tofu plan -refresh=false -lock=false -input=false -var-file=ci-fixture.tfvars \\",
+          "  -var-file=workloads-off.tfvars -out=off.tfplan",
+          'tofu show -json off.tfplan > "$RUNNER_TEMP/plan-off.json"',
+          `jq -e '.variables.workloads.value == false' "$RUNNER_TEMP/plan-off.json"`,
           'mkdir "$RUNNER_TEMP/negative"',
           "for fragment in tests/infra/negative/*.tf.fragment; do",
           '  cp "$fragment" "$root/negative.tf"',
@@ -672,17 +678,19 @@ const TOOL_JOBS = [
       [
         // The policy engine (PT-10a2, ADR-0214): the plan passes, and each negative fragment's plan is refused by
         // exactly the rule its first line names. Since PT-10a3 each run also reads the provider's schema, for P7.
-        // The step limit is the CTO's, inside the job's.
+        // Since PT-10a12 the plan with workloads off must pass as well (ADR-0220). The step limit is the CTO's.
         "Check the policies",
         "3",
         joined(
           "check() {",
           `  docker run ${CONFINED.replace("--rm", "--rm --network none")} \\`,
           `    ${SCANNER_USER} -v "$GITHUB_WORKSPACE:/repo:ro" -v "$RUNNER_TEMP/plan.json:/plan.json:ro" \\`,
-          '    -v "$RUNNER_TEMP/schema.json:/schema.json:ro" -v "$RUNNER_TEMP/negative:/negative:ro" -w /repo \\',
+          '    -v "$RUNNER_TEMP/plan-off.json:/plan-off.json:ro" -v "$RUNNER_TEMP/schema.json:/schema.json:ro" \\',
+          '    -v "$RUNNER_TEMP/negative:/negative:ro" -w /repo \\',
           '    "$NODE_IMAGE" node infra/policy/check-plan.ts "$1" /schema.json',
           "}",
           "check /plan.json",
+          "check /plan-off.json",
           "for fragment in tests/infra/negative/*.tf.fragment; do",
           '  name="$(basename "$fragment" .tf.fragment)"',
           `  rule="$(sed -n '1s/^# Refused by \\(P[0-9]*\\)\\.$/\\1/p' "$fragment")"`,

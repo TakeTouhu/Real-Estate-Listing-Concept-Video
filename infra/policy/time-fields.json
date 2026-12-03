@@ -12,6 +12,11 @@
     "cleanup_policies.most_recent_versions.package_name_prefixes",
     "cleanup_policy_dry_run"
   ],
+  "google_cloud_run_v2_job": [
+    "template.delay_execution",
+    "template.template.max_retries",
+    "template.template.timeout"
+  ],
   "google_cloud_run_v2_service": [
     "template.containers.liveness_probe.failure_threshold",
     "template.containers.liveness_probe.initial_delay_seconds",

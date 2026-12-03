@@ -97,7 +97,7 @@ variable "sql_disk_gb" {
   }
 }
 variable "workloads" {
-  description = "Whether the web service is planned: off for G1's first apply, on after (C-17, ADR-0219)."
+  description = "Whether the web service, load balancer and jobs are planned: off for G1's first apply (C-17)."
   type        = bool
   nullable    = false
 }
@@ -117,6 +117,24 @@ variable "clamav_image" {
   validation {
     condition     = can(regex("^[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}$", var.clamav_image))
     error_message = "clamav_image must name an image by its sha256 digest alone, with no tag."
+  }
+}
+variable "migrate_image" {
+  description = "The migrate image (packages/database), by digest: the migrate job's."
+  type        = string
+  nullable    = false
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}$", var.migrate_image))
+    error_message = "migrate_image must name an image by its sha256 digest alone, with no tag."
+  }
+}
+variable "ops_image" {
+  description = "The ops image (apps/ops), by digest: the ops job's."
+  type        = string
+  nullable    = false
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}$", var.ops_image))
+    error_message = "ops_image must name an image by its sha256 digest alone, with no tag."
   }
 }
 variable "secret_versions" {

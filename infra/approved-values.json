@@ -469,5 +469,37 @@
     "kind": "absent",
     "google": "No outlier detection: Google never ejects the backend",
     "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:235"
+  },
+  {
+    "id": "V12",
+    "address": "google_cloud_run_v2_job.ops",
+    "path": "template.template.max_retries",
+    "kind": "value",
+    "value": 0,
+    "decision": "docs/decisions/0220-the-migrate-and-ops-jobs-and-images-from-the-projects-registry.md:67"
+  },
+  {
+    "id": "V13",
+    "address": "google_cloud_run_v2_job.ops",
+    "path": "template.template.timeout",
+    "kind": "value",
+    "value": "300s",
+    "decision": "docs/decisions/0220-the-migrate-and-ops-jobs-and-images-from-the-projects-registry.md:68"
+  },
+  {
+    "id": "V14",
+    "address": "google_cloud_run_v2_job.migrate",
+    "path": "template.template.max_retries",
+    "kind": "value",
+    "value": 0,
+    "decision": "docs/decisions/0220-the-migrate-and-ops-jobs-and-images-from-the-projects-registry.md:69"
+  },
+  {
+    "id": "V15",
+    "address": "google_cloud_run_v2_job.migrate",
+    "path": "template.template.timeout",
+    "kind": "value",
+    "value": "1800s",
+    "decision": "docs/decisions/0220-the-migrate-and-ops-jobs-and-images-from-the-projects-registry.md:70"
   }
 ]

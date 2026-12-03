@@ -164,6 +164,12 @@ Q4 and Q5(b), listed in `approved-values.json`; every filter is
 inferred and proved at G1. `policy/logging.json` holds each bucket,
 sink, exclusion and view: P16 refuses anything else, and P6 any audit
 config but `iam.json`'s.
+*Amended in PT-10a12 (ADR-0220 Decision 8): the CTO did not accept
+the wider view. In PT-10a12b the ops job's entries move to their own
+bucket, kept 2557 days and unlocked; `vtv-records` keeps the migrate
+job's and the break-glass entries; the runners' view sits on the ops
+job's bucket; and P16 admits exactly two named record buckets. Until
+then `vtv-ops` shows both jobs' entries, and no runner is bound.*
 
 ## Our ClamAV image (PT-10a8)
 
@@ -231,3 +237,25 @@ and draining values are the owner's Q9 answers in
 lists, P13 any global type but the network's and the load balancer's,
 and the preflight passes the backend service's own `backend` block
 alone.
+
+## The migrate and ops jobs (PT-10a12)
+
+*Added in PT-10a12 (ADR-0220).* `tofu/jobs.tf` plans, with
+`workloads` on, the Cloud Run jobs `vtv-migrate-job` and
+`vtv-ops-job`. Each runs one task in the region, as its own account
+of `iam.json`, sends private ranges through the service's subnet and
+cannot be destroyed by an apply. Each container runs its image input
+with the image's own entrypoint and no stored arguments, and has one
+name, `DATABASE_URL`, from its own secret at the number
+`secret_versions` gives. No execution token is written, so no apply
+starts a run; a person starts each run. Retries and task timeouts are
+the owner's V12 to V15 in `approved-values.json`.
+`policy/jobs.json` lists each job; P1, P3, P6, P7 and P14 refuse
+anything else, and P3 refuses a sandbox or a volume on any Cloud Run
+resource. P11 holds every image, the service's and the jobs', to
+its own input, by digest, under
+`<region>-docker.pkg.dev/<project>/vtv-images/`, and refuses any
+worker image. CI checks that its plan of the fixture has `workloads`
+on, plans the fixture with `workloads` off as well, from a second file
+it writes, and runs the engine on both plans. Who may
+run the ops job, and the runners' log access, are PT-10a12b's.

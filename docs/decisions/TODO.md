@@ -3193,6 +3193,8 @@ into on 2026-11-17.
       *Amended in PT-9c2: answered on 2026-12-02 (ADR-0207): retries 0
       and a task timeout of 300 seconds, confirmed by G1's measurement.
       Encoding and confirming them is the next item's.*
+      *Amended in PT-10a12 (ADR-0220 Decision 4): encoded as V12 and V13;
+      G1 confirms them.*
 - [ ] **PT-10 and G1 prove the run model before G3** (the CTO's call
       C-10): a policy test for each line of ADR-0206 Decision 4, the
       arguments-only one included; the platform's execution record of
@@ -3216,6 +3218,12 @@ into on 2026-11-17.
       Cloud SQL, and pgaudit on, recording nothing. G1 sets pgaudit on
       the break-glass role and proves each filter; the jobs and their
       policy tests stay PT-10a12's.*
+      *Amended in PT-10a12 (ADR-0220): both jobs are in code, each as its own
+      account with no stored arguments and no execution token, and the owner's
+      retries 0 and task timeouts, 300 s for the ops job and 1800 s for the
+      migrate job, are V12 to V15; G1 confirms them. The runner role, its
+      bindings, P8's test per line of ADR-0206 Decision 4 and the runners' log
+      access are PT-10a12b's.*
 - [ ] **The bundle's inputs are not checked** (ADR-0206, Risks). A new
       dependency of `apps/ops` grows the bundle without a guard
       failing, and third-party code inlined into it (`zod` today)
@@ -3342,12 +3350,15 @@ into on 2026-11-17.
       inputs to CI's fake fixture, so the engine refuses a plan of
       real values (ADR-0214 Decision 4). Whether G1 runs P1 and P13
       alone on its credentialed plan is open.
-- [ ] **P1's counts of the CTO's call C-17**: one service and two
+- [x] **P1's counts of the CTO's call C-17**: one service and two
       jobs with `workloads` on, none with it off. They come with that
       input and those resources, PT-10a10 and PT-10a12 (ADR-0214
       Decision 3). *Amended in PT-10a10 (ADR-0219 Decision 1): P1
       counts the service, one with `workloads` on and none with it
       off, and refuses any other; the jobs' counts are PT-10a12's.*
+      *Done in PT-10a12 (ADR-0220 Decision 9): P1 counts both jobs as well, each
+      once with `workloads` on and none with it off, and CI runs the engine on a
+      plan of each.*
 - [ ] **A location left to Google's default passes P13.** A location
       planned null, such as Cloud SQL's backup location left
       unwritten, is not refused (ADR-0214 Decision 5). PT-10a6 and
@@ -3456,7 +3467,7 @@ into on 2026-11-17.
       `mfa-secret-key` locks every MFA user out (ADR-0065). A guard
       like the bucket's `PREVENT` needs its own decision (ADR-0215,
       "Not decided here").
-- [ ] **Bind each secret name to its container (C-10, PT-10a10).**
+- [x] **Bind each secret name to its container (C-10, PT-10a10).**
       P2 checks that an environment name taken from a secret is one of
       the seven of `secrets.json`, not that its `secret_key_ref` names
       the container that name belongs to, such as `DATABASE_URL` to
@@ -3466,6 +3477,9 @@ into on 2026-11-17.
       `infra/policy/web-env.json` binds the web service's seven names,
       and P14 refuses another container or a version not a number;
       the jobs' names are PT-10a12's.*
+      *Done in PT-10a12 (ADR-0220 Decision 9): `infra/policy/jobs.json` binds
+      each job's one name, `DATABASE_URL`, to `database-url-migrate` or
+      `database-url-ops`, and P14 refuses any other name or container.*
 - [ ] **Grants made outside the code are not seen offline.** P6 reads
       the code's bindings: a binding added by hand, or an Editor grant
       made after the deprivileging, passes. G1 reads the project's,
@@ -3489,7 +3503,7 @@ into on 2026-11-17.
       each apply (any `file` name, `templatefile`, `uuid`,
       `timestamp` and the like); the rest waits for a reader of the
       code's expressions.
-- [ ] **A Cloud Run service's account and environment names must be
+- [x] **A Cloud Run service's account and environment names must be
       known when planned (PT-10a10).** P6 refuses a service or job with
       no account; it does not yet refuse one whose account or
       environment name is known only at apply, or an account not on
@@ -3498,6 +3512,9 @@ into on 2026-11-17.
       or job whose account is known only at apply or not on
       `iam.json`; P14 refuses a web container name not written as a
       constant. The jobs' names are PT-10a12's.*
+      *Done in PT-10a12 (ADR-0220 Decision 9): P14 holds each job's names to
+      `jobs.json`, P6 lists both jobs' accounts, and a Cloud Run resource with
+      no account listed for it is refused.*
 
 ## Open in PT-10a6 — what Cloud SQL leaves open
 
@@ -3562,13 +3579,22 @@ into on 2026-11-17.
       `vtv-ops-job`, their accounts' ids; PT-10a12 names its jobs so,
       or changes the filter and `logging.json` in the same PR, and
       binds the runners' `roles/logging.viewAccessor` to `vtv-ops`.
-- [ ] **The ops view shows both jobs: the CTO decides before
+      *Amended in PT-10a12 (ADR-0220 Decision 1): the jobs are named
+      `vtv-migrate-job` and `vtv-ops-job`, as the filter names them, and run as
+      those accounts. No runner is bound to anything: the runners' view sits on
+      the ops job's own bucket, PT-10a12b's (Decision 8).*
+- [x] **The ops view shows both jobs: the CTO decides before
       PT-10a12 binds the runners to it.** A view's filter cannot name
       one job, so the runners would also read the migrate job's
       output and the audit entries about both jobs, wider than plan
       6.10 and C-23. Either a record accepts the wider view, or the
       ops job's entries get a sink and a bucket of their own, which
       needs P16's one record bucket changed (ADR-0217 Decision 7).
+      *Decided in PT-10a12 (ADR-0220 Decision 8): the wider view is not
+      accepted. In PT-10a12b the ops job's entries get their own bucket and
+      sink, 2557 days, unlocked; `vtv-records` keeps the migrate job's and the
+      break-glass entries; the runners' view sits on the ops job's bucket; and
+      P16 admits exactly two named record buckets ("Open in PT-10a12").*
 - [ ] **Break-glass records also stay in `_Default`.** Secret reads
       and pgaudit entries are kept 30 days in Google's global store
       too, readable by anyone with the project's log access, and
@@ -3653,17 +3679,24 @@ into on 2026-11-17.
       Cloud Run's TCP probe reaches clamd's loopback bind, and whether
       a 1-vCPU clamd loads within V5's 180 s, are inferred; C-22's
       fallbacks apply (ADR-0219 Decision 4).
-- [ ] **CI plans `workloads` on alone (C-17).** Planning it off as
+- [x] **CI plans `workloads` on alone (C-17).** Planning it off as
       well comes with the jobs, PT-10a12. Measured offline: off, from
       a tfvars file, plans no service, and only P12 refuses, for the
       fixture's value. Given as `-var=workloads=false` it plans the
       string `"false"`, which P1 refuses (and P12, for the fixture's
       value), so an off plan reads it from a file.
+      *Done in PT-10a12 (ADR-0220 Decision 7): CI writes a second file holding
+      `workloads = false`, plans the fixture with it, checks the plan's value
+      and runs the engine on that plan; P12 admits `false` for `workloads`
+      alone, and CI checks that the first plan's `workloads` is true.*
 - [ ] **The bootstrap order reads `workloads` from a file.** G1's
       first apply has it off; P1 refuses it given on the command
       line, since the plan records the string. PT-10a13's bootstrap
       document says so, or the CTO has P1 accept the strings
       OpenTofu converts (ADR-0219, Measured).
+      *Amended in PT-10a12 (ADR-0220 Decision 7): CI's off plan reads it from a
+      file it writes, and P1 still refuses the string; PT-10a13's document is
+      still to say so.*
 - [ ] **The service's sizes are G1's (Q12).** CPU, memory, instances
       and concurrency are inputs; the fixture's equal Q12's
       recommended ones but are a fixture. CPU between requests
@@ -3680,14 +3713,20 @@ into on 2026-11-17.
       address and the invoker check are off, no invoker binding
       exists, and P4 holds it. DNS and the certificate are G1's
       ("Open in PT-10a11").*
-- [ ] **The jobs' halves of P1 and P3 are PT-10a12's**, with their
+- [x] **The jobs' halves of P1 and P3 are PT-10a12's**, with their
       environment names and secret containers.
-- [ ] **P6 names only the web service's account.** Its list of who
+      *Done in PT-10a12 (ADR-0220 Decision 9): P1 holds each job's name, count,
+      task count, parallelism and deletion protection, P3 its one container with
+      no `command` or `args`, and P14 its names and secret.*
+- [x] **P6 names only the web service's account.** Its list of who
       runs as whom holds `vtv-web-run` for the web service alone, so a
       job planned as the web account passes P6 and would read the web
       account's seven secrets; P1 refuses any job until PT-10a12,
       which adds the migrate and ops jobs' accounts to that list.
-- [ ] **P11 is not built and no milestone names it.** The plan's P11
+      *Done in PT-10a12 (ADR-0220 Decision 9): P6 names the migrate job as
+      `vtv-migrate-job` and the ops job as `vtv-ops-job`, and refuses a job as
+      the web account, the other job's or none.*
+- [x] **P11 is not built and no milestone names it.** The plan's P11
       wants every image by digest in the project's own registry path,
       and no worker image (`plan.md` P11). The image inputs are held
       to a digest alone (`variables.tf`, and P9 for the sidecar), any
@@ -3695,6 +3734,10 @@ into on 2026-11-17.
       registry-path check would refuse. The PT-10 split assigns P11 to
       no row; which milestone builds it is the CTO's (ADR-0214 and
       ADR-0219, "Not decided here").
+      *Done in PT-10a12 (ADR-0220 Decision 6): the CTO gave P11 to PT-10a12.
+      Every image is its own input alone, by digest, under
+      `<region>-docker.pkg.dev/<project>/vtv-images/`, and no worker image or
+      input passes; the fixture names the fake project's registry path.*
 
 ## Open in PT-10a11 — what the load balancer leaves open
 
@@ -3713,6 +3756,9 @@ into on 2026-11-17.
       the load balancer reaches it. Nothing but the service itself
       sends from the VPC today; PT-10a12's jobs will, and G1 confirms
       what they can reach (ADR-0219 Decision 9).
+      *Amended in PT-10a12 (ADR-0220 Decision 1): both jobs now send private
+      ranges from the VPC through the service's subnet; what they can reach
+      there, the service's internal ingress included, is G1's to confirm.*
 - [ ] **The backend's protocol and QUIC are Google's defaults.**
       `protocol` is planned unknown and `quic_override` `NONE`, both
       unwritten; G1 reads what Google sets, and writing either is the
@@ -3725,6 +3771,38 @@ into on 2026-11-17.
       its six cache times are in `not-time.json`; turning CDN on would
       need P4 changed and them on the owner's list (ADR-0219
       Decision 10).
+
+## Open in PT-10a12 — what the jobs leave open
+
+- [ ] **Who may run the ops job is PT-10a12b's.** The CTO split
+      PT-10a12 on 2026-12-03: the runner custom role (C-16), its
+      binding to `var.ops_runners` on the ops job alone, P8 with one
+      failing test per line of ADR-0206 Decision 4, and the runners'
+      log access are not built here. Nobody can run the ops job
+      through this code until then, and the code binds no one to run
+      the migrate job: its release order is PT-10a13's (ADR-0220, "Not
+      decided here").
+- [ ] **The ops job's own record bucket is PT-10a12b's** (ADR-0220
+      Decision 8): its own 7-year bucket and sink, 2557 days,
+      unlocked; `vtv-records` narrowed to the migrate job's and the
+      break-glass entries; the runners' view on the ops job's bucket;
+      and P16 admitting exactly two named record buckets. Until then
+      `vtv-records` keeps both jobs' entries and `vtv-ops` shows both.
+- [ ] **A job's probe is classified as no time value.** Google plans
+      a job container's `startup_probe` unknown when it is not written,
+      so its four fields are in `not-time.json` and P7 refuses a probe
+      written or planned set on a job. G1 reads that Google sets none;
+      if it does, its values go to the owner (ADR-0220 Decision 5).
+- [ ] **V13's 300 s and V15's 1800 s are confirmed at G1.** Neither is
+      measured; another value is the owner's (ADR-0220 Decision 4).
+- [ ] **The image names below the repository are G1's.** P11 holds
+      each image to `<region>-docker.pkg.dev/<project>/vtv-images/`
+      by digest; the names under it are the fixture's, and building
+      and pushing them is G1's and G2's (ADR-0220 Decision 6).
+- [ ] **The fixture's image lines are wider than 120 columns.** A
+      tfvars value is one literal and cannot be split, nor can a JSON
+      string, so the four image values of `infra/policy/inputs.json`
+      are wider too (ADR-0220, Risks).
 
 ## Open in RD-8 — what the work limits leave open
 

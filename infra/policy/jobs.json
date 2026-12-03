@@ -1,0 +1,16 @@
+{
+  "google_cloud_run_v2_job.migrate": {
+    "name": "vtv-migrate-job",
+    "account": "vtv-migrate-job",
+    "container": "migrate",
+    "image": "var.migrate_image",
+    "secrets": { "DATABASE_URL": "database-url-migrate" }
+  },
+  "google_cloud_run_v2_job.ops": {
+    "name": "vtv-ops-job",
+    "account": "vtv-ops-job",
+    "container": "ops",
+    "image": "var.ops_image",
+    "secrets": { "DATABASE_URL": "database-url-ops" }
+  }
+}
