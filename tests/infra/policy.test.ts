@@ -2676,3 +2676,89 @@ describe("real-plan mode (PT-10a14)", () => {
     expect(printedReal(plan)).toEqual(refusals);
   });
 });
+
+/**
+ * The monitoring types (PT-10b2, ADR-0223): the alert policy, the log-based metric and the notification channel are
+ * admitted, with no place of their own, and every other monitoring type is refused as not listed, an uptime check and
+ * a snooze included; the Monitoring API is the eleventh; and every time-like field of the three types is classified,
+ * an alert's threshold, window and severity the owner's. No monitoring resource is declared before PT-10b3; P17, which
+ * holds which and how many, and the uptime check and snooze as triggers, P2's `sensitive_labels` and P13's text are
+ * PT-10b3 to PT-10b5's (the split at the row's seam, ADR-0223).
+ */
+describe("the monitoring types (PT-10b2)", () => {
+  const [POLICY, METRIC, CHANNEL] = ["google_monitoring_alert_policy", "google_logging_metric",
+    "google_monitoring_notification_channel"];
+
+  it.each(["google_monitoring_uptime_check_config", "google_monitoring_snooze", "google_monitoring_dashboard",
+    "google_monitoring_group", "google_monitoring_slo", "google_monitoring_service", "google_monitoring_custom_service",
+    "google_monitoring_metric_descriptor", "google_monitoring_monitored_project",
+  ])("P1 refuses %s, not listed", (type) => {
+    expect(printed(bad((p) => add(p, type, {}, {})))).toEqual([notListed(type)]);
+  });
+
+  it("admits each of the three types with no place of its own", () => {
+    expect(printed(bad((p) => [POLICY, METRIC, CHANNEL].forEach((type) => add(p, type, {}, {}))))).toEqual([]);
+  });
+
+  it("declares none of the three types in infra/tofu before PT-10b3", () => {
+    const tofu = join(REPO, "infra/tofu");
+    const code = readdirSync(tofu).filter((name) => name.endsWith(".tf"))
+      .map((name) => readFileSync(join(tofu, name), "utf8")).join("\n");
+    for (const type of [POLICY, METRIC, CHANNEL]) expect(code).not.toContain(`"${type}"`);
+  });
+
+  it("enables the Monitoring API as the eleventh, and refuses a plan without it", () => {
+    const listed: unknown = JSON.parse(readFileSync(join(REPO, "infra/policy/apis.json"), "utf8"));
+    expect(Array.isArray(listed) && listed.length === 11 && listed.includes("monitoring.googleapis.com")).toBe(true);
+    const api = 'google_project_service.this["monitoring.googleapis.com"]';
+    expect(printed(bad((p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== api)))))
+      .toEqual(["P1 google_project_service: the API monitoring.googleapis.com, on apis.json but not enabled"]);
+  });
+
+  /** A policy with `path` written and planned, each block of it a list of one, no entry on the owner's list. */
+  const THRESHOLD = "conditions.condition_threshold";
+  const policy = (path: string, value: unknown) => (p: Plan): void => {
+    const keys = path.split(".");
+    const nest = (leaf: unknown): Record<string, unknown> => keys
+      .reduceRight<Record<string, unknown>>((inner, key, i) => ({ [key]: i === keys.length - 1 ? leaf : [inner] }), {});
+    add(p, POLICY, nest({ constant_value: value }), nest(value));
+  };
+  const unlisted = (path: string): string[] => ["written", "planned"]
+    .map((how) => `P7 ${POLICY}.x: ${path}, a time field ${how}, not listed`);
+  it.each<[string, string, unknown]>([
+    ["a threshold", `${THRESHOLD}.threshold_value`, 0],
+    ["a held duration", `${THRESHOLD}.duration`, "60s"],
+    ["a window", `${THRESHOLD}.aggregations.alignment_period`, "300s"],
+    ["what missing data means", `${THRESHOLD}.evaluation_missing_data`, "EVALUATION_MISSING_DATA_INACTIVE"],
+    ["a count of series", `${THRESHOLD}.trigger.count`, 1],
+    ["a forecast horizon", `${THRESHOLD}.forecast_options.forecast_horizon`, "3600s"],
+    ["a severity", "severity", "ERROR"],
+    ["an auto-close", "alert_strategy.auto_close", "1800s"],
+    ["a notification rate", "alert_strategy.notification_rate_limit.period", "300s"],
+  ])("P7 refuses %s written with no entry on the owner's list", (_, path, value) => {
+    expect(printed(bad(policy(path, value)))).toEqual(unlisted(path));
+    expect(RULES.P7).toContain("every alert threshold and severity");
+  });
+
+  it("holds every field but these on the owner's side: how series are aligned and compared, and deletion", () => {
+    const reasons = notTime as Record<string, Record<string, string>>;
+    const series = ["aggregations", "denominator_aggregations"].flatMap((block) =>
+      ["cross_series_reducer", "group_by_fields", "per_series_aligner"].map((f) => `${THRESHOLD}.${block}.${f}`));
+    expect(Object.keys(reasons[POLICY] ?? {}).sort()).toEqual([...series, ...["comparison", "denominator_filter",
+      "filter"].map((f) => `${THRESHOLD}.${f}`), "deletion_policy"].sort());
+    expect(Object.keys(reasons[METRIC] ?? {})).toEqual(["deletion_policy"]);
+    expect(Object.keys(reasons[CHANNEL] ?? {})).toEqual(["deletion_policy", "force_delete"]);
+  });
+
+  it("classifies every time-like field of the three types, severity and auto-close by hand", () => {
+    const [time, reasons] = [timeFields as Record<string, string[]>, notTime as Record<string, Record<string, string>>];
+    const fields = LISTS.fields as Record<string, string[]>;
+    for (const type of [POLICY, METRIC, CHANNEL]) {
+      const flagged = (fields[type] ?? []).filter((path) => TIME_LIKE.test(path) && !path.startsWith("timeouts."));
+      const sorted = [...(time[type] ?? []), ...Object.keys(reasons[type] ?? {})].filter((p) => TIME_LIKE.test(p));
+      expect(`${type}: ${sorted.sort().join()}`).toBe(`${type}: ${flagged.join()}`);
+    }
+    expect(time[POLICY]).toEqual(expect.arrayContaining(["severity", "alert_strategy.auto_close"]));
+    expect(["severity", "alert_strategy.auto_close"].filter((path) => TIME_LIKE.test(path))).toEqual([]);
+  });
+});

@@ -2277,6 +2277,17 @@ writes one `WARNING` line of the component `assets` with `code` and
 throws changes nothing stored. No metric or alert counts them before
 PT-10b4 to PT-10b8. The production-mode job's log report requires the
 one `MALWARE_FOUND` line its browser test causes. Still 12 checks.*
+*Amended in PT-10b2 — the three monitoring types allowed and
+classified, the Monitoring API enabled (ADR-0223, no migration;
+`docs/api-changes-pt-10b2.md`). The policy engine admits the alert
+policy, the log-based metric and the notification channel and
+refuses every other monitoring type, an uptime check and a snooze
+included, as not listed. `monitoring.googleapis.com` is the eleventh
+API. P7 classifies every time-like field of the three types, each
+alert threshold, window and severity the owner's. No monitoring
+resource is declared; the triggers, P2's `sensitive_labels` and P13's
+text moved to PT-10b3 at the row's seam, and P17 is PT-10b3 to
+PT-10b5's. Still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

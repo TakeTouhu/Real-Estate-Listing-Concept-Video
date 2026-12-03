@@ -16,7 +16,8 @@
  * takes `workloads` off too (ADR-0220); since PT-10a12b P6 and P8 read who may run the ops job and read its record, and
  * P16 two record buckets (ADR-0220, "Built in PT-10a12b"). Since PT-10a14 a third argument, `--real`, reads P12 for a
  * plan of real inputs: no input may hold a fake value or shape of CI's fixture, and every other rule reads both plans
- * alike (ADR-0221).
+ * alike (ADR-0221). Since PT-10b2 P1 admits the three monitoring types and P7 classifies their fields, each alert
+ * threshold and severity the owner's; no monitoring resource is declared yet (ADR-0223).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -44,7 +45,8 @@ export const RULES = {
   P5: "Exactly one bucket: private, in the region, never destroyed by an apply; no public member anywhere",
   P6: "Exactly the listed accounts, custom roles and bindings; no key, and no project role but a runner's one view; " +
     "default accounts deprivileged",
-  P7: "Every time, retry, backup, retention and lifecycle value the owner's, as listed; no OpenTofu timeouts",
+  P7: "Every time, retry, backup, retention and lifecycle value, and every alert threshold and severity, " +
+    "the owner's, as listed; no OpenTofu timeouts",
   P8: "The ops run model (ADR-0206 Decision 4): one or two people run the ops job alone, by a role of run. " +
     "permissions with no update, delete or policy, and read its view alone; none on a secret; the ops account its own",
   P9: "Our ClamAV image: exactly the listed clamd.conf and image settings, on loopback, with no signature download; " +

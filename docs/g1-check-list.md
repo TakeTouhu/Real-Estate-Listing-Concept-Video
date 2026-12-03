@@ -58,7 +58,8 @@ credential in them.
   scheduler, event, task, workflow, function, build or messaging
   service; one of those found on is recorded with that reason and
   reported to the CTO, since a scheduler stays blocked (ADR-0054
-  Decision 7).
+  Decision 7). *Amended in PT-10b2 (ADR-0223): eleven,
+  `monitoring.googleapis.com` added.*
 - **On failure:** an unexplained extra goes back to the CTO.
 - **From:** C-22 (F21); ADR-0212 Decision 6; ADR-0214 Decision 3.
 
@@ -76,7 +77,8 @@ credential in them.
 
 - **Checks:** the first apply meets no API still off, with the ten
   enabled by hand first (`docs/release-procedure.md`, bootstrap
-  step 2), and takes them into its state.
+  step 2), and takes them into its state. *Amended in PT-10b2
+  (ADR-0223): eleven, `monitoring.googleapis.com` added.*
 - **How:** the apply's output; a plan after it.
 - **Passes:** no "API not enabled" error, and the next plan shows no
   change to `google_project_service`.

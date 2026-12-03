@@ -249,3 +249,8 @@ preflight also refuses a location not written as `var.region`.*
 image, CI's pin with our `clamd.conf`, run as the image's clamav user;
 CI's `clamav-image` job, the twelfth check, proves it with no network
 and scans it.*
+*Amended in PT-10b2 (ADR-0223): the code enables eleven APIs,
+`monitoring.googleapis.com` added, and the engine admits the alert
+policy, the log-based metric and the notification channel; none is
+declared yet, and an uptime check or a snooze is refused as not
+listed.*

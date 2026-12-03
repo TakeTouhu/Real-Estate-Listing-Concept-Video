@@ -3500,6 +3500,8 @@ into on 2026-11-17.
       (`docs/release-procedure.md`) enables `apis.json`'s ten services
       by hand before the first apply; G1-05 checks it, and a
       `depends_on` stays the alternative.*
+      *Amended in PT-10b2 (ADR-0223): eleven, `monitoring.googleapis.com`
+      added.*
 
 ## Open in PT-10a5 — what the secrets and accounts leave open
 
@@ -4038,6 +4040,46 @@ into on 2026-11-17.
       adapter does not see (`adapters.ts`), and AL1 needs only the
       count. Neither is built in PT-10b (ADR-0222, "Not decided
       here").
+
+## Open in PT-10b2 — what the monitoring types leave open
+
+- [ ] **A monitoring resource's shape is held by no rule until P17.**
+      An alert policy, a log-based metric or a channel declared before
+      PT-10b3 to PT-10b5 build P17 passes with any shape the generic
+      checks of P1, P2, P5, P7 and P13 allow, a credential in a
+      channel's `labels` (`auth_token`, `password`, `service_key`)
+      included: P2 is not widened to label keys (F12), and P17.1's
+      email-only `labels` refuses it. An absence or MQL condition's
+      `trigger` and missing-data fields, and an MQL or PromQL
+      threshold in the query text, are not P7's; P17.4 refuses those
+      conditions. None is declared, a test refuses one in
+      `infra/tofu/` until PT-10b3, and none is applied before G1
+      (ADR-0223, "Risks").
+- [ ] **Moved to PT-10b3 at the row's seam.** PT-10b2 passed about 800
+      lines, so its triggers (`google_monitoring_uptime_check_config`
+      and `google_monitoring_snooze`, with the fragment
+      `uptime-check`), `sensitive_labels` in P2's `SECRET_FIELDS` and
+      `RULES.P13`'s text naming the three types global, with its
+      comment on p13 rather than on `GLOBAL`, are PT-10b3's
+      (ADR-0223 Decisions 2, 5 and 7). PT-10b2 stays about 950 lines,
+      `schema-good.json` 383 of them; keeping it so is the CTO's call.
+- [ ] **P7 calls an alert's severity "a time field".** Its refusal
+      names every listed field so, `severity` and
+      `alert_strategy.auto_close` too; the wording, "an owner's
+      field", is for a later PR, by PT-10b5 when P17.4 lists the
+      severities (ADR-0223 Decision 6).
+- [ ] **CI's step times.** PT-10b2 adds no fragment. The offline step
+      plans the fixture twice and every fragment within 5 minutes, and
+      the checks run within 3 minutes. Locally, outside Docker, they
+      took 14 s and 3 s; the pull request's run gives CI's own. A
+      rise of a step limit is the CTO's, a workflow and guard edit
+      (F16).
+- [ ] **Not now, for after G1** (C-15): an uptime check, a recurring
+      call we would create whose period is the owner's value and which
+      needs a new ADR under ADR-0054 Decision 7; an alert on
+      page-policy reports, which no single report line may raise
+      (`SaaSOperations.md`); ClamAV memory and Cloud SQL capacity
+      alerts.
 
 ## Open in RD-8 — what the work limits leave open
 
