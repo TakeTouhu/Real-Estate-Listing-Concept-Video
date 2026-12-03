@@ -51,7 +51,9 @@ container, image input and secret names.
   task count, parallelism or deletion protection other than 1, 1 and
   on.
 - **P3** refuses a job container other than its listed one, and a
-  `command` or `args`, written or planned.
+  `command` or `args`, written or planned; and a sandbox, a container
+  with `sandbox_launcher` or a volume on any Cloud Run resource, the
+  service's included, written or planned.
 - **P6** names both jobs' accounts and refuses a job running as the
   web account, the other job's or none, and a Cloud Run resource with
   no account listed for it.
@@ -69,7 +71,8 @@ P12, P13, P14, P15, P16.`
 
 ## The CI job
 
-`infrastructure` also plans the fixture with a second file it writes,
+`infrastructure` checks that its first plan's `workloads` is true,
+also plans the fixture with a second file it writes,
 `workloads = false`, checks that plan's `workloads` is false, and runs
 the engine on it. Still 12 checks.
 
@@ -78,7 +81,8 @@ the engine on it. Still 12 checks.
 - `tests/infra/policy.test.ts`: the good plan with both jobs; each
   P1, P3, P6, P7, P11 and P14 case on them with one change, among
   them `:latest`, a Docker Hub path, a short digest and another
-  project's path; V12 to V15 on the list; and the plan with
-  `workloads` off.
+  project's path; a sandbox by a Docker Hub image, with a command or
+  a banned name, a sandbox launcher and a secret mounted as a volume;
+  V12 to V15 on the list; and the plan with `workloads` off.
 - `tests/container-images.test.ts`: the image guard holds the two
   changed steps word for word.

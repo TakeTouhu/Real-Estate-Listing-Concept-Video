@@ -251,9 +251,11 @@ name, `DATABASE_URL`, from its own secret at the number
 starts a run; a person starts each run. Retries and task timeouts are
 the owner's V12 to V15 in `approved-values.json`.
 `policy/jobs.json` lists each job; P1, P3, P6, P7 and P14 refuse
-anything else. P11 holds every image, the service's and the jobs', to
+anything else, and P3 refuses a sandbox or a volume on any Cloud Run
+resource. P11 holds every image, the service's and the jobs', to
 its own input, by digest, under
 `<region>-docker.pkg.dev/<project>/vtv-images/`, and refuses any
-worker image. CI plans the fixture with `workloads` off as well, from
-a second file it writes, and runs the engine on both plans. Who may
+worker image. CI checks that its plan of the fixture has `workloads`
+on, plans the fixture with `workloads` off as well, from a second file
+it writes, and runs the engine on both plans. Who may
 run the ops job, and the runners' log access, are PT-10a12b's.

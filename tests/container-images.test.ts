@@ -658,6 +658,7 @@ const TOOL_JOBS = [
           'tofu show -json ci.tfplan > "$RUNNER_TEMP/plan.json"',
           'tofu providers schema -json > "$RUNNER_TEMP/schema.json"',
           `jq -e '.terraform_version == env.TOFU_VERSION' "$RUNNER_TEMP/plan.json"`,
+          `jq -e '.variables.workloads.value == true' "$RUNNER_TEMP/plan.json"`,
           `jq -r '.resource_changes[] | "\\(.change.actions | join(",")) \\(.address)"' "$RUNNER_TEMP/plan.json"`,
           `jq -e '.provider_schemas | keys == ["registry.opentofu.org/hashicorp/google"]' "$RUNNER_TEMP/schema.json"`,
           `printf 'workloads = false\\n' > "$root/workloads-off.tfvars"`,

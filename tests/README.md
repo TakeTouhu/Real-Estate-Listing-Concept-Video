@@ -295,9 +295,10 @@ refuses each other `backend`.*
 and ops jobs in its good plan, and a plan with `workloads` off. It
 refuses each P1, P3, P6, P7, P11 and P14 case on them with one change,
 among them an image by `:latest`, a Docker Hub path, a short digest
-and another project's path, and holds V12 to V15 on the list. The
+and another project's path, a sandbox and a volume, and holds V12 to
+V15 on the list. The
 fixture's images are the fake project's registry path. The image
-guard holds CI's second plan and its check word for word. No negative
+guard holds CI's second plan and both checks word for word. No negative
 fragment is added: each rule's cases are Vitest's.*
 
 ## Unit tests

@@ -36,7 +36,7 @@ export const RULES = {
     "exactly the one service and the two jobs with workloads on, none off, each job one task at a time",
   P2: "No secret value or key anywhere: containers alone, the nine listed; secret names only by reference",
   P3: "Each image's own entrypoint: no command or args on the web image (ADR-0175 Decision 5) or a job's " +
-    "one container, so the ops job's arguments are given for each run (ADR-0206 Decision 4)",
+    "one container, so the ops job's arguments are given for each run (ADR-0206 Decision 4); no sandbox or volume",
   P4: "Web traffic only through the one global load balancer: HTTPS, port 80 redirecting, no CDN, bucket or run.app",
   P5: "Exactly one bucket: private, in the region, never destroyed by an apply; no public member anywhere",
   P6: "Exactly the listed accounts, custom role and bindings; no project role or key; default accounts deprivileged",
@@ -1241,7 +1241,10 @@ const envName = (name: string): string => (/^[A-Z][A-Z0-9_]*$/.test(name) ? name
  * container whose image is `var.web_image`, written or planned, has a `command` or `args`, so the image's own
  * entrypoint runs. Its jobs' half (PT-10a12, ADR-0220; ADR-0206 Decision 4): each job of jobs.json runs exactly its
  * one listed container, with no `command` and no `args`, written or planned: the migrate image runs its own
- * `migrate deploy`, and the ops job stores no arguments, which an operator gives for each run.
+ * `migrate deploy`, and the ops job stores no arguments, which an operator gives for each run. And no Cloud Run
+ * resource runs or mounts anything beside its listed containers (ADR-0220 Decision 9): no sandbox, whose templates no
+ * other rule reads, no container launching one, and no volume, which could mount a secret or the bucket outside the
+ * environment P14 lists; none written, none planned.
  */
 function p3(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -1272,6 +1275,18 @@ function p3(plan: unknown): Refusal[] {
           refuse(address, `${field} stored on a job's container, not its image's own`);
         }
       }
+    }
+  }
+  for (const resource of [...declared(plan), ...changes(plan)].filter((r) => r.type === SERVICE || r.type === JOB)) {
+    const [address, written] = [text(resource.address), "expressions" in resource];
+    const node = written ? resource.expressions : after(resource);
+    const templates = [...blocks(node, ["template"]), ...blocks(node, ["template", "template"])].map(object);
+    for (const [field, problem] of [["sandboxes", "a sandbox, which no other rule reads"],
+      ["volumes", "a volume, which could mount a secret or the bucket"]] as const) {
+      if (templates.some((t) => (written ? field in t : isSet(t[field])))) refuse(address, problem);
+    }
+    if (containersOf(node).some((c) => (written ? "sandbox_launcher" in c : c.sandbox_launcher === true))) {
+      refuse(address, "sandbox_launcher on a container, which would launch a sandbox");
     }
   }
   return found;
@@ -1498,8 +1513,9 @@ const IMAGES = new Map<string, Map<unknown, string>>([
 /**
  * P11 (PT-10a12, ADR-0220; plan P11): each Cloud Run container's image is written as its own image input alone, and
  * planned known, by a full digest, in the project's own registry path: `<region>-docker.pkg.dev/<project>/` and the
- * one repository's planned id, the region and project being the planned inputs'; no image's name and no reference
- * names a worker, which has no image here (C9). It prints an address and a listed container's name, never an image.
+ * one repository's planned id, the region and project being the planned inputs'; no image's name and no input
+ * reference (`var.` and a name holding `worker`) names a worker, which has no image here (C9). It prints an address
+ * and a listed container's name, never an image.
  */
 function p11(plan: unknown): Refusal[] {
   const found: Refusal[] = [];

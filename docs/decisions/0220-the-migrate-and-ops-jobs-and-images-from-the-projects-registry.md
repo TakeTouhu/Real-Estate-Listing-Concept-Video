@@ -91,7 +91,8 @@ alone, and planned known, ending in `@sha256:` and 64 hexadecimal
 digits, under `<region>-docker.pkg.dev/<project>/<repository>/`: the
 planned region and project inputs and the planned id of ADR-0215's one
 repository, `vtv-images`. No image's name below the repository and no
-reference names a worker, which has no image, input or job here (C9).
+input reference (`var.` and a name holding `worker`) names a worker,
+which has no image, input or job here (C9).
 The two new inputs `migrate_image` and `ops_image` have no default and
 are validated to a digest alone, like the other two. CI's fixture
 names its four images in the fake project's path,
@@ -108,7 +109,9 @@ holding `workloads = false`, and plans the fixture with it given after
 pass. P12 admits `false` for `workloads` alone, the fixture's other
 value; every other input stays the fixture's. A command-line
 `-var=workloads=false` stays refused by P1, since the plan records the
-string (ADR-0219, Measured).
+string (ADR-0219, Measured). Since P12 now admits `false`, the job
+also checks that the first plan's `workloads` is true, so a fixture
+turned off cannot leave both plans with no workload to check.
 
 ## Decision 8 — The ops job's record and the runners' view (CTO)
 
@@ -130,7 +133,11 @@ PT-10a12b, and no runner is bound to anything.
   each planned with its listed name, one task, a parallelism of 1 and
   `deletion_protection` on.
 - **P3**, the jobs' half: each job runs exactly its one listed
-  container, with no `command` and no `args`, written or planned.
+  container, with no `command` and no `args`, written or planned. No
+  job and no service has a sandbox, a container with
+  `sandbox_launcher`, or a volume, written or planned: no other rule
+  reads a sandbox's image, command or environment, and a volume could
+  mount a secret or the bucket outside the environment P14 lists.
 - **P6**: who runs as whom names both jobs: the migrate job as
   `vtv-migrate-job`, the ops job as `vtv-ops-job`. A job running as
   the web account, as the other job's account or with no account is
@@ -145,7 +152,7 @@ PT-10a12b, and no runner is bound to anything.
   version's number alone, never a plain value; any other name fails.
 
 No negative fragment: a fragment can only add a resource, and a third
-job is refused by P1, P3, P6, P11 and P14 at once. Each rule's
+job is refused by P1, P6, P7 and P11 at once. Each rule's
 negative cases are Vitest's.
 
 ## Measured
@@ -155,7 +162,9 @@ On 2026-12-03, offline in an empty network namespace with an empty
 provider's zip (SHA-256 equal to the lock file's `zh:3d9eee56…7eb5c`):
 the root plans both jobs with `workloads` on, and the plan passes
 every rule; with the second file it plans neither job, no service and
-no load balancer, and passes every rule. Each job plans its account's
+no load balancer, and passes every rule. A sandbox written on the ops
+job, a Docker Hub image by tag with a command and a banned name,
+plans, and P3 alone refuses it. Each job plans its account's
 address, its secret and version and its image known, and its
 container's `startup_probe` and `resources` unknown. Each negative
 fragment is refused by its own rule alone. The schema's
@@ -178,4 +187,6 @@ fragment is refused by its own rule alone. The schema's
 - **A job's probe is inferred unset.** If Google sets one on a job,
   its time values have no entry; G1 reads the job.
 - **The fixture's image lines are wider than the code's 120
-  columns.** A tfvars value is one literal and cannot be split.
+  columns.** A tfvars value is one literal and cannot be split; nor
+  can a JSON string, so the four image values of
+  `infra/policy/inputs.json` are wider too.

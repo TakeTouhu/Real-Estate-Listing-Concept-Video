@@ -1785,9 +1785,10 @@ jobs:
       - name: Check the code offline
         # Format, validation, the plan on the fake fixture, its JSON and the provider's schema, with no network, as
         # the runner's user, the plugins' temp folder in the root's copy. The provider is given a fixed dummy token,
-        # which reaches nothing: there is no credential to reach it with. Then the fixture with workloads off, given by
-        # a second file after it, as G1's first apply has it (ADR-0220), and each negative fragment's plan, the
-        # fragment copied into the root's copy alone (ADR-0214).
+        # which reaches nothing: there is no credential to reach it with. That plan must have workloads on, so the
+        # workloads are always planned and checked. Then the fixture with workloads off, given by a second file after
+        # it, as G1's first apply has it (ADR-0220), and each negative fragment's plan, the fragment copied into the
+        # root's copy alone (ADR-0214).
         timeout-minutes: 5
         run: |
           root="$RUNNER_TEMP/root"
@@ -1804,6 +1805,7 @@ jobs:
           tofu show -json ci.tfplan > "$RUNNER_TEMP/plan.json"
           tofu providers schema -json > "$RUNNER_TEMP/schema.json"
           jq -e '.terraform_version == env.TOFU_VERSION' "$RUNNER_TEMP/plan.json"
+          jq -e '.variables.workloads.value == true' "$RUNNER_TEMP/plan.json"
           jq -r '.resource_changes[] | "\(.change.actions | join(",")) \(.address)"' "$RUNNER_TEMP/plan.json"
           jq -e '.provider_schemas | keys == ["registry.opentofu.org/hashicorp/google"]' "$RUNNER_TEMP/schema.json"
           printf 'workloads = false\n' > "$root/workloads-off.tfvars"

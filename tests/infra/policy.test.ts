@@ -2071,6 +2071,35 @@ describe("the migrate and ops jobs (PT-10a12)", () => {
     expect(printed(bad(change)).filter((r) => r.startsWith("P3"))).toEqual(refusals);
   });
 
+  /** A sandbox on the ops job, or on the web service, written and planned, its one template holding `fields`. */
+  const sandbox = (fields: (part: Part) => Block, web = false) => (p: Plan): void => PARTS.forEach((part) => {
+    const template = web ? webTemplate(p, part) : jobTemplate(p, OPS, part);
+    template.sandboxes = [{ templates: [{ name: sets(part, "side"), ...fields(part) }] }];
+  });
+  const p3 = (address: string, problem: string): string[] =>
+    [address, `${address}[0]`].map((a) => `P3 ${a}: ${problem}`);
+  const sandboxed = p3(OPS, "a sandbox, which no other rule reads");
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a sandbox running a Docker Hub image by tag", sandbox((part) =>
+      ({ image: sets(part, "docker.io/library/busybox:latest") })), sandboxed],
+    ["a sandbox's command", sandbox((part) => ({ image: sets(part, `${REGISTRY}/ops${IMAGE_ID}`),
+      command: sets(part, ["sh", "-c", "env"]) })), sandboxed],
+    ["a sandbox's banned environment name", sandbox((part) => ({ image: sets(part, `${REGISTRY}/ops${IMAGE_ID}`),
+      env: [plainEnv("NODE_OPTIONS", "--require /x", part)] })), sandboxed],
+    ["a sandbox's provider key as a plain value", sandbox((part) =>
+      ({ env: [plainEnv("WAVESPEED_API_KEY", "x", part)] })), sandboxed],
+    ["a sandbox on the web service", sandbox((part) => ({ image: sets(part, `${REGISTRY}/web${IMAGE_ID}`) }), true),
+      p3(WEB, "a sandbox, which no other rule reads")],
+    ["a container launching a sandbox", onJob(MIGRATE, "container", "sandbox_launcher", true),
+      p3(MIGRATE, "sandbox_launcher on a container, which would launch a sandbox")],
+    ["another workload's secret mounted as a volume", (p) => PARTS.forEach((part) => void (jobTemplate(p, OPS, part)
+      .volumes = [{ name: sets(part, "x"), secret: [{ secret: sets(part, "session-secret") }] }])),
+    p3(OPS, "a volume, which could mount a secret or the bucket")],
+  ])("P3 refuses %s: nothing runs or is mounted beside the listed containers (ADR-0220 Decision 9)",
+    (_, change, refusals) => {
+      expect(printed(bad(change)).filter((r) => r.startsWith("P3"))).toEqual(refusals);
+    });
+
   const notOwn = "a Cloud Run resource not running as its own account on iam.json";
   it.each<[string, string, unknown, string]>([
     ["the migrate job running as the web account", MIGRATE, WEB_ACCOUNT, notOwn],

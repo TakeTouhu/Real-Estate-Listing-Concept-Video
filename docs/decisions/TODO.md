@@ -3193,6 +3193,8 @@ into on 2026-11-17.
       *Amended in PT-9c2: answered on 2026-12-02 (ADR-0207): retries 0
       and a task timeout of 300 seconds, confirmed by G1's measurement.
       Encoding and confirming them is the next item's.*
+      *Amended in PT-10a12 (ADR-0220 Decision 4): encoded as V12 and V13;
+      G1 confirms them.*
 - [ ] **PT-10 and G1 prove the run model before G3** (the CTO's call
       C-10): a policy test for each line of ADR-0206 Decision 4, the
       arguments-only one included; the platform's execution record of
@@ -3686,7 +3688,7 @@ into on 2026-11-17.
       *Done in PT-10a12 (ADR-0220 Decision 7): CI writes a second file holding
       `workloads = false`, plans the fixture with it, checks the plan's value
       and runs the engine on that plan; P12 admits `false` for `workloads`
-      alone.*
+      alone, and CI checks that the first plan's `workloads` is true.*
 - [ ] **The bootstrap order reads `workloads` from a file.** G1's
       first apply has it off; P1 refuses it given on the command
       line, since the plan records the string. PT-10a13's bootstrap
@@ -3776,8 +3778,10 @@ into on 2026-11-17.
       PT-10a12 on 2026-12-03: the runner custom role (C-16), its
       binding to `var.ops_runners` on the ops job alone, P8 with one
       failing test per line of ADR-0206 Decision 4, and the runners'
-      log access are not built here. Nobody can run either job through
-      this code until then (ADR-0220, "Not decided here").
+      log access are not built here. Nobody can run the ops job
+      through this code until then, and the code binds no one to run
+      the migrate job: its release order is PT-10a13's (ADR-0220, "Not
+      decided here").
 - [ ] **The ops job's own record bucket is PT-10a12b's** (ADR-0220
       Decision 8): its own 7-year bucket and sink, 2557 days,
       unlocked; `vtv-records` narrowed to the migrate job's and the
@@ -3796,8 +3800,9 @@ into on 2026-11-17.
       by digest; the names under it are the fixture's, and building
       and pushing them is G1's and G2's (ADR-0220 Decision 6).
 - [ ] **The fixture's image lines are wider than 120 columns.** A
-      tfvars value is one literal and cannot be split (ADR-0220,
-      Risks).
+      tfvars value is one literal and cannot be split, nor can a JSON
+      string, so the four image values of `infra/policy/inputs.json`
+      are wider too (ADR-0220, Risks).
 
 ## Open in RD-8 — what the work limits leave open
 
