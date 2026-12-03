@@ -262,7 +262,7 @@ jobs:
         shell: bash
         run: |
           dir="$RUNNER_TEMP/dbtls"
-          bash tests/database/dbtls-certificates.sh "$dir" > /dev/null 2>&1
+          bash tests/database/dbtls-certificates.sh "$dir" > /dev/null
           sudo chown 999:999 "$dir/named.key" "$dir/nameless.key"
           image="$(docker inspect --format '{{.Config.Image}}' '${{ job.services.postgres.id }}')"
           for server in named:5433 nameless:5434; do

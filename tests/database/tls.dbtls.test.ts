@@ -14,7 +14,8 @@ import { describe, expect, it } from "vitest";
  * `pg_stat_ssl` for its own backend; a refused one keeps Prisma's error code and OpenSSL's reason alone. An
  * upgrade of Prisma, of the job's image or of the runner's OpenSSL that changes any answer fails here.
  *
- * Nothing is printed: no address, message or certificate, only the outcomes this file compares.
+ * Nothing is printed: no address, message or certificate, only the outcomes this file compares. Every read goes
+ * through `refusal()`, so a server that cannot be reached shows Prisma's code alone.
  */
 
 const DIR = process.env.DBTLS_DIR ?? "";
@@ -48,28 +49,51 @@ type Outcome = "encrypted" | "plain" | `refused ${string}`;
 function refusal(error: unknown): Outcome {
   const code = error instanceof Prisma.PrismaClientInitializationError ? (error.errorCode ?? "with no code") : "other";
   const last = error instanceof Error ? (error.message.trim().split("\n").at(-1) ?? "") : "";
-  const reason = last.slice(last.lastIndexOf(": ") + 2);
+  const at = last.lastIndexOf(": ");
+  const reason = at < 0 ? "" : last.slice(at + 2);
   return /^[A-Za-z ()]+$/.test(reason) ? `refused ${code} ${reason}` : `refused ${code}`;
 }
 
-/** Connects first, so a refusal carries its code; then reads its own backend's `ssl`. */
-async function connect(url: string): Promise<Outcome> {
+/** An error thrown as its outcome alone, so Vitest prints no address or message of Prisma's. */
+class Refused extends Error {
+  constructor(readonly outcome: Outcome) {
+    super(outcome);
+  }
+}
+
+/** Connects first, so a refusal carries its code, then reads. */
+async function read<T>(url: string, query: (client: PrismaClient) => Promise<T>): Promise<T> {
   const client = new PrismaClient({ datasources: { db: { url } } });
   try {
     await client.$connect();
-    const rows = await client.$queryRaw<{ ssl: boolean }[]>`SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()`;
-    return rows[0]?.ssl === true ? "encrypted" : "plain";
+    return await query(client);
   } catch (error) {
-    return refusal(error);
+    throw new Refused(refusal(error));
   } finally {
     await client.$disconnect();
   }
 }
 
-/** The three refusals measured: the chain fails, the address is not the certificate's, the server's hba says no. */
+/** Reads its own backend's `ssl`; a refusal is the outcome. */
+async function connect(url: string): Promise<Outcome> {
+  try {
+    const rows = await read(url, (client) =>
+      client.$queryRaw<{ ssl: boolean }[]>`SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()`,
+    );
+    return rows[0]?.ssl === true ? "encrypted" : "plain";
+  } catch (error) {
+    if (error instanceof Refused) return error.outcome;
+    throw error;
+  }
+}
+
+/** The refusals measured: the chain fails, the address or name is not the certificate's, the server's hba says no,
+ * the server has TLS off. */
 const UNTRUSTED = "refused P1011 (unable to get local issuer certificate)";
 const MISMATCH = "refused P1011 (IP address mismatch)";
+const NAME_MISMATCH = "refused P1011 (hostname mismatch)";
 const DENIED = "refused P1010";
+const NO_TLS = "refused P1011 server does not support TLS";
 
 const CASES: readonly (readonly [id: string, address: () => string, expected: Outcome])[] = [
   // F1: a CA named but no `strict`: any certificate passes, the nameless one too.
@@ -78,6 +102,7 @@ const CASES: readonly (readonly [id: string, address: () => string, expected: Ou
   ["F2: strict, unrelated CA", () => tls("localhost", NAMED, strict(OTHER_CA)), UNTRUSTED],
   ["F3: strict, the CA, host in the DNS SAN", () => tls("localhost", NAMED, strict(CA)), "encrypted"],
   ["F4: strict, the CA, a certificate naming no host", () => tls("127.0.0.1", NAMELESS, strict(CA)), MISMATCH],
+  ["F4b: F4 dialled by the name localhost", () => tls("localhost", NAMELESS, strict(CA)), NAME_MISMATCH],
   ["F5: strict, the CA, host in the IP SAN", () => tls("127.0.0.1", NAMED, strict(CA)), "encrypted"],
   [
     "F6: F3 with sslcert spelt with %2F",
@@ -120,7 +145,19 @@ const KEYS: readonly (readonly [id: string, address: () => string, expected: Out
     () => tls("localhost", NAMED, `sslmode=require&sslcert=${OTHER_CA}&SSLACCEPT=strict`),
     "encrypted",
   ],
-  ["F10: strict against a server with TLS off", () => plain(strict(CA)), "refused P1011 server does not support TLS"],
+  [
+    "F9h: sslaccept=STRICT, the value in capitals, unrelated CA",
+    () => tls("localhost", NAMED, `sslmode=require&sslcert=${OTHER_CA}&sslaccept=STRICT`),
+    UNTRUSTED,
+  ],
+  [
+    "F9i: sslcert the CA, then the unrelated CA",
+    () => tls("localhost", NAMED, `${strict(CA)}&sslcert=${OTHER_CA}`),
+    UNTRUSTED,
+  ],
+  ["F10: strict against a server with TLS off", () => plain(strict(CA)), NO_TLS],
+  ["F10b: sslmode=require alone against a server with TLS off", () => plain("sslmode=require"), NO_TLS],
+  ["F10c: F1's address against a server with TLS off", () => plain(`sslmode=require&sslcert=${OTHER_CA}`), NO_TLS],
   ["F11: sslmode=prefer against a server with TLS off", () => plain("sslmode=prefer"), "plain"],
 ];
 
@@ -137,12 +174,11 @@ describe("Prisma 5.22.0 against PostgreSQL with TLS", () => {
   it("finds the job's own server with TLS off, as F10 and F11 need", async () => {
     const url = new URL(JOB_DATABASE);
     expect([...url.searchParams.keys()].filter((key) => /^ssl/i.test(key))).toEqual([]);
-    const client = new PrismaClient({ datasources: { db: { url: plain("sslmode=disable") } } });
-    try {
-      expect(await client.$queryRaw`SELECT current_setting('ssl') AS ssl`).toEqual([{ ssl: "off" }]);
-    } finally {
-      await client.$disconnect();
-    }
+    const ssl = await read(
+      plain("sslmode=disable"),
+      (client) => client.$queryRaw`SELECT current_setting('ssl') AS ssl`,
+    );
+    expect(ssl).toEqual([{ ssl: "off" }]);
   });
 
   it.each(CASES)("%s", async (_, address, expected) => {
@@ -160,13 +196,11 @@ describe("Prisma 5.22.0 against PostgreSQL with TLS", () => {
     const folders = readdirSync(join(__dirname, "..", "..", "packages", "database", "prisma", "migrations"), {
       withFileTypes: true,
     }).filter((entry) => entry.isDirectory());
-    const client = new PrismaClient({ datasources: { db: { url: tls("localhost", NAMED, strict(CA)) } } });
-    try {
-      const [row] = await client.$queryRaw<{ applied: bigint }[]>`
-        SELECT count(*) AS applied FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`;
-      expect(Number(row?.applied)).toBe(folders.length);
-    } finally {
-      await client.$disconnect();
-    }
+    const [row] = await read(
+      tls("localhost", NAMED, strict(CA)),
+      (client) => client.$queryRaw<{ applied: bigint }[]>`
+        SELECT count(*) AS applied FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`,
+    );
+    expect(Number(row?.applied)).toBe(folders.length);
   });
 });

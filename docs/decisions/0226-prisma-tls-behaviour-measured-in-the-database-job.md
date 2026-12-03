@@ -68,8 +68,10 @@ The step "Measure what Prisma verifies over TLS" runs `pnpm run
 test:dbtls` (`tests/database/tls.dbtls.test.ts`). Each case opens a
 client with its own address, connects, and reads `ssl` from
 `pg_stat_ssl` for its own backend. A refusal keeps Prisma's code and
-the text after the last `: ` of its message's last line, when that is
-letters, spaces and brackets alone; never an address or path.
+the text after the last `: ` of its message's last line, when there
+is one and it is letters, spaces and brackets alone; never an address
+or path. The first test's read and F8's count go through the same
+filter, so a server that cannot be reached shows a code alone.
 "Strict" below is `sslmode=require`, `sslcert` the CA's absolute path
 and `sslaccept=strict`.
 
@@ -79,15 +81,19 @@ and `sslaccept=strict`.
 | F2 | strict, the unrelated CA; `named` by `localhost` | P1011, unable to get local issuer certificate |
 | F3 | strict, the CA; `named` by `localhost` | encrypted |
 | F4 | strict, the CA; `nameless` by `127.0.0.1` | P1011, IP address mismatch |
+| F4b | strict, the CA; `nameless` by `localhost` | P1011, hostname mismatch |
 | F5 | strict, the CA; `named` by `127.0.0.1` | encrypted |
 | F6 | F3, `sslcert` spelt with `%2F` | encrypted |
 | F7 | `sslmode=disable`; `named` | P1010, refused by the server |
 | F8 | `prisma migrate deploy`, strict | unrelated CA: exit 1, P1011; the CA: applies every migration |
 | F9a, F9b | `sslaccept` twice, unrelated CA | the last is read |
 | F9c, F9d | `sslmode` twice | the last is read |
-| F9e | `sslcert` twice | the last is read |
+| F9e, F9i | `sslcert` twice, strict, in each order | the last is read |
 | F9f, F9g | `SSLMODE=disable`; `SSLACCEPT=strict` | neither is read |
+| F9h | `sslaccept=STRICT`, the unrelated CA | read: P1011, as F2 |
 | F10 | strict; the job's server, TLS off | P1011, server does not support TLS |
+| F10b | `sslmode=require` alone; the same | P1011, server does not support TLS |
+| F10c | F1's address; the same | P1011, server does not support TLS |
 | F11 | `sslmode=prefer`; the job's server, TLS off | plain |
 
 A first test finds the job's server with `ssl` off and its address
@@ -104,36 +110,48 @@ certificates and `hba_file`. CI runs the same file against the job's
 
 ## What the measurement says
 
-- **Prisma checks the server's name.** With `strict`, a certificate
-  from the trusted CA that names no host is refused by its address
-  (F4), and one naming the dialled name or address passes (F3, F5).
+- **With `strict`, Prisma checks the dialled name or address against
+  the certificate.** A certificate from the trusted CA that names no
+  host is refused when dialled by its address (F4) and by the name
+  `localhost` (F4b); one naming the dialled name or address passes
+  (F3, F5).
   Research reads Google's per-instance CA certificate as naming no host
   for a private IP (not measured here); if so, a strict address to that
   IP is refused, and the owner's Q2 applies. PT-11b6 is not built.
 - **Without `strict` nothing is verified** (F1), even with a CA named.
   `pg_stat_ssl` shows `ssl` true for such a client: it proves
   encryption, not verification (C-11).
-- **`require` never falls back to plain text** (F10); `prefer` does
-  (F11).
-- **Prisma reads the last of a repeated key and ignores capitals**
-  (F9). `URLSearchParams.get` reads the first, so a rule reading that
-  way would check a value Prisma does not use: PT-11b3's rule refuses a
-  repeated or case-variant key (C-10).
+- **`require` did not fall back to plain text** in the three forms
+  measured, alone, with a CA and with `strict` (F10b, F10c, F10);
+  `prefer` does (F11).
+- **Of `sslaccept`, `sslmode` and `sslcert` given twice, Prisma reads
+  the last** (F9a to F9e, F9i). **It does not read the key names
+  `SSLMODE` and `SSLACCEPT`** (F9f, F9g), **but reads the value
+  `STRICT`** (F9h). `sslidentity`, `sslpassword` and other capitalised
+  names are not measured. `URLSearchParams.get` reads the first, so a
+  rule reading that way would check a value Prisma does not use:
+  PT-11b3's rule is to refuse a repeated or case-variant key (C-10).
 - **The schema engine checks the chain** (F8). F8 does not dial the
   `nameless` server or repeat F9.
 
 ## What the tests show
 
-- The 19 tests of `tls.dbtls.test.ts` pass on this machine: the first
-  test, eight connection cases (F1 twice, F2 to F7), nine key cases
-  (F9a to F9g, F10, F11) and F8.
-- `tests/container-images.test.ts` holds every Docker command of the
-  `database` job word for word, the line count naming Docker, and the
-  wait loop to the service's interval and tries; the guard that bans
-  Docker outside the listed jobs now lists `database`. Three changes,
-  each applied alone, each failed it: `sleep 5` made `sleep 1`, the
-  service's `--health-retries 20` made 21, and a `docker pull` line
-  added to the step.
+- The 24 tests of `tls.dbtls.test.ts` pass on this machine: the first
+  test, nine connection cases (F1 twice, F2 to F4, F4b, F5 to F7),
+  thirteen key cases (F9a to F9i, F10, F10b, F10c, F11) and F8.
+- `tests/container-images.test.ts` holds the two steps' lines but
+  comments word for word, after the client's generation and before the
+  migrations; every Docker command of the `database` job word for
+  word and the line count naming Docker; and the wait loop to the
+  service's interval and tries. The guard that bans Docker outside the
+  listed jobs now lists `database`. Thirteen changes to `ci.yml`, each
+  applied alone, each failed it: `sleep 5` made `sleep 1`; the
+  service's `--health-retries 20` made 21; a `docker pull` line added;
+  `-p` without `127.0.0.1`; `seq 1 20` made 30; `-c ssl=on` dropped;
+  `continue-on-error: true` on either step (two); `|| true` after
+  `pnpm run test:dbtls`; `true ||` before the certificate script; the
+  measuring step deleted; its `DBTLS_DIR` deleted; and both steps
+  moved after "Apply migrations to an empty database".
 
 ## Documents, and what does not apply
 
@@ -142,12 +160,15 @@ certificates and `hba_file`. CI runs the same file against the job's
   `test:dbtls` and its configuration are test tooling.
 - **Migration:** none; `docs/migration-notes.md` says so.
 - **`CHANGELOG.md`:** no entry, as for the other PT milestones.
-- **Size:** about 540 changed lines.
+- **Size:** about 640 changed lines.
 
 ## Consequences
 
 - PT-11b2 to PT-11b5 build on these facts. PT-11b6 waits on Q2: F4 is
   refused.
+- No code reads the migrate job's address: its image runs Prisma's CLI
+  alone, so that the address holds `strict` is to be checked by a
+  person (S7, C-10); PT-11b2 and PT-11b8 carry it.
 - The `database` job pulls no new image; it starts two containers of
   the one it already has.
 
@@ -155,6 +176,7 @@ certificates and `hba_file`. CI runs the same file against the job's
 
 - The servers trust any role over TLS: the measurement says nothing
   of authentication, which PT-11b2 meets with passwords.
-- F2, F9b and F4 are pinned by OpenSSL's words, F10 by the engine's;
+- F2, F4, F4b, F9b, F9h and F9i are pinned by OpenSSL's words, F10
+  to F10c by the engine's;
   an update that rewords them fails the job though the behaviour is
   unchanged.

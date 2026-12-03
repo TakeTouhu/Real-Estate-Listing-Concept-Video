@@ -4336,13 +4336,16 @@ into on 2026-11-17.
 - [ ] **Q2 applies: Prisma refuses a certificate naming no host.**
       With `sslaccept=strict` and the CA that signed it, a
       certificate with no SAN is refused by its address, OpenSSL's
-      "IP address mismatch" (F4, ADR-0226). Research reads Google's
+      "IP address mismatch" (F4, ADR-0226), and by the name
+      `localhost`, "hostname mismatch" (F4b). Research reads Google's
       per-instance CA certificate as naming no host for a private IP;
       that is not measured here. PT-11b6 waits on the owner's Q2.
-- [ ] **Prisma reads the last of a repeated key and ignores
-      capitals.** For `sslaccept`, `sslmode` and `sslcert` the last
-      one is read (F9a to F9e); `SSLMODE` and `SSLACCEPT` are not read
-      (F9f, F9g). `URLSearchParams.get` returns the first, so PT-11b3's
+- [ ] **Prisma reads the last of a repeated key and not two key
+      names in capitals.** For `sslaccept`, `sslmode` and `sslcert`
+      the last one is read (F9a to F9e, F9i); `SSLMODE` and
+      `SSLACCEPT` are not read (F9f, F9g), while the value `STRICT` is
+      (F9h). `sslidentity` and `sslpassword` are not measured.
+      `URLSearchParams.get` returns the first, so PT-11b3's
       rule (C-10) is to refuse a repeated or case-variant key of the
       five TLS keys. No address reader changes here.
 - [ ] **The schema engine is measured on the chain alone.** F8 runs
