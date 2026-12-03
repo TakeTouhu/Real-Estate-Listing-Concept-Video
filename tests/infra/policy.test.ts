@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { serverEnvSchema } from "@app/shared";
 import { checkPlan, fieldList, LISTS, type Lists, RULES, TIME_LIKE } from "../../infra/policy/check-plan";
 import iam from "../../infra/policy/iam.json";
+import jobList from "../../infra/policy/jobs.json";
 import notTime from "../../infra/policy/not-time.json";
 import secrets from "../../infra/policy/secrets.json";
 import logging from "../../infra/policy/logging.json";
@@ -22,7 +23,7 @@ import webEnvList from "../../infra/policy/web-env.json";
  * since PT-10a5 also the secret containers, the accounts, the custom role, the bindings and the default accounts;
  * since PT-10a6 the Cloud SQL instance and its database; since PT-10a7 the log buckets, sinks, exclusions and view, the
  * audit configs and the instance's two pgaudit flags; since PT-10a10 the web service; since PT-10a11 the load
- * balancer.
+ * balancer; since PT-10a12 the migrate and ops jobs, and the images in the fake project's registry path.
  */
 const REPO = join(__dirname, "..", "..");
 const ENGINE = "infra/policy/check-plan.ts";
@@ -110,6 +111,9 @@ const noAccount = (type: string): string => `P6 ${type}.x: a Cloud Run resource 
 const WEB = "google_cloud_run_v2_service.web";
 const WEB0 = `${WEB}[0]`;
 const WEB_ACCOUNT = "vtv-web-run@offline-google-ci.iam.gserviceaccount.com";
+/** The fixture's own registry path (PT-10a12, P11): the fake project's, with a digest of zeros. */
+const REGISTRY = "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images";
+const FAKE_IMAGE = `${REGISTRY}/web@sha256:${"0".repeat(64)}`;
 const SECOND = ["P1 google_cloud_run_v2_service: 2 planned with workloads on, not exactly one",
   `P1 google_cloud_run_v2_service.x: a Cloud Run service other than ${WEB}`];
 const unknownSecret = "P2 google_secret_manager_secret.x: a secret container not known when planned";
@@ -123,6 +127,13 @@ const [NEG, BACKEND, MAP, REDIRECT, TLS, CERT, HTTPS, HTTP, ADDRESS, RULE_443, R
 const ENTRANCE: string[] = [NEG, BACKEND, MAP, REDIRECT, TLS, CERT, HTTPS, HTTP, ADDRESS, RULE_443, RULE_80];
 const CERT_UNNAMED = `P4 ${CERT}: managed.domains, not var.domain alone`;
 const NEG_OUTSIDE = `P13 ${NEG}[0]: region, planned outside the region`;
+/** The two jobs (PT-10a12): their addresses, their planned instances outside the region, and their time fields. */
+const [MIGRATE, OPS] = ["google_cloud_run_v2_job.migrate", "google_cloud_run_v2_job.ops"] as const;
+const JOBS_OUTSIDE = [MIGRATE, OPS].map((job) => `P13 ${job}[0]: location, planned outside the region`);
+const NO_REPOSITORY = "P11 google_artifact_registry_repository.images: no one repository, project and region planned";
+const jobsUnlisted = (how: string, key: string): string[] => [MIGRATE, OPS].flatMap((job) =>
+  ["template.template.max_retries", "template.template.timeout"]
+    .map((field) => `P7 ${job}${key}: ${field}, a time field ${how}, not listed`));
 /** The load balancer's time fields, unlisted, in the configuration's or the plan's order (PT-10a11). */
 const lbUnlisted = (how: string, key: string): string[] => [
   `${BACKEND}${key}: connection_draining_timeout_sec`, ...(how === "planned" ? [`${BACKEND}${key}: timeout_sec`] : []),
@@ -180,9 +191,9 @@ function instance(plan: Plan, part: "configuration" | "plan"): Record<string, un
 }
 
 describe("the infrastructure policy engine", () => {
-  it("has the rules of PT-10a2 to PT-10a11 and passes the good plan", () => {
-    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P9", "P10", "P12", "P13", "P14",
-      "P15", "P16"]);
+  it("has the rules of PT-10a2 to PT-10a12 and passes the good plan", () => {
+    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P9", "P10", "P11", "P12", "P13",
+      "P14", "P15", "P16"]);
     expect(printed(GOOD)).toEqual([]);
   });
 
@@ -197,12 +208,18 @@ describe("the infrastructure policy engine", () => {
       [notListed("google_compute_instance")]],
     ["a job with an execution token", (p) => add(p, "google_cloud_run_v2_job", { location: REGION,
       start_execution_token: { constant_value: "x" } }, { start_execution_token: "x" }),
-    [notListed("google_cloud_run_v2_job"), "P1 google_cloud_run_v2_job.x: start_execution_token, which starts or " +
-      "triggers work", noAccount("google_cloud_run_v2_job")]],
+    ["P1 google_cloud_run_v2_job.x: start_execution_token, which starts or triggers work",
+      "P1 google_cloud_run_v2_job.x: a Cloud Run job not on jobs.json", noAccount("google_cloud_run_v2_job")]],
     ["an execution token written, not known when planned", (p) => add(p, "google_cloud_run_v2_job",
       { location: REGION, run_execution_token: { references: ["var.domain"] } }, { location: "zz-offline1" }),
-    [notListed("google_cloud_run_v2_job"), "P1 google_cloud_run_v2_job.x: run_execution_token, which starts or " +
-      "triggers work", noAccount("google_cloud_run_v2_job")]],
+    ["P1 google_cloud_run_v2_job.x: run_execution_token, which starts or triggers work",
+      "P1 google_cloud_run_v2_job.x: a Cloud Run job not on jobs.json", noAccount("google_cloud_run_v2_job")]],
+    ...["start_execution_token", "run_execution_token"].map((field): [string, (plan: Plan) => void, string[]] =>
+      [`the ops job with ${field} (PT-10a12)`, (p) => {
+        const written = p.configuration.root_module.resources.find((r) => r.address === OPS);
+        if (written !== undefined) written.expressions[field] = { constant_value: "x" };
+        Object.assign(p.resource_changes.find((c) => c.address === `${OPS}[0]`)?.change.after ?? {}, { [field]: "x" });
+      }, [OPS, `${OPS}[0]`].map((address) => `P1 ${address}: ${field}, which starts or triggers work`)]),
     ["a secret with rotation", (p) => add(p, "google_secret_manager_secret", {}, { rotation: [{}] }),
       ["P1 google_secret_manager_secret.x: rotation, which starts or triggers work", unknownSecret]],
     ["a provisioner", (p) => {
@@ -295,13 +312,14 @@ describe("the infrastructure policy engine", () => {
       full_name: PROVIDER, expressions: { region: { constant_value: "us-central1" } } }),
     ["P13 provider.google.us: region, not var.region"]],
     ["no planned region", (p) => delete p.variables.region,
-      [`P5 ${BUCKET}: location, not planned as the region`, "P12 var.region: not the fixture's fixed fake value",
+      [`P5 ${BUCKET}: location, not planned as the region`, NO_REPOSITORY,
+        "P12 var.region: not the fixture's fixed fake value",
         "P13 var.region: no planned region",
         "P13 google_artifact_registry_repository.images: location, planned outside the region",
         "P13 google_compute_subnetwork.run: region, planned outside the region",
         `P13 ${BUCKET}: location, planned outside the region`, ...replicasOutside, ...instanceOutside.slice(0, 2),
         ...logsOutside.slice(0, 2), `P13 ${WEB0}: location, planned outside the region`, NEG_OUTSIDE,
-        ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
+        ...JOBS_OUTSIDE, ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
     ["the bucket in US", (p) => {
       const declared = p.configuration.root_module.resources.find((r) => r.address === BUCKET);
       if (declared !== undefined) declared.expressions.location = { constant_value: "US" };
@@ -424,8 +442,8 @@ describe("P7, the owner's list", () => {
       { disable_on_destroy: "" } } },
     ["P7 google_project_service: disable_on_destroy, in not-time.json with no reason"]],
     ["a type classified, not on resource-types.json", GOOD, { ...owner([]), time: { ...timeFields,
-      google_project_service: ["deletion_policy"], google_cloud_run_v2_job: [] } },
-    ["P7 google_cloud_run_v2_job: listed or classified, not on resource-types.json"]],
+      google_project_service: ["deletion_policy"], google_cloud_scheduler_job: [] } },
+    ["P7 google_cloud_scheduler_job: listed or classified, not on resource-types.json"]],
     ["an owner's list that is no list", GOOD, { ...owner(), approved: {} },
       // Written fields are read in the configuration's order, planned ones in the plan's.
       ["P7 approved-values.json: not a list", ...CLAMAV_OWNED.map(([file, key]) =>
@@ -433,10 +451,11 @@ describe("P7, the owner's list", () => {
         "P7 env:web/KEEP_ALIVE_TIMEOUT: an owner's setting written, not listed",
         ...unlisted(BUCKET, BUCKET_LISTED, "written"), ...unlisted(INSTANCE, SQL_LISTED, "written"),
         ...logs("written"), ...unlisted(WEB, WEB_LISTED, "written"), ...lbUnlisted("written", ""),
+        ...jobsUnlisted("written", ""),
         ...unlisted(BUCKET, BUCKET_LISTED, "planned"),
         ...SECRETS.map((s) => `P7 ${s}: expire_time, a time field planned, not listed`),
         ...unlisted(INSTANCE, SQL_LISTED, "planned"), ...logs("planned"), ...unlisted(WEB0, WEB_LISTED, "planned"),
-        ...lbUnlisted("planned", "[0]")]],
+        ...lbUnlisted("planned", "[0]"), ...jobsUnlisted("planned", "[0]")]],
     ["OpenTofu's wait classified", GOOD, { ...owner([]), time: { ...timeFields, google_project_service:
       ["deletion_policy", "timeouts.create"] } },
     ["P7 google_project_service: timeouts.create, OpenTofu's own wait, classified"]],
@@ -546,7 +565,7 @@ describe("P5, the one private bucket", () => {
     `P6 iam.json: ${OBJECTS} ${BUCKET}, not planned`];
   const publicMember = "P6 google_storage_bucket_iam_member.x: a member not a workload account on iam.json";
 
-  it("holds the owner's answers to PT-10 Q2 to Q9 on the list, cited in ADR-0215 to ADR-0219", () => {
+  it("holds the owner's answers to PT-10 Q2 to Q10 and PT-9 Q9 on the list, cited in ADR-0215 to ADR-0220", () => {
     const entries = LISTS.approved as Record<string, unknown>[];
     const listed = entries.map((e) => [e.id, e.address, "name" in e ? `${String(e.path)} ${String(e.name)}` : e.path,
       e.kind, e.value]);
@@ -572,6 +591,10 @@ describe("P5, the one private bucket", () => {
       ["V8", BACKEND, "timeout_sec", "fixed", 3600], ["V8b", BACKEND, "connection_draining_timeout_sec", "value", 300],
       ["V9", MAP, "default_route_action.retry_policy.num_retries", "absent", undefined],
       ["V10", BACKEND, "outlier_detection.base_ejection_time.seconds", "absent", undefined],
+      ["V12", OPS, "template.template.max_retries", "value", 0],
+      ["V13", OPS, "template.template.timeout", "value", "300s"],
+      ["V14", MIGRATE, "template.template.max_retries", "value", 0],
+      ["V15", MIGRATE, "template.template.timeout", "value", "1800s"],
     ]);
     expect(printed(GOOD)).toEqual([]);
   });
@@ -635,12 +658,13 @@ describe("P5, the one private bucket", () => {
     ["an empty region and an empty location", (p) => {
       p.variables.region = { value: "" };
       set("location", "")(p);
-    }, [refused("location, not planned as the region"), "P12 var.region: not the fixture's fixed fake value",
+    }, [refused("location, not planned as the region"), NO_REPOSITORY,
+      "P12 var.region: not the fixture's fixed fake value",
       "P13 var.region: no planned region",
       "P13 google_artifact_registry_repository.images: location, planned outside the region",
       "P13 google_compute_subnetwork.run: region, planned outside the region", ...replicasOutside,
       ...instanceOutside.slice(0, 2), ...logsOutside.slice(0, 2), `P13 ${WEB0}: location, planned outside the region`,
-      NEG_OUTSIDE, ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
+      NEG_OUTSIDE, ...JOBS_OUTSIDE, ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
     ["a bucket read as data, beside the one bucket, as P1's alone", (p) => {
       const address = "data.google_storage_bucket.x";
       p.configuration.root_module.resources.push({ address, mode: "data", type: "google_storage_bucket",
@@ -668,13 +692,17 @@ describe("P2, no secret value", () => {
     copy.change.after.secret_id = id;
     p.resource_changes.push(copy);
   };
-  /** A Cloud Run service run as an account, its one container with the given environment. */
-  const service = (env: Record<string, unknown>[]) => (p: Plan): void =>
-    add(p, "google_cloud_run_v2_service", {}, { template: [{ service_account: WEB_ACCOUNT, containers: [{ env }] }] });
+  /**
+   * A Cloud Run service run as an account, its one container with an image in the registry and the given environment;
+   * since PT-10a12 P6 lists no account for it.
+   */
+  const service = (env: Record<string, unknown>[]) => (p: Plan): void => add(p, "google_cloud_run_v2_service", {},
+    { template: [{ service_account: WEB_ACCOUNT, containers: [{ env, image: FAKE_IMAGE }] }] });
+  const UNLISTED = "P6 google_cloud_run_v2_service.x: a Cloud Run resource no account is listed for";
   const fromSecret = (name: string): Record<string, unknown> =>
     ({ name, value: null, value_source: [{ secret_key_ref: [{ secret: "x", version: "1" }] }] });
   const plain = (name: string): Record<string, unknown> => ({ name, value: "x", value_source: [] });
-  const env = (problem: string): string[] => [...SECOND, `P2 google_cloud_run_v2_service.x: ${problem}`];
+  const env = (problem: string): string[] => [...SECOND, `P2 google_cloud_run_v2_service.x: ${problem}`, UNLISTED];
   const LEAKS: [string, string][] = [
     [["-----BEGIN", "PRIVATE KEY-----"].join(" "), "a PEM block"],
     ["https://negative" + ":negative@example.invalid/", "a URL with a password"],
@@ -746,9 +774,10 @@ describe("P2, no secret value", () => {
       env("API_TOKEN, from a secret, not on secrets.json")],
     ["a job's plain secret name", (p) => add(p, "google_cloud_run_v2_job", {},
       { template: [{ template: [{ service_account: WEB_ACCOUNT,
-        containers: [{ env: [plain("SMTP_PASSWORD")] }] }] }] }),
-    [notListed("google_cloud_run_v2_job"), "P2 google_cloud_run_v2_job.x: SMTP_PASSWORD, a secret's name as a " +
-      "plain value"]],
+        containers: [{ env: [plain("SMTP_PASSWORD")], image: FAKE_IMAGE }] }] }] }),
+    ["P1 google_cloud_run_v2_job.x: a Cloud Run job not on jobs.json",
+      "P2 google_cloud_run_v2_job.x: SMTP_PASSWORD, a secret's name as a plain value",
+      "P6 google_cloud_run_v2_job.x: a Cloud Run resource no account is listed for"]],
     ["a token in an input's value, read anywhere in the plan", (p) => (p.variables.domain = { value: LEAKS[4]?.[0] }),
       ["P2 plan: an OAuth access token", CERT_UNNAMED, "P12 var.domain: not the fixture's fixed fake value"]],
   ])("refuses %s", (_, change, refusals) => {
@@ -756,7 +785,8 @@ describe("P2, no secret value", () => {
   });
 
   it("passes a secret name from a secret and a plain setting, as P2", () => {
-    expect(printed(bad(service([fromSecret("SESSION_SECRET"), plain("LOG_LEVEL")])))).toEqual(SECOND);
+    const plan = bad(service([fromSecret("SESSION_SECRET"), plain("LOG_LEVEL")]));
+    expect(printed(plan)).toEqual([...SECOND, UNLISTED]);
   });
 
   it.each(LEAKS)("refuses %j in a written and planned string and in a scanned file, unprinted", (leak, kind) => {
@@ -1433,7 +1463,7 @@ describe("the engine as CI runs it", () => {
 
   it("runs by type stripping, passing the good plan and refusing a bad one with exit 1", () => {
     expect(run(GOOD)).toEqual({ status: 0,
-      out: "Policies passed: P1, P2, P3, P4, P5, P6, P7, P9, P10, P12, P13, P14, P15, P16.\n" });
+      out: "Policies passed: P1, P2, P3, P4, P5, P6, P7, P9, P10, P11, P12, P13, P14, P15, P16.\n" });
     const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
     expect(run(domain)).toEqual({ status: 1,
       out: `Refused: ${CERT_UNNAMED}\nRefused: P12 var.domain: not the fixture's fixed fake value\n` });
@@ -1458,7 +1488,8 @@ describe("the engine as CI runs it", () => {
     const imports = [...readFileSync(join(REPO, ENGINE), "utf8").matchAll(/^import .* from (.*);$/gm)];
     const json = (file: string): string => `"${file}" with { type: "json" }`;
     expect(imports.map(([, from]) => from)).toEqual(['"node:fs"', '"node:url"', json("../approved-values.json"),
-      json("./apis.json"), json("./iam.json"), json("./inputs.json"), json("./logging.json"), json("./not-time.json"),
+      json("./apis.json"), json("./iam.json"), json("./inputs.json"), json("./jobs.json"), json("./logging.json"),
+      json("./not-time.json"),
       json("./resource-types.json"), json("./schema-fields.json"), json("./secrets.json"), json("./time-fields.json"),
       json("./web-env.json")]);
   });
@@ -1526,8 +1557,8 @@ describe("the web service and its sidecar (PT-10a10)", () => {
   it.each<[string, (plan: Plan) => void, string[]]>([
     ["the service planned with workloads off", (p) => (p.variables.workloads = { value: false }),
       ["P1 google_cloud_run_v2_service: 1 planned with workloads off, not none",
-        ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`),
-        "P12 var.workloads: not the fixture's fixed fake value"]],
+        ...[MIGRATE, OPS].map((a) => `P1 ${a}: 1 planned with workloads off, not none`),
+        ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`)]],
     ["no service planned with workloads on",
       (p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== WEB0)),
       ["P1 google_cloud_run_v2_service: 0 planned with workloads on, not exactly one"]],
@@ -1544,12 +1575,16 @@ describe("the web service and its sidecar (PT-10a10)", () => {
       [`P3 ${WEB0}: args on the web image, not its own entrypoint`]],
     ["the web image written as a constant", (p) => (container(p, "web", "configuration").image =
       { constant_value: "example.invalid/web:latest" }),
-    [`P3 ${WEB}: the web container's image, not var.web_image alone`]],
+    [`P3 ${WEB}: the web container's image, not var.web_image alone`,
+      `P11 ${WEB}: the web container's image, not its own image input alone`]],
     ["a job of the web image with a command", (p) => add(p, "google_cloud_run_v2_job",
       { template: [{ template: [{ containers: [{ image: { references: ["var.web_image"] }, command: {} }] }] }] },
       { template: [{ template: [{ service_account: WEB_ACCOUNT, containers: [{ image: "x" }] }] }] }),
-    [notListed("google_cloud_run_v2_job"), "P3 google_cloud_run_v2_job.x: command on the web image, not its own " +
-      "entrypoint"]],
+    ["P1 google_cloud_run_v2_job.x: a Cloud Run job not on jobs.json",
+      "P3 google_cloud_run_v2_job.x: command on the web image, not its own entrypoint",
+      "P6 google_cloud_run_v2_job.x: a Cloud Run resource no account is listed for",
+      "P11 google_cloud_run_v2_job.x: a container's image, not its own image input alone",
+      "P11 google_cloud_run_v2_job.x: a container's image, not by digest in the project's own registry repository"]],
   ])("P3 refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
   });
@@ -1623,7 +1658,9 @@ describe("the web service and its sidecar (PT-10a10)", () => {
       container(p, "clamav", "configuration").image = { constant_value: "clamav/clamav:1.4" };
       container(p, "clamav", "plan").image = "clamav/clamav:1.4";
     }, [`P9 ${WEB}: the ClamAV container's image, not var.clamav_image alone`,
-      `P9 ${WEB0}: the ClamAV container's image, not var.clamav_image by digest`]],
+      `P9 ${WEB0}: the ClamAV container's image, not var.clamav_image by digest`,
+      `P11 ${WEB}: the clamav container's image, not its own image input alone`,
+      `P11 ${WEB0}: the clamav container's image, not by digest in the project's own registry repository`]],
     ["a command on the sidecar", (p) => {
       container(p, "clamav", "configuration").command = { constant_value: ["clamd"] };
       container(p, "clamav", "plan").command = ["clamd"];
@@ -1634,7 +1671,9 @@ describe("the web service and its sidecar (PT-10a10)", () => {
       (envEntry(p, "CLAMAV_HOST", part).value = sets(part, "clamav.internal"))), p9("CLAMAV_HOST, not 127.0.0.1")],
     ["a third container", (p) => PARTS.forEach((part) => containers(p, part).push(
       { name: sets(part, "proxy"), image: part === "plan" ? "x" : { references: ["var.clamav_image"] } })),
-    p9("containers other than the web and ClamAV containers, once")],
+    [...p9("containers other than the web and ClamAV containers, once"),
+      `P11 ${WEB}: a container's image, not its own image input alone`,
+      `P11 ${WEB0}: a container's image, not by digest in the project's own registry repository`]],
     ["the sidecar's probe on another port", (p) => PARTS.forEach((part) => {
       const probe = (container(p, "clamav", part).startup_probe as Block[])[0]!;
       probe.tcp_socket = [{ port: sets(part, 3311) }];
@@ -1945,6 +1984,190 @@ describe("the load balancer (PT-10a11)", () => {
       [{ seconds: { constant_value: 30 } }] }]), [never(BACKEND, "outlier_detection"),
       "P7 V10: outlier_detection.base_ejection_time.seconds, written, but listed absent"]],
   ])("P7 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+});
+
+/** A job's inner template, as written or as planned, and its one container (PT-10a12). */
+function jobTemplate(plan: Plan, job: string, part: Part): Block {
+  const outer = part === "plan" ? plan.resource_changes.find((c) => c.address === `${job}[0]`)?.change.after.template :
+    plan.configuration.root_module.resources.find((r) => r.address === job)?.expressions.template;
+  return ((outer as Block[] | undefined)?.[0]?.template as Block[] | undefined)?.[0] ?? {};
+}
+const jobContainer = (plan: Plan, job: string, part: Part): Block =>
+  ((jobTemplate(plan, job, part).containers ?? []) as Block[])[0] ?? {};
+/** Sets a field of a job's template, its inner template or its container, written and planned. */
+const onJob = (job: string, where: "outer" | "inner" | "container", field: string, value: unknown) =>
+  (p: Plan): void => PARTS.forEach((part) => {
+    const outer = part === "plan" ? p.resource_changes.find((c) => c.address === `${job}[0]`)?.change.after.template :
+      p.configuration.root_module.resources.find((r) => r.address === job)?.expressions.template;
+    const block = where === "outer" ? (outer as Block[])[0] ?? {} :
+      where === "inner" ? jobTemplate(p, job, part) : jobContainer(p, job, part);
+    block[field] = sets(part, value);
+  });
+const IMAGE_ID = `@sha256:${"0".repeat(64)}`;
+/** Each workload resource, by its configuration's address: planned only with `workloads` on (C-17). */
+const COUNTED = new Set(GOOD.configuration.root_module.resources
+  .filter((r) => JSON.stringify((r as { count_expression?: unknown }).count_expression ?? {}).includes("var.workloads"))
+  .map((r) => r.address));
+
+describe("the migrate and ops jobs (PT-10a12)", () => {
+  it("passes the good plan, its jobs as ADR-0220 writes them, and lists them as jobs.json does", () => {
+    expect(printed(GOOD)).toEqual([]);
+    for (const [job, listed] of Object.entries(jobList)) {
+      const planned = GOOD.resource_changes.find((c) => c.address === `${job}[0]`)?.change.after ?? {};
+      expect(planned.name).toBe(listed.name);
+      expect(jobTemplate(GOOD, job, "plan").service_account)
+        .toBe(WEB_ACCOUNT.replace("vtv-web-run", listed.account));
+      expect(nameOf(jobContainer(GOOD, job, "plan"))).toBe(listed.container);
+      expect(((jobContainer(GOOD, job, "plan").env ?? []) as Block[]).map(nameOf)).toEqual(Object.keys(listed.secrets));
+      expect(iam.accounts).toContain(listed.account);
+      for (const container of Object.values(listed.secrets)) expect(secrets.containers).toContain(container);
+      expect(iam.bindings[listed.account as keyof typeof iam.bindings]["roles/secretmanager.secretAccessor"])
+        .toEqual(Object.values(listed.secrets).map((c) => `google_secret_manager_secret.this["${c}"]`));
+    }
+    // The record's filter names both jobs, by the names jobs.json holds (ADR-0217 Decision 2).
+    const filter = logging.sinks["google_logging_project_sink.records"].filter.join(" ");
+    expect(filter).toContain(`("${jobList[MIGRATE].name}" OR "${jobList[OPS].name}")`);
+  });
+
+  it("passes CI's second plan, with workloads off and no workload planned (C-17)", () => {
+    expect([...COUNTED].sort()).toEqual([WEB, MIGRATE, OPS, ...ENTRANCE].sort());
+    const off = bad((p) => {
+      p.variables.workloads = { value: false };
+      p.resource_changes = p.resource_changes.filter((c) => !COUNTED.has(c.address.split("[")[0] ?? ""));
+    });
+    expect(printed(off)).toEqual([]);
+    expect(printed(bad((p) => (p.variables.project_id = { value: false })))).toContain(
+      "P12 var.project_id: not the fixture's fixed fake value");
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["no ops job with workloads on", (p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !==
+      `${OPS}[0]`)), [`P1 ${OPS}: 0 planned with workloads on, not exactly one`]],
+    ["the ops job under another name, which the record's filter does not name", (p) => Object.assign(
+      p.resource_changes.find((c) => c.address === `${OPS}[0]`)?.change.after ?? {}, { name: "vtv-ops" }),
+    [`P1 ${OPS}[0]: name, not jobs.json's`]],
+    ["two tasks", onJob(OPS, "outer", "task_count", 2), [`P1 ${OPS}[0]: template.task_count, not planned as 1`]],
+    ["tasks in parallel", onJob(MIGRATE, "outer", "parallelism", 2),
+      [`P1 ${MIGRATE}[0]: template.parallelism, not planned as 1`]],
+    ["the migrate job unprotected from a destroy", (p) => Object.assign(p.resource_changes
+      .find((c) => c.address === `${MIGRATE}[0]`)?.change.after ?? {}, { deletion_protection: false }),
+    [`P1 ${MIGRATE}[0]: deletion_protection, not planned as true`]],
+  ])("P1 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["args stored on the ops job", onJob(OPS, "container", "args", ["--organization", "x"]),
+      [OPS, `${OPS}[0]`].map((a) => `P3 ${a}: args stored on a job's container, not its image's own`)],
+    ["a command on the migrate job", onJob(MIGRATE, "container", "command", ["sh"]),
+      [MIGRATE, `${MIGRATE}[0]`].map((a) => `P3 ${a}: command stored on a job's container, not its image's own`)],
+    ["a second container on the ops job", (p) => PARTS.forEach((part) => {
+      const inner = jobTemplate(p, OPS, part);
+      inner.containers = [...(inner.containers as Block[]), { ...jobContainer(p, OPS, part), name: sets(part, "x") }];
+    }), [OPS, `${OPS}[0]`].map((a) => `P3 ${a}: containers other than its one listed container`)],
+  ])("P3 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change)).filter((r) => r.startsWith("P3"))).toEqual(refusals);
+  });
+
+  const notOwn = "a Cloud Run resource not running as its own account on iam.json";
+  it.each<[string, string, unknown, string]>([
+    ["the migrate job running as the web account", MIGRATE, WEB_ACCOUNT, notOwn],
+    ["the migrate job running as the ops job's account", MIGRATE, WEB_ACCOUNT.replace("vtv-web-run", "vtv-ops-job"),
+      notOwn],
+    ["the ops job running as the migrate job's account", OPS, WEB_ACCOUNT.replace("vtv-web-run", "vtv-migrate-job"),
+      notOwn],
+    ["the ops job with no account", OPS, undefined, "a Cloud Run resource without service_account"],
+  ])("P6 refuses %s", (_, job, account, problem) => {
+    const plan = bad((p) => {
+      const inner = jobTemplate(p, job, "plan");
+      if (account === undefined) delete inner.service_account;
+      else inner.service_account = account;
+    });
+    expect(printed(plan)).toEqual([`P6 ${job}[0]: ${problem}`]);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["ops retries other than V12", onJob(OPS, "inner", "max_retries", 3),
+      ["P7 V12: template.template.max_retries, not written as the listed constant",
+        `P7 ${OPS}[0]: template.template.max_retries, not planned as listed`]],
+    ["an ops timeout other than V13", onJob(OPS, "inner", "timeout", "600s"),
+      ["P7 V13: template.template.timeout, not written as the listed constant",
+        `P7 ${OPS}[0]: template.template.timeout, not planned as listed`]],
+    ["migrate retries left to Google's 3 (V14)", (p) => delete jobTemplate(p, MIGRATE, "configuration").max_retries,
+      ["P7 V14: template.template.max_retries, left to Google's default, not written"]],
+    ["a migrate timeout other than V15", onJob(MIGRATE, "inner", "timeout", "3600s"),
+      ["P7 V15: template.template.timeout, not written as the listed constant",
+        `P7 ${MIGRATE}[0]: template.template.timeout, not planned as listed`]],
+    ["a start delayed by Google", onJob(OPS, "outer", "delay_execution", true),
+      [`P7 ${OPS}: template.delay_execution, a time field written, not listed`,
+        `P7 ${OPS}[0]: template.delay_execution, a time field planned, not listed`]],
+    ["a startup probe on a job's container", onJob(MIGRATE, "container", "startup_probe", [{ period_seconds: 10 }]),
+      [MIGRATE, `${MIGRATE}[0]`].map((a) => `P7 ${a}: a startup probe on a job's container, which no entry lists`)],
+  ])("P7 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  const imaged = (image: string) => (p: Plan): void => void (jobContainer(p, OPS, "plan").image = image);
+  const unregistered = `P11 ${OPS}[0]: the ops container's image, not by digest in the project's own registry ` +
+    "repository";
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["an image by tag, :latest", imaged(`${REGISTRY}/ops:latest`), [unregistered]],
+    ["a Docker Hub image", imaged(`docker.io/library/node${IMAGE_ID}`), [unregistered]],
+    ["a short digest", imaged(`${REGISTRY}/ops@sha256:${"0".repeat(12)}`), [unregistered]],
+    ["another project's registry path", imaged(`zz-offline1-docker.pkg.dev/other-project/vtv-images/ops${IMAGE_ID}`),
+      [unregistered]],
+    ["another region's registry path", imaged(`${REGISTRY.replace("zz-offline1", "asia-northeast1")}/ops${IMAGE_ID}`),
+      [unregistered]],
+    ["another repository of the project", imaged(`${REGISTRY.replace("vtv-images", "other")}/ops${IMAGE_ID}`),
+      [unregistered]],
+    ["a worker image in the registry", imaged(`${REGISTRY}/worker${IMAGE_ID}`),
+      [`P11 ${OPS}[0]: the ops container's image, a worker's`]],
+    ["an image not known when planned", (p) => delete jobContainer(p, OPS, "plan").image,
+      [`P11 ${OPS}[0]: the ops container's image, not known when planned`]],
+    ["the web service's sidecar by Docker Hub's path", (p) => (container(p, "clamav", "plan").image =
+      `docker.io/clamav/clamav${IMAGE_ID}`),
+    [`P11 ${WEB0}: the clamav container's image, not by digest in the project's own registry repository`]],
+    ["the migrate job written with the ops image", (p) => (jobContainer(p, MIGRATE, "configuration").image =
+      { references: ["var.ops_image"] }),
+    [`P11 ${MIGRATE}: the migrate container's image, not its own image input alone`]],
+    ["a reference to a worker's input", (p) => (jobContainer(p, OPS, "configuration").working_dir =
+      { references: ["var.worker_image"] }), [`P11 ${OPS}: a reference to a worker's input`]],
+    ["the registry not planned", (p) => (p.resource_changes = p.resource_changes.filter((c) =>
+      c.address !== "google_artifact_registry_repository.images")),
+    ["P11 google_artifact_registry_repository.images: no one repository, project and region planned"]],
+  ])("P11 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change)).filter((r) => r.startsWith("P11"))).toEqual(refusals);
+  });
+
+  const secretEntry = (container: string, version: string, part: Part): Block => part === "plan" ?
+    { name: "DATABASE_URL", value: "", value_source: [{ secret_key_ref: [{ secret: container, version }] }] } :
+    { name: { constant_value: "DATABASE_URL" }, value_source: [{ secret_key_ref: [{
+      secret: { references: [`google_secret_manager_secret.this["${container}"].secret_id`,
+        `google_secret_manager_secret.this["${container}"]`, "google_secret_manager_secret.this"] },
+      version: { references: [`var.secret_versions["${container}"]`, "var.secret_versions"] } }] }] };
+  const jobEnv = (job: string, entries: (part: Part) => Block[]) => (p: Plan): void =>
+    PARTS.forEach((part) => void (jobContainer(p, job, part).env = entries(part)));
+  const p14 = (job: string, problem: string): string[] => [job, `${job}[0]`].map((a) => `P14 ${a}: ${problem}`);
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a plain DATABASE_URL on the ops job", jobEnv(OPS, (part) => [plainEnv("DATABASE_URL", "x", part)]),
+      [`P2 ${OPS}[0]: DATABASE_URL, a secret's name as a plain value`, ...p14(OPS, "DATABASE_URL, not from " +
+        "database-url-ops by a version's number alone")]],
+    ["an extra name on the migrate job", jobEnv(MIGRATE, (part) => [secretEntry("database-url-migrate", "1", part),
+      plainEnv("LOG_LEVEL", "debug", part)]), p14(MIGRATE, "LOG_LEVEL, not on jobs.json")],
+    ["the advisory lock turned off on the migrate job (ADR-0192 Decision 3)", jobEnv(MIGRATE, (part) =>
+      [secretEntry("database-url-migrate", "1", part), plainEnv("PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK", "1", part)]),
+    [`P2 ${MIGRATE}[0]: PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK, a banned name as a plain value`,
+      ...p14(MIGRATE, "PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK, not on jobs.json")]],
+    ["the ops job reading the migrate job's secret", jobEnv(OPS, (part) =>
+      [secretEntry("database-url-migrate", "1", part)]),
+    p14(OPS, "DATABASE_URL, not from database-url-ops by a version's number alone")],
+    ["the migrate job reading the latest version", jobEnv(MIGRATE, (part) =>
+      [secretEntry("database-url-migrate", "latest", part)]),
+    [`P14 ${MIGRATE}[0]: DATABASE_URL, not from database-url-migrate by a version's number alone`]],
+    ["no DATABASE_URL on the ops job", jobEnv(OPS, () => []), p14(OPS, "DATABASE_URL, on jobs.json, not set")],
+  ])("P2 and P14 refuse %s (C-10)", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
   });
 });

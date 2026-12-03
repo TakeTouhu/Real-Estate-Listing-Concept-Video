@@ -2235,6 +2235,15 @@ only redirecting, no CDN, no backend bucket, logging off. The
 service's `run.app` address and invoker check are off. P4 holds it,
 P13 admits its global types alone, and the owner's Q9 values are
 listed. DNS and the certificate are G1's. Still 12 checks.*
+*Amended in PT-10a12 — the migrate and ops jobs, each as its own
+account, images from the project's registry (ADR-0220; no migration,
+no application code; `docs/api-changes-pt-10a12.md`). With `workloads`
+on, the code plans `vtv-migrate-job` and `vtv-ops-job`, each one task
+as its own account with `DATABASE_URL` alone, from its own secret, and
+no stored command or arguments; no apply starts a run. P11 holds every
+image to a digest in the project's own registry, and the owner's V12
+to V15 are listed. CI also plans the fixture with `workloads` off. Who
+may run the ops job is PT-10a12b's. Still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

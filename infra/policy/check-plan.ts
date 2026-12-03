@@ -11,7 +11,9 @@
  * `--fields <schema.json>` prints the field list `schema-fields.json` holds (PT-10a3). Vitest imports the same rules.
  * Since PT-10a5 P2 also reads the repository's `infra` and `tests/infra` folders as text; since PT-10a8 P7 and P9
  * read our ClamAV image's two files; since PT-10a10 P3, P9, P10 and P14 read the web service (ADR-0219); since
- * PT-10a11 P4 reads the load balancer, and P13 admits its global types alone (ADR-0219, "Built in PT-10a11").
+ * PT-10a11 P4 reads the load balancer, and P13 admits its global types alone (ADR-0219, "Built in PT-10a11"); since
+ * PT-10a12 P1, P3, P6, P7 and P14 read the migrate and ops jobs, P11 every image, and P12 takes `workloads` off too
+ * (ADR-0220).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -19,6 +21,7 @@ import approved from "../approved-values.json" with { type: "json" };
 import apis from "./apis.json" with { type: "json" };
 import iam from "./iam.json" with { type: "json" };
 import inputs from "./inputs.json" with { type: "json" };
+import jobs from "./jobs.json" with { type: "json" };
 import logging from "./logging.json" with { type: "json" };
 import notTime from "./not-time.json" with { type: "json" };
 import types from "./resource-types.json" with { type: "json" };
@@ -29,9 +32,11 @@ import webEnv from "./web-env.json" with { type: "json" };
 
 /** Each rule's id and what it holds. */
 export const RULES = {
-  P1: "No scheduler, trigger or other provider, and nothing OpenTofu itself runs (ADR-0054 Decision 7)",
+  P1: "No scheduler, trigger or other provider, and nothing OpenTofu itself runs (ADR-0054 Decision 7); " +
+    "exactly the one service and the two jobs with workloads on, none off, each job one task at a time",
   P2: "No secret value or key anywhere: containers alone, the nine listed; secret names only by reference",
-  P3: "The web image's own entrypoint: no command or args where it runs (ADR-0175 Decision 5)",
+  P3: "Each image's own entrypoint: no command or args on the web image (ADR-0175 Decision 5) or a job's " +
+    "one container, so the ops job's arguments are given for each run (ADR-0206 Decision 4)",
   P4: "Web traffic only through the one global load balancer: HTTPS, port 80 redirecting, no CDN, bucket or run.app",
   P5: "Exactly one bucket: private, in the region, never destroyed by an apply; no public member anywhere",
   P6: "Exactly the listed accounts, custom role and bindings; no project role or key; default accounts deprivileged",
@@ -39,9 +44,11 @@ export const RULES = {
   P9: "Our ClamAV image: exactly the listed clamd.conf and image settings, on loopback, with no signature download; " +
     "the web service's sidecar from it, with no port, setting or command, the web app scanning on 127.0.0.1:3310",
   P10: "KEEP_ALIVE_TIMEOUT whole milliseconds above 0, on the web container alone (C-11)",
+  P11: "Every container's image its own input alone, planned by digest in the project's own registry; no worker image",
   P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values",
   P13: "Every location referencing var.region alone and planned in that region; global only the listed types",
-  P14: "The web container's environment exactly web-env.json's names; each secret from its own container, by number",
+  P14: "The web container's and each job's environment exactly web-env.json's and jobs.json's names; each secret " +
+    "from its own container, by number",
   P15: "Exactly one Cloud SQL instance and database: PostgreSQL 16 Enterprise, private, never deleted, in the region",
   P16: "Exactly the listed log buckets, sinks, exclusions and view: in the region, unlocked, no token URL kept",
 } as const;
@@ -134,15 +141,33 @@ function p1(plan: unknown): Refusal[] {
   }
 
   // C-17 (PT-10a10, ADR-0219): exactly one Cloud Run service, the web service at its own address, with `workloads`
-  // on, and none with it off. The jobs' counts come with the jobs (PT-10a12).
+  // on, and none with it off. Since PT-10a12 (ADR-0220) the same of each job of jobs.json, at its own address.
   const workloads = object(object(object(plan).variables).workloads).value;
   const services = changes(plan).filter((c) => c.type === SERVICE && c.mode === "managed");
+  const state = workloads ? "on, not exactly one" : "off, not none";
   if (typeof workloads !== "boolean") refuse("var.workloads", "not planned true or false");
   else if (services.length !== (workloads ? 1 : 0)) {
-    refuse(SERVICE, `${services.length} planned with workloads ${workloads ? "on, not exactly one" : "off, not none"}`);
+    refuse(SERVICE, `${services.length} planned with workloads ${state}`);
   }
   for (const resource of [...declared(plan), ...changes(plan)].filter((r) => r.type === SERVICE)) {
     if (base(text(resource.address)) !== WEB) refuse(text(resource.address), `a Cloud Run service other than ${WEB}`);
+  }
+  const planned = changes(plan).filter((c) => c.type === JOB && c.mode === "managed");
+  for (const resource of [...declared(plan), ...planned].filter((r) => r.type === JOB)) {
+    if (!JOBS.has(base(text(resource.address)))) refuse(text(resource.address), "a Cloud Run job not on jobs.json");
+  }
+  for (const address of typeof workloads === "boolean" ? JOBS.keys() : []) {
+    const count = planned.filter((c) => base(text(c.address)) === address).length;
+    if (count !== (workloads ? 1 : 0)) refuse(address, `${count} planned with workloads ${state}`);
+  }
+  // Each job keeps the name the record's filter names (ADR-0217), runs one task at a time and is never destroyed.
+  for (const change of planned.filter((c) => JOBS.has(base(text(c.address))) && isObject(object(c.change).after))) {
+    const [address, values] = [text(change.address), after(change)];
+    if (values.name !== jobOf(base(address)).name) refuse(address, "name, not jobs.json's");
+    for (const [path, value] of JOB_SHAPE) {
+      const set = at(values, path.split("."));
+      if (set.length === 0 || !set.every((v) => v === value)) refuse(address, `${path}, not planned as ${value}`);
+    }
   }
   return found;
 }
@@ -319,7 +344,9 @@ const shown = (role: string): string => (/^(?:roles\/)?[A-Za-z0-9_.]+$/.test(rol
  * member. Since PT-10a6 a custom role's stage is GA or unset, so no binding is made inactive by a disabled role.
  * Since PT-10a7 the project's audit configs turn on exactly the log types `iam.json` lists for each of its services,
  * each service once, with no member exempt (C-24, ADR-0217). Since PT-10a10 a Cloud Run resource's account is known
- * when planned and a listed account of the project, and the web service's is the web account (ADR-0219).
+ * when planned and a listed account of the project, and the web service's is the web account (ADR-0219). Since
+ * PT-10a12 each job's is its own account of jobs.json, and a Cloud Run resource not on that list of who runs as whom
+ * is refused (ADR-0220).
  */
 function p6(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -454,7 +481,8 @@ function p6(plan: unknown): Refusal[] {
     const expected = RUNS_AS.get(base(text(change.address)));
     if (unknown) refuse(text(change.address), "a Cloud Run resource whose account is not known when planned");
     else if (account === undefined) refuse(text(change.address), "a Cloud Run resource without service_account");
-    else if (owner !== project || !iam.accounts.includes(id) || (expected !== undefined && id !== expected)) {
+    else if (expected === undefined) refuse(text(change.address), "a Cloud Run resource no account is listed for");
+    else if (owner !== project || !iam.accounts.includes(id) || id !== expected) {
       refuse(text(change.address), "a Cloud Run resource not running as its own account on iam.json");
     }
   }
@@ -641,7 +669,13 @@ function p16(plan: unknown): Refusal[] {
   return found;
 }
 
-/** P12: the declared inputs are exactly the fixed set, none has a default, and each value is the fixture's. */
+/** The one input CI also plans as false, from a second file, so the bootstrap's first apply is checked (C-17). */
+const BOTH_WAYS = "workloads";
+
+/**
+ * P12: the declared inputs are exactly the fixed set, none has a default, and each value is the fixture's; since
+ * PT-10a12 `workloads` may also be false, CI's second plan (ADR-0220).
+ */
 function p12(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
   const refuse = (name: string, problem: string): void =>
@@ -657,7 +691,10 @@ function p12(plan: unknown): Refusal[] {
       if ("default" in variable || variable.required !== true) refuse(name, "a default");
       // Compared, never printed: a value here could be a real one.
       const value = object(given.get(name)).value;
-      if (JSON.stringify(value) !== JSON.stringify(fixed.get(name))) refuse(name, "not the fixture's fixed fake value");
+      const off = name === BOTH_WAYS && value === false;
+      if (!off && JSON.stringify(value) !== JSON.stringify(fixed.get(name))) {
+        refuse(name, "not the fixture's fixed fake value");
+      }
     }
   }
   return found;
@@ -1122,6 +1159,14 @@ function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
       .filter((name) => !names.has(name))
       .map((name) => `${path} of ${constants.includes(name) && name !== "" ? name : "a block named by no constant"}`);
   };
+  // A job's container has no probe (PT-10a12, ADR-0220): Google plans the block unknown, so its time fields are
+  // classified as none in not-time.json, and a probe written or planned set is refused here, as no entry lists it.
+  for (const resource of [...declared(plan), ...changes(plan)].filter((r) => r.type === JOB)) {
+    const written = "expressions" in resource;
+    const probe = containersOf(written ? resource.expressions : after(resource))
+      .some((c) => (written ? "startup_probe" in c : isSet(c.startup_probe)));
+    if (probe) refuse(text(resource.address), "a startup probe on a job's container, which no entry lists");
+  }
   for (const resource of declared(plan)) {
     const address = text(resource.address);
     if (TIMEOUTS in object(resource.expressions)) refuse(address, "a timeouts block, OpenTofu's own wait");
@@ -1148,7 +1193,18 @@ function p7(plan: unknown, schema: unknown, lists: Lists): Refusal[] {
 const SERVICE = "google_cloud_run_v2_service";
 const WEB = `${SERVICE}.web`;
 const [WEB_APP, SIDECAR] = ["web", "clamav"];
-const RUNS_AS = new Map([[WEB, "vtv-web-run"]]);
+/**
+ * The two jobs (PT-10a12, ADR-0220), each at its address in jobs.json with its name, account, one container, image
+ * input and secrets; and what each must plan: one task, never two at once, and OpenTofu's guard against a destroy.
+ */
+const JOB = "google_cloud_run_v2_job";
+const JOBS = own(jobs);
+const jobOf = (address: string): { name?: unknown; account?: unknown; container?: unknown; image?: unknown;
+  secrets?: unknown } => object(JOBS.get(address));
+const JOB_SHAPE = [["template.task_count", 1], ["template.parallelism", 1], ["deletion_protection", true]] as const;
+/** Who runs as whom (P6): the web service as the web account, each job as its own (C-20). */
+const RUNS_AS = new Map([[WEB, "vtv-web-run"], ...[...JOBS.keys()].map((a): [string, string] =>
+  [a, text(jobOf(a).account)])]);
 /** Where the web app finds clamd, inside the instance (plan section 8.3; P9). */
 const CLAMAV_ENV = new Map([["CLAMAV_HOST", "127.0.0.1"], ["CLAMAV_PORT", "3310"]]);
 /** A digest's image reference, the one form an image input may plan (P9). */
@@ -1162,16 +1218,17 @@ const refs = (expression: unknown): string[] => list(object(expression).referenc
 const containersOf = (node: unknown): Record<string, unknown>[] =>
   [...at(node, ["template", "containers"]), ...at(node, ["template", "template", "containers"])]
     .flatMap(list).map(object);
-/** The web service as written, then as each instance plans it: its address, whether written, and its containers. */
-function webService(plan: unknown): [string, boolean, Record<string, unknown>[]][] {
-  const written = declared(plan).filter((r) => r.address === WEB).map((r) => r.expressions);
-  const planned = changes(plan).filter((c) => c.mode === "managed" && base(text(c.address)) === WEB);
+/** A Cloud Run resource as written, then as each instance plans it: its address, whether written, its containers. */
+function workload(plan: unknown, address: string): [string, boolean, Record<string, unknown>[]][] {
+  const written = declared(plan).filter((r) => r.address === address).map((r) => r.expressions);
+  const planned = changes(plan).filter((c) => c.mode === "managed" && base(text(c.address)) === address);
   return [
-    ...written.map((e): [string, boolean, Record<string, unknown>[]] => [WEB, true, containersOf(e)]),
+    ...written.map((e): [string, boolean, Record<string, unknown>[]] => [address, true, containersOf(e)]),
     ...planned.filter((c) => isObject(object(c.change).after))
       .map((c): [string, boolean, Record<string, unknown>[]] => [text(c.address), false, containersOf(after(c))]),
   ];
 }
+const webService = (plan: unknown): [string, boolean, Record<string, unknown>[]][] => workload(plan, WEB);
 /** Each environment entry's name and its written expression or planned value, on the containers named `name`. */
 const envOf = (containers: Record<string, unknown>[], name: string, written: boolean): [string, unknown][] =>
   containers.filter((c) => blockName(c, written) === name).flatMap((c) => list(c.env).map(object))
@@ -1182,7 +1239,9 @@ const envName = (name: string): string => (/^[A-Z][A-Z0-9_]*$/.test(name) ? name
 /**
  * P3 (PT-10a10, ADR-0219; ADR-0175 Decision 5): the web service's web container runs `var.web_image` alone, and no
  * container whose image is `var.web_image`, written or planned, has a `command` or `args`, so the image's own
- * entrypoint runs. The jobs' half is PT-10a12's.
+ * entrypoint runs. Its jobs' half (PT-10a12, ADR-0220; ADR-0206 Decision 4): each job of jobs.json runs exactly its
+ * one listed container, with no `command` and no `args`, written or planned: the migrate image runs its own
+ * `migrate deploy`, and the ops job stores no arguments, which an operator gives for each run.
  */
 function p3(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -1200,6 +1259,18 @@ function p3(plan: unknown): Refusal[] {
       const web = written ? refs(c.image).includes("var.web_image") : c.image === image && typeof image === "string";
       for (const field of ["command", "args"].filter((f) => web && (written ? f in c : isSet(c[f])))) {
         refuse(text(resource.address), `${field} on the web image, not its own entrypoint`);
+      }
+    }
+  }
+  for (const listed of JOBS.keys()) {
+    for (const [address, written, containers] of workload(plan, listed)) {
+      if (!same(containers.map((c) => blockName(c, written)), [jobOf(listed).container])) {
+        refuse(address, "containers other than its one listed container");
+      }
+      for (const c of containers) {
+        for (const field of ["command", "args"].filter((f) => (written ? f in c : isSet(c[f])))) {
+          refuse(address, `${field} stored on a job's container, not its image's own`);
+        }
       }
     }
   }
@@ -1366,42 +1437,102 @@ function p10(plan: unknown): Refusal[] {
  * P14 (PT-10a10, ADR-0219; C-10, S4): the web service's web container's environment names are written as constants
  * and are exactly `web-env.json`'s, each once, written and planned; a plain name has a value and no source; a secret
  * name has no value and its source is its own container of `web-env.json` and that container's number in
- * `var.secret_versions`, referenced alone and planned as a number, never `latest`. It prints a name only in an
- * environment name's form, and never a value.
+ * `var.secret_versions`, referenced alone and planned as a number, never `latest`. Since PT-10a12 the same holds of
+ * each job's one container and its names in `jobs.json`, a secret's name alone (ADR-0220). It prints a name only in
+ * an environment name's form, and never a value.
  */
 function p14(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
   const refuse = (address: string, problem: string): void => void found.push({ rule: "P14", address, problem });
-  const secretOf = own(webEnv.secrets);
-  const names = [...webEnv.plain, ...secretOf.keys()].sort();
-  for (const [address, written, containers] of webService(plan)) {
-    const env = containers.filter((c) => blockName(c, written) === WEB_APP).flatMap((c) => list(c.env).map(object));
-    const seen = env.map((e) => blockName(e, written));
-    for (const name of names.filter((n) => !seen.includes(n))) refuse(address, `${name}, on web-env.json, not set`);
-    for (const [i, name] of seen.entries()) {
-      const entry = env[i] ?? {};
-      if (seen.indexOf(name) !== i) refuse(address, `${envName(name)}, set more than once`);
-      else if (!names.includes(name)) refuse(address, `${envName(name)}, not on web-env.json`);
-      const source = list(entry.value_source).flatMap((v) => list(object(v).secret_key_ref)).map(object);
-      const container = text(secretOf.get(name));
-      if (!secretOf.has(name)) {
-        if (source.length > 0 || (written ? !isExpression(entry.value) : typeof entry.value !== "string")) {
-          refuse(address, `${envName(name)}, not a plain value`);
+  const listed: [string, unknown, string, string[], Map<string, unknown>][] = [
+    [WEB, WEB_APP, "web-env.json", webEnv.plain, own(webEnv.secrets)],
+    ...[...JOBS.keys()].map((a): [string, unknown, string, string[], Map<string, unknown>] =>
+      [a, jobOf(a).container, "jobs.json", [], own(jobOf(a).secrets)]),
+  ];
+  for (const [resource, name, file, plain, secretOf] of listed) {
+    const names = [...plain, ...secretOf.keys()].sort();
+    for (const [address, written, containers] of workload(plan, resource)) {
+      const env = containers.filter((c) => blockName(c, written) === name).flatMap((c) => list(c.env).map(object));
+      const seen = env.map((e) => blockName(e, written));
+      for (const missing of names.filter((n) => !seen.includes(n))) refuse(address, `${missing}, on ${file}, not set`);
+      for (const [i, key] of seen.entries()) {
+        const entry = env[i] ?? {};
+        if (seen.indexOf(key) !== i) refuse(address, `${envName(key)}, set more than once`);
+        else if (!names.includes(key)) refuse(address, `${envName(key)}, not on ${file}`);
+        const source = list(entry.value_source).flatMap((v) => list(object(v).secret_key_ref)).map(object);
+        const container = text(secretOf.get(key));
+        if (!secretOf.has(key)) {
+          if (source.length > 0 || (written ? !isExpression(entry.value) : typeof entry.value !== "string")) {
+            refuse(address, `${envName(key)}, not a plain value`);
+          }
+          continue;
         }
-        continue;
+        const ref = `google_secret_manager_secret.this["${container}"]`;
+        const version = `var.secret_versions["${container}"]`;
+        const fromIt = (found: string[], one: string, more: string[]): boolean =>
+          found.includes(one) && found.every((r) => r === one || more.includes(r));
+        const [secret, number] = [source[0]?.secret, source[0]?.version];
+        const ok = source.length === 1 && (written ?
+          !("value" in entry) && fromIt(refs(number), version, ["var.secret_versions"]) &&
+            fromIt(refs(secret), ref, [`${ref}.secret_id`, "google_secret_manager_secret.this"]) :
+          [undefined, null, ""].includes(entry.value as string | null | undefined) && secret === container &&
+            /^[1-9][0-9]*$/.test(text(number)));
+        if (!ok) refuse(address, `${key}, not from ${container} by a version's number alone`);
       }
-      const ref = `google_secret_manager_secret.this["${container}"]`;
-      const version = `var.secret_versions["${container}"]`;
-      const fromIt = (found: string[], one: string, more: string[]): boolean =>
-        found.includes(one) && found.every((r) => r === one || more.includes(r));
-      const [secret, number] = [source[0]?.secret, source[0]?.version];
-      const ok = source.length === 1 && (written ?
-        !("value" in entry) && fromIt(refs(number), version, ["var.secret_versions"]) &&
-          fromIt(refs(secret), ref, [`${ref}.secret_id`, "google_secret_manager_secret.this"]) :
-        [undefined, null, ""].includes(entry.value as string | null | undefined) && secret === container &&
-          /^[1-9][0-9]*$/.test(text(number)));
-      if (!ok) refuse(address, `${name}, not from ${container} by a version's number alone`);
     }
+  }
+  return found;
+}
+
+/** The one image repository (ADR-0215 Decision 3), whose path in the region and project every image is in (P11). */
+const REPOSITORY = "google_artifact_registry_repository.images";
+/** An image's name below the repository and its digest, the one form P11 admits. */
+const IMAGE = /^[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)*@sha256:[0-9a-f]{64}$/;
+/** Each Cloud Run resource's containers, by name, and the one image input each runs (P11). */
+const IMAGES = new Map<string, Map<unknown, string>>([
+  [WEB, new Map([[WEB_APP, "var.web_image"], [SIDECAR, "var.clamav_image"]])],
+  ...[...JOBS.keys()].map((a): [string, Map<unknown, string>] =>
+    [a, new Map([[jobOf(a).container, text(jobOf(a).image)]])]),
+]);
+
+/**
+ * P11 (PT-10a12, ADR-0220; plan P11): each Cloud Run container's image is written as its own image input alone, and
+ * planned known, by a full digest, in the project's own registry path: `<region>-docker.pkg.dev/<project>/` and the
+ * one repository's planned id, the region and project being the planned inputs'; no image's name and no reference
+ * names a worker, which has no image here (C9). It prints an address and a listed container's name, never an image.
+ */
+function p11(plan: unknown): Refusal[] {
+  const found: Refusal[] = [];
+  const refuse = (address: string, problem: string): void => void found.push({ rule: "P11", address, problem });
+  const variables = object(object(plan).variables);
+  const [project, region] = [text(object(variables.project_id).value), text(object(variables.region).value)];
+  const ids = changes(plan).filter((c) => c.mode === "managed" && c.address === REPOSITORY)
+    .map((c) => after(c).repository_id);
+  const id = ids.length === 1 && typeof ids[0] === "string" ? ids[0] : "";
+  // With no repository, project or region planned no image can be in their path: refused once, here.
+  const known = id !== "" && project !== "" && region !== "";
+  if (!known) refuse(REPOSITORY, "no one repository, project and region planned");
+  const path = `${region}-docker.pkg.dev/${project}/${id}/`;
+  for (const resource of [...declared(plan), ...changes(plan)]) {
+    const [address, written] = [text(resource.address), "expressions" in resource];
+    const inputs = IMAGES.get(base(address));
+    for (const c of containersOf(written ? resource.expressions : after(resource))) {
+      const name = blockName(c, written);
+      const shown = inputs?.has(name) === true ? `the ${name} container` : "a container";
+      const input = inputs?.get(name);
+      if (written && (input === undefined || !same(refs(c.image), [input]) || constant(c.image) !== undefined)) {
+        refuse(address, `${shown}'s image, not its own image input alone`);
+      }
+      if (written) continue;
+      const image = c.image;
+      const rest = typeof image === "string" && image.startsWith(path) ? image.slice(path.length) : "";
+      if (typeof image !== "string") refuse(address, `${shown}'s image, not known when planned`);
+      else if (known && !IMAGE.test(rest)) {
+        refuse(address, `${shown}'s image, not by digest in the project's own registry repository`);
+      } else if (/worker/i.test(rest.slice(0, rest.indexOf("@")))) refuse(address, `${shown}'s image, a worker's`);
+    }
+    const worker = strings(resource.expressions).some((s) => /^var\.\w*worker/i.test(s));
+    if (worker) refuse(address, "a reference to a worker's input");
   }
   return found;
 }
@@ -1469,8 +1600,8 @@ function p9(plan: unknown, lists: Lists): Refusal[] {
 /** Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. */
 export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS): Refusal[] {
   const all = [...p1(plan), ...p2(plan, lists), ...p3(plan), ...p4(plan), ...p5(plan), ...p6(plan),
-    ...p7(plan, schema, lists), ...p9(plan, lists), ...p10(plan), ...p12(plan), ...p13(plan), ...p14(plan),
-    ...p15(plan), ...p16(plan)];
+    ...p7(plan, schema, lists), ...p9(plan, lists), ...p10(plan), ...p11(plan), ...p12(plan), ...p13(plan),
+    ...p14(plan), ...p15(plan), ...p16(plan)];
   const seen = new Set<string>();
   return all.filter((refusal) => {
     const key = `${refusal.rule} ${refusal.address}: ${refusal.problem}`;

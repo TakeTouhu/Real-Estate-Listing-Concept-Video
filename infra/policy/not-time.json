@@ -4,6 +4,19 @@
     "deletion_policy": "Whether OpenTofu may destroy the repository: no time or retention value",
     "update_time": "When Google last changed the repository, reported: no setting"
   },
+  "google_cloud_run_v2_job": {
+    "create_time": "When Google made the job, reported: no setting",
+    "delete_time": "When Google deleted the job, reported: no setting",
+    "deletion_policy": "Whether OpenTofu may destroy the job: no time or retention value",
+    "deletion_protection": "OpenTofu's guard against a destroy: no time or retention value",
+    "expire_time": "When Google removes a deleted job, reported: no setting",
+    "start_execution_token": "A token that starts a run when it changes, refused by P1: no time value",
+    "template.template.containers.startup_probe.failure_threshold": "Unwritten probe: P7 refuses one set",
+    "template.template.containers.startup_probe.initial_delay_seconds": "Unwritten probe: P7 refuses one set",
+    "template.template.containers.startup_probe.period_seconds": "Unwritten probe: P7 refuses one set",
+    "template.template.containers.startup_probe.timeout_seconds": "Unwritten probe: P7 refuses one set",
+    "update_time": "When Google last changed the job, reported: no setting"
+  },
   "google_cloud_run_v2_service": {
     "create_time": "When Google made the service, reported: no setting",
     "delete_time": "When Google deleted the service, reported: no setting",

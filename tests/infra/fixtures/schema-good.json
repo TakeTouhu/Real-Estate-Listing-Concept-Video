@@ -228,6 +228,366 @@
             }
           }
         },
+        "google_cloud_run_v2_job": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "annotations": {"type": ["map", "string"], "optional": true},
+              "client": {"type": "string", "optional": true}, "client_version": {"type": "string", "optional": true},
+              "conditions": {
+                "type": [
+                  "list",
+                  [
+                    "object",
+                    {
+                      "execution_reason": "string", "last_transition_time": "string", "message": "string",
+                      "reason": "string", "revision_reason": "string", "severity": "string", "state": "string",
+                      "type": "string"
+                    }
+                  ]
+                ],
+                "computed": true
+              },
+              "create_time": {"type": "string", "computed": true}, "creator": {"type": "string", "computed": true},
+              "delete_time": {"type": "string", "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "deletion_protection": {"type": "bool", "optional": true},
+              "effective_annotations": {"type": ["map", "string"], "computed": true},
+              "effective_labels": {"type": ["map", "string"], "computed": true},
+              "etag": {"type": "string", "computed": true}, "execution_count": {"type": "number", "computed": true},
+              "expire_time": {"type": "string", "computed": true}, "generation": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "labels": {"type": ["map", "string"], "optional": true},
+              "last_modifier": {"type": "string", "computed": true},
+              "latest_created_execution": {
+                "type": ["list", ["object", {"completion_time": "string", "create_time": "string", "name": "string"}]],
+                "computed": true
+              },
+              "launch_stage": {"type": "string", "optional": true, "computed": true},
+              "location": {"type": "string", "required": true}, "name": {"type": "string", "required": true},
+              "observed_generation": {"type": "string", "computed": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "reconciling": {"type": "bool", "computed": true},
+              "run_execution_token": {"type": "string", "optional": true},
+              "start_execution_token": {"type": "string", "optional": true},
+              "tags": {"type": ["map", "string"], "optional": true},
+              "terminal_condition": {
+                "type": [
+                  "list",
+                  [
+                    "object",
+                    {
+                      "execution_reason": "string", "last_transition_time": "string", "message": "string",
+                      "reason": "string", "revision_reason": "string", "severity": "string", "state": "string",
+                      "type": "string"
+                    }
+                  ]
+                ],
+                "computed": true
+              },
+              "terraform_labels": {"type": ["map", "string"], "computed": true},
+              "uid": {"type": "string", "computed": true}, "update_time": {"type": "string", "computed": true}
+            },
+            "block_types": {
+              "binary_authorization": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "breakglass_justification": {"type": "string", "optional": true},
+                    "policy": {"type": "string", "optional": true}, "use_default": {"type": "bool", "optional": true}
+                  }
+                }
+              },
+              "template": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "annotations": {"type": ["map", "string"], "optional": true},
+                    "delay_execution": {"type": "bool", "optional": true},
+                    "labels": {"type": ["map", "string"], "optional": true},
+                    "parallelism": {"type": "number", "optional": true, "computed": true},
+                    "task_count": {"type": "number", "optional": true, "computed": true}
+                  },
+                  "block_types": {
+                    "template": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "encryption_key": {"type": "string", "optional": true},
+                          "execution_environment": {"type": "string", "optional": true, "computed": true},
+                          "gpu_zonal_redundancy_disabled": {"type": "bool", "optional": true},
+                          "max_retries": {"type": "number", "optional": true},
+                          "service_account": {"type": "string", "optional": true, "computed": true},
+                          "timeout": {"type": "string", "optional": true, "computed": true}
+                        },
+                        "block_types": {
+                          "containers": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "args": {"type": ["list", "string"], "optional": true},
+                                "command": {"type": ["list", "string"], "optional": true},
+                                "depends_on": {"type": ["list", "string"], "optional": true},
+                                "image": {"type": "string", "required": true},
+                                "name": {"type": "string", "optional": true},
+                                "sandbox_launcher": {"type": "bool", "optional": true},
+                                "working_dir": {"type": "string", "optional": true}
+                              },
+                              "block_types": {
+                                "env": {
+                                  "nesting_mode": "set",
+                                  "block": {
+                                    "attributes": {
+                                      "name": {"type": "string", "required": true},
+                                      "value": {"type": "string", "optional": true}
+                                    },
+                                    "block_types": {
+                                      "value_source": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "block_types": {
+                                            "secret_key_ref": {
+                                              "nesting_mode": "list",
+                                              "block": {
+                                                "attributes": {
+                                                  "secret": {"type": "string", "required": true},
+                                                  "version": {"type": "string", "required": true}
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "ports": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "container_port": {"type": "number", "optional": true},
+                                      "name": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                },
+                                "resources": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "limits": {"type": ["map", "string"], "optional": true, "computed": true}
+                                    }
+                                  }
+                                },
+                                "startup_probe": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "failure_threshold": {"type": "number", "optional": true},
+                                      "initial_delay_seconds": {"type": "number", "optional": true},
+                                      "period_seconds": {"type": "number", "optional": true},
+                                      "timeout_seconds": {"type": "number", "optional": true}
+                                    },
+                                    "block_types": {
+                                      "grpc": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "port": {"type": "number", "optional": true, "computed": true},
+                                            "service": {"type": "string", "optional": true}
+                                          }
+                                        }
+                                      },
+                                      "http_get": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "path": {"type": "string", "optional": true},
+                                            "port": {"type": "number", "optional": true, "computed": true}
+                                          },
+                                          "block_types": {
+                                            "http_headers": {
+                                              "nesting_mode": "list",
+                                              "block": {
+                                                "attributes": {
+                                                  "name": {"type": "string", "required": true},
+                                                  "value": {"type": "string", "optional": true}
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "tcp_socket": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "port": {"type": "number", "optional": true, "computed": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "volume_mounts": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "mount_path": {"type": "string", "required": true},
+                                      "name": {"type": "string", "required": true},
+                                      "sub_path": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "node_selector": {
+                            "nesting_mode": "list",
+                            "block": {"attributes": {"accelerator": {"type": "string", "required": true}}}
+                          },
+                          "sandboxes": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "block_types": {
+                                "templates": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "args": {"type": ["list", "string"], "optional": true},
+                                      "command": {"type": ["list", "string"], "optional": true},
+                                      "image": {"type": "string", "required": true},
+                                      "name": {"type": "string", "required": true},
+                                      "working_dir": {"type": "string", "optional": true}
+                                    },
+                                    "block_types": {
+                                      "env": {
+                                        "nesting_mode": "set",
+                                        "block": {
+                                          "attributes": {
+                                            "name": {"type": "string", "required": true},
+                                            "value": {"type": "string", "optional": true}
+                                          }
+                                        }
+                                      },
+                                      "volume_mounts": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "mount_path": {"type": "string", "required": true},
+                                            "name": {"type": "string", "required": true},
+                                            "sub_path": {"type": "string", "optional": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "volumes": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {"name": {"type": "string", "required": true}},
+                              "block_types": {
+                                "cloud_sql_instance": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {"instances": {"type": ["list", "string"], "optional": true}}
+                                  }
+                                },
+                                "empty_dir": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "medium": {"type": "string", "optional": true},
+                                      "size_limit": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                },
+                                "gcs": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "bucket": {"type": "string", "required": true},
+                                      "mount_options": {"type": ["list", "string"], "optional": true},
+                                      "read_only": {"type": "bool", "optional": true}
+                                    }
+                                  }
+                                },
+                                "nfs": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "path": {"type": "string", "optional": true},
+                                      "read_only": {"type": "bool", "optional": true},
+                                      "server": {"type": "string", "required": true}
+                                    }
+                                  }
+                                },
+                                "secret": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "default_mode": {"type": "number", "optional": true},
+                                      "secret": {"type": "string", "required": true}
+                                    },
+                                    "block_types": {
+                                      "items": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "mode": {"type": "number", "optional": true},
+                                            "path": {"type": "string", "required": true},
+                                            "version": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "vpc_access": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "connector": {"type": "string", "optional": true},
+                                "egress": {"type": "string", "optional": true, "computed": true}
+                              },
+                              "block_types": {
+                                "network_interfaces": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "network": {"type": "string", "optional": true, "computed": true},
+                                      "subnetwork": {"type": "string", "optional": true, "computed": true},
+                                      "tags": {"type": ["list", "string"], "optional": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
         "google_cloud_run_v2_service": {
           "version": 0,
           "block": {

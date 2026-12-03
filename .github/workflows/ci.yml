@@ -1785,7 +1785,8 @@ jobs:
       - name: Check the code offline
         # Format, validation, the plan on the fake fixture, its JSON and the provider's schema, with no network, as
         # the runner's user, the plugins' temp folder in the root's copy. The provider is given a fixed dummy token,
-        # which reaches nothing: there is no credential to reach it with. Then each negative fragment's plan, the
+        # which reaches nothing: there is no credential to reach it with. Then the fixture with workloads off, given by
+        # a second file after it, as G1's first apply has it (ADR-0220), and each negative fragment's plan, the
         # fragment copied into the root's copy alone (ADR-0214).
         timeout-minutes: 5
         run: |
@@ -1805,6 +1806,11 @@ jobs:
           jq -e '.terraform_version == env.TOFU_VERSION' "$RUNNER_TEMP/plan.json"
           jq -r '.resource_changes[] | "\(.change.actions | join(",")) \(.address)"' "$RUNNER_TEMP/plan.json"
           jq -e '.provider_schemas | keys == ["registry.opentofu.org/hashicorp/google"]' "$RUNNER_TEMP/schema.json"
+          printf 'workloads = false\n' > "$root/workloads-off.tfvars"
+          tofu plan -refresh=false -lock=false -input=false -var-file=ci-fixture.tfvars \
+            -var-file=workloads-off.tfvars -out=off.tfplan
+          tofu show -json off.tfplan > "$RUNNER_TEMP/plan-off.json"
+          jq -e '.variables.workloads.value == false' "$RUNNER_TEMP/plan-off.json"
           mkdir "$RUNNER_TEMP/negative"
           for fragment in tests/infra/negative/*.tf.fragment; do
             cp "$fragment" "$root/negative.tf"
@@ -1814,18 +1820,20 @@ jobs:
           done
 
       - name: Check the policies
-        # infra/policy/check-plan.ts, with no network, on each plan and the provider's schema: the plan must pass,
-        # and each negative fragment's plan must be refused, exit 1, by exactly the rule the fragment's first line
-        # names (ADR-0214). The step limit is the CTO's, inside the job's.
+        # infra/policy/check-plan.ts, with no network, on each plan and the provider's schema: the plan and the plan
+        # with workloads off must pass, and each negative fragment's plan must be refused, exit 1, by exactly the rule
+        # the fragment's first line names (ADR-0214, ADR-0220). The step limit is the CTO's, inside the job's.
         timeout-minutes: 3
         run: |
           check() {
             docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
               --user "$(id -u):$(id -g)" -v "$GITHUB_WORKSPACE:/repo:ro" -v "$RUNNER_TEMP/plan.json:/plan.json:ro" \
-              -v "$RUNNER_TEMP/schema.json:/schema.json:ro" -v "$RUNNER_TEMP/negative:/negative:ro" -w /repo \
+              -v "$RUNNER_TEMP/plan-off.json:/plan-off.json:ro" -v "$RUNNER_TEMP/schema.json:/schema.json:ro" \
+              -v "$RUNNER_TEMP/negative:/negative:ro" -w /repo \
               "$NODE_IMAGE" node infra/policy/check-plan.ts "$1" /schema.json
           }
           check /plan.json
+          check /plan-off.json
           for fragment in tests/infra/negative/*.tf.fragment; do
             name="$(basename "$fragment" .tf.fragment)"
             rule="$(sed -n '1s/^# Refused by \(P[0-9]*\)\.$/\1/p' "$fragment")"
