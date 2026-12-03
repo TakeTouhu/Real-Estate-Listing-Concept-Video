@@ -45,6 +45,8 @@
     "google_cloudfunctions",
     "google_composer_",
     "google_eventarc_",
+    "google_monitoring_snooze",
+    "google_monitoring_uptime_check_config",
     "google_pubsub_",
     "google_storage_notification",
     "google_workflows_"

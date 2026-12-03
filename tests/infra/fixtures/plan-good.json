@@ -2,7 +2,7 @@
   "format_version": "1.2",
   "terraform_version": "1.13.11",
   "variables": {
-    "clamav_cpu": {"value": "1"},
+    "alert_recipients": {"value": ["alerts@example.com", "alerts-2@example.com"]}, "clamav_cpu": {"value": "1"},
     "clamav_image": {
       "value": "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/clamav@sha256:0000000000000000000000000000000000000000000000000000000000000000"
     },
@@ -1525,6 +1525,34 @@
         },
         "after_unknown": {"condition": [{}], "etag": true, "id": true}
       }
+    },
+    {
+      "address": "google_monitoring_notification_channel.alert[0]", "mode": "managed",
+      "type": "google_monitoring_notification_channel", "name": "alert", "index": 0,
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "deletion_policy": "DELETE", "description": "VTaVision alerts by email", "display_name": "vtv-alerts-1",
+          "enabled": true, "force_delete": false, "labels": {"email_address": "alerts@example.com"},
+          "project": "offline-google-ci", "sensitive_labels": [], "timeouts": null, "type": "email", "user_labels": null
+        },
+        "after_unknown": {"id": true, "labels": {}, "name": true, "sensitive_labels": [], "verification_status": true}
+      }
+    },
+    {
+      "address": "google_monitoring_notification_channel.alert[1]", "mode": "managed",
+      "type": "google_monitoring_notification_channel", "name": "alert", "index": 1,
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "deletion_policy": "DELETE", "description": "VTaVision alerts by email", "display_name": "vtv-alerts-2",
+          "enabled": true, "force_delete": false, "labels": {"email_address": "alerts-2@example.com"},
+          "project": "offline-google-ci", "sensitive_labels": [], "timeouts": null, "type": "email", "user_labels": null
+        },
+        "after_unknown": {"id": true, "labels": {}, "name": true, "sensitive_labels": [], "verification_status": true}
+      }
     }
   ],
   "configuration": {
@@ -2532,9 +2560,20 @@
             "role": {"constant_value": "roles/logging.viewAccessor"}
           },
           "count_expression": {"references": ["var.workloads", "var.ops_runners"]}
+        },
+        {
+          "address": "google_monitoring_notification_channel.alert", "mode": "managed",
+          "type": "google_monitoring_notification_channel", "name": "alert", "provider_config_key": "google",
+          "expressions": {
+            "description": {"constant_value": "VTaVision alerts by email"},
+            "display_name": {"references": ["count.index"]},
+            "labels": {"references": ["var.alert_recipients", "count.index"]}, "type": {"constant_value": "email"}
+          },
+          "count_expression": {"references": ["var.workloads", "var.alert_recipients"]}
         }
       ],
       "variables": {
+        "alert_recipients": {"type": ["list", "string"], "required": true},
         "clamav_cpu": {"type": "string", "required": true}, "clamav_image": {"type": "string", "required": true},
         "clamav_memory": {"type": "string", "required": true}, "domain": {"type": "string", "required": true},
         "email_from": {"type": "string", "required": true}, "environment": {"type": "string", "required": true},

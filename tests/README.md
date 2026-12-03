@@ -329,6 +329,17 @@ severity, `auto_close` and notification rate written with no owner's
 entry by P7; it admits the three types with no place, holds every
 time-like field of them classified, and the fields not the owner's
 exactly the listed ones. No fragment is added.*
+*Amended in PT-10b3 (ADR-0223, "Built in PT-10b3"): the good plan
+holds the input `alert_recipients` and its two channels. The policy
+suite refuses by P17 a channel of another kind, a literal or shared
+address, a credential, a second label, `for_each`, a `count` not from
+`var.workloads` and the input, a channel turned off, user labels and
+unlisted texts, and a recipients list of none, seventeen, a repeat or
+another shape; by P2 `sensitive_labels`; by P1 an uptime check and a
+snooze as triggers. Real-plan mode swaps the recipients to hosts under
+`vtv-stg.notlocalhost` and refuses one under a reserved or local name.
+Two fragments are added: `channel-literal` (P17) and `uptime-check`
+(P1).*
 
 ## Unit tests
 
@@ -339,3 +350,18 @@ Unit tests live next to their source as `*.test.ts` and run via the root
 
 End-to-end Playwright suites (Phase 3B onward, once there is a review UI worth
 driving through a browser).
+
+## Fake data in tests (PT-10b3)
+
+*Added in PT-10b3 (ADR-0223, "Built in PT-10b3"; S12).* Tests,
+fixtures and negative fragments hold addresses and hosts, never a
+real one:
+
+- CI's fixture and every negative test use only RFC 2606's names:
+  `example.com`, `example.net`, `example.org`, or a host under them,
+  such as `alerts@example.com`;
+- real-plan mode's placeholders use only near-fake hosts the suite
+  already uses, under `vtv-stg.notlocalhost`, or reserved names where
+  the case is meant to pass with them, never a registrable domain;
+- no test holds a person's name, address or phone number, or a
+  real-looking file name.

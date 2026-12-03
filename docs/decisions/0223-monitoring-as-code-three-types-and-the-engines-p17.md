@@ -234,3 +234,65 @@ one rule.
 - **The provider's schema changes on a pin bump**: the engine refuses
   any unlisted or unclassified field, so the lists are regenerated
   with it.
+
+## Built in PT-10b3
+
+*Added in PT-10b3, 2026-12-03: the alert recipients as an input, the
+email channels and P17.1, with Decisions 2, 5 and 7, moved here at
+PT-10b2's seam. No new record: the CTO's decisions give PT-10b3 none.
+No owner value is written and none of Q1 to Q4 is needed; nothing
+joins `infra/approved-values.json`.*
+
+- **The input.** `alert_recipients`, a list of 1 to 16 different
+  addresses, each `name@host` with no prefix, space, `/` or `:`, no
+  default and not marked sensitive (P2 refuses a sensitive input). CI's
+  fixture holds `alerts@example.com` and `alerts-2@example.com`, under
+  RFC 2606's name, so the plan has two channels (C-6). P12 lists it
+  and holds CI's plan to those two.
+- **The channels.** `infra/tofu/monitoring.tf` declares
+  `google_monitoring_notification_channel.alert`, counted
+  `length(var.alert_recipients)` while `var.workloads` is on and 0 off
+  (C-3), `type = "email"`, its one label `email_address` from
+  `var.alert_recipients[count.index]`, the display name
+  `vtv-alerts-<n>` by `format()` and a constant description. Counted,
+  never `for_each`, so no address is in a resource's address. Nothing
+  is applied before G1; whether creating one sends mail is G1's.
+- **P17.1** (`RULES.P17`, `infra/policy/monitoring.json`): the input
+  holds 1 to 16 different `name@host` addresses; each channel is
+  declared at the one listed address, its `count` from `var.workloads`
+  and `var.alert_recipients` alone, no `for_each`, `type` written
+  `email`, `labels` from `var.alert_recipients` and `count.index`
+  alone, so never a literal; no `sensitive_labels` or `user_labels`;
+  `enabled` not false. With `workloads` on one channel is planned per
+  recipient, none off, each email, its labels `email_address` alone and
+  its own recipient's, so a credential in `labels` is refused, and its
+  display name and description as listed (C-9). In real-plan mode it
+  refuses a recipient under `test`, `example`, `invalid`, `localhost`,
+  `local`, `internal` or `home.arpa` (S2); P12 still refuses the
+  fixture's recipients there, as any input's `example.com`. It prints
+  no address. P17.2 to P17.6 stay PT-10b4's and PT-10b5's.
+- **Decision 2.** `resource-types.json`'s `triggers` gains
+  `google_monitoring_snooze` and
+  `google_monitoring_uptime_check_config`; the fragment
+  `uptime-check.tf.fragment` is refused by P1 alone through a real
+  offline plan.
+- **Decision 5.** `SECRET_FIELDS` gains `sensitive_labels`: P2 refuses
+  the block written or planned set, and passes an empty block list.
+- **Decision 7.** `RULES.P13` names the alert policy, the log-based
+  metric and the notification channel among the global types, and
+  p13's comment says why; its code is unchanged.
+- **The fragment** `channel-literal.tf.fragment`: a second channel
+  whose address is a literal, refused by P17 alone.
+- **Documents.** `docs/release-procedure.md` gains the rule that a real
+  plan, its JSON and the terminal output of `plan` and `apply` are
+  personal data (S6), and `tests/README.md` the fake-data rule (S12).
+
+**Measured.** The infrastructure job's steps, run locally with no
+network and the pinned OpenTofu 1.13.11 and provider 8.12.0, not in
+Docker: the preflight, the plan with `workloads` on (two channels) and
+off (none), and each of the eight fragments, each refused by its rule
+alone; the plans and fragments took 18 s and the checks 4 to 5 s,
+against the steps' 5-minute and 3-minute limits; CI's own times are
+read on the pull request. Still 12 checks. The PR is about 700
+changed lines, below the 800 at which it would split, so it was not
+split.

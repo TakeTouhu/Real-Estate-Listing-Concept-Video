@@ -1,0 +1,16 @@
+# Refused by P17.
+# CI copies this file into a throwaway copy of infra/tofu as negative.tf,
+# plans it with no network, and requires the policy engine to refuse it with
+# that rule alone (ADR-0214). OpenTofu reads no .fragment file, so this folder
+# is no root. A second email channel whose address is a literal, not taken
+# from var.alert_recipients: the one channel is counted from that input
+# alone (ADR-0223 Decision 8, P17.1). The address is under RFC 2606's
+# example.com, never delivered.
+resource "google_monitoring_notification_channel" "negative" {
+  display_name = "vtv-alerts-negative"
+  description  = "VTaVision alerts by email"
+  type         = "email"
+  labels = {
+    email_address = "alerts-3@example.com"
+  }
+}

@@ -2288,6 +2288,15 @@ alert threshold, window and severity the owner's. No monitoring
 resource is declared; the triggers, P2's `sensitive_labels` and P13's
 text moved to PT-10b3 at the row's seam, and P17 is PT-10b3 to
 PT-10b5's. Still 12 checks.*
+*Amended in PT-10b3 — alert recipients as an input and email
+notification channels (ADR-0223, "Built in PT-10b3", no migration;
+`docs/api-changes-pt-10b3.md`). The input `alert_recipients`, two fake
+addresses in CI, and one email channel per recipient with `workloads`
+on, none off. P17.1 holds the channels to email from the input alone,
+by `count`, with their texts as listed, and in `--real` mode refuses a
+recipient under a reserved or local name. An uptime check and a snooze
+are refused as triggers, P2 refuses `sensitive_labels`, and P13's text
+names the three types global. Two fragments; still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

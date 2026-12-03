@@ -17,7 +17,9 @@
  * P16 two record buckets (ADR-0220, "Built in PT-10a12b"). Since PT-10a14 a third argument, `--real`, reads P12 for a
  * plan of real inputs: no input may hold a fake value or shape of CI's fixture, and every other rule reads both plans
  * alike (ADR-0221). Since PT-10b2 P1 admits the three monitoring types and P7 classifies their fields, each alert
- * threshold and severity the owner's; no monitoring resource is declared yet (ADR-0223).
+ * threshold and severity the owner's; no monitoring resource is declared yet (ADR-0223). Since PT-10b3 P17 holds the
+ * alert channels, email alone from `var.alert_recipients`, P1 refuses an uptime check and a snooze as triggers, P2 a
+ * channel's `sensitive_labels`, and P13 names the three monitoring types global (ADR-0223, "Built in PT-10b3").
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -27,6 +29,7 @@ import iam from "./iam.json" with { type: "json" };
 import inputs from "./inputs.json" with { type: "json" };
 import jobs from "./jobs.json" with { type: "json" };
 import logging from "./logging.json" with { type: "json" };
+import monitoring from "./monitoring.json" with { type: "json" };
 import notTime from "./not-time.json" with { type: "json" };
 import types from "./resource-types.json" with { type: "json" };
 import schemaFields from "./schema-fields.json" with { type: "json" };
@@ -55,12 +58,16 @@ export const RULES = {
   P11: "Every container's image its own input alone, planned by digest in the project's own registry; no worker image",
   P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values; " +
     "with --real, a plan of real inputs holding none of the fixture's fake values or shapes",
-  P13: "Every location referencing var.region alone and planned in that region; global only the listed types",
+  P13: "Every location referencing var.region alone and planned in that region; global only the listed types, " +
+    "the alert policy, log-based metric and notification channel among them, kept by Cloud Monitoring with no place",
   P14: "The web container's and each job's environment exactly web-env.json's and jobs.json's names; each secret " +
     "from its own container, by number",
   P15: "Exactly one Cloud SQL instance and database: PostgreSQL 16 Enterprise, private, never deleted, in the region",
   P16: "Exactly the listed log buckets, two of them records, sinks, exclusions and view: in the region, unlocked, " +
     "no token URL kept",
+  P17: "Monitoring as listed: with workloads on, one email channel per alert_recipients entry, from that input " +
+    "alone, by count; none off; its texts as monitoring.json lists them; with --real, no recipient under a reserved " +
+    "or local name",
 } as const;
 export type RuleId = keyof typeof RULES;
 /** How P12 reads the inputs (PT-10a14, ADR-0221): CI's fixture plan, the default, or a plan of real inputs. */
@@ -241,8 +248,11 @@ function p5(plan: unknown): Refusal[] {
 
 /** The types that hold a secret's value or an account's key, in the plan and the state (P2). */
 const SECRET_TYPES = new Set(["google_secret_manager_secret_version", "google_service_account_key", "google_sql_user"]);
-/** The fields that hold a value no plan may carry (P2). */
-const SECRET_FIELDS = ["root_password", "root_password_wo", "secret_data"];
+/**
+ * The fields that hold a value no plan may carry (P2). Since PT-10b3 a channel's `sensitive_labels` block, where the
+ * pinned provider takes a token, a password or a service key (ADR-0223 Decision 5); an email channel needs none.
+ */
+const SECRET_FIELDS = ["root_password", "root_password_wo", "secret_data", "sensitive_labels"];
 /**
  * What no planned or written string and no scanned file may hold (P2, C-9): a PEM block, a URL with a password, a
  * PostgreSQL URL, a Google API key, an OAuth access token or an account's key file. No pattern matches its own text.
@@ -925,7 +935,10 @@ const PLACED = ["region", "location", "zone"];
 /**
  * P13: each configuration of the provider, an alias included, and every written location reference `var.region`
  * alone; every planned location is in the region. Since PT-10a11 a Compute resource planned with no place of its own
- * is of a `GLOBAL` type, so no other global type passes for having no location.
+ * is of a `GLOBAL` type, so no other global type passes for having no location. The alert policy, the log-based
+ * metric and the notification channel are global too, not by `GLOBAL`: they have no place field, so nothing here
+ * gates them, and Cloud Monitoring keeps their configuration, the recipients' addresses and the alert text with it,
+ * globally (ADR-0223 Decision 7, "Built in PT-10b3"); whether the owner accepts that is their Q4, before any apply.
  */
 function p13(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -1792,14 +1805,109 @@ function p9(plan: unknown, lists: Lists): Refusal[] {
   return found;
 }
 
+/** The alert channels' type and what `monitoring.json` lists of them: one address, kind, label and two texts. */
+const CHANNEL = "google_monitoring_notification_channel";
+const LISTED = monitoring.channel;
+/** The most recipients: Google's limit of channels on one policy (ADR-0223 Decision 8). */
+const MOST_RECIPIENTS = 16;
+/** One recipient, as `variables.tf` validates each of `var.alert_recipients`: no prefix, space, `/` or `:`. */
+const RECIPIENT = /^[^@:/\s]+@[^@:/\s]+$/;
+/**
+ * A host no mail reaches (S2, ADR-0223 Decision 8): one named or under the reserved or local top-level names `test`,
+ * `example`, `invalid`, `localhost`, `local` and `internal`, or `home.arpa`. Real-plan mode refuses a recipient's
+ * alone; every other input keeps ADR-0221's rule, P12's.
+ */
+const UNDELIVERED = /(?:^|\.)(?:test|example|invalid|localhost|local|internal|home\.arpa)\.?$/i;
+/** The references a channel's `count` and `labels` hold, each exactly and with no constant (C-3). */
+const COUNT_FROM = ["var.alert_recipients", "var.workloads"];
+const LABEL_FROM = ["count.index", "var.alert_recipients"];
+const onlyFrom = (expression: unknown, names: readonly string[]): boolean =>
+  !("constant_value" in object(expression)) && same(list(object(expression).references).map(text).sort(), names);
+
+/**
+ * P17 (PT-10b3, ADR-0223 Decisions 4 and 8, "Built in PT-10b3"): P17.1, the alert channels. `var.alert_recipients`
+ * plans 1 to 16 different addresses, each name@host. Each channel is declared at monitoring.json's one address, its
+ * `count` from `var.workloads` and `var.alert_recipients` alone and no `for_each`, so no address is ever part of a
+ * resource's; `type` written as the listed constant; `labels` from `var.alert_recipients` and `count.index` alone,
+ * so never a literal address; no `sensitive_labels` or `user_labels` written; `enabled` written, if at all, true.
+ * With `workloads` on one channel is planned per recipient, none off, each planned email and enabled, its labels the
+ * one listed key, holding its own recipient, so a credential in `labels` is refused too, with no sensitive or user
+ * label, and its display name and description as listed. In real-plan mode no recipient's host is a reserved or
+ * local name. It prints no address. The counters, filters and policies (P17.2 to P17.6) are PT-10b4's and PT-10b5's.
+ */
+function p17(plan: unknown, mode: Mode): Refusal[] {
+  const found: Refusal[] = [];
+  const refuse = (address: string, problem: string): void => void found.push({ rule: "P17", address, problem });
+  const variables = object(object(plan).variables);
+  const given = object(variables.alert_recipients).value;
+  const recipients = list(given).map(text);
+  if (!Array.isArray(given) || recipients.length < 1 || recipients.length > MOST_RECIPIENTS ||
+    new Set(recipients).size !== recipients.length || !recipients.every((r) => RECIPIENT.test(r))) {
+    refuse("var.alert_recipients", `not 1 to ${MOST_RECIPIENTS} different addresses, each name@host`);
+  }
+  // Compared, never printed: in real-plan mode an address is a person's.
+  if (mode === "real" && recipients.some((r) => UNDELIVERED.test(r.slice(r.lastIndexOf("@") + 1)))) {
+    refuse("var.alert_recipients", "a recipient under a reserved or local name, which no mail reaches");
+  }
+  const other = `a channel other than ${LISTED.address}`;
+  for (const resource of declared(plan).filter((r) => r.type === CHANNEL)) {
+    const [address, written] = [text(resource.address), own(resource.expressions)];
+    if (address !== LISTED.address) refuse(address, other);
+    if ("for_each_expression" in resource) refuse(address, "for_each, which puts each key in an address");
+    if (!onlyFrom(resource.count_expression, COUNT_FROM)) {
+      refuse(address, "count, not from var.workloads and var.alert_recipients alone");
+    }
+    if (!same(written.get("type"), { constant_value: LISTED.type })) {
+      refuse(address, `type, not written as ${LISTED.type}`);
+    }
+    if (!onlyFrom(written.get("labels"), LABEL_FROM)) {
+      refuse(address, "labels, not from var.alert_recipients and count.index alone");
+    }
+    for (const field of ["sensitive_labels", "user_labels"].filter((f) => written.has(f))) {
+      refuse(address, `${field}, written`);
+    }
+    if (written.has("enabled") && !same(written.get("enabled"), { constant_value: true })) {
+      refuse(address, "enabled, written other than true");
+    }
+  }
+  const planned = changes(plan).filter((c) => c.type === CHANNEL && c.mode === "managed");
+  for (const change of planned.filter((c) => isObject(object(c.change).after))) {
+    const [address, values] = [text(change.address), after(change)];
+    const index = typeof change.index === "number" ? change.index : -1;
+    const labels = own(values.labels);
+    if (base(address) !== LISTED.address) refuse(address, other);
+    if (values.type !== LISTED.type) refuse(address, `type, not planned as ${LISTED.type}`);
+    if (!same([...labels.keys()], [LISTED.label])) refuse(address, `labels, not ${LISTED.label} alone`);
+    else if (labels.get(LISTED.label) !== recipients[index]) {
+      refuse(address, `${LISTED.label}, not its own recipient of var.alert_recipients`);
+    }
+    if (values.enabled === false) refuse(address, "enabled, planned false");
+    for (const field of ["sensitive_labels", "user_labels"].filter((f) => isSet(values[f]) && !same(values[f], {}))) {
+      refuse(address, `${field}, planned`);
+    }
+    if (values.display_name !== LISTED.display_name.replace("%d", String(index + 1))) {
+      refuse(address, "display_name, not as monitoring.json lists it");
+    }
+    if (values.description !== LISTED.description) refuse(address, "description, not as monitoring.json lists it");
+  }
+  const workloads = object(variables.workloads).value;
+  const counted = planned.filter((c) => base(text(c.address)) === LISTED.address && isObject(object(c.change).after));
+  if (typeof workloads === "boolean" && counted.length !== (workloads ? recipients.length : 0)) {
+    const state = workloads ? "on, not one per recipient" : "off, not none";
+    refuse(LISTED.address, `${counted.length} planned with workloads ${state}`);
+  }
+  return found;
+}
+
 /**
  * Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. The mode is
- * P12's alone: every other rule reads CI's plan and a real one alike (ADR-0221 Decision 3).
+ * P12's, and since PT-10b3 P17's for the recipients' hosts alone: every other rule reads CI's plan and a real one
+ * alike (ADR-0221 Decision 3; ADR-0223 Decision 8).
  */
 export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS, mode: Mode = "ci"): Refusal[] {
   const all = [...p1(plan), ...p2(plan, lists), ...p3(plan), ...p4(plan), ...p5(plan), ...p6(plan),
     ...p7(plan, schema, lists), ...p8(plan), ...p9(plan, lists), ...p10(plan), ...p11(plan), ...p12(plan, mode),
-    ...p13(plan), ...p14(plan), ...p15(plan), ...p16(plan)];
+    ...p13(plan), ...p14(plan), ...p15(plan), ...p16(plan), ...p17(plan, mode)];
   const seen = new Set<string>();
   return all.filter((refusal) => {
     const key = `${refusal.rule} ${refusal.address}: ${refusal.problem}`;

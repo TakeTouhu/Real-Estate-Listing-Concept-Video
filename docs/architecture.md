@@ -254,3 +254,7 @@ and scans it.*
 policy, the log-based metric and the notification channel; none is
 declared yet, and an uptime check or a snooze is refused as not
 listed.*
+*Amended in PT-10b3 (ADR-0223, "Built in PT-10b3"): the code declares
+one email channel per alert recipient, an input, with `workloads` on,
+written as code and not applied before G1; P17 holds them, and an
+uptime check or a snooze is refused as a trigger.*

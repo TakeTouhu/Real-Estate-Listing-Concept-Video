@@ -1,18 +1,20 @@
 # Fake inputs for CI's offline plan, never a choice (ADR-0212 Decision 2).
 # Google refuses a project id holding "google" (inferred), the region name
 # is not a real one, the domain is under RFC 2606's example.com, and the
-# runner is no one. The Cloud SQL and web service sizes equal Q12's
-# recommended ones but are a fixture, not G1's input. The images are in the
-# fake project's registry path, as P11 requires, with digests of zeros; the
-# mail settings are under example.com; and workloads is on, so the web
-# service, the load balancer and the jobs are planned and checked (ADR-0219,
-# ADR-0220). CI plans workloads off as well, from a second file it writes.
+# runner and the two alert recipients are no one (ADR-0223). The Cloud SQL
+# and web service sizes equal Q12's recommended ones but are a fixture, not
+# G1's input. The images are in the fake project's registry path, as P11
+# requires, with digests of zeros; the mail settings are under example.com;
+# and workloads is on, so the web service, the load balancer, the jobs and
+# the alert channels are planned and checked (ADR-0219, ADR-0220,
+# ADR-0223). CI plans workloads off as well, from a second file it writes.
 # An image's line is wider than the code's: a tfvars value is one literal.
 project_id            = "offline-google-ci"
 region                = "zz-offline1"
 domain                = "app.example.com"
 environment           = "staging"
 ops_runners           = ["user:runner@example.com"]
+alert_recipients      = ["alerts@example.com", "alerts-2@example.com"]
 sql_tier              = "db-custom-1-3840"
 sql_availability_type = "ZONAL"
 sql_disk_gb           = 20
