@@ -192,7 +192,10 @@ with its own input file and state prefix (Q13).
    to it.
    *Amended in PT-10a14 (ADR-0221 Decision 4): `--real` admits the
    digests of zeros only while `workloads` is off, so this first file
-   passes the engine as written; the file that turns `workloads` on
+   passes the engine when each image input names the project's own
+   registry path (`<region>-docker.pkg.dev/<project-id>/...`) with a
+   digest of zeros; CI's strings themselves hold the fixture's project
+   and region and are refused. The file that turns `workloads` on
    names the pushed images' digests.*
 4. **Hand steps on the database (G1).**
    - The `postgres` user gets a generated password, kept outside the

@@ -113,7 +113,9 @@ and P16 (destinations from the project and region). None changes.
 
 CI plans with `-refresh=false` and no state, so every resource is a
 create; G1's plan refreshes a state. What a plan of resources that
-exist shows cannot be read offline, so no rule is loosened for it:
+exist shows cannot be read offline, so no rule is loosened for it
+(items 1 to 3 and 5); item 4 is the CTO's decision on the bootstrap's
+first file, which narrows one P12 refusal to `workloads` on:
 
 1. **A stored `""`, `false` or `0` counts as set.** Each "written or
    planned set" test refuses such a value, as ADR-0216 says of P15:
@@ -152,8 +154,8 @@ exist shows cannot be read offline, so no rule is loosened for it:
 
 A replaced or deposed object is refused as destroyed by P5, P6 (the
 runners' bindings and the audit configs), P15 and P16, as on CI's
-plan. Each refusal G1 meets goes back to the CTO
-through a new ADR; none is loosened in place (G1-09).
+plan. Each refusal G1 meets goes back to the CTO through a new ADR;
+none is loosened in place (G1-09).
 
 ## Measured
 
@@ -170,7 +172,8 @@ label merely ends in `invalid` or `localhost`.
 
 ## Not decided here
 
-- Decision 4's five items: G1 measures them (G1-09), the CTO decides.
+- Decision 4's items 1 to 3 and 5: G1 measures them (G1-09), the CTO
+  decides. Item 4 is decided here.
 - Whether G2's automation runs real-plan mode: G2's.
 
 ## Consequences
