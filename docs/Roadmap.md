@@ -2322,6 +2322,14 @@ trust-widening setting or any argument, before anything is sent; a
 report of listed facts alone and a one-line crash; the run's own keys
 under `g1-checks/<run>/`; and a probe subpath with `reasonOf412`
 alone. It holds no check, and nothing runs it; still 12 checks.*
+*Amended in PT-11b1 — Prisma's TLS behaviour measured (ADR-0226, no
+migration, no API change): the `database` job starts two PostgreSQL
+servers of its own image that take TLS alone and pins what Prisma
+5.22.0 verifies. With `sslaccept=strict` it checks the chain and that
+the certificate names the host dialled, refusing one that names no
+host; without it, nothing; `require` never falls back to plain text;
+of a repeated key it reads the last, and it ignores capitals. So
+PT-11b6 waits on the owner's Q2; still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

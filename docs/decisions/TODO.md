@@ -4331,6 +4331,30 @@ into on 2026-11-17.
       names (ADR-0225 Decision 3). Whether a check must carry each
       key is for its PR, PT-11a2 to PT-11a4, or the CTO.
 
+## Open in PT-11b1 — what the TLS measurement leaves open
+
+- [ ] **Q2 applies: Prisma refuses a certificate naming no host.**
+      With `sslaccept=strict` and the CA that signed it, a
+      certificate with no SAN is refused by its address, OpenSSL's
+      "IP address mismatch" (F4, ADR-0226). Research reads Google's
+      per-instance CA certificate as naming no host for a private IP;
+      that is not measured here. PT-11b6 waits on the owner's Q2.
+- [ ] **Prisma reads the last of a repeated key and ignores
+      capitals.** For `sslaccept`, `sslmode` and `sslcert` the last
+      one is read (F9a to F9e); `SSLMODE` and `SSLACCEPT` are not read
+      (F9f, F9g). `URLSearchParams.get` returns the first, so PT-11b3's
+      rule (C-10) is to refuse a repeated or case-variant key of the
+      five TLS keys. No address reader changes here.
+- [ ] **The schema engine is measured on the chain alone.** F8 runs
+      `prisma migrate deploy` against `named` by `localhost`, with
+      the unrelated CA (refused) and the CA (applied); it does not
+      dial `nameless` or repeat F9. That the migrate job's address
+      holds `strict` is checked by a person (S7; PT-11b2, PT-11b8).
+- [ ] **Authentication is not measured.** The two TLS servers trust
+      any role over TLS, with no password (ADR-0226 Decision 2), so
+      nothing here exercises a password over TLS; PT-11b2's
+      `production-mode` servers use passwords.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

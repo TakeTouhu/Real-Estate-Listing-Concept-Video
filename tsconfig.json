@@ -9,6 +9,7 @@
     "vitest.gcs.config.ts",
     "vitest.clamav.config.ts",
     "vitest.smtp.config.ts",
+    "vitest.dbtls.config.ts",
     "playwright.config.ts",
     "playwright.production.config.ts",
     "tests/**/*.ts",
