@@ -36,7 +36,7 @@ is written. The owner's answers and the seven alerts are ADR-0224's.
 
 PT-10b2 passed about 800 changed lines, so it split at the seam its
 row names: the triggers, P2's field and P13's text (Decisions 2, 5
-and 7) are PT-10b3's, under this record. The rest is still about 850
+and 7) are PT-10b3's, under this record. The rest is still about 950
 lines, `schema-good.json`'s cut of the three types 383 of them, which
 the engine needs to admit them; keeping it so is the CTO's call.
 
@@ -105,7 +105,7 @@ for the three types, and every leaf the name lint flags is classified
 (F13):
 
 - **The owner's** (`time-fields.json`), on `google_monitoring_alert_
-  policy`: each condition's duration, window (`alignment_period`),
+  policy`: the threshold condition's duration, window (`alignment_period`),
   `evaluation_missing_data`, `threshold_value`, `trigger.count` and
   `trigger.percent`, the denominator's window and
   `forecast_options.forecast_horizon`; the absence, MQL, PromQL and

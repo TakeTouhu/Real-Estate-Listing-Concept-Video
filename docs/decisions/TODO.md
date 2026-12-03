@@ -4061,7 +4061,7 @@ into on 2026-11-17.
       `uptime-check`), `sensitive_labels` in P2's `SECRET_FIELDS` and
       `RULES.P13`'s text naming the three types global, with its
       comment on p13 rather than on `GLOBAL`, are PT-10b3's
-      (ADR-0223 Decisions 2, 5 and 7). PT-10b2 stays about 850 lines,
+      (ADR-0223 Decisions 2, 5 and 7). PT-10b2 stays about 950 lines,
       `schema-good.json` 383 of them; keeping it so is the CTO's call.
 - [ ] **P7 calls an alert's severity "a time field".** Its refusal
       names every listed field so, `severity` and
