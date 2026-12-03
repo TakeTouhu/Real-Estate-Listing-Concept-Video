@@ -2,6 +2,7 @@
   "tokenUrls": ["httpRequest.requestUrl : \"token=\""],
   "buckets": {
     "google_logging_project_bucket_config.app_logs": { "id": "vtv-app-logs", "prevent": false },
+    "google_logging_project_bucket_config.ops_records": { "id": "vtv-ops-records", "prevent": true },
     "google_logging_project_bucket_config.records": { "id": "vtv-records", "prevent": true }
   },
   "sinks": {
@@ -10,11 +11,16 @@
       "bucket": "google_logging_project_bucket_config.app_logs",
       "filter": ["resource.type = \"cloud_run_revision\" OR resource.type = \"cloud_run_job\""]
     },
+    "google_logging_project_sink.ops_records": {
+      "name": "vtv-ops-records",
+      "bucket": "google_logging_project_bucket_config.ops_records",
+      "filter": ["resource.type = \"cloud_run_job\" AND resource.labels.job_name = \"vtv-ops-job\""]
+    },
     "google_logging_project_sink.records": {
       "name": "vtv-records",
       "bucket": "google_logging_project_bucket_config.records",
       "filter": [
-        "(resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"vtv-migrate-job\" OR \"vtv-ops-job\"))",
+        "(resource.type = \"cloud_run_job\" AND resource.labels.job_name = \"vtv-migrate-job\")",
         "OR (log_id(\"cloudaudit.googleapis.com/data_access\") AND",
         "protoPayload.serviceName = (\"secretmanager.googleapis.com\" OR \"cloudsql.googleapis.com\"))"
       ]
@@ -33,7 +39,7 @@
   "views": {
     "google_logging_log_view.ops": {
       "name": "vtv-ops",
-      "bucket": "google_logging_project_bucket_config.records",
+      "bucket": "google_logging_project_bucket_config.ops_records",
       "filter": ["resource.type = \"cloud_run_job\""]
     }
   }

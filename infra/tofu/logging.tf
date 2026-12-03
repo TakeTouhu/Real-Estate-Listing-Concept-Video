@@ -4,10 +4,11 @@
 # entries hold, inferred; G1 proves each one. infra/policy/logging.json holds
 # the names and the filters.
 
-# The 7-year record (C-24): the migrate and ops jobs' runs and the audit
-# entries that start, change or delete either job, every read of a secret's
-# value and every statement pgaudit records. Unlocked, as locking is
-# irreversible, and never destroyed by an apply.
+# The 7-year record (C-24): the migrate job's runs and the audit entries that
+# start, change or delete it, every read of a secret's value and every
+# statement pgaudit records. Unlocked, as locking is irreversible, and never
+# destroyed by an apply. The ops job's entries are kept in a bucket of their
+# own, the one the runners' view sits on (ADR-0220 Decision 8).
 resource "google_logging_project_bucket_config" "records" {
   project         = var.project_id
   location        = var.region
@@ -24,7 +25,7 @@ resource "google_logging_project_sink" "records" {
     "buckets", google_logging_project_bucket_config.records.bucket_id,
   ])
   filter = join(" ", [
-    "(resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"vtv-migrate-job\" OR \"vtv-ops-job\"))",
+    "(resource.type = \"cloud_run_job\" AND resource.labels.job_name = \"vtv-migrate-job\")",
     "OR (log_id(\"cloudaudit.googleapis.com/data_access\") AND",
     "protoPayload.serviceName = (\"secretmanager.googleapis.com\" OR \"cloudsql.googleapis.com\"))",
   ])
@@ -47,15 +48,41 @@ resource "google_project_iam_audit_config" "data_read" {
   }
 }
 
+# The ops job's own 7-year record (ADR-0220, "Built in PT-10a12b"): its runs
+# and the audit entries that start, change or delete it, the same 2557 days,
+# unlocked and never destroyed by an apply, like vtv-records.
+resource "google_logging_project_bucket_config" "ops_records" {
+  project         = var.project_id
+  location        = var.region
+  bucket_id       = "vtv-ops-records"
+  retention_days  = 2557
+  locked          = false
+  deletion_policy = "PREVENT"
+}
+
+resource "google_logging_project_sink" "ops_records" {
+  name = "vtv-ops-records"
+  destination = join("/", [
+    "logging.googleapis.com/projects", var.project_id, "locations", var.region,
+    "buckets", google_logging_project_bucket_config.ops_records.bucket_id,
+  ])
+  filter = "resource.type = \"cloud_run_job\" AND resource.labels.job_name = \"vtv-ops-job\""
+
+  exclusions {
+    name   = "vtv-token-urls"
+    filter = "httpRequest.requestUrl : \"token=\""
+  }
+}
+
 # What the ops job's runners may read (6.10): a view's filter names only a
-# source, a resource type and a log, so the view shows both jobs' entries and
-# none of the break-glass records, wider than planned: the CTO's call before
-# PT-10a12 binds the runners (ADR-0217 Decision 7).
+# source, a resource type and a log, so the view sits on the ops job's own
+# bucket, which holds nothing else, and a runner reads the run's receipt and
+# no other log (ADR-0220 Decision 8). Each runner's access is runners.tf's.
 resource "google_logging_log_view" "ops" {
   name = "vtv-ops"
   bucket = join("/", [
     "projects", var.project_id, "locations", var.region,
-    "buckets", google_logging_project_bucket_config.records.bucket_id,
+    "buckets", google_logging_project_bucket_config.ops_records.bucket_id,
   ])
   filter = "resource.type = \"cloud_run_job\""
 }

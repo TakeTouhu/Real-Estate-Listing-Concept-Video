@@ -170,6 +170,12 @@ bucket, kept 2557 days and unlocked; `vtv-records` keeps the migrate
 job's and the break-glass entries; the runners' view sits on the ops
 job's bucket; and P16 admits exactly two named record buckets. Until
 then `vtv-ops` shows both jobs' entries, and no runner is bound.*
+*Amended in PT-10a12b (ADR-0220 Decision 13): done. `vtv-ops-records`,
+2557 days, unlocked and never destroyed by an apply, keeps the ops
+job's entries through its own sink, and the view `vtv-ops` sits on it;
+`vtv-records` keeps the migrate job's and the break-glass entries. A
+test reads each sink's filter and checks every kind of entry is kept
+in exactly its buckets.*
 
 ## Our ClamAV image (PT-10a8)
 
@@ -259,3 +265,12 @@ worker image. CI checks that its plan of the fixture has `workloads`
 on, plans the fixture with `workloads` off as well, from a second file
 it writes, and runs the engine on both plans. Who may
 run the ops job, and the runners' log access, are PT-10a12b's.
+*Amended in PT-10a12b (ADR-0220, "Built in PT-10a12b"): `tofu/runners.tf`
+holds the runner role `vtvOpsRunner`, C-16's six `run.` permissions,
+and, with `workloads` on, binds it to each of `var.ops_runners` on the
+ops job alone, and gives each runner `roles/logging.viewAccessor`
+conditioned to the view `vtv-ops` alone. `policy/iam.json` lists both
+bindings under `runners`; P6 refuses any other, and P8 holds the run
+model, a check per line of ADR-0206 Decision 4. A run with overrides
+may also set its environment, task count and task timeout: the owner's
+accepted residual risk (ADR-0207 Q1, PT-10 Q11).*

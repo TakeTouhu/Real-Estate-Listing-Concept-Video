@@ -2,6 +2,7 @@
   "allowed": [
     "google_artifact_registry_repository",
     "google_cloud_run_v2_job",
+    "google_cloud_run_v2_job_iam_member",
     "google_cloud_run_v2_service",
     "google_compute_backend_service",
     "google_compute_global_address",
@@ -21,6 +22,7 @@
     "google_project_default_service_accounts",
     "google_project_iam_audit_config",
     "google_project_iam_custom_role",
+    "google_project_iam_member",
     "google_project_service",
     "google_secret_manager_secret",
     "google_secret_manager_secret_iam_member",

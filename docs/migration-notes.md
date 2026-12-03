@@ -5116,3 +5116,33 @@ P3, P6, P7 and P14, CI's second plan and their tests leave. So do
 `api-changes-pt-10a12.md`, ADR-0220 and the PT-10a12 lines of this
 file, the Roadmap, `infra/README.md`, `tests/README.md`, the part 2
 gap analysis and `TODO.md`. Nothing applied needs undoing.
+
+## PT-10a12b — The ops runners: run the ops job only, read only its own 7-year record
+
+**Not applicable: no migration** (ADR-0220, "Built in PT-10a12b"). No
+application or database code, setting or route changes. Nothing is
+applied, deployed, run or pushed, and there are **still 12 checks**.
+No "Safe with the previous build" line is due, since no migration is
+added.
+
+**What changes.** `infra/tofu/runners.tf` plans the runner role
+`vtvOpsRunner` and, with `workloads` on, binds it to each of
+`var.ops_runners` on `vtv-ops-job` alone, and gives each runner the
+view `vtv-ops` alone by a conditioned `roles/logging.viewAccessor`.
+`vtv-ops-records`, kept 2557 days, now holds the ops job's entries and
+the view; `vtv-records` keeps the migrate job's and the break-glass
+entries. P8 holds the run model and P6 the two bindings
+(`docs/api-changes-pt-10a12b.md`).
+
+**What changes at deploy.** Nothing yet. G1 applies, and proves the
+permission names, the view's condition and that a run with overrides
+is recorded.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration. The role, the two bindings, `vtv-ops-records` and its
+sink, the narrowed `vtv-records` filter, the view's move, the two
+types' lists, the V29 and V30 entries, P8, P6's runner lines and their
+tests leave. So do `api-changes-pt-10a12b.md`, ADR-0220's "Built in
+PT-10a12b" section and the PT-10a12b lines of this file, the Roadmap,
+`infra/README.md`, `tests/README.md`, the part 2 gap analysis and
+`TODO.md`. Nothing applied needs undoing.

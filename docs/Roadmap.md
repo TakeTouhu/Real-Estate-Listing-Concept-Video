@@ -2244,6 +2244,15 @@ no stored command or arguments; no apply starts a run. P11 holds every
 image to a digest in the project's own registry, and the owner's V12
 to V15 are listed. CI also plans the fixture with `workloads` off. Who
 may run the ops job is PT-10a12b's. Still 12 checks.*
+*Amended in PT-10a12b — the ops runners: run the ops job only, read
+only its own 7-year record (ADR-0220, "Built in PT-10a12b"; no
+migration, no application code; `docs/api-changes-pt-10a12b.md`). The
+runner role `vtvOpsRunner` holds C-16's six permissions and, with
+`workloads` on, is bound to each of `var.ops_runners` on the ops job
+alone; each runner reads the view `vtv-ops` alone, now on the ops
+job's own bucket `vtv-ops-records`, kept 2557 days. P8 holds a check
+per line of ADR-0206 Decision 4, P6 the two bindings and P16 two
+record buckets. Still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

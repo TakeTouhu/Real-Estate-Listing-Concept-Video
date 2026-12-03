@@ -237,6 +237,22 @@
     "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:88"
   },
   {
+    "id": "V29",
+    "address": "google_logging_project_bucket_config.ops_records",
+    "path": "retention_days",
+    "kind": "value",
+    "value": 2557,
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:86"
+  },
+  {
+    "id": "V30",
+    "address": "google_logging_project_bucket_config.ops_records",
+    "path": "locked",
+    "kind": "value",
+    "value": false,
+    "decision": "docs/decisions/0217-the-7-year-record-regional-app-logs-and-the-break-glass-audit.md:88"
+  },
+  {
     "id": "V29b",
     "address": "google_logging_project_bucket_config.app_logs",
     "path": "retention_days",
