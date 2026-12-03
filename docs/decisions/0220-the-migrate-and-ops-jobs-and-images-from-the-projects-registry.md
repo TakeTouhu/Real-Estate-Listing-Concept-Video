@@ -190,3 +190,163 @@ fragment is refused by its own rule alone. The schema's
   columns.** A tfvars value is one literal and cannot be split; nor
   can a JSON string, so the four image values of
   `infra/policy/inputs.json` are wider too.
+
+## Built in PT-10a12b
+
+Status: Accepted (PT-10a12b, 2026-12-03). The second half of the PT-10
+decisions' row PT-10a12, split by the CTO on 2026-12-03. Who may run
+the ops job is the owner's answer to PT-9 Q1 (ADR-0207 Q1): the owner
+and at most one named delegate, standing until PT-22a. The overrides a
+run admits are the owner's answer to PT-10 Q11, given on 2026-12-02 at
+08:48Z with every PT-10 question as recommended. The record's 2557
+days and its lock are the owner's PT-10 Q4 answer of ADR-0217 Decision
+4. The role, the bindings, the filters and the rules are the CTO's
+(C-14, C-16, C-17, C-20, C-23, and Decision 8 above). No new record;
+no migration, no application code. The text above this section is not
+edited.
+
+### Decision 10 — The runner role (C-16)
+
+`infra/tofu/runners.tf` holds the custom role `vtvOpsRunner`, an id
+with no hyphen (C-20), at the stage GA, with exactly C-16's six
+permissions: `run.jobs.get`, `run.jobs.run`,
+`run.jobs.runWithOverrides`, `run.executions.get`,
+`run.executions.list` and `run.operations.get`. The names are
+inferred: G1 proves them or trims the set, through a new record. The
+role is never widened to `roles/run.developer`, `roles/run.invoker` or
+any other predefined role; if the custom role cannot run the job, G1
+stops (C-16). It holds no `update`, `delete` or `setIamPolicy`
+permission and none outside `run.`, so a runner cannot change, delete
+or reopen either job. It is planned with `workloads` off too, and
+grants nothing until bound.
+
+### Decision 11 — Run permission on the ops job alone
+
+`google_cloud_run_v2_job_iam_member.ops_runners` binds the role, with
+`workloads` on, to each of `var.ops_runners` on `vtv-ops-job` alone,
+by its name and `var.region`; with `workloads` off there is no ops
+job, and no binding. It is the member form: one member per binding,
+added beside the job's other members. The binding form would take
+over the role's whole member list on the job, and the policy form
+the job's whole policy, which iam.json could not list exactly. It is
+counted by the runner's index, not keyed by the runner, so no
+address, which the engine prints, holds a person's identity. It has
+no condition: the permission is standing, with no expiry, until
+PT-22a (ADR-0207 Q1). Nothing binds a runner on the migrate job, either
+job's account, a secret, the bucket or the project, but Decision 12's
+view.
+
+**Residual risk, the owner's.** A run with overrides may give its
+arguments, which ADR-0206 Decision 4 asks for, and also an
+environment, a task count and a task timeout for that run; IAM
+cannot hold a run to its arguments (inferred). The owner accepted
+this for the two named runners and the narrowed database role
+(ADR-0207 Q1) and accepted the overrides beyond the arguments (PT-10
+Q11). V13's 300 s and `task_count = 1` bind a run with no override.
+An override could print `database-url-ops` into the ops job's record
+(C-23); the runner who did it reads it there, and the operator
+procedure rotates the secret after any suspected misuse
+(PT-10a13). G1 proves that a run with overrides is recorded with its
+overrides and its principal (TODO).
+
+### Decision 12 — The runners read the ops job's record alone
+
+`google_project_iam_member.ops_view` gives each runner, with
+`workloads` on, `roles/logging.viewAccessor` on the project with one
+condition, `vtv-ops view alone`, whose expression is
+`resource.name == "<the view's bucket>/views/vtv-ops"`, built from the
+view's planned bucket and name, so the plan knows it. A project-level
+binding with a condition naming the view is Google's way of granting
+one view (inferred); G1 proves that it grants exactly that view and no
+other, `_Default`'s `_AllLogs` included (TODO). With `workloads` off
+there is no ops job to read, so no binding (the CTO's reading: the
+task asks that the runner bindings vanish when off).
+
+### Decision 13 — The ops job's own 7-year record
+
+This builds Decision 8. `logging.tf` plans, in both `workloads`
+states like the other logging resources (C-17):
+
+- the log bucket `vtv-ops-records`, in `var.region`, kept 2557 days
+  (V29) and unlocked (V30), the owner's Q4 values that ADR-0217
+  Decision 4 records for job-run records, with `deletion_policy =
+  "PREVENT"` like `vtv-records`;
+- the sink `vtv-ops-records` into it, its filter `resource.type =
+  "cloud_run_job" AND resource.labels.job_name = "vtv-ops-job"`: the
+  form `vtv-records` used for both jobs, scoped to the ops job, so the
+  runs' output and the audit entries that start, change or delete the
+  job, which name it the same way (inferred, ADR-0217 Decision 2). It
+  excludes the token URLs (C-14), like every sink;
+- `vtv-records`' filter narrowed to `vtv-migrate-job` and the
+  break-glass entries, so no entry is lost and none is kept in both;
+- the view `vtv-ops`, at its address and with its name and its filter
+  `resource.type = "cloud_run_job"`, now on `vtv-ops-records`. It was
+  never applied, so nothing is recreated; once applied, a view's
+  bucket is part of its name, and moving it would replace it
+  (inferred).
+
+The view now shows the ops job's entries and nothing else: no
+migrate run and no break-glass record. A secret read by the ops
+account when a run starts is a Secret Manager Data Access entry, kept
+in `vtv-records`, which no runner reads. Every filter stays inferred
+and proved at G1 (ADR-0217, Risks).
+
+### Decision 14 — The rules
+
+- **P6**: `iam.json` lists the role and, under `runners`, the two
+  bindings: each at its address, each runner of `var.ops_runners`
+  once with `workloads` on and none off, by its role on its one
+  resource. The run binding names the ops job in the region and has
+  no condition; the view binding has exactly the one condition naming
+  `vtv-ops`, so no condition at all, another view, `_Default`'s
+  `_AllLogs` or a wider expression passes. Any other project-level
+  binding, and either binding type at another address, is refused.
+- **P8** (new), one check per line of ADR-0206 Decision 4:
+  `var.ops_runners` plans one or two different people, each `user:`
+  (ADR-0207 Q1). Line 1: the runner role holds `run.` permissions
+  alone, none that updates, deletes or sets a policy; the residual
+  risk above is recorded, not enforced. Lines 2 and 3: a person or a
+  group, or a member written from `var.ops_runners`, is bound only
+  by the two bindings, by the custom role on the ops job, never a
+  predefined role, never on the migrate job, an account, the bucket
+  or the project but the view. Line 4: none on a secret, so no runner
+  receives the credential through IAM. Line 5: the ops account is
+  bound to read `database-url-ops` alone; the grants file stays
+  pinned by `tests/container-images.test.ts`. Line 6 is P1's, and
+  line 7 P7's (V12, V13). A public member is P5's. It prints no
+  member.
+- **P7**: V29 and V30 also list `vtv-ops-records`, each citing
+  ADR-0217 Decision 4's line.
+- **P16**: `logging.json` lists exactly two record buckets,
+  `vtv-records` and `vtv-ops-records`, with their own sinks and
+  filters, and the view on the ops job's bucket.
+
+The two binding types are on `resource-types.json` and their fields
+on `schema-fields.json`, regenerated; none is a time field. No negative
+fragment: a fragment can only add a resource, and a runner's binding
+added anywhere is refused by P6 and P8 at once. Each case is
+Vitest's, with a test over the filters that each kind of entry is
+kept in exactly its buckets.
+
+### Measured
+
+On 2026-12-03, offline as in "Measured" above, with the same two
+zips: the root plans the role, the bucket, the sink and the view in
+both `workloads` states, and the two bindings, one for the fixture's
+one runner, with `workloads` on alone; both plans pass every rule,
+P8 included. The run binding plans the job's name, the region, the
+role's full name and the runner, its project unknown; the view
+binding plans its condition known, naming the view `vtv-ops` of
+`vtv-ops-records` in the fixture's project and region.
+Each negative fragment is refused by its own rule alone. The schema's
+fields of both binding types are `schema-fields.json`'s.
+
+### Not decided here, by PT-10a12b
+
+- The permission names: G1 proves or trims them through a new record;
+  whether a runner also needs to cancel a run is G1's (TODO).
+- That the condition grants exactly the view, and that a runner can
+  read it with that role alone: G1 (TODO).
+- That a run with overrides is recorded, with its principal (Q11): G1.
+- The operator procedure, its rotation of `database-url-ops`, and the
+  release order: PT-10a13.

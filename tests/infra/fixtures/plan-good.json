@@ -761,7 +761,7 @@
       "change": {
         "actions": ["create"],
         "after": {
-          "bucket": "projects/offline-google-ci/locations/zz-offline1/buckets/vtv-records", "description": null,
+          "bucket": "projects/offline-google-ci/locations/zz-offline1/buckets/vtv-ops-records", "description": null,
           "filter": "resource.type = \"cloud_run_job\"", "name": "vtv-ops", "timeouts": null
         },
         "after_unknown": {
@@ -868,7 +868,7 @@
               "name": "vtv-token-urls"
             }
           ],
-          "filter": "(resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"vtv-migrate-job\" OR \"vtv-ops-job\")) OR (log_id(\"cloudaudit.googleapis.com/data_access\") AND protoPayload.serviceName = (\"secretmanager.googleapis.com\" OR \"cloudsql.googleapis.com\"))",
+          "filter": "(resource.type = \"cloud_run_job\" AND resource.labels.job_name = \"vtv-migrate-job\") OR (log_id(\"cloudaudit.googleapis.com/data_access\") AND protoPayload.serviceName = (\"secretmanager.googleapis.com\" OR \"cloudsql.googleapis.com\"))",
           "name": "vtv-records", "unique_writer_identity": true
         },
         "after_unknown": {
@@ -1424,6 +1424,100 @@
           "terminal_condition": true, "terraform_labels": {}, "uid": true, "update_time": true
         }
       }
+    },
+    {
+      "address": "google_cloud_run_v2_job_iam_member.ops_runners[0]", "mode": "managed",
+      "type": "google_cloud_run_v2_job_iam_member", "name": "ops_runners", "index": 0,
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "condition": [], "location": "zz-offline1", "member": "user:runner@example.com", "name": "vtv-ops-job",
+          "role": "projects/offline-google-ci/roles/vtvOpsRunner"
+        },
+        "after_unknown": {"condition": [], "etag": true, "id": true, "project": true}
+      }
+    },
+    {
+      "address": "google_logging_project_bucket_config.ops_records", "mode": "managed",
+      "type": "google_logging_project_bucket_config", "name": "ops_records",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "bucket_id": "vtv-ops-records", "cmek_settings": [], "deletion_policy": "PREVENT", "enable_analytics": null,
+          "index_configs": [], "location": "zz-offline1", "locked": false, "project": "offline-google-ci",
+          "retention_days": 2557
+        },
+        "after_unknown": {
+          "cmek_settings": [], "description": true, "id": true, "index_configs": [], "lifecycle_state": true,
+          "name": true
+        }
+      }
+    },
+    {
+      "address": "google_logging_project_sink.ops_records", "mode": "managed", "type": "google_logging_project_sink",
+      "name": "ops_records", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "custom_writer_identity": null, "deletion_policy": "DELETE", "description": null,
+          "destination": "logging.googleapis.com/projects/offline-google-ci/locations/zz-offline1/buckets/vtv-ops-records",
+          "disabled": null,
+          "exclusions": [
+            {
+              "description": null, "disabled": false, "filter": "httpRequest.requestUrl : \"token=\"",
+              "name": "vtv-token-urls"
+            }
+          ],
+          "filter": "resource.type = \"cloud_run_job\" AND resource.labels.job_name = \"vtv-ops-job\"",
+          "name": "vtv-ops-records", "unique_writer_identity": true
+        },
+        "after_unknown": {
+          "bigquery_options": true, "exclusions": [{}], "id": true, "project": true, "writer_identity": true
+        }
+      }
+    },
+    {
+      "address": "google_project_iam_custom_role.ops_runner", "mode": "managed",
+      "type": "google_project_iam_custom_role", "name": "ops_runner",
+      "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "deletion_policy": "DELETE", "description": null,
+          "permissions": [
+            "run.executions.get",
+            "run.executions.list",
+            "run.jobs.get",
+            "run.jobs.run",
+            "run.jobs.runWithOverrides",
+            "run.operations.get"
+          ],
+          "project": "offline-google-ci", "role_id": "vtvOpsRunner", "stage": "GA", "title": "Ops job runner"
+        },
+        "after_unknown": {
+          "deleted": true, "id": true, "name": true, "permissions": [false, false, false, false, false, false]
+        }
+      }
+    },
+    {
+      "address": "google_project_iam_member.ops_view[0]", "mode": "managed", "type": "google_project_iam_member",
+      "name": "ops_view", "index": 0, "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "condition": [
+            {
+              "description": null,
+              "expression": "resource.name == \"projects/offline-google-ci/locations/zz-offline1/buckets/vtv-ops-records/views/vtv-ops\"",
+              "title": "vtv-ops view alone"
+            }
+          ],
+          "member": "user:runner@example.com", "project": "offline-google-ci", "role": "roles/logging.viewAccessor"
+        },
+        "after_unknown": {"condition": [{}], "etag": true, "id": true}
+      }
     }
   ],
   "configuration": {
@@ -1678,8 +1772,8 @@
               "references": [
                 "var.project_id",
                 "var.region",
-                "google_logging_project_bucket_config.records.bucket_id",
-                "google_logging_project_bucket_config.records"
+                "google_logging_project_bucket_config.ops_records.bucket_id",
+                "google_logging_project_bucket_config.ops_records"
               ]
             },
             "filter": {"constant_value": "resource.type = \"cloud_run_job\""}, "name": {"constant_value": "vtv-ops"}
@@ -2336,6 +2430,101 @@
             ]
           },
           "count_expression": {"references": ["var.workloads"]}
+        },
+        {
+          "address": "google_cloud_run_v2_job_iam_member.ops_runners", "mode": "managed",
+          "type": "google_cloud_run_v2_job_iam_member", "name": "ops_runners", "provider_config_key": "google",
+          "expressions": {
+            "location": {"references": ["var.region"]}, "member": {"references": ["var.ops_runners", "count.index"]},
+            "name": {
+              "references": [
+                "google_cloud_run_v2_job.ops[0].name",
+                "google_cloud_run_v2_job.ops[0]",
+                "google_cloud_run_v2_job.ops"
+              ]
+            },
+            "role": {
+              "references": [
+                "var.project_id",
+                "google_project_iam_custom_role.ops_runner.role_id",
+                "google_project_iam_custom_role.ops_runner"
+              ]
+            }
+          },
+          "count_expression": {"references": ["var.workloads", "var.ops_runners"]}
+        },
+        {
+          "address": "google_logging_project_bucket_config.ops_records", "mode": "managed",
+          "type": "google_logging_project_bucket_config", "name": "ops_records", "provider_config_key": "google",
+          "expressions": {
+            "bucket_id": {"constant_value": "vtv-ops-records"}, "deletion_policy": {"constant_value": "PREVENT"},
+            "location": {"references": ["var.region"]}, "locked": {"constant_value": false},
+            "project": {"references": ["var.project_id"]}, "retention_days": {"constant_value": 2557}
+          }
+        },
+        {
+          "address": "google_logging_project_sink.ops_records", "mode": "managed",
+          "type": "google_logging_project_sink", "name": "ops_records", "provider_config_key": "google",
+          "expressions": {
+            "destination": {
+              "references": [
+                "var.project_id",
+                "var.region",
+                "google_logging_project_bucket_config.ops_records.bucket_id",
+                "google_logging_project_bucket_config.ops_records"
+              ]
+            },
+            "exclusions": [
+              {
+                "filter": {"constant_value": "httpRequest.requestUrl : \"token=\""},
+                "name": {"constant_value": "vtv-token-urls"}
+              }
+            ],
+            "filter": {
+              "constant_value": "resource.type = \"cloud_run_job\" AND resource.labels.job_name = \"vtv-ops-job\""
+            },
+            "name": {"constant_value": "vtv-ops-records"}
+          }
+        },
+        {
+          "address": "google_project_iam_custom_role.ops_runner", "mode": "managed",
+          "type": "google_project_iam_custom_role", "name": "ops_runner", "provider_config_key": "google",
+          "expressions": {
+            "permissions": {
+              "constant_value": [
+                "run.executions.get",
+                "run.executions.list",
+                "run.jobs.get",
+                "run.jobs.run",
+                "run.jobs.runWithOverrides",
+                "run.operations.get"
+              ]
+            },
+            "role_id": {"constant_value": "vtvOpsRunner"}, "stage": {"constant_value": "GA"},
+            "title": {"constant_value": "Ops job runner"}
+          }
+        },
+        {
+          "address": "google_project_iam_member.ops_view", "mode": "managed", "type": "google_project_iam_member",
+          "name": "ops_view", "provider_config_key": "google",
+          "expressions": {
+            "condition": [
+              {
+                "expression": {
+                  "references": [
+                    "google_logging_log_view.ops.bucket",
+                    "google_logging_log_view.ops",
+                    "google_logging_log_view.ops.name",
+                    "google_logging_log_view.ops"
+                  ]
+                },
+                "title": {"constant_value": "vtv-ops view alone"}
+              }
+            ],
+            "member": {"references": ["var.ops_runners", "count.index"]}, "project": {"references": ["var.project_id"]},
+            "role": {"constant_value": "roles/logging.viewAccessor"}
+          },
+          "count_expression": {"references": ["var.workloads", "var.ops_runners"]}
         }
       ],
       "variables": {

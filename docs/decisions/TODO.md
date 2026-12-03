@@ -3224,6 +3224,15 @@ into on 2026-11-17.
       migrate job, are V12 to V15; G1 confirms them. The runner role, its
       bindings, P8's test per line of ADR-0206 Decision 4 and the runners' log
       access are PT-10a12b's.*
+      *Amended in PT-10a12b (ADR-0220, "Built in PT-10a12b"): the run
+      permission and P8 are in code, a failing case for each line of ADR-0206
+      Decision 4: one or two runners, each `user:`; the runner role's `run.`
+      permissions alone, with no update, delete or policy, and the overrides
+      beyond the arguments recorded as the owner's accepted residual risk
+      (ADR-0207 Q1, PT-10 Q11); the ops job alone; no runner on a secret; the
+      ops account reading `database-url-ops` alone; P1's no trigger; P7's V12
+      and V13. The ops job's runs are kept in their own 7-year bucket. G1
+      proves the rest ("Open in PT-10a12b").*
 - [ ] **The bundle's inputs are not checked** (ADR-0206, Risks). A new
       dependency of `apps/ops` grows the bundle without a guard
       failing, and third-party code inlined into it (`zod` today)
@@ -3574,7 +3583,7 @@ into on 2026-11-17.
       recorded with `DATA_READ` alone. If a write is not, `DATA_WRITE`
       goes back to the CTO; it is not turned on before that (ADR-0217
       Decision 3).
-- [ ] **The jobs' names and the runners' view (PT-10a12).** The
+- [x] **The jobs' names and the runners' view (PT-10a12).** The
       record's filter names the jobs `vtv-migrate-job` and
       `vtv-ops-job`, their accounts' ids; PT-10a12 names its jobs so,
       or changes the filter and `logging.json` in the same PR, and
@@ -3583,6 +3592,10 @@ into on 2026-11-17.
       `vtv-migrate-job` and `vtv-ops-job`, as the filter names them, and run as
       those accounts. No runner is bound to anything: the runners' view sits on
       the ops job's own bucket, PT-10a12b's (Decision 8).*
+      *Done in PT-10a12b (ADR-0220 Decisions 12 and 13): each runner holds
+      `roles/logging.viewAccessor` conditioned to `vtv-ops` alone, with
+      `workloads` on, and `vtv-ops` sits on `vtv-ops-records`. G1 proves the
+      condition ("Open in PT-10a12b").*
 - [x] **The ops view shows both jobs: the CTO decides before
       PT-10a12 binds the runners to it.** A view's filter cannot name
       one job, so the runners would also read the migrate job's
@@ -3595,6 +3608,9 @@ into on 2026-11-17.
       sink, 2557 days, unlocked; `vtv-records` keeps the migrate job's and the
       break-glass entries; the runners' view sits on the ops job's bucket; and
       P16 admits exactly two named record buckets ("Open in PT-10a12").*
+      *Done in PT-10a12b (ADR-0220 Decision 13): the view shows the ops job's
+      entries alone, never a migrate run or a break-glass record, so a runner
+      reads the run's receipt and no other log (plan 6.10, C-23).*
 - [ ] **Break-glass records also stay in `_Default`.** Secret reads
       and pgaudit entries are kept 30 days in Google's global store
       too, readable by anyone with the project's log access, and
@@ -3774,7 +3790,7 @@ into on 2026-11-17.
 
 ## Open in PT-10a12 — what the jobs leave open
 
-- [ ] **Who may run the ops job is PT-10a12b's.** The CTO split
+- [x] **Who may run the ops job is PT-10a12b's.** The CTO split
       PT-10a12 on 2026-12-03: the runner custom role (C-16), its
       binding to `var.ops_runners` on the ops job alone, P8 with one
       failing test per line of ADR-0206 Decision 4, and the runners'
@@ -3782,12 +3798,21 @@ into on 2026-11-17.
       through this code until then, and the code binds no one to run
       the migrate job: its release order is PT-10a13's (ADR-0220, "Not
       decided here").
-- [ ] **The ops job's own record bucket is PT-10a12b's** (ADR-0220
+      *Done in PT-10a12b (ADR-0220 Decisions 10, 11 and 14): the role
+      `vtvOpsRunner` holds C-16's six permissions and is bound, with
+      `workloads` on, to each of `var.ops_runners` on the ops job alone; P8
+      has a failing case for each line of ADR-0206 Decision 4. The migrate
+      job still has no runner; G1 proves the names ("Open in PT-10a12b").*
+- [x] **The ops job's own record bucket is PT-10a12b's** (ADR-0220
       Decision 8): its own 7-year bucket and sink, 2557 days,
       unlocked; `vtv-records` narrowed to the migrate job's and the
       break-glass entries; the runners' view on the ops job's bucket;
       and P16 admitting exactly two named record buckets. Until then
       `vtv-records` keeps both jobs' entries and `vtv-ops` shows both.
+      *Done in PT-10a12b (ADR-0220 Decision 13): `vtv-ops-records`, its sink
+      and the view on it, `vtv-records` narrowed, and P16 holding both record
+      buckets; a test over the filters checks that no entry is lost and none
+      is kept in both.*
 - [ ] **A job's probe is classified as no time value.** Google plans
       a job container's `startup_probe` unknown when it is not written,
       so its four fields are in `not-time.json` and P7 refuses a probe
@@ -3803,6 +3828,33 @@ into on 2026-11-17.
       tfvars value is one literal and cannot be split, nor can a JSON
       string, so the four image values of `infra/policy/inputs.json`
       are wider too (ADR-0220, Risks).
+
+## Open in PT-10a12b — what the ops runners leave open
+
+- [ ] **The runner permission names, proved or trimmed at G1** (C-16).
+      `run.jobs.get`, `run.jobs.run`, `run.jobs.runWithOverrides`,
+      `run.executions.get`, `run.executions.list` and
+      `run.operations.get` are inferred names. G1 runs the ops job as a
+      runner with exactly these and trims any not needed through a new
+      record; if the custom role cannot run the job, G1 stops, and the role
+      is never widened to a predefined one. Whether a runner also needs to
+      cancel a run is G1's to report (ADR-0220 Decision 10).
+- [ ] **A run with overrides is recorded (PT-10 Q11).** G1 starts a run
+      with arguments, and one with an environment override, and proves
+      that `vtv-ops-records` keeps each with its principal and its
+      overrides, and that the view shows them (ADR-0220 Decision 11).
+- [ ] **The view accessor's condition grants exactly the view.** G1
+      proves that a runner reads `vtv-ops` with that one conditioned
+      binding, and nothing else: not `_Default`'s `_AllLogs`, not
+      `vtv-records`, not `vtv-app-logs`, and not the bucket itself; and
+      that the expression's resource name is the form Google checks
+      (inferred; ADR-0220 Decision 12).
+- [ ] **The ops job's own filter is proved at G1** with the others:
+      `vtv-ops-records` keeps the ops job's runs and the audit entries
+      about it, and `vtv-records` no longer does (ADR-0220 Decision 13).
+- [ ] **Rotate `database-url-ops` after any suspected override misuse**
+      (C-23): an override can print it into the ops job's record, which
+      its runner reads. PT-10a13's operator procedure says so.
 
 ## Open in RD-8 — what the work limits leave open
 

@@ -13,7 +13,8 @@
  * read our ClamAV image's two files; since PT-10a10 P3, P9, P10 and P14 read the web service (ADR-0219); since
  * PT-10a11 P4 reads the load balancer, and P13 admits its global types alone (ADR-0219, "Built in PT-10a11"); since
  * PT-10a12 P1, P3, P6, P7 and P14 read the migrate and ops jobs, P11 every image, and P12 takes `workloads` off too
- * (ADR-0220).
+ * (ADR-0220); since PT-10a12b P6 and P8 read who may run the ops job and read its record, and P16 two record buckets
+ * (ADR-0220, "Built in PT-10a12b").
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -39,8 +40,11 @@ export const RULES = {
     "one container, so the ops job's arguments are given for each run (ADR-0206 Decision 4); no sandbox or volume",
   P4: "Web traffic only through the one global load balancer: HTTPS, port 80 redirecting, no CDN, bucket or run.app",
   P5: "Exactly one bucket: private, in the region, never destroyed by an apply; no public member anywhere",
-  P6: "Exactly the listed accounts, custom role and bindings; no project role or key; default accounts deprivileged",
+  P6: "Exactly the listed accounts, custom roles and bindings; no key, and no project role but a runner's one view; " +
+    "default accounts deprivileged",
   P7: "Every time, retry, backup, retention and lifecycle value the owner's, as listed; no OpenTofu timeouts",
+  P8: "The ops run model (ADR-0206 Decision 4): one or two people run the ops job alone, by a role of run. " +
+    "permissions with no update, delete or policy, and read its view alone; none on a secret; the ops account its own",
   P9: "Our ClamAV image: exactly the listed clamd.conf and image settings, on loopback, with no signature download; " +
     "the web service's sidecar from it, with no port, setting or command, the web app scanning on 127.0.0.1:3310",
   P10: "KEEP_ALIVE_TIMEOUT whole milliseconds above 0, on the web container alone (C-11)",
@@ -50,7 +54,8 @@ export const RULES = {
   P14: "The web container's and each job's environment exactly web-env.json's and jobs.json's names; each secret " +
     "from its own container, by number",
   P15: "Exactly one Cloud SQL instance and database: PostgreSQL 16 Enterprise, private, never deleted, in the region",
-  P16: "Exactly the listed log buckets, sinks, exclusions and view: in the region, unlocked, no token URL kept",
+  P16: "Exactly the listed log buckets, two of them records, sinks, exclusions and view: in the region, unlocked, " +
+    "no token URL kept",
 } as const;
 export type RuleId = keyof typeof RULES;
 
@@ -334,6 +339,13 @@ const NEVER_ROLE = /^roles\/(?:owner|editor|viewer|iam\.serviceAccount(?:User|To
 const NEVER_PERMISSION = /^storage\.buckets\.|\.setIamPolicy$|^iam\.serviceAccounts\./;
 /** A role as it may be printed: a predefined role or a custom role's id, never a project's id. */
 const shown = (role: string): string => (/^(?:roles\/)?[A-Za-z0-9_.]+$/.test(role) ? role : "a role");
+/**
+ * The runners' bindings (PT-10a12b, ADR-0220 "Built in PT-10a12b"), each at its address with its role and the one
+ * resource it is on: the runner role on the ops job, and the view accessor on the project conditioned to the view.
+ */
+const RUNNERS = own(iam.runners);
+const lineOf = (address: string): { role: string; on: string } =>
+  ({ role: text(object(RUNNERS.get(address)).role), on: text(object(RUNNERS.get(address)).on) });
 
 /**
  * P6 (PT-10a5, C-15, C-20): the workload accounts, the custom role's permissions and the bindings are exactly
@@ -346,7 +358,11 @@ const shown = (role: string): string => (/^(?:roles\/)?[A-Za-z0-9_.]+$/.test(rol
  * each service once, with no member exempt (C-24, ADR-0217). Since PT-10a10 a Cloud Run resource's account is known
  * when planned and a listed account of the project, and the web service's is the web account (ADR-0219). Since
  * PT-10a12 each job's is its own account of jobs.json, and a Cloud Run resource not on that list of who runs as whom
- * is refused (ADR-0220).
+ * is refused (ADR-0220). Since PT-10a12b the custom roles include the ops job's runner role, and iam.json's `runners`
+ * binds each person of `var.ops_runners` once, with workloads on and none off, by its listed role to its one
+ * resource: the runner role on the ops job with no condition, so no expiry (ADR-0207 Q1), and the log view accessor
+ * on the project with one condition, naming the ops view's resource alone, Google's way of granting one view
+ * (inferred; ADR-0220 "Built in PT-10a12b"). Any other project-level binding is refused.
  */
 function p6(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -363,8 +379,12 @@ function p6(plan: unknown): Refusal[] {
       if (exempt || planned.some((members) => list(members).length > 0)) {
         refuse(address, "an audit config exempting members");
       }
+    } else if (RUNNERS.has(base(address))) {
+      // A runner's binding, read below (PT-10a12b).
     } else if (type.startsWith("google_project_iam_") && IAM_TYPE.test(type)) {
       refuse(address, "a project-level binding");
+    } else if ([...RUNNERS.keys()].some((a) => typeOf(a) === type)) {
+      refuse(address, `${type}, not at the address iam.json lists`);
     } else if (IAM_TYPE.test(type) && !BINDINGS.has(type)) refuse(address, `${type}, an IAM type P6 does not allow`);
   }
 
@@ -441,6 +461,46 @@ function p6(plan: unknown): Refusal[] {
   }
   for (const binding of listed.filter((b) => !bound.has(b))) refuse("iam.json", `${binding}, not planned`);
 
+  const variables = object(object(plan).variables);
+  const [runners, region] = [list(object(variables.ops_runners).value).map(text), text(object(variables.region).value)];
+  const workloads = object(variables.workloads).value;
+  for (const listedAt of RUNNERS.keys()) {
+    const { role, on } = lineOf(listedAt);
+    const planned = managed(typeOf(listedAt)).filter((c) => base(text(c.address)) === listedAt);
+    const people = new Set<string>();
+    for (const change of planned) {
+      const [address, values] = [text(change.address), after(change)];
+      if (list(object(change.change).actions).includes("delete")) refuse(address, "destroyed or replaced");
+      if (!isObject(object(change.change).after)) continue;
+      const member = text(values.member);
+      if (!runners.includes(member)) refuse(address, "a member not one of var.ops_runners");
+      else if (people.has(member)) refuse(address, "a runner bound twice");
+      people.add(member);
+      const granted = text(values.role).replace(`projects/${project}/roles/`, "");
+      if (granted !== role) refuse(address, `${shown(granted)}, not ${role}`);
+      if (elsewhere(plan, change)) refuse(address, "a binding in another project");
+      const conditions = list(values.condition).map(object);
+      if (typeOf(on) === JOB) {
+        const where = text(values.location).toLowerCase() === region.toLowerCase() && region !== "";
+        if (values.name !== jobOf(on).name || !where) refuse(address, `not on ${on}`);
+        if (conditions.length > 0) refuse(address, "a binding with a condition, such as an expiry");
+        continue;
+      }
+      // The view's resource name, built from the project, the region, its bucket's id and its name (inferred form).
+      const view = own(own(logging.views).get(on));
+      const bucket = text(own(own(logging.buckets).get(text(view.get("bucket")))).get("id"));
+      const exact = `resource.name == "projects/${project}/locations/${region}/buckets/${bucket}/views/` +
+        `${text(view.get("name"))}"`;
+      if (conditions.length !== 1 || conditions[0]?.expression !== exact) {
+        refuse(address, `${role}, not conditioned to ${on} alone`);
+      }
+    }
+    if (typeof workloads === "boolean" && planned.length !== (workloads ? runners.length : 0)) {
+      const state = workloads ? "on, not one per runner" : "off, not none";
+      refuse(listedAt, `${planned.length} planned with workloads ${state}`);
+    }
+  }
+
   const logged = own(iam.audit);
   const audited = new Set<string>();
   for (const change of managed(AUDIT)) {
@@ -484,6 +544,83 @@ function p6(plan: unknown): Refusal[] {
     else if (expected === undefined) refuse(text(change.address), "a Cloud Run resource no account is listed for");
     else if (owner !== project || !iam.accounts.includes(id) || id !== expected) {
       refuse(text(change.address), "a Cloud Run resource not running as its own account on iam.json");
+    }
+  }
+  return found;
+}
+
+/** One person, as `variables.tf` validates each of `var.ops_runners` (ADR-0207 Q1; P8). */
+const PERSON = /^user:[^@:\s]+@[^@:\s]+$/;
+/** What the runner role may never hold, whatever iam.json says (C-16, P8.1). */
+const NOT_RUNNING = /update|delete|setIamPolicy/i;
+
+/**
+ * P8 (PT-10a12b, ADR-0220 "Built in PT-10a12b"; plan P8, C-16, C-23): the ops run model, a check for each line of
+ * ADR-0206 Decision 4. `var.ops_runners` plans one or two different people, each `user:` (ADR-0207 Q1). (1) Arguments
+ * only: each permission of a runner's custom role is a `run.` one and none updates, deletes or sets a policy; that a
+ * run with overrides may also set its environment, task count and task timeout cannot be held by IAM (inferred), and
+ * is the owner's accepted residual risk (ADR-0207 Q1, PT-10 Q11). (2, 3) A member that is not a workload account, or
+ * one written from `var.ops_runners`, is bound only at iam.json's runner addresses, and there by the runner role on
+ * the ops job, never a predefined role or another job; nothing binds one on the migrate job, an account, the bucket
+ * or the project but the view. A public member is P5's. (4) None is on a secret, so no runner receives the
+ * credential through IAM. (5) The ops account is bound to read its own secret alone. Lines 6 and 7 are P1's and P7's
+ * (V12, V13). It prints no member.
+ */
+function p8(plan: unknown): Refusal[] {
+  const found: Refusal[] = [];
+  const refuse = (address: string, problem: string): void => void found.push({ rule: "P8", address, problem });
+  const variables = object(object(plan).variables);
+  const project = text(object(variables.project_id).value);
+  const given = object(variables.ops_runners).value;
+  const people = list(given).map(text);
+  if (!Array.isArray(given) || people.length < 1 || people.length > 2 || new Set(people).size !== people.length ||
+    !people.every((person) => PERSON.test(person))) {
+    refuse("var.ops_runners", "not one or two different people, each user:");
+  }
+  const lines = [...RUNNERS.keys()].map(lineOf);
+  const custom = new Set(lines.map((line) => line.role).filter((role) => !role.startsWith("roles/")));
+  const roles = changes(plan).filter((c) => c.type === "google_project_iam_custom_role" && c.mode === "managed");
+  for (const change of roles) {
+    if (!custom.has(text(after(change).role_id))) continue;
+    for (const permission of list(after(change).permissions).map(text)) {
+      const name = /^[A-Za-z0-9_.]+$/.test(permission) ? permission : "a permission";
+      if (!permission.startsWith("run.")) refuse(text(change.address), `${name}, not a run. permission`);
+      else if (NOT_RUNNING.test(permission)) refuse(text(change.address), `${name}, updating, deleting or a policy's`);
+    }
+  }
+
+  const [opsJob = ""] = lines.filter((line) => typeOf(line.on) === JOB).map((line) => line.on);
+  const jobName = (address: string): unknown => jobOf(address).name;
+  const opsAccount = `serviceAccount:${text(jobOf(opsJob).account)}@${project}.iam.gserviceaccount.com`;
+  const opsSecret = text(own(jobOf(opsJob).secrets).get("DATABASE_URL"));
+  for (const resource of [...declared(plan), ...changes(plan)].filter((r) => r.mode === "managed")) {
+    const [address, type, written] = [text(resource.address), text(resource.type), "expressions" in resource];
+    if (!IAM_TYPE.test(type) || type === AUDIT) continue;
+    const values = written ? {} : after(resource);
+    const members = [values.member, ...list(values.members)].map(text).filter((m) => m !== "");
+    // A public member is P5's; any other but a workload account's is a person's or a group's.
+    const person = members.some((m) => !m.startsWith("serviceAccount:") && !PUBLIC.test(m)) ||
+      (written && strings(resource.expressions).includes("var.ops_runners"));
+    const line = RUNNERS.has(base(address)) ? lineOf(base(address)) : undefined;
+    const role = text(values.role).replace(`projects/${project}/roles/`, "");
+    const named = [...JOBS.keys()].find((a) => jobName(a) === values.name);
+    const job = named === undefined ? "another job" : `the ${named.slice(named.lastIndexOf(".") + 1)} job`;
+    if (line !== undefined && typeOf(line.on) === JOB && !written) {
+      if (role.startsWith("roles/")) refuse(address, `${shown(role)}, a predefined role for a runner, never widened`);
+      if (named !== opsJob) refuse(address, `a runner on ${job}`);
+    } else if (person && line === undefined) {
+      const what = type.startsWith("google_secret_manager_") ? "a secret, so the credential" :
+        type.startsWith("google_cloud_run_v2_job_") ? (written ? "a job" : job) :
+          type.startsWith("google_project_") ? "the project beyond the ops view" :
+            type.startsWith("google_service_account_") ? "an account" :
+              type.startsWith("google_storage_") ? "the bucket" : type;
+      refuse(address, `a person bound on ${what}`);
+    }
+    if (!written && members.includes(opsAccount)) {
+      const secret = text(values.secret_id).replace(`projects/${project}/secrets/`, "");
+      const itsOwn = type === "google_secret_manager_secret_iam_member" && secret === opsSecret &&
+        values.role === "roles/secretmanager.secretAccessor" && members.length === 1;
+      if (!itsOwn) refuse(address, `the ops account bound beyond reading ${opsSecret}`);
     }
   }
   return found;
@@ -1616,8 +1753,8 @@ function p9(plan: unknown, lists: Lists): Refusal[] {
 /** Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. */
 export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS): Refusal[] {
   const all = [...p1(plan), ...p2(plan, lists), ...p3(plan), ...p4(plan), ...p5(plan), ...p6(plan),
-    ...p7(plan, schema, lists), ...p9(plan, lists), ...p10(plan), ...p11(plan), ...p12(plan), ...p13(plan),
-    ...p14(plan), ...p15(plan), ...p16(plan)];
+    ...p7(plan, schema, lists), ...p8(plan), ...p9(plan, lists), ...p10(plan), ...p11(plan), ...p12(plan),
+    ...p13(plan), ...p14(plan), ...p15(plan), ...p16(plan)];
   const seen = new Set<string>();
   return all.filter((refusal) => {
     const key = `${refusal.rule} ${refusal.address}: ${refusal.problem}`;

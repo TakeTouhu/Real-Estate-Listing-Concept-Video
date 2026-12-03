@@ -2,6 +2,10 @@
   "accounts": ["vtv-migrate-job", "vtv-ops-job", "vtv-web-run"],
   "audit": {"cloudsql.googleapis.com": ["DATA_READ"], "secretmanager.googleapis.com": ["DATA_READ"]},
   "roles": {
+    "vtvOpsRunner": [
+      "run.executions.get", "run.executions.list", "run.jobs.get", "run.jobs.run", "run.jobs.runWithOverrides",
+      "run.operations.get"
+    ],
     "vtvWebObjects": ["storage.objects.create", "storage.objects.delete", "storage.objects.get", "storage.objects.list"]
   },
   "bindings": {
@@ -23,5 +27,9 @@
       ],
       "vtvWebObjects": ["google_storage_bucket.content"]
     }
+  },
+  "runners": {
+    "google_cloud_run_v2_job_iam_member.ops_runners": { "role": "vtvOpsRunner", "on": "google_cloud_run_v2_job.ops" },
+    "google_project_iam_member.ops_view": { "role": "roles/logging.viewAccessor", "on": "google_logging_log_view.ops" }
   }
 }

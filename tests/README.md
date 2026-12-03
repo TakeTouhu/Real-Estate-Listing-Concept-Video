@@ -300,6 +300,15 @@ V15 on the list. The
 fixture's images are the fake project's registry path. The image
 guard holds CI's second plan and both checks word for word. No negative
 fragment is added: each rule's cases are Vitest's.*
+*Amended in PT-10a12b (ADR-0220, "Built in PT-10a12b"): the policy
+suite plans the runner role, the runners' two bindings and the ops
+job's own record in its good plan. It refuses P6's view and expiry
+cases, a P8 case for each line of ADR-0206 Decision 4, a third or a
+`group:` runner, a runner on the migrate job or the project, a
+predefined role and `run.jobs.update` in the role, and P16's and P7's
+cases on the two record buckets. A small reader of the filters' query
+language checks that each kind of entry is kept in exactly its buckets.
+No negative fragment is added.*
 
 ## Unit tests
 

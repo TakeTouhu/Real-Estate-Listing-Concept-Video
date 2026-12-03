@@ -170,6 +170,18 @@
     "uid",
     "update_time"
   ],
+  "google_cloud_run_v2_job_iam_member": [
+    "condition.description",
+    "condition.expression",
+    "condition.title",
+    "etag",
+    "id",
+    "location",
+    "member",
+    "name",
+    "project",
+    "role"
+  ],
   "google_cloud_run_v2_service": [
     "annotations",
     "binary_authorization.breakglass_justification",
@@ -1139,6 +1151,16 @@
     "role_id",
     "stage",
     "title"
+  ],
+  "google_project_iam_member": [
+    "condition.description",
+    "condition.expression",
+    "condition.title",
+    "etag",
+    "id",
+    "member",
+    "project",
+    "role"
   ],
   "google_project_service": [
     "deletion_policy",

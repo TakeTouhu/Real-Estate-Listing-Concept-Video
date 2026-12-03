@@ -588,6 +588,30 @@
             }
           }
         },
+        "google_cloud_run_v2_job_iam_member": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "etag": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "location": {"type": "string", "optional": true, "computed": true},
+              "member": {"type": "string", "required": true}, "name": {"type": "string", "required": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "role": {"type": "string", "required": true}
+            },
+            "block_types": {
+              "condition": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "description": {"type": "string", "optional": true},
+                    "expression": {"type": "string", "required": true}, "title": {"type": "string", "required": true}
+                  }
+                }
+              }
+            }
+          }
+        },
         "google_cloud_run_v2_service": {
           "version": 0,
           "block": {
@@ -3346,6 +3370,28 @@
               "project": {"type": "string", "optional": true, "computed": true},
               "role_id": {"type": "string", "required": true}, "stage": {"type": "string", "optional": true},
               "title": {"type": "string", "required": true}
+            }
+          }
+        },
+        "google_project_iam_member": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "etag": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "member": {"type": "string", "required": true}, "project": {"type": "string", "required": true},
+              "role": {"type": "string", "required": true}
+            },
+            "block_types": {
+              "condition": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "description": {"type": "string", "optional": true},
+                    "expression": {"type": "string", "required": true}, "title": {"type": "string", "required": true}
+                  }
+                }
+              }
             }
           }
         },

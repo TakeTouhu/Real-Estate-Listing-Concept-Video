@@ -23,7 +23,8 @@ import webEnvList from "../../infra/policy/web-env.json";
  * since PT-10a5 also the secret containers, the accounts, the custom role, the bindings and the default accounts;
  * since PT-10a6 the Cloud SQL instance and its database; since PT-10a7 the log buckets, sinks, exclusions and view, the
  * audit configs and the instance's two pgaudit flags; since PT-10a10 the web service; since PT-10a11 the load
- * balancer; since PT-10a12 the migrate and ops jobs, and the images in the fake project's registry path.
+ * balancer; since PT-10a12 the migrate and ops jobs, and the images in the fake project's registry path; since
+ * PT-10a12b the runner role, the runners' two bindings and the ops job's own record bucket and sink.
  */
 const REPO = join(__dirname, "..", "..");
 const ENGINE = "infra/policy/check-plan.ts";
@@ -94,11 +95,14 @@ const instanceOutside = ["P13 google_sql_database_instance.main: region, planned
   "P15 google_sql_database_instance.main: backup location, not planned as the region"];
 /** The two log buckets planned outside the region, refused by P13 and P16 (PT-10a7). */
 const LOG_BUCKETS = ["app_logs", "records"].map((name) => `google_logging_project_bucket_config.${name}`);
+/** The ops job's own record bucket (PT-10a12b), refused by P16 outside the region like the other two. */
+const OPS_RECORDS = "google_logging_project_bucket_config.ops_records";
 const logsOutside = [...LOG_BUCKETS.map((b) => `P13 ${b}: location, planned outside the region`),
-  ...LOG_BUCKETS.map((b) => `P16 ${b}: location, not planned as the region`)];
+  ...[...LOG_BUCKETS, OPS_RECORDS].map((b) => `P16 ${b}: location, not planned as the region`)];
 /** With no region, no sink's destination or view's bucket is planned as its bucket's (PT-10a7 review). */
-const logsUnplaced = [...LOG_BUCKETS.map((b) => `P16 ${b.replace("bucket_config", "sink")}: destination, not ${b}`),
-  `P16 google_logging_log_view.ops: bucket, not ${LOG_BUCKETS[1] ?? ""}`];
+const logsUnplaced = [...[...LOG_BUCKETS, OPS_RECORDS].map((b) =>
+  `P16 ${b.replace("bucket_config", "sink")}: destination, not ${b}`),
+`P16 google_logging_log_view.ops: bucket, not ${OPS_RECORDS}`];
 /** Our ClamAV image's files and the owner's settings in them, PT-10 Q8 (PT-10a8, ADR-0218 Decision 4). */
 const [CONF, IMAGE] = ["infra/clamav/clamd.conf", "infra/clamav/Dockerfile"];
 const CLAMAV_OWNED: [string, string, string, unknown][] = [
@@ -131,6 +135,12 @@ const NEG_OUTSIDE = `P13 ${NEG}[0]: region, planned outside the region`;
 const [MIGRATE, OPS] = ["google_cloud_run_v2_job.migrate", "google_cloud_run_v2_job.ops"] as const;
 const JOBS_OUTSIDE = [MIGRATE, OPS].map((job) => `P13 ${job}[0]: location, planned outside the region`);
 const NO_REPOSITORY = "P11 google_artifact_registry_repository.images: no one repository, project and region planned";
+/** The runners' two bindings (PT-10a12b), and what P6 and P13 print of them with no region planned. */
+const [RUNS, VIEWS] = ["google_cloud_run_v2_job_iam_member.ops_runners", "google_project_iam_member.ops_view"];
+const runnersUnplaced = [`P6 ${RUNS}[0]: not on google_cloud_run_v2_job.ops`,
+  `P6 ${VIEWS}[0]: roles/logging.viewAccessor, not conditioned to google_logging_log_view.ops alone`];
+const RUNNERS_OUTSIDE = [`P13 ${RUNS}[0]: location, planned outside the region`,
+  `P13 ${OPS_RECORDS}: location, planned outside the region`];
 const jobsUnlisted = (how: string, key: string): string[] => [MIGRATE, OPS].flatMap((job) =>
   ["template.template.max_retries", "template.template.timeout"]
     .map((field) => `P7 ${job}${key}: ${field}, a time field ${how}, not listed`));
@@ -191,9 +201,9 @@ function instance(plan: Plan, part: "configuration" | "plan"): Record<string, un
 }
 
 describe("the infrastructure policy engine", () => {
-  it("has the rules of PT-10a2 to PT-10a12 and passes the good plan", () => {
-    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P9", "P10", "P11", "P12", "P13",
-      "P14", "P15", "P16"]);
+  it("has the rules of PT-10a2 to PT-10a12b and passes the good plan", () => {
+    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11", "P12",
+      "P13", "P14", "P15", "P16"]);
     expect(printed(GOOD)).toEqual([]);
   });
 
@@ -282,7 +292,9 @@ describe("the infrastructure policy engine", () => {
     ["a fixture domain not under example.com", (p) => (p.variables.domain = { value: "app.example.org" }),
       [CERT_UNNAMED, "P12 var.domain: not the fixture's fixed fake value"]],
     ["a second runner", (p) => (p.variables.ops_runners = { value: ["user:runner@example.com", "user:b@example.com"] }),
-      ["P12 var.ops_runners: not the fixture's fixed fake value"]],
+      [`P6 ${RUNS}: 1 planned with workloads on, not one per runner`,
+        `P6 ${VIEWS}: 1 planned with workloads on, not one per runner`,
+        "P12 var.ops_runners: not the fixture's fixed fake value"]],
     ["an input not listed", (p) => {
       variables(p).worker_image = { type: "string", required: true };
       p.variables.worker_image = { value: "x" };
@@ -312,14 +324,14 @@ describe("the infrastructure policy engine", () => {
       full_name: PROVIDER, expressions: { region: { constant_value: "us-central1" } } }),
     ["P13 provider.google.us: region, not var.region"]],
     ["no planned region", (p) => delete p.variables.region,
-      [`P5 ${BUCKET}: location, not planned as the region`, NO_REPOSITORY,
+      [`P5 ${BUCKET}: location, not planned as the region`, ...runnersUnplaced, NO_REPOSITORY,
         "P12 var.region: not the fixture's fixed fake value",
         "P13 var.region: no planned region",
         "P13 google_artifact_registry_repository.images: location, planned outside the region",
         "P13 google_compute_subnetwork.run: region, planned outside the region",
         `P13 ${BUCKET}: location, planned outside the region`, ...replicasOutside, ...instanceOutside.slice(0, 2),
         ...logsOutside.slice(0, 2), `P13 ${WEB0}: location, planned outside the region`, NEG_OUTSIDE,
-        ...JOBS_OUTSIDE, ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
+        ...JOBS_OUTSIDE, ...RUNNERS_OUTSIDE, ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
     ["the bucket in US", (p) => {
       const declared = p.configuration.root_module.resources.find((r) => r.address === BUCKET);
       if (declared !== undefined) declared.expressions.location = { constant_value: "US" };
@@ -451,11 +463,12 @@ describe("P7, the owner's list", () => {
         "P7 env:web/KEEP_ALIVE_TIMEOUT: an owner's setting written, not listed",
         ...unlisted(BUCKET, BUCKET_LISTED, "written"), ...unlisted(INSTANCE, SQL_LISTED, "written"),
         ...logs("written"), ...unlisted(WEB, WEB_LISTED, "written"), ...lbUnlisted("written", ""),
-        ...jobsUnlisted("written", ""),
+        ...jobsUnlisted("written", ""), ...unlisted(OPS_RECORDS, ["locked", "retention_days"], "written"),
         ...unlisted(BUCKET, BUCKET_LISTED, "planned"),
         ...SECRETS.map((s) => `P7 ${s}: expire_time, a time field planned, not listed`),
         ...unlisted(INSTANCE, SQL_LISTED, "planned"), ...logs("planned"), ...unlisted(WEB0, WEB_LISTED, "planned"),
-        ...lbUnlisted("planned", "[0]"), ...jobsUnlisted("planned", "[0]")]],
+        ...lbUnlisted("planned", "[0]"), ...jobsUnlisted("planned", "[0]"),
+        ...unlisted(OPS_RECORDS, ["locked", "retention_days"], "planned")]],
     ["OpenTofu's wait classified", GOOD, { ...owner([]), time: { ...timeFields, google_project_service:
       ["deletion_policy", "timeouts.create"] } },
     ["P7 google_project_service: timeouts.create, OpenTofu's own wait, classified"]],
@@ -581,6 +594,7 @@ describe("P5, the one private bucket", () => {
       ...Q3.map(([id, path, kind, value]) => [id, INSTANCE, path, kind, value]),
       ...FLAGS.map(([id, name, kind, value]) => [id, INSTANCE, `settings.database_flags.value ${name}`, kind, value]),
       ["V29", LOG_BUCKETS[1], "retention_days", "value", 2557], ["V30", LOG_BUCKETS[1], "locked", "value", false],
+      ["V29", OPS_RECORDS, "retention_days", "value", 2557], ["V30", OPS_RECORDS, "locked", "value", false],
       ["V29b", LOG_BUCKETS[0], "retention_days", "value", 30], ["V30", LOG_BUCKETS[0], "locked", "value", false],
       ...CLAMAV_OWNED.map(([file, key, id, value]) => [id, `file:${file}`, key, "value", value]),
       ["V1", WEB, "template.timeout", "value", "300s"],
@@ -658,13 +672,14 @@ describe("P5, the one private bucket", () => {
     ["an empty region and an empty location", (p) => {
       p.variables.region = { value: "" };
       set("location", "")(p);
-    }, [refused("location, not planned as the region"), NO_REPOSITORY,
+    }, [refused("location, not planned as the region"), ...runnersUnplaced, NO_REPOSITORY,
       "P12 var.region: not the fixture's fixed fake value",
       "P13 var.region: no planned region",
       "P13 google_artifact_registry_repository.images: location, planned outside the region",
       "P13 google_compute_subnetwork.run: region, planned outside the region", ...replicasOutside,
       ...instanceOutside.slice(0, 2), ...logsOutside.slice(0, 2), `P13 ${WEB0}: location, planned outside the region`,
-      NEG_OUTSIDE, ...JOBS_OUTSIDE, ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
+      NEG_OUTSIDE, ...JOBS_OUTSIDE, ...RUNNERS_OUTSIDE, ...instanceOutside.slice(2), ...logsOutside.slice(2),
+      ...logsUnplaced]],
     ["a bucket read as data, beside the one bucket, as P1's alone", (p) => {
       const address = "data.google_storage_bucket.x";
       p.configuration.root_module.resources.push({ address, mode: "data", type: "google_storage_bucket",
@@ -842,6 +857,9 @@ describe("P6, least privilege", () => {
   };
   const X = "P6 google_secret_manager_secret_iam_member.x";
   const notAccount = `${X}: a member not a workload account on iam.json`;
+  /** What P8 prints of the same bindings (PT-10a12b): a person on a secret, or the ops account beyond its own. */
+  const onSecret = "P8 google_secret_manager_secret_iam_member.x: a person bound on a secret, so the credential";
+  const beyond = "P8 google_secret_manager_secret_iam_member.x: the ops account bound beyond reading database-url-ops";
   const notDeprived = "P6 google_project_default_service_accounts: the default accounts not deprivileged once, " +
     "restoring nothing";
   /** The two audit configs of PT-10a7 (ADR-0217 Decision 3), each by its service. */
@@ -897,26 +915,29 @@ describe("P6, least privilege", () => {
       [`the role at the stage ${stage} (PT-10a6)`, (p) => Object.assign(values(p, ROLE), { stage }), [stageRefused]]),
     ["the role's stage known only after apply (PT-10a6)", (p) => void delete values(p, ROLE).stage, [stageRefused]],
     ["Editor on a secret", binding({ role: "roles/editor" }), [`${X}: roles/editor, a role no account may hold`,
-      `${X}: roles/editor for vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not on iam.json`]],
+      `${X}: roles/editor for vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not on iam.json`,
+      beyond]],
     ["Viewer on a secret", binding({ role: "roles/viewer" }), [`${X}: roles/viewer, a role no account may hold`,
-      `${X}: roles/viewer for vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not on iam.json`]],
+      `${X}: roles/viewer for vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not on iam.json`,
+      beyond]],
     ["signing as an account", binding({ role: "roles/iam.serviceAccountTokenCreator" }),
       [`${X}: roles/iam.serviceAccountTokenCreator, a role no account may hold`, `${X}: ` +
         "roles/iam.serviceAccountTokenCreator for vtv-ops-job on " +
-        'google_secret_manager_secret.this["database-url-ops"], not on iam.json']],
+        'google_secret_manager_secret.this["database-url-ops"], not on iam.json', beyond]],
     ["an admin role", binding({ role: "roles/secretmanager.admin" }), [`${X}: roles/secretmanager.admin, a role no ` +
       "account may hold", `${X}: roles/secretmanager.admin for vtv-ops-job on ` +
-      'google_secret_manager_secret.this["database-url-ops"], not on iam.json']],
+      'google_secret_manager_secret.this["database-url-ops"], not on iam.json', beyond]],
     ["acting as an account", binding({ role: "roles/iam.serviceAccountUser" }),
       [`${X}: roles/iam.serviceAccountUser, a role no account may hold`, `${X}: roles/iam.serviceAccountUser for ` +
-        'vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not on iam.json']],
-    ["a person reading a secret, never printed", binding({ member: "user:runner@example.com" }), [notAccount]],
-    ["a group reading a secret", binding({ member: "group:ops@example.com" }), [notAccount]],
+        'vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not on iam.json', beyond]],
+    ["a person reading a secret, never printed", binding({ member: "user:runner@example.com" }),
+      [notAccount, onSecret]],
+    ["a group reading a secret", binding({ member: "group:ops@example.com" }), [notAccount, onSecret]],
     ["another project's account",
       binding({ member: "serviceAccount:vtv-ops-job@other-project.iam.gserviceaccount.com" }), [notAccount]],
     ["the ops account reading the web secret", binding({ secret_id: "database-url-web" }),
       [`${X}: roles/secretmanager.secretAccessor for vtv-ops-job on ` +
-        'google_secret_manager_secret.this["database-url-web"], not on iam.json']],
+        'google_secret_manager_secret.this["database-url-web"], not on iam.json', beyond]],
     ["a binding on another project's secret of the same name", binding({ project: "other-project-1" }),
       [`${X}: a binding on another project's secret`]],
     ["the web binding on another project's secret, the planned one gone", (p) => {
@@ -935,14 +956,14 @@ describe("P6, least privilege", () => {
     }, [`P6 ${OPS}: a binding on another project's secret`, "P6 iam.json: roles/secretmanager.secretAccessor for " +
       'vtv-ops-job on google_secret_manager_secret.this["database-url-ops"], not planned']],
     ["a binding on no planned secret", binding({ secret_id: "gone" }),
-      [`${X}: a binding on no planned bucket or secret`]],
+      [`${X}: a binding on no planned bucket or secret`, beyond]],
     ["a binding with a condition", binding({ condition: [{ expression: "request.time < timestamp(\"2027-01-01\")",
       title: "x" }] }), [`${X}: a binding with a condition`]],
     ["a listed binding not planned", (p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== OPS)),
       ["P6 iam.json: roles/secretmanager.secretAccessor for vtv-ops-job on " +
         'google_secret_manager_secret.this["database-url-ops"], not planned']],
     ["a project-level binding", (p) => add(p, "google_project_iam_member", {}, { role: "roles/run.invoker" }),
-      [notListed("google_project_iam_member"), "P6 google_project_iam_member.x: a project-level binding"]],
+      ["P6 google_project_iam_member.x: a project-level binding"]],
     ["a binding on an account", (p) => add(p, "google_service_account_iam_member", {}, {}),
       [notListed("google_service_account_iam_member"), "P6 google_service_account_iam_member.x: " +
         "google_service_account_iam_member, an IAM type P6 does not allow"]],
@@ -1003,12 +1024,18 @@ describe("P6, least privilege", () => {
     expect(iam).toEqual({
       accounts: ["vtv-migrate-job", "vtv-ops-job", "vtv-web-run"],
       audit: { "cloudsql.googleapis.com": ["DATA_READ"], "secretmanager.googleapis.com": ["DATA_READ"] },
-      roles: { vtvWebObjects: ["storage.objects.create", "storage.objects.delete", "storage.objects.get",
-        "storage.objects.list"] },
+      roles: { vtvOpsRunner: ["run.executions.get", "run.executions.list", "run.jobs.get", "run.jobs.run",
+        "run.jobs.runWithOverrides", "run.operations.get"], vtvWebObjects: ["storage.objects.create",
+        "storage.objects.delete", "storage.objects.get", "storage.objects.list"] },
       bindings: {
         "vtv-migrate-job": accessor(["database-url-migrate"]),
         "vtv-ops-job": accessor(["database-url-ops"]),
         "vtv-web-run": { ...accessor(webSecrets), vtvWebObjects: ["google_storage_bucket.content"] },
+      },
+      // C-16's provisional set on the ops job alone, and the ops view alone (PT-10a12b, ADR-0220).
+      runners: {
+        [RUNS]: { role: "vtvOpsRunner", on: "google_cloud_run_v2_job.ops" },
+        [VIEWS]: { role: "roles/logging.viewAccessor", on: "google_logging_log_view.ops" },
       },
     });
   });
@@ -1329,7 +1356,7 @@ describe("P16, the logs", () => {
       delete planned(p, SINK).destination;
     }, [refused(SINK, `destination, not ${RECORDS}`)]],
     ["the ops view's bucket unknown", (p) => void delete planned(p, VIEW).bucket,
-      [refused(VIEW, `bucket, not ${RECORDS}`)]],
+      [refused(VIEW, `bucket, not ${OPS_RECORDS}`)]],
     ["the record's filter changed", set(SINK, { filter: "resource.type = \"cloud_run_job\"" }),
       [refused(SINK, "filter, not logging.json's")]],
     ["the record's sink disabled", set(SINK, { disabled: true }), [refused(SINK, "disabled")]],
@@ -1357,7 +1384,7 @@ describe("P16, the logs", () => {
       [refused(VIEW, "filter, not logging.json's")]],
     ["the ops view on the app bucket", (p) => Object.assign(written(p, VIEW), { bucket: { references:
       ["google_logging_project_bucket_config.app_logs.id", "google_logging_project_bucket_config.app_logs"] } }),
-    [refused(VIEW, `bucket, not ${RECORDS}`)]],
+    [refused(VIEW, `bucket, not ${OPS_RECORDS}`)]],
     ["no ops view", gone(VIEW), [refused(VIEW, "on logging.json, not planned")]],
   ])("refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
@@ -1463,7 +1490,7 @@ describe("the engine as CI runs it", () => {
 
   it("runs by type stripping, passing the good plan and refusing a bad one with exit 1", () => {
     expect(run(GOOD)).toEqual({ status: 0,
-      out: "Policies passed: P1, P2, P3, P4, P5, P6, P7, P9, P10, P11, P12, P13, P14, P15, P16.\n" });
+      out: "Policies passed: P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16.\n" });
     const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
     expect(run(domain)).toEqual({ status: 1,
       out: `Refused: ${CERT_UNNAMED}\nRefused: P12 var.domain: not the fixture's fixed fake value\n` });
@@ -1558,7 +1585,8 @@ describe("the web service and its sidecar (PT-10a10)", () => {
     ["the service planned with workloads off", (p) => (p.variables.workloads = { value: false }),
       ["P1 google_cloud_run_v2_service: 1 planned with workloads off, not none",
         ...[MIGRATE, OPS].map((a) => `P1 ${a}: 1 planned with workloads off, not none`),
-        ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`)]],
+        ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`),
+        ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`)]],
     ["no service planned with workloads on",
       (p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== WEB0)),
       ["P1 google_cloud_run_v2_service: 0 planned with workloads on, not exactly one"]],
@@ -2026,13 +2054,17 @@ describe("the migrate and ops jobs (PT-10a12)", () => {
       expect(iam.bindings[listed.account as keyof typeof iam.bindings]["roles/secretmanager.secretAccessor"])
         .toEqual(Object.values(listed.secrets).map((c) => `google_secret_manager_secret.this["${c}"]`));
     }
-    // The record's filter names both jobs, by the names jobs.json holds (ADR-0217 Decision 2).
-    const filter = logging.sinks["google_logging_project_sink.records"].filter.join(" ");
-    expect(filter).toContain(`("${jobList[MIGRATE].name}" OR "${jobList[OPS].name}")`);
+    // Each record's filter names its job, by the name jobs.json holds: vtv-records the migrate job's alone, and the
+    // ops job's own record the ops job's alone (ADR-0217 Decision 2; ADR-0220, "Built in PT-10a12b").
+    const filter = (sink: string): string => logging.sinks[sink as keyof typeof logging.sinks].filter.join(" ");
+    expect(filter("google_logging_project_sink.records")).toContain(`job_name = "${jobList[MIGRATE].name}")`);
+    expect(filter("google_logging_project_sink.records")).not.toContain(jobList[OPS].name);
+    expect(filter("google_logging_project_sink.ops_records")).toBe(
+      `resource.type = "cloud_run_job" AND resource.labels.job_name = "${jobList[OPS].name}"`);
   });
 
   it("passes CI's second plan, with workloads off and no workload planned (C-17)", () => {
-    expect([...COUNTED].sort()).toEqual([WEB, MIGRATE, OPS, ...ENTRANCE].sort());
+    expect([...COUNTED].sort()).toEqual([WEB, MIGRATE, OPS, ...ENTRANCE, RUNS, VIEWS].sort());
     const off = bad((p) => {
       p.variables.workloads = { value: false };
       p.resource_changes = p.resource_changes.filter((c) => !COUNTED.has(c.address.split("[")[0] ?? ""));
@@ -2197,6 +2229,282 @@ describe("the migrate and ops jobs (PT-10a12)", () => {
     [`P14 ${MIGRATE}[0]: DATABASE_URL, not from database-url-migrate by a version's number alone`]],
     ["no DATABASE_URL on the ops job", jobEnv(OPS, () => []), p14(OPS, "DATABASE_URL, on jobs.json, not set")],
   ])("P2 and P14 refuse %s (C-10)", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+});
+
+/** A planned instance's values and a declared resource's expressions, by address (PT-10a12b). */
+const plannedAt = (p: Plan, address: string): Record<string, unknown> =>
+  p.resource_changes.find((c) => c.address === address)?.change.after ?? {};
+const RUNNER = "user:runner@example.com";
+const RUNNER_ROLE = "projects/offline-google-ci/roles/vtvOpsRunner";
+const OPS_VIEW = "projects/offline-google-ci/locations/zz-offline1/buckets/vtv-ops-records/views/vtv-ops";
+/** Adds a binding of `type` as `.x`, planned with `values`. */
+const bindAt = (type: string, values: Record<string, unknown>) => (p: Plan): void => add(p, type, {}, values);
+
+/**
+ * Who may run the ops job and read its record (PT-10a12b, ADR-0220 "Built in PT-10a12b"; ADR-0206 Decision 4,
+ * ADR-0207 Q1, C-16, C-23): P6 holds the runners' two bindings exactly, and P8 the run model, a negative case for
+ * each line of ADR-0206 Decision 4.
+ */
+describe("the ops job's runners (PT-10a12b)", () => {
+  it("passes the good plan: the runner role on the ops job and the ops view alone, for each runner once", () => {
+    expect(printed(GOOD)).toEqual([]);
+    expect(plannedAt(GOOD, `${RUNS}[0]`)).toEqual({ condition: [], location: "zz-offline1", member: RUNNER,
+      name: jobList[OPS].name, role: RUNNER_ROLE });
+    expect(plannedAt(GOOD, `${VIEWS}[0]`)).toEqual({ condition: [{ description: null,
+      expression: `resource.name == "${OPS_VIEW}"`, title: "vtv-ops view alone" }], member: RUNNER,
+    project: "offline-google-ci", role: "roles/logging.viewAccessor" });
+    expect(GOOD.resource_changes.filter((c) => /_iam_member$/.test(c.type) &&
+      String(c.change.after.member).startsWith("user:")).map((c) => c.address)).toEqual([`${RUNS}[0]`, `${VIEWS}[0]`]);
+  });
+
+  const view = (condition: unknown) => (p: Plan): void => void (plannedAt(p, `${VIEWS}[0]`).condition = condition);
+  const NOT_VIEW = `P6 ${VIEWS}[0]: roles/logging.viewAccessor, not conditioned to google_logging_log_view.ops alone`;
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["the view accessor with no condition, every view of the project", view([]), [NOT_VIEW]],
+    ["a condition naming another view", view([{ title: "x", description: null,
+      expression: `resource.name == "${OPS_VIEW.replace("/views/vtv-ops", "/views/vtv-other")}"` }]), [NOT_VIEW]],
+    ["a condition naming _Default's _AllLogs view", view([{ title: "x", description: null, expression:
+      'resource.name == "projects/offline-google-ci/locations/global/buckets/_Default/views/_AllLogs"' }]),
+    [NOT_VIEW]],
+    ["a condition widened past the view", view([{ title: "x", description: null, expression:
+      `resource.name == "${OPS_VIEW}" || resource.name.startsWith("projects/offline-google-ci/")` }]), [NOT_VIEW]],
+    ["the view's bucket read, not its view", (p) => (plannedAt(p, `${VIEWS}[0]`).role = "roles/logging.viewer"),
+      [`P6 ${VIEWS}[0]: roles/logging.viewer, not roles/logging.viewAccessor`]],
+    ["the run permission with an expiry, not standing (ADR-0207 Q1)", (p) => (plannedAt(p, `${RUNS}[0]`).condition =
+      [{ title: "x", description: null, expression: 'request.time < timestamp("2027-01-01T00:00:00Z")' }]),
+    [`P6 ${RUNS}[0]: a binding with a condition, such as an expiry`]],
+    ["the view given to someone not a runner", (p) => (plannedAt(p, `${VIEWS}[0]`).member = "user:b@example.com"),
+      [`P6 ${VIEWS}[0]: a member not one of var.ops_runners`]],
+    ["the runners' bindings planned with workloads off", (p) => (p.variables.workloads = { value: false }),
+      [`P1 google_cloud_run_v2_service: 1 planned with workloads off, not none`,
+        ...[MIGRATE, OPS].map((a) => `P1 ${a}: 1 planned with workloads off, not none`),
+        ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`),
+        ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`)]],
+  ])("P6 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  const role = (permissions: string[]) => (p: Plan): void =>
+    void (plannedAt(p, "google_project_iam_custom_role.ops_runner").permissions = permissions);
+  const C16 = iam.roles.vtvOpsRunner;
+  const ROLE_AT = "google_project_iam_custom_role.ops_runner";
+  const notIam = `P6 ${ROLE_AT}: permissions not iam.json's`;
+  const P8 = (address: string, problem: string): string => `P8 ${address}: ${problem}`;
+  const secretX = "google_secret_manager_secret_iam_member.x";
+  it.each<[string, string, (plan: Plan) => void, string[]]>([
+    ["1, arguments only", "run.jobs.update in the role", role([...C16, "run.jobs.update"]),
+      [notIam, P8(ROLE_AT, "run.jobs.update, updating, deleting or a policy's")]],
+    ["1, arguments only", "run.jobs.delete in the role", role([...C16, "run.jobs.delete"]),
+      [notIam, P8(ROLE_AT, "run.jobs.delete, updating, deleting or a policy's")]],
+    ["1, arguments only", "run.jobs.setIamPolicy in the role", role([...C16, "run.jobs.setIamPolicy"]),
+      [`P6 ${ROLE_AT}: run.jobs.setIamPolicy, a permission no account may hold`, notIam,
+        P8(ROLE_AT, "run.jobs.setIamPolicy, updating, deleting or a policy's")]],
+    ["1, arguments only", "a permission that is not run.'s", role([...C16, "logging.views.access"]),
+      [notIam, P8(ROLE_AT, "logging.views.access, not a run. permission")]],
+    ["2, the ops job alone", "the runner role on the whole project", bindAt("google_project_iam_member",
+      { project: "offline-google-ci", role: RUNNER_ROLE, member: RUNNER }),
+    ["P6 google_project_iam_member.x: a project-level binding",
+      P8("google_project_iam_member.x", "a person bound on the project beyond the ops view")]],
+    ["2, the ops job alone", "the runner binding on another job", (p) =>
+      (plannedAt(p, `${RUNS}[0]`).name = "vtv-other-job"),
+    [`P6 ${RUNS}[0]: not on google_cloud_run_v2_job.ops`, P8(`${RUNS}[0]`, "a runner on another job")]],
+    ["3, not the migrate job", "a runner on the migrate job", bindAt("google_cloud_run_v2_job_iam_member",
+      { location: "zz-offline1", name: jobList[MIGRATE].name, role: RUNNER_ROLE, member: RUNNER }),
+    ["P6 google_cloud_run_v2_job_iam_member.x: google_cloud_run_v2_job_iam_member, not at the address iam.json lists",
+      P8("google_cloud_run_v2_job_iam_member.x", "a person bound on the migrate job")]],
+    ["3, not the accounts", "a runner acting as the ops account", bindAt("google_service_account_iam_member",
+      { role: "roles/iam.serviceAccountUser", member: RUNNER }),
+    [notListed("google_service_account_iam_member"), "P6 google_service_account_iam_member.x: " +
+      "google_service_account_iam_member, an IAM type P6 does not allow",
+    P8("google_service_account_iam_member.x", "a person bound on an account")]],
+    ["4, no runner receives the credential", "a runner reading database-url-ops", bindAt(
+      "google_secret_manager_secret_iam_member", { secret_id: "projects/offline-google-ci/secrets/database-url-ops",
+        role: "roles/secretmanager.secretAccessor", member: RUNNER }),
+    [`P6 ${secretX}: a member not a workload account on iam.json`,
+      P8(secretX, "a person bound on a secret, so the credential")]],
+    ["5, the database grants", "the ops account reading the migrate job's secret", bindAt(
+      "google_secret_manager_secret_iam_member", { secret_id: "projects/offline-google-ci/secrets/" +
+        "database-url-migrate", role: "roles/secretmanager.secretAccessor",
+      member: `serviceAccount:${WEB_ACCOUNT.replace("vtv-web-run", "vtv-ops-job")}` }),
+    [`P6 ${secretX}: roles/secretmanager.secretAccessor for vtv-ops-job on ` +
+      'google_secret_manager_secret.this["database-url-migrate"], not on iam.json',
+    P8(secretX, "the ops account bound beyond reading database-url-ops")]],
+    ["6, no scheduler or trigger", "a scheduler starting the ops job", bindAt("google_cloud_scheduler_job",
+      { region: "zz-offline1", http_target: [{ uri: "https://run.googleapis.com/v2/vtv-ops-job:run" }] }),
+    ["P1 google_cloud_scheduler_job.x: google_cloud_scheduler_job, a scheduler, trigger or event type"]],
+    ["7, retries and timeout", "ops retries 3, not V12", onJob(OPS, "inner", "max_retries", 3),
+      ["P7 V12: template.template.max_retries, not written as the listed constant",
+        `P7 ${OPS}[0]: template.template.max_retries, not planned as listed`]],
+    ["Q1, one or two people", "a third runner", (p) => (p.variables.ops_runners = { value: [RUNNER,
+      "user:b@example.com", "user:c@example.com"] }),
+    [`P6 ${RUNS}: 1 planned with workloads on, not one per runner`,
+      `P6 ${VIEWS}: 1 planned with workloads on, not one per runner`,
+      P8("var.ops_runners", "not one or two different people, each user:"),
+      "P12 var.ops_runners: not the fixture's fixed fake value"]],
+    ["Q1, one or two people", "a group: runner", (p) => {
+      p.variables.ops_runners = { value: ["group:ops@example.com"] };
+      for (const address of [`${RUNS}[0]`, `${VIEWS}[0]`]) plannedAt(p, address).member = "group:ops@example.com";
+    }, [P8("var.ops_runners", "not one or two different people, each user:"),
+      "P12 var.ops_runners: not the fixture's fixed fake value"]],
+    ["2, the ops job alone", "a runner bound at the project level", bindAt("google_project_iam_member",
+      { project: "offline-google-ci", role: "roles/run.developer", member: RUNNER }),
+    ["P6 google_project_iam_member.x: a project-level binding",
+      P8("google_project_iam_member.x", "a person bound on the project beyond the ops view")]],
+    ["C-16, never widened", "a predefined role for a runner", (p) =>
+      (plannedAt(p, `${RUNS}[0]`).role = "roles/run.invoker"),
+    [`P6 ${RUNS}[0]: roles/run.invoker, not vtvOpsRunner`,
+      P8(`${RUNS}[0]`, "roles/run.invoker, a predefined role for a runner, never widened")]],
+  ])("P8, line %s: refuses %s", (_, __, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it("records line 1's other half, overrides beyond the arguments, as the owner's accepted residual risk", () => {
+    // IAM cannot hold a run to its arguments (inferred): run.jobs.runWithOverrides also admits an environment, a task
+    // count and a task timeout for that run. The owner accepted it for these runners alone (ADR-0207 Q1, PT-10 Q11).
+    expect(C16).toEqual(["run.executions.get", "run.executions.list", "run.jobs.get", "run.jobs.run",
+      "run.jobs.runWithOverrides", "run.operations.get"]);
+    const adr = readFileSync(join(REPO, "docs/decisions/0220-the-migrate-and-ops-jobs-and-images-from-the-projects-" +
+      "registry.md"), "utf8");
+    const built = adr.slice(adr.indexOf("## Built in PT-10a12b")).replace(/\s+/g, " ");
+    expect(built).toMatch(/^## Built in PT-10a12b/);
+    for (const words of ["residual risk", "PT-10 Q11", "ADR-0207 Q1", "rotat"]) expect(built).toContain(words);
+  });
+});
+
+/** An entry as the filters read it: each field's path and its value; `log_id` is the entry's log's id. */
+type Entry = Record<string, string>;
+/**
+ * The filters' own part of Google's query language (PT-10a12b): `field = "v"`, `field = ("a" OR "b")`, `field : "v"`
+ * (holds), `log_id("v")`, parentheses, AND and OR, OR binding tighter than AND, as Google's language has it.
+ */
+function matcher(filter: string): (entry: Entry) => boolean {
+  const tokens = filter.match(/\(|\)|"(?:[^"\\]|\\.)*"|[=:]|[A-Za-z_][\w.]*/g) ?? [];
+  let at = 0;
+  const next = (): string => tokens[at++] ?? "";
+  const peek = (): string => tokens[at] ?? "";
+  const quoted = (): string => JSON.parse(next()) as string;
+  const term = (): ((e: Entry) => boolean) => {
+    if (peek() === "(") {
+      next();
+      const inner = all();
+      next();
+      return inner;
+    }
+    const field = next();
+    if (field === "log_id") {
+      next();
+      const id = quoted();
+      next();
+      return (e) => e.log_id === id;
+    }
+    const op = next();
+    const values: string[] = [];
+    if (peek() === "(") {
+      next();
+      values.push(quoted());
+      while (peek() === "OR") values.push((next(), quoted()));
+      next();
+    } else values.push(quoted());
+    return (e) => values.some((v) => (op === "=" ? e[field] === v : (e[field] ?? "").includes(v)));
+  };
+  const any = (): ((e: Entry) => boolean) => {
+    const parts = [term()];
+    while (peek() === "OR") parts.push((next(), term()));
+    return (e) => parts.some((part) => part(e));
+  };
+  const all = (): ((e: Entry) => boolean) => {
+    const parts = [any()];
+    while (peek() === "AND") parts.push((next(), any()));
+    return (e) => parts.every((part) => part(e));
+  };
+  const whole = all();
+  expect(at).toBe(tokens.length);
+  return whole;
+}
+
+describe("the ops job's own record (PT-10a12b)", () => {
+  const [OPS_SINK, SINK] = ["google_logging_project_sink.ops_records", "google_logging_project_sink.records"] as const;
+  const RECORD_SINK = logging.sinks[SINK].filter;
+  const job = (name: string, log: string): Entry =>
+    ({ "resource.type": "cloud_run_job", "resource.labels.job_name": name, log_id: log });
+  const audit = (service: string, type: string): Entry => ({ "resource.type": type,
+    log_id: "cloudaudit.googleapis.com/data_access", "protoPayload.serviceName": service });
+  /** Each kind of entry, and the buckets it must be kept in (vtv-app-logs keeps every Cloud Run entry 30 days). */
+  const ENTRIES: [string, Entry, string[]][] = [
+    ["an ops run's output", job("vtv-ops-job", "run.googleapis.com/stdout"), ["vtv-app-logs", "vtv-ops-records"]],
+    ["an audit entry starting the ops job", { ...job("vtv-ops-job", "cloudaudit.googleapis.com/activity"),
+      "protoPayload.serviceName": "run.googleapis.com" }, ["vtv-app-logs", "vtv-ops-records"]],
+    ["a migrate run's output", job("vtv-migrate-job", "run.googleapis.com/stderr"), ["vtv-app-logs", "vtv-records"]],
+    ["an audit entry changing the migrate job", { ...job("vtv-migrate-job", "cloudaudit.googleapis.com/activity"),
+      "protoPayload.serviceName": "run.googleapis.com" }, ["vtv-app-logs", "vtv-records"]],
+    ["a secret's value read", audit("secretmanager.googleapis.com", "audited_resource"), ["vtv-records"]],
+    ["a pgaudit entry", audit("cloudsql.googleapis.com", "cloudsql_database"), ["vtv-records"]],
+    ["another job's output", job("vtv-other-job", "run.googleapis.com/stdout"), ["vtv-app-logs"]],
+    ["a web request", { "resource.type": "cloud_run_revision", log_id: "run.googleapis.com/requests" },
+      ["vtv-app-logs"]],
+    ["an ops entry whose URL holds a token", { ...job("vtv-ops-job", "run.googleapis.com/requests"),
+      "httpRequest.requestUrl": "/x?token=y" }, []],
+  ];
+  const kept = (entry: Entry): string[] => Object.values(logging.sinks)
+    .filter((sink) => matcher(sink.filter.join(" "))(entry) && !matcher(logging.tokenUrls.join(" "))(entry))
+    .map((sink) => sink.name).sort();
+
+  it("keeps each entry in exactly its buckets: none lost, none kept in both records, the view the ops job's", () => {
+    for (const [what, entry, buckets] of ENTRIES) expect(`${what}: ${kept(entry).join()}`).toBe(`${what}: ${buckets}`);
+    // PT-10a7's one record kept what the two now keep between them, each entry once.
+    const old = '= ("vtv-migrate-job" OR "vtv-ops-job")';
+    const before = matcher(RECORD_SINK.join(" ").replace('= "vtv-migrate-job"', old));
+    for (const [what, entry] of ENTRIES) {
+      const now = kept(entry).filter((name) => name !== "vtv-app-logs");
+      const token = matcher(logging.tokenUrls.join(" "))(entry);
+      expect(`${what}: ${now.length}`).toBe(`${what}: ${before(entry) && !token ? 1 : 0}`);
+    }
+    const shown = matcher(logging.views["google_logging_log_view.ops"].filter.join(" "));
+    expect(ENTRIES.filter(([, e, buckets]) => buckets.includes("vtv-ops-records") && shown(e)).map(([what]) => what))
+      .toEqual(["an ops run's output", "an audit entry starting the ops job"]);
+    expect(logging.views["google_logging_log_view.ops"].bucket).toBe(OPS_RECORDS);
+  });
+
+  it("holds exactly two record buckets, each 7 years, unlocked and never destroyed by an apply", () => {
+    expect(Object.entries(logging.buckets).filter(([, b]) => b.prevent).map(([a, b]) => [a, b.id])).toEqual([
+      [OPS_RECORDS, "vtv-ops-records"], [LOG_BUCKETS[1], "vtv-records"]]);
+    for (const bucket of [OPS_RECORDS, LOG_BUCKETS[1] ?? ""]) {
+      expect(plannedAt(GOOD, bucket)).toMatchObject({ retention_days: 2557, locked: false, deletion_policy: "PREVENT",
+        location: "zz-offline1" });
+    }
+    expect(plannedAt(GOOD, OPS_SINK).exclusions).toEqual(plannedAt(GOOD, SINK).exclusions);
+  });
+
+  const set = (address: string, values: Record<string, unknown>) => (p: Plan): void =>
+    void Object.assign(plannedAt(p, address), values);
+  const P16 = (address: string, problem: string): string => `P16 ${address}: ${problem}`;
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a third record bucket", bindAt("google_logging_project_bucket_config", { bucket_id: "vtv-records-3",
+      location: "zz-offline1", locked: false, retention_days: 2557, deletion_policy: "PREVENT" }),
+    ["P7 google_logging_project_bucket_config.x: locked, a time field planned, not listed",
+      "P7 google_logging_project_bucket_config.x: retention_days, a time field planned, not listed",
+      P16("google_logging_project_bucket_config.x", "google_logging_project_bucket_config, not on logging.json")]],
+    ["the ops sink widened to the migrate job", set(OPS_SINK, { filter: "resource.type = \"cloud_run_job\" AND " +
+      "resource.labels.job_name = (\"vtv-migrate-job\" OR \"vtv-ops-job\")" }),
+    [P16(OPS_SINK, "filter, not logging.json's")]],
+    ["vtv-records still holding the ops job", set(SINK, { filter: RECORD_SINK.join(" ")
+      .replace('= "vtv-migrate-job"', '= ("vtv-migrate-job" OR "vtv-ops-job")') }),
+    [P16(SINK, "filter, not logging.json's")]],
+    ["the ops record kept 2556 days, not V29", set(OPS_RECORDS, { retention_days: 2556 }),
+      [`P7 ${OPS_RECORDS}: retention_days, not planned as listed`]],
+    ["the ops record locked", set(OPS_RECORDS, { locked: true }), [`P7 ${OPS_RECORDS}: locked, not planned as listed`,
+      P16(OPS_RECORDS, "a locked bucket, or one not planned unlocked")]],
+    ["the ops record destroyable by an apply", set(OPS_RECORDS, { deletion_policy: "DELETE" }),
+      [P16(OPS_RECORDS, "deletion_policy, not PREVENT")]],
+    ["the ops record keeping token URLs", set(OPS_SINK, { exclusions: [] }),
+      [P16(OPS_SINK, "exclusions other than the token URLs' alone")]],
+    ["the ops view back on vtv-records", (p) => Object.assign(p.configuration.root_module.resources.find((r) =>
+      r.address === "google_logging_log_view.ops")?.expressions ?? {}, { bucket: { references: ["var.project_id",
+      "var.region", `${LOG_BUCKETS[1] ?? ""}.bucket_id`, LOG_BUCKETS[1] ?? ""] } }),
+    [P16("google_logging_log_view.ops", `bucket, not ${OPS_RECORDS}`)]],
+  ])("refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
   });
 });
