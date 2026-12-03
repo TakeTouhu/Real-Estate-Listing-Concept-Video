@@ -296,3 +296,51 @@ against the steps' 5-minute and 3-minute limits; CI's own times are
 read on the pull request. Still 12 checks. The PR is about 790
 changed lines, every file counted, `plan-good.json` too, below the
 800 at which it would split, so it was not split.
+
+## Built in PT-10b4
+
+*Added in PT-10b4, 2026-12-03: the six counters, P17.2 and P17.3. No
+new record: the CTO's decisions give PT-10b4 none. No owner value is
+written and none of Q1 to Q4 is needed: a counter has no threshold.*
+
+- **The counters.** `monitoring.tf` declares M1 to M6, each counted
+  `var.workloads ? 1 : 0` (C-3): `vtv-scan-failures`,
+  `vtv-upload-request-failures`, `vtv-malware-found`,
+  `vtv-image-failures`, `vtv-leftover-objects` and
+  `vtv-email-failures`. Each is project-scoped, with no `bucket_name`
+  (C-5), a `DELTA` `INT64` count with no value, labelled by `code`
+  (M1, M5, M6), `route` (M2) or nothing (M3, M4). Each filter, built
+  by `join()`, names `resource.type`, the service `vtv-web`,
+  `severity` and the component (C-14), then the line's constant
+  message (M1, M2, M6) or code (M3 to M5, F15).
+- **M2** (C-4) counts "A request failed" on the four upload routes and
+  "Next.js answered a request that failed" on the three that read the
+  session before their `try`, never on the signed `PUT`.
+- **The codes** (C-7). M1 leaves out `CLAMAV_LIMITS_EXCEEDED` and keeps
+  `CLAMAV_IDLE`; M6 leaves out `EENVELOPE`. `monitoring.json` lists
+  each of their codes as outage or content; a Node.js transport code
+  (`E*`) and the fallbacks `UNEXPECTED` and `UNKNOWN` are outage.
+- **P17.2 and P17.3.** Each counter at a listed address, its `count`
+  from `var.workloads` alone, no `for_each`; with `workloads` on each
+  listed one planned once, none off; its listed name, in the project,
+  no `bucket_name` written or planned, not disabled, one `DELTA`
+  `INT64` descriptor, no value extractor, bucket options, description
+  or display name, its labels exactly the listed ones, each extracted
+  from its own field, and its filter `monitoring.json`'s, whole.
+- **The tests.** `tests/infra/policy.test.ts`, "the counters
+  (PT-10b4)": a refusal for each check, and a list test that each
+  listed filter starts with the service, severity and component and
+  names no field but the listed ones, by `=` alone, shown to refuse
+  eight changed filters. `tests/infra/monitoring-sources.test.ts`: in
+  the files `monitoring.json` names, each counter's component, its
+  messages or code constants and M2's routes; and M1's and M6's lists
+  equal to the codes `ClamAvFailureCode`, `LOGGED_CODES` and the three
+  fallbacks name, so a new code fails until it is classified.
+
+**Measured.** The infrastructure job's steps, run locally with no
+network, the pinned OpenTofu and provider, not in Docker: the
+preflight, the plan with `workloads` on (six counters) and off
+(none), each of the eight fragments refused by its rule alone; 19 to
+21 s and 5 s against the steps' 5 and 3 minutes. Each of P17.2's and
+P17.3's checks and the source test's was mutated away once and a test
+failed. The PR is 797 changed lines, every file counted, so unsplit.

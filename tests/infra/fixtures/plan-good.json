@@ -1553,6 +1553,48 @@
         },
         "after_unknown": {"id": true, "labels": {}, "name": true, "sensitive_labels": [], "verification_status": true}
       }
+    },
+    {
+      "address": "google_logging_metric.scan_failures[0]", "mode": "managed", "type": "google_logging_metric", "name": "scan_failures", "index": 0,
+      "provider_name": "registry.opentofu.org/hashicorp/google", "change": {"actions": ["create"], "after": {
+        "bucket_name": null, "bucket_options": [], "deletion_policy": "DELETE", "description": null, "disabled": null, "filter": "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"vtv-web\" AND severity = \"WARNING\" AND jsonPayload.component = \"malware-scan\" AND jsonPayload.message = \"A malware scan could not be completed\" AND NOT jsonPayload.code = \"CLAMAV_LIMITS_EXCEEDED\"",
+        "label_extractors": {"code": "EXTRACT(jsonPayload.code)"}, "metric_descriptor": [{"display_name": null, "labels": [{"description": "", "key": "code", "value_type": "STRING"}], "metric_kind": "DELTA", "unit": "1", "value_type": "INT64"}], "name": "vtv-scan-failures", "project": "offline-google-ci", "timeouts": null, "value_extractor": null
+      }, "after_unknown": {"bucket_options": [], "id": true, "label_extractors": {}, "metric_descriptor": [{"labels": [{}]}]}}
+    },
+    {
+      "address": "google_logging_metric.upload_request_failures[0]", "mode": "managed", "type": "google_logging_metric", "name": "upload_request_failures", "index": 0,
+      "provider_name": "registry.opentofu.org/hashicorp/google", "change": {"actions": ["create"], "after": {
+        "bucket_name": null, "bucket_options": [], "deletion_policy": "DELETE", "description": null, "disabled": null, "filter": "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"vtv-web\" AND severity = \"ERROR\" AND jsonPayload.component = \"request\" AND ((jsonPayload.message = \"A request failed\" AND jsonPayload.route = ( \"POST /api/properties/[propertyId]/assets/upload-url\" OR \"PUT /api/storage/upload\" OR \"POST /api/assets/[assetId]/complete\" OR \"POST /api/assets/[assetId]/retry\")) OR (jsonPayload.message = \"Next.js answered a request that failed\" AND jsonPayload.route = ( \"POST /api/properties/[propertyId]/assets/upload-url\" OR \"POST /api/assets/[assetId]/complete\" OR \"POST /api/assets/[assetId]/retry\")))",
+        "label_extractors": {"route": "EXTRACT(jsonPayload.route)"}, "metric_descriptor": [{"display_name": null, "labels": [{"description": "", "key": "route", "value_type": "STRING"}], "metric_kind": "DELTA", "unit": "1", "value_type": "INT64"}], "name": "vtv-upload-request-failures", "project": "offline-google-ci", "timeouts": null, "value_extractor": null
+      }, "after_unknown": {"bucket_options": [], "id": true, "label_extractors": {}, "metric_descriptor": [{"labels": [{}]}]}}
+    },
+    {
+      "address": "google_logging_metric.malware_found[0]", "mode": "managed", "type": "google_logging_metric", "name": "malware_found", "index": 0,
+      "provider_name": "registry.opentofu.org/hashicorp/google", "change": {"actions": ["create"], "after": {
+        "bucket_name": null, "bucket_options": [], "deletion_policy": "DELETE", "description": null, "disabled": null, "filter": "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"vtv-web\" AND severity = \"WARNING\" AND jsonPayload.component = \"assets\" AND jsonPayload.code = \"MALWARE_FOUND\"",
+        "label_extractors": null, "metric_descriptor": [{"display_name": null, "labels": [], "metric_kind": "DELTA", "unit": "1", "value_type": "INT64"}], "name": "vtv-malware-found", "project": "offline-google-ci", "timeouts": null, "value_extractor": null
+      }, "after_unknown": {"bucket_options": [], "id": true, "metric_descriptor": [{"labels": []}]}}
+    },
+    {
+      "address": "google_logging_metric.image_failures[0]", "mode": "managed", "type": "google_logging_metric", "name": "image_failures", "index": 0,
+      "provider_name": "registry.opentofu.org/hashicorp/google", "change": {"actions": ["create"], "after": {
+        "bucket_name": null, "bucket_options": [], "deletion_policy": "DELETE", "description": null, "disabled": null, "filter": "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"vtv-web\" AND severity = \"WARNING\" AND jsonPayload.component = \"assets\" AND jsonPayload.code = \"IMAGE_NOT_PROCESSED\"",
+        "label_extractors": null, "metric_descriptor": [{"display_name": null, "labels": [], "metric_kind": "DELTA", "unit": "1", "value_type": "INT64"}], "name": "vtv-image-failures", "project": "offline-google-ci", "timeouts": null, "value_extractor": null
+      }, "after_unknown": {"bucket_options": [], "id": true, "metric_descriptor": [{"labels": []}]}}
+    },
+    {
+      "address": "google_logging_metric.leftover_objects[0]", "mode": "managed", "type": "google_logging_metric", "name": "leftover_objects", "index": 0,
+      "provider_name": "registry.opentofu.org/hashicorp/google", "change": {"actions": ["create"], "after": {
+        "bucket_name": null, "bucket_options": [], "deletion_policy": "DELETE", "description": null, "disabled": null, "filter": "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"vtv-web\" AND severity = \"ERROR\" AND jsonPayload.component = \"assets\" AND jsonPayload.code = (\"ORIGINAL_NOT_DELETED\" OR \"DERIVATIVE_NOT_DELETED\")",
+        "label_extractors": {"code": "EXTRACT(jsonPayload.code)"}, "metric_descriptor": [{"display_name": null, "labels": [{"description": "", "key": "code", "value_type": "STRING"}], "metric_kind": "DELTA", "unit": "1", "value_type": "INT64"}], "name": "vtv-leftover-objects", "project": "offline-google-ci", "timeouts": null, "value_extractor": null
+      }, "after_unknown": {"bucket_options": [], "id": true, "label_extractors": {}, "metric_descriptor": [{"labels": [{}]}]}}
+    },
+    {
+      "address": "google_logging_metric.email_failures[0]", "mode": "managed", "type": "google_logging_metric", "name": "email_failures", "index": 0,
+      "provider_name": "registry.opentofu.org/hashicorp/google", "change": {"actions": ["create"], "after": {
+        "bucket_name": null, "bucket_options": [], "deletion_policy": "DELETE", "description": null, "disabled": null, "filter": "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"vtv-web\" AND severity = \"WARNING\" AND jsonPayload.component = \"email\" AND jsonPayload.message = \"An email was not accepted for delivery\" AND NOT jsonPayload.code = \"EENVELOPE\"",
+        "label_extractors": {"code": "EXTRACT(jsonPayload.code)"}, "metric_descriptor": [{"display_name": null, "labels": [{"description": "", "key": "code", "value_type": "STRING"}], "metric_kind": "DELTA", "unit": "1", "value_type": "INT64"}], "name": "vtv-email-failures", "project": "offline-google-ci", "timeouts": null, "value_extractor": null
+      }, "after_unknown": {"bucket_options": [], "id": true, "label_extractors": {}, "metric_descriptor": [{"labels": [{}]}]}}
     }
   ],
   "configuration": {
@@ -2570,6 +2612,30 @@
             "labels": {"references": ["var.alert_recipients", "count.index"]}, "type": {"constant_value": "email"}
           },
           "count_expression": {"references": ["var.workloads", "var.alert_recipients"]}
+        },
+        {
+          "address": "google_logging_metric.scan_failures", "mode": "managed", "type": "google_logging_metric", "name": "scan_failures",
+          "provider_config_key": "google", "count_expression": {"references": ["var.workloads"]}, "expressions": {"filter": {}, "label_extractors": {"constant_value": {"code": "EXTRACT(jsonPayload.code)"}}, "metric_descriptor": [{"labels": [{"key": {"constant_value": "code"}}], "metric_kind": {"constant_value": "DELTA"}, "value_type": {"constant_value": "INT64"}}], "name": {"constant_value": "vtv-scan-failures"}}
+        },
+        {
+          "address": "google_logging_metric.upload_request_failures", "mode": "managed", "type": "google_logging_metric", "name": "upload_request_failures",
+          "provider_config_key": "google", "count_expression": {"references": ["var.workloads"]}, "expressions": {"filter": {}, "label_extractors": {"constant_value": {"route": "EXTRACT(jsonPayload.route)"}}, "metric_descriptor": [{"labels": [{"key": {"constant_value": "route"}}], "metric_kind": {"constant_value": "DELTA"}, "value_type": {"constant_value": "INT64"}}], "name": {"constant_value": "vtv-upload-request-failures"}}
+        },
+        {
+          "address": "google_logging_metric.malware_found", "mode": "managed", "type": "google_logging_metric", "name": "malware_found",
+          "provider_config_key": "google", "count_expression": {"references": ["var.workloads"]}, "expressions": {"filter": {}, "metric_descriptor": [{"metric_kind": {"constant_value": "DELTA"}, "value_type": {"constant_value": "INT64"}}], "name": {"constant_value": "vtv-malware-found"}}
+        },
+        {
+          "address": "google_logging_metric.image_failures", "mode": "managed", "type": "google_logging_metric", "name": "image_failures",
+          "provider_config_key": "google", "count_expression": {"references": ["var.workloads"]}, "expressions": {"filter": {}, "metric_descriptor": [{"metric_kind": {"constant_value": "DELTA"}, "value_type": {"constant_value": "INT64"}}], "name": {"constant_value": "vtv-image-failures"}}
+        },
+        {
+          "address": "google_logging_metric.leftover_objects", "mode": "managed", "type": "google_logging_metric", "name": "leftover_objects",
+          "provider_config_key": "google", "count_expression": {"references": ["var.workloads"]}, "expressions": {"filter": {}, "label_extractors": {"constant_value": {"code": "EXTRACT(jsonPayload.code)"}}, "metric_descriptor": [{"labels": [{"key": {"constant_value": "code"}}], "metric_kind": {"constant_value": "DELTA"}, "value_type": {"constant_value": "INT64"}}], "name": {"constant_value": "vtv-leftover-objects"}}
+        },
+        {
+          "address": "google_logging_metric.email_failures", "mode": "managed", "type": "google_logging_metric", "name": "email_failures",
+          "provider_config_key": "google", "count_expression": {"references": ["var.workloads"]}, "expressions": {"filter": {}, "label_extractors": {"constant_value": {"code": "EXTRACT(jsonPayload.code)"}}, "metric_descriptor": [{"labels": [{"key": {"constant_value": "code"}}], "metric_kind": {"constant_value": "DELTA"}, "value_type": {"constant_value": "INT64"}}], "name": {"constant_value": "vtv-email-failures"}}
         }
       ],
       "variables": {

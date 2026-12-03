@@ -258,3 +258,7 @@ listed.*
 one email channel per alert recipient, an input, with `workloads` on,
 written as code and not applied before G1; P17 holds them, and an
 uptime check or a snooze is refused as a trigger.*
+*Amended in PT-10b4 (ADR-0223, "Built in PT-10b4"): the code declares
+six log-based counters, of the upload path's lines and the email
+sender's, with `workloads` on, written as code and not applied before
+G1; P17 holds them.*

@@ -2297,6 +2297,14 @@ by `count`, with their texts as listed, and in `--real` mode refuses a
 recipient under a reserved or local name. An uptime check and a snooze
 are refused as triggers, P2 refuses `sensitive_labels`, and P13's text
 names the three types global. Two fragments; still 12 checks.*
+*Amended in PT-10b4 — six log-based counters for the upload path and
+email (ADR-0223, "Built in PT-10b4", no migration;
+`docs/api-changes-pt-10b4.md`). M1 to M6 with `workloads` on, none
+off, project-scoped `DELTA` `INT64` counts labelled by `code` or
+`route` alone, each filter naming the service, severity and component.
+P17.2 and P17.3 hold them as listed; a test finds each counter's line
+in the app's code and holds M1's and M6's codes classified as outage
+or content. No alert yet; still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

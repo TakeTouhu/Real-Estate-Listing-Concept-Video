@@ -12,6 +12,7 @@ import jobList from "../../infra/policy/jobs.json";
 import notTime from "../../infra/policy/not-time.json";
 import secrets from "../../infra/policy/secrets.json";
 import logging from "../../infra/policy/logging.json";
+import monitoring from "../../infra/policy/monitoring.json";
 import timeFields from "../../infra/policy/time-fields.json";
 import webEnvList from "../../infra/policy/web-env.json";
 
@@ -144,6 +145,9 @@ const [RUNS, VIEWS] = ["google_cloud_run_v2_job_iam_member.ops_runners", "google
 const ALERT = "google_monitoring_notification_channel.alert";
 const ALERTS_OFF = `P17 ${ALERT}: 2 planned with workloads off, not none`;
 const CHANNEL_TYPE = "google_monitoring_notification_channel";
+/** The six counters, M1 to M6, each planned once with workloads on and none off (PT-10b4, P17.2). */
+const COUNTERS = Object.keys(monitoring.metrics);
+const COUNTERS_OFF = COUNTERS.map((address) => `P17 ${address}: 1 planned with workloads off, not none`);
 /** A channel of no shape at another address, `.x`: P17's refusals, with workloads on (PT-10b3). */
 const CHANNEL_ELSEWHERE = [`a channel other than ${ALERT}`,
   "count, not from var.workloads and var.alert_recipients alone", "type, not written as email",
@@ -1622,7 +1626,7 @@ describe("the web service and its sidecar (PT-10a10)", () => {
       ["P1 google_cloud_run_v2_service: 1 planned with workloads off, not none",
         ...[MIGRATE, OPS].map((a) => `P1 ${a}: 1 planned with workloads off, not none`),
         ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`),
-        ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`), ALERTS_OFF]],
+        ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`), ALERTS_OFF, ...COUNTERS_OFF]],
     ["no service planned with workloads on",
       (p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== WEB0)),
       ["P1 google_cloud_run_v2_service: 0 planned with workloads on, not exactly one"]],
@@ -2100,7 +2104,7 @@ describe("the migrate and ops jobs (PT-10a12)", () => {
   });
 
   it("passes CI's second plan, with workloads off and no workload planned (C-17)", () => {
-    expect([...COUNTED].sort()).toEqual([WEB, MIGRATE, OPS, ...ENTRANCE, RUNS, VIEWS, ALERT].sort());
+    expect([...COUNTED].sort()).toEqual([WEB, MIGRATE, OPS, ...ENTRANCE, RUNS, VIEWS, ALERT, ...COUNTERS].sort());
     const off = bad((p) => {
       p.variables.workloads = { value: false };
       p.resource_changes = p.resource_changes.filter((c) => !COUNTED.has(c.address.split("[")[0] ?? ""));
@@ -2317,7 +2321,7 @@ describe("the ops job's runners (PT-10a12b)", () => {
       [`P1 google_cloud_run_v2_service: 1 planned with workloads off, not none`,
         ...[MIGRATE, OPS].map((a) => `P1 ${a}: 1 planned with workloads off, not none`),
         ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`),
-        ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`), ALERTS_OFF]],
+        ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`), ALERTS_OFF, ...COUNTERS_OFF]],
     ["a runner bound twice", (p) => {
       p.variables.ops_runners = { value: [RUNNER, "user:b@example.com"] };
       for (const at of [RUNS, VIEWS]) {
@@ -2726,21 +2730,26 @@ describe("the monitoring types (PT-10b2)", () => {
   });
 
   // Since PT-10b3 a channel at any address but the listed one, of any shape, is refused by P17 alone (the next
-  // suite); P1 and P13 still admit the three types with no place of their own.
-  it("P1 and P13 admit each of the three types with no place; P17 refuses the stray channel", () => {
+  // suite), and since PT-10b4 a counter too; P1 and P13 still admit the three types with no place of their own.
+  it("P1 and P13 admit each of the three types with no place; P17 refuses the stray channel and counter", () => {
     const lines = printed(bad((p) => [POLICY, METRIC, CHANNEL].forEach((type) => add(p, type, {}, {}))));
     expect(lines.filter((line) => /^P1[3]? /.test(line))).toEqual([]);
-    expect(lines).toEqual(CHANNEL_ELSEWHERE);
+    expect(lines).toEqual([...CHANNEL_ELSEWHERE, `P17 ${METRIC}.x: a counter not on monitoring.json`,
+      `P17 ${METRIC}.x: count, not from var.workloads alone`]);
   });
 
-  it("declares the channel alone in infra/tofu, in monitoring.tf, and no counter or policy before PT-10b4", () => {
+  // Since PT-10b4 the six counters are declared beside the channel; no policy before PT-10b7.
+  it("declares the channel and the six counters in infra/tofu, in monitoring.tf, and no policy before PT-10b7", () => {
     const tofu = join(REPO, "infra/tofu");
     const files = readdirSync(tofu).filter((name) => name.endsWith(".tf"));
     const code = files.map((name) => readFileSync(join(tofu, name), "utf8")).join("\n");
-    for (const type of [POLICY, METRIC]) expect(code).not.toContain(`"${type}"`);
-    expect(files.filter((name) => readFileSync(join(tofu, name), "utf8").includes(`"${CHANNEL}"`)))
-      .toEqual(["monitoring.tf"]);
+    expect(code).not.toContain(`"${POLICY}"`);
+    for (const type of [CHANNEL, METRIC]) {
+      expect(files.filter((name) => readFileSync(join(tofu, name), "utf8").includes(`"${type}"`)))
+        .toEqual(["monitoring.tf"]);
+    }
     expect(code.split(`resource "${CHANNEL}"`).length).toBe(2);
+    expect(code.split(`resource "${METRIC}"`).length).toBe(COUNTERS.length + 1);
   });
 
   it("enables the Monitoring API as the eleventh, and refuses a plan without it", () => {
@@ -2946,5 +2955,140 @@ describe("the alert channels (PT-10b3)", () => {
     "alerts@test.vtv-stg.notlocalhost", "alerts@vtv-stg.test.notlocalhost", "alerts@example.vtv-stg.notlocalhost",
   ])("passes the recipient %s in real-plan mode", (recipient) => {
     expect(printedReal(realPlan({ recipients: [recipient, PLACEHOLDER.recipients[1]] }))).toEqual([]);
+  });
+});
+
+/**
+ * The counters (PT-10b4, ADR-0223 Decision 8, "Built in PT-10b4"): P17.2 and P17.3. With `workloads` on, the six
+ * log-based counters M1 to M6 that `monitoring.json` lists, each once, by `count` from `var.workloads` alone; none off.
+ * Each is project-scoped, with no `bucket_name` (C-5), a `DELTA` `INT64` count with no value, labelled by `code` or
+ * `route` alone, each extracted from that field of the line, and its filter is the listed one, whole. The listed
+ * filters name the service, the severity and the component first, and no field but the line's listed ones (C-14,
+ * S7). Where each counter's line is written is `monitoring-sources.test.ts`'s.
+ */
+describe("the counters (PT-10b4)", () => {
+  type Listed = { name: string; labels: string[]; filter: string[] };
+  const listed = monitoring.metrics as Record<string, Listed>;
+  const [M1, M2] = [COUNTERS[0] ?? "", COUNTERS[1] ?? ""];
+  const M1_0 = `${M1}[0]`;
+  const written = (p: Plan, address = M1): Declared => {
+    const found = p.configuration.root_module.resources.find((r) => r.address === address);
+    if (found === undefined) throw new Error(`${address} not declared`);
+    return found;
+  };
+  const planned = (p: Plan, address = M1_0): Record<string, unknown> =>
+    p.resource_changes.find((c) => c.address === address)?.change.after ?? {};
+  const descriptor = (p: Plan): Record<string, unknown> =>
+    (planned(p).metric_descriptor as Record<string, unknown>[] | undefined)?.[0] ?? {};
+  const p17 = (address: string, ...problems: string[]): string[] => problems.map((x) => `P17 ${address}: ${x}`);
+
+  it("passes the good plan: the six counters, each planned once, project-scoped, as listed", () => {
+    expect(printed(GOOD)).toEqual([]);
+    expect(COUNTERS.map((address) => listed[address]?.name)).toEqual(["vtv-scan-failures",
+      "vtv-upload-request-failures", "vtv-malware-found", "vtv-image-failures", "vtv-leftover-objects",
+      "vtv-email-failures"]);
+    for (const address of COUNTERS) {
+      const entry = listed[address];
+      expect(planned(GOOD, `${address}[0]`)).toEqual(expect.objectContaining({ name: entry?.name, bucket_name: null,
+        filter: entry?.filter.join(" "), disabled: null, value_extractor: null }));
+      expect(written(GOOD, address).count_expression).toEqual({ references: ["var.workloads"] });
+      expect(entry?.labels.every((label) => ["code", "route"].includes(label))).toBe(true);
+    }
+  });
+
+  /** The fields a listed filter may name (P17.3), by `=` alone: the service's, the severity and the line's. */
+  const FIELDS = new Set(["resource.type", "resource.labels.service_name", "severity", "jsonPayload.component",
+    "jsonPayload.message", "jsonPayload.code", "jsonPayload.route"]);
+  const web = String(planned(GOOD, `${WEB}[0]`).name);
+  const HEAD = new RegExp(`^resource\\.type = "cloud_run_revision" AND resource\\.labels\\.service_name = "${web}" ` +
+    'AND severity = "(?:WARNING|ERROR)" AND jsonPayload\\.component = "[a-z-]+" AND ');
+  /** What a filter names beyond the listed fields and operators, and whether it starts with its four clauses. */
+  const faults = (filter: string): string[] => [
+    ...filter.replace(/"(?:[^"\\]|\\.)*"/g, " ").replace(/[()]|(?<=\s)=(?=\s)/g, " ").split(/\s+/)
+      .filter((word) => word !== "" && !["AND", "OR", "NOT"].includes(word) && !FIELDS.has(word)),
+    ...(HEAD.test(filter) ? [] : ["not the service, severity and component first"]),
+  ];
+
+  it("lists filters naming the service, severity and component first, and no other field (C-14, S7)", () => {
+    expect(web).toBe("vtv-web");
+    for (const entry of Object.values(listed)) expect(faults(entry.filter.join(" "))).toEqual([]);
+  });
+
+  const first = (listed[M1]?.filter ?? []).join(" ");
+  it.each<[string, string]>([
+    ["the request's URL", `${first} AND httpRequest.requestUrl = "x"`],
+    ["a text payload", `${first} OR textPayload = "x"`],
+    ["an address", `${first} AND jsonPayload.email = "x"`],
+    ["an asset", `${first} AND jsonPayload.assetId = "x"`],
+    ["a match, not equality", first.replace("jsonPayload.message =", "jsonPayload.message :")],
+    ["a comparison", first.replace('severity = "WARNING"', 'severity >= "WARNING"')],
+    ["no severity", first.replace(' AND severity = "WARNING"', "")],
+    ["another service", first.replace('"vtv-web"', '"vtv-other"')],
+  ])("the list test refuses a filter on %s", (_, filter) => {
+    expect(faults(filter)).not.toEqual([]);
+  });
+
+  const bucket = "projects/offline-google-ci/locations/zz-offline1/buckets";
+  const BAD_LABELS = p17(M1_0, "labels, not the listed code or route extracted from the line");
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a counter not listed", (p) => add(p, "google_logging_metric", {}, {}),
+      p17("google_logging_metric.x", "a counter not on monitoring.json", "count, not from var.workloads alone")],
+    ["a counter on the app-log bucket", (p) => {
+      written(p).expressions.bucket_name = { constant_value: `${bucket}/vtv-app-logs` };
+      planned(p).bucket_name = `${bucket}/vtv-app-logs`;
+    }, [...p17(M1, "bucket_name, written: not project-scoped"),
+      ...p17(M1_0, "bucket_name, planned: not project-scoped")]],
+    ["a counter on _Default", (p) => (planned(p).bucket_name = `${bucket}/_Default`),
+      p17(M1_0, "bucket_name, planned: not project-scoped")],
+    ["a distribution", (p) => {
+      descriptor(p).value_type = "DISTRIBUTION";
+      planned(p).bucket_options = [{ explicit_buckets: [{ bounds: [1, 2] }] }];
+    }, p17(M1_0, "not one DELTA INT64 counter", "bucket_options, planned")],
+    ["a gauge", (p) => (descriptor(p).metric_kind = "GAUGE"), p17(M1_0, "not one DELTA INT64 counter")],
+    ["a value", (p) => (planned(p).value_extractor = "EXTRACT(jsonPayload.code)"),
+      p17(M1_0, "value_extractor, planned")],
+    ["a label of the asset", (p) => {
+      planned(p).label_extractors = { assetId: "EXTRACT(jsonPayload.assetId)" };
+      descriptor(p).labels = [{ description: "", key: "assetId", value_type: "STRING" }];
+    }, BAD_LABELS],
+    ["the code label from the request id", (p) => (planned(p).label_extractors = {
+      code: "EXTRACT(jsonPayload.requestId)" }), BAD_LABELS],
+    ["a second label", (p) => (planned(p).label_extractors = { code: "EXTRACT(jsonPayload.code)",
+      route: "EXTRACT(jsonPayload.route)" }), BAD_LABELS],
+    ["the descriptor with no label", (p) => (descriptor(p).labels = []), BAD_LABELS],
+    ["a counter turned off", (p) => (planned(p).disabled = true), p17(M1_0, "disabled")],
+    ["a description and a display name", (p) => {
+      planned(p).description = "Scans";
+      descriptor(p).display_name = "Scans";
+    }, p17(M1_0, "description, planned", "display_name, planned")],
+    ["another name", (p) => (planned(p).name = "vtv-scans"), p17(M1_0, "name, not listed")],
+    ["another project", (p) => (planned(p).project = "another-project"), p17(M1_0, "in another project")],
+    ...["httpRequest.requestUrl", "textPayload", "jsonPayload.email"].map((field): [string, (p: Plan) => void,
+      string[]] => [`a filter on ${field}`, (p) => (planned(p).filter = `${String(planned(p).filter)} OR ${field}:"x"`),
+    p17(M1_0, "filter, not monitoring.json's")]),
+    ["M2's filter counting the PUT's uncaught line", (p) => (planned(p, `${M2}[0]`).filter = String(planned(p,
+      `${M2}[0]`).filter).replace('"POST /api/assets/[assetId]/retry")))', '"PUT /api/storage/upload")))')),
+    p17(`${M2}[0]`, "filter, not monitoring.json's")],
+    ["for_each", (p) => {
+      delete written(p).count_expression;
+      written(p).for_each_expression = { references: ["var.alert_recipients"] };
+    }, p17(M1, "for_each, not count", "count, not from var.workloads alone")],
+    ["a count from the recipients too", (p) => (written(p).count_expression = { references: ["var.workloads",
+      "var.alert_recipients"] }), p17(M1, "count, not from var.workloads alone")],
+    ["a count holding a constant", (p) => (written(p).count_expression = { constant_value: 1 }),
+      p17(M1, "count, not from var.workloads alone")],
+    ["a counter missing with workloads on", (p) => (p.resource_changes = p.resource_changes.filter((c) =>
+      c.address !== M1_0)), p17(M1, "0 planned with workloads on, not one")],
+    ["a counter planned twice", (p) => {
+      const copy = structuredClone(p.resource_changes.find((c) => c.address === M1_0));
+      if (copy !== undefined) p.resource_changes.push({ ...copy, address: `${M1}[1]` });
+    }, p17(M1, "2 planned with workloads on, not one")],
+    ["the counters planned with workloads off", (p) => {
+      p.variables.workloads = { value: false };
+      p.resource_changes = p.resource_changes.filter((c) => !COUNTED.has(c.address.split("[")[0] ?? "") ||
+        c.address.startsWith("google_logging_metric."));
+    }, COUNTERS_OFF],
+  ])("P17 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
   });
 });

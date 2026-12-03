@@ -4061,6 +4061,10 @@ into on 2026-11-17.
       `sensitive_labels`. A counter or a policy still meets no P17
       rule; none is declared, and a test refuses one in `infra/tofu/`
       until PT-10b4 and PT-10b7.*
+      *Amended in PT-10b4: P17.2 and P17.3 hold the six counters
+      (ADR-0223, "Built in PT-10b4"). A policy still meets no P17
+      rule; none is declared, and a test refuses one in `infra/tofu/`
+      until PT-10b7.*
 - [x] **Moved to PT-10b3 at the row's seam.** PT-10b2 passed about 800
       lines, so its triggers (`google_monitoring_uptime_check_config`
       and `google_monitoring_snooze`, with the fragment
@@ -4084,6 +4088,8 @@ into on 2026-11-17.
       (F16).
       *Amended in PT-10b3: two fragments added, eight in all, and two
       channels planned; locally 18 s and 4 to 5 s.*
+      *Amended in PT-10b4: no fragment added, six counters planned;
+      locally 19 to 21 s and 5 s.*
 - [ ] **Not now, for after G1** (C-15): an uptime check, a recurring
       call we would create whose period is the owner's value and which
       needs a new ADR under ADR-0054 Decision 7; an alert on
@@ -4136,6 +4142,34 @@ into on 2026-11-17.
       `api.wavespeed.ai`) and `github.com`; invented operator names
       such as `Aoi Tanaka`; and mail sent to the local Mailpit.
       Widening the rule and moving them is the CTO's call.
+
+## Open in PT-10b4 — what the counters leave open
+
+- [ ] **Whether the counters see the lines.** Nothing is applied, so
+      whether Cloud Run reads each line's `severity` and `jsonPayload`
+      as the filters expect, whether a project-scoped counter counts
+      lines excluded from `_Default`, and whether Google takes a
+      filter's `NOT` clause and its `= ("a" OR "b")` lists are G1's
+      (G1-39, G1-40, G1-45; PT-10b6's to write). If a counter misses
+      them, the fallback is a new ADR.
+- [ ] **A negative check at G1-39** (S7): a line of a counted code
+      with another severity or component is not counted. PT-10b6
+      writes it with the runbooks, whose first step reads the shape.
+- [ ] **M2's uncaught route is Next.js's.** That a running revision
+      gives `routePath` without `/route` was read from Next.js 15.5's
+      app-route template (inferred) and is G1-39's to see; an upgrade
+      may change it.
+- [ ] **What the source test reads**: the files `monitoring.json`
+      names, and the code lists of `clamav-scanner.ts`,
+      `smtp-email-sender.ts` and `adapters.ts`. A `code` field is seen
+      only as a constant of the same file, directly or through an
+      object bound by name there; other lines and files are not read.
+- [ ] **M1's `code` label holds any Node.js transport code** (`E…`,
+      up to 32 characters), each an outage (C-7): Node.js's set is
+      finite, so the label stays bounded (B-5), but it is not our list.
+- [ ] **M3 to M5 count by code, not message** (F15): another `assets`
+      line with the same code and severity would count too; none is
+      written today.
 
 ## Open in RD-8 — what the work limits leave open
 

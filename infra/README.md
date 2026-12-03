@@ -345,3 +345,15 @@ names the three monitoring types global. Two negative fragments,
 holds the recipients' addresses: `docs/release-procedure.md` says how
 it is handled. The counters are PT-10b4's, P17.4 to P17.6 PT-10b5's
 and the alert policies PT-10b7's and PT-10b8's.
+
+## The counters (PT-10b4)
+
+*Added in PT-10b4 (ADR-0223, "Built in PT-10b4").*
+`tofu/monitoring.tf` declares six log-based counters, M1 to M6, with
+`workloads` on and none off. Each is project-scoped, with no
+`bucket_name`, a `DELTA` `INT64` count labelled by `code` or `route`
+alone, its filter naming the service, the severity and the component,
+then the line's message or code. P17.2 and P17.3 hold them as
+`policy/monitoring.json`'s `metrics` lists them, filters whole.
+`tests/infra/monitoring-sources.test.ts` finds each counter's line in
+the files that list names. No alert reads a counter before PT-10b7.

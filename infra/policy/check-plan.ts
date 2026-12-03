@@ -20,7 +20,8 @@
  * threshold and severity the owner's; no monitoring resource is declared yet (ADR-0223). Since PT-10b3 P17 holds the
  * alert channels, email alone from `var.alert_recipients`, P1 refuses an uptime check and a snooze as triggers, P2 a
  * channel's `sensitive_labels`, and P13 names the three monitoring types global; P17 also reads `--real`, for the
- * recipients' hosts alone (ADR-0223, "Built in PT-10b3").
+ * recipients' hosts alone (ADR-0223, "Built in PT-10b3"). Since PT-10b4 P17 also holds the six counters of the upload
+ * path's log lines, project-scoped, each filter as listed (ADR-0223, "Built in PT-10b4").
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -68,7 +69,8 @@ export const RULES = {
     "no token URL kept",
   P17: "Monitoring as listed: with workloads on, one email channel per alert_recipients entry, from that input " +
     "alone, by count; none off; its texts as monitoring.json lists them; with --real, no recipient under a reserved " +
-    "or local name",
+    "or local name; with workloads on, exactly the listed log counters, project-scoped DELTA INT64 counts on the " +
+    "listed filter, labelled by code or route alone; none off",
 } as const;
 export type RuleId = keyof typeof RULES;
 /** How P12 reads the inputs (PT-10a14, ADR-0221): CI's fixture plan, the default, or a plan of real inputs. */
@@ -1834,7 +1836,8 @@ const onlyFrom = (expression: unknown, names: readonly string[]): boolean =>
  * With `workloads` on one channel is planned per recipient, none off, each planned email and enabled, its labels the
  * one listed key, holding its own recipient, so a credential in `labels` is refused too, with no sensitive or user
  * label, and its display name and description as listed. In real-plan mode no recipient's host is a reserved or
- * local name. It prints no address. The counters, filters and policies (P17.2 to P17.6) are PT-10b4's and PT-10b5's.
+ * local name. It prints no address. Since PT-10b4 also P17.2 and P17.3, the counters (`counters`); the policies
+ * (P17.4 to P17.6) are PT-10b5's.
  */
 function p17(plan: unknown, mode: Mode): Refusal[] {
   const found: Refusal[] = [];
@@ -1897,7 +1900,74 @@ function p17(plan: unknown, mode: Mode): Refusal[] {
     const state = workloads ? "on, not one per recipient" : "off, not none";
     refuse(LISTED.address, `${counted.length} planned with workloads ${state}`);
   }
+  counters(plan, refuse);
   return found;
+}
+
+/** The log-based counters and what `monitoring.json` lists of each, by its address (P17.2, P17.3). */
+const METRIC = "google_logging_metric";
+const METRICS = own(monitoring.metrics);
+/** The labels a counter may carry, each extracted from its own field of the line: bounded, no customer data (B-5). */
+const EXTRACTED = new Map([["code", "EXTRACT(jsonPayload.code)"], ["route", "EXTRACT(jsonPayload.route)"]]);
+
+/**
+ * P17.2 and P17.3 (PT-10b4, ADR-0223 Decision 8, "Built in PT-10b4"): the counters. Each is declared at a listed
+ * address, its `count` from `var.workloads` alone and no `for_each`, and no `bucket_name` is written. With `workloads`
+ * on each listed counter is planned once, none off. Each planned one has its listed name, is in the project and
+ * project-scoped, with no `bucket_name`, so it counts lines excluded from `_Default` (C-5); not disabled; one
+ * descriptor, `DELTA` and `INT64`, with no value extractor, bucket options, description or display name; its labels
+ * exactly the listed ones, each `code` or `route` extracted from that field of the line; and its filter
+ * `monitoring.json`'s whole (P17.3), which names the service, the severity and the component (C-14). A filter is
+ * compared, never printed.
+ */
+function counters(plan: unknown, refuse: (address: string, problem: string) => void): void {
+  const unlisted = "a counter not on monitoring.json";
+  for (const resource of declared(plan).filter((r) => r.type === METRIC)) {
+    const address = text(resource.address);
+    if (!METRICS.has(address)) refuse(address, unlisted);
+    if ("for_each_expression" in resource) refuse(address, "for_each, not count");
+    if (!onlyFrom(resource.count_expression, ["var.workloads"])) refuse(address, "count, not from var.workloads alone");
+    if ("bucket_name" in object(resource.expressions)) refuse(address, "bucket_name, written: not project-scoped");
+  }
+  const planned = changes(plan).filter((c) => c.type === METRIC && c.mode === "managed" &&
+    isObject(object(c.change).after));
+  for (const change of planned) {
+    const [address, values] = [text(change.address), after(change)];
+    const listed = object(METRICS.get(base(address)));
+    if (!METRICS.has(base(address))) {
+      refuse(address, unlisted);
+      continue;
+    }
+    if (elsewhere(plan, change)) refuse(address, "in another project");
+    if (values.name !== listed.name) refuse(address, "name, not listed");
+    if (isSet(values.bucket_name)) refuse(address, "bucket_name, planned: not project-scoped");
+    if (values.disabled === true) refuse(address, "disabled");
+    const descriptors = list(values.metric_descriptor).map(object);
+    const descriptor = object(descriptors[0]);
+    if (descriptors.length !== 1 || descriptor.metric_kind !== "DELTA" || descriptor.value_type !== "INT64") {
+      refuse(address, "not one DELTA INT64 counter");
+    }
+    for (const [field, value] of [["value_extractor", values.value_extractor], ["bucket_options",
+      values.bucket_options], ["description", values.description], ["display_name", descriptor.display_name]]) {
+      if (isSet(value)) refuse(address, `${text(field)}, planned`);
+    }
+    const labels = list(listed.labels).map(text).sort();
+    const extractors = [...own(values.label_extractors)];
+    const keys = list(descriptor.labels).map((label) => text(object(label).key)).sort();
+    if (!same(extractors.map(([key]) => key).sort(), labels) || !same(keys, labels) ||
+      !extractors.every(([key, value]) => EXTRACTED.get(key) === value)) {
+      refuse(address, "labels, not the listed code or route extracted from the line");
+    }
+    if (values.filter !== filterOf(listed.filter)) refuse(address, "filter, not monitoring.json's");
+  }
+  const workloads = object(object(object(plan).variables).workloads).value;
+  if (typeof workloads !== "boolean") return;
+  for (const address of METRICS.keys()) {
+    const count = planned.filter((c) => base(text(c.address)) === address).length;
+    if (count !== (workloads ? 1 : 0)) {
+      refuse(address, `${count} planned with workloads ${workloads ? "on, not one" : "off, not none"}`);
+    }
+  }
 }
 
 /**

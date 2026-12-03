@@ -5,5 +5,84 @@
     "label": "email_address",
     "display_name": "vtv-alerts-%d",
     "description": "VTaVision alerts by email"
+  },
+  "metrics": {
+    "google_logging_metric.scan_failures": {
+      "id": "M1", "name": "vtv-scan-failures", "labels": ["code"],
+      "filter": [
+        "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"vtv-web\"",
+        "AND severity = \"WARNING\" AND jsonPayload.component = \"malware-scan\"",
+        "AND jsonPayload.message = \"A malware scan could not be completed\"",
+        "AND NOT jsonPayload.code = \"CLAMAV_LIMITS_EXCEEDED\""
+      ],
+      "line": {"file": "apps/web/src/lib/adapters.ts", "component": "malware-scan", "severity": "WARNING",
+        "messages": ["A malware scan could not be completed"]},
+      "outage": ["CLAMAV_CLOSED", "CLAMAV_EARLY_ANSWER", "CLAMAV_ERROR", "CLAMAV_IDLE", "CLAMAV_SIZE_LIMIT",
+        "CLAMAV_UNEXPECTED_ANSWER", "CLAMAV_UNREACHABLE", "E*", "UNEXPECTED"],
+      "content": ["CLAMAV_LIMITS_EXCEEDED"]
+    },
+    "google_logging_metric.upload_request_failures": {
+      "id": "M2", "name": "vtv-upload-request-failures", "labels": ["route"],
+      "filter": [
+        "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"vtv-web\"",
+        "AND severity = \"ERROR\" AND jsonPayload.component = \"request\"",
+        "AND ((jsonPayload.message = \"A request failed\" AND jsonPayload.route = (",
+        "\"POST /api/properties/[propertyId]/assets/upload-url\" OR \"PUT /api/storage/upload\" OR",
+        "\"POST /api/assets/[assetId]/complete\" OR \"POST /api/assets/[assetId]/retry\"))",
+        "OR (jsonPayload.message = \"Next.js answered a request that failed\" AND jsonPayload.route = (",
+        "\"POST /api/properties/[propertyId]/assets/upload-url\" OR",
+        "\"POST /api/assets/[assetId]/complete\" OR \"POST /api/assets/[assetId]/retry\")))"
+      ],
+      "line": {"file": "apps/web/src/lib/failure-log.ts", "component": "request", "severity": "ERROR",
+        "messages": ["A request failed", "Next.js answered a request that failed"],
+        "routes": ["POST /api/properties/[propertyId]/assets/upload-url", "PUT /api/storage/upload",
+          "POST /api/assets/[assetId]/complete", "POST /api/assets/[assetId]/retry"],
+        "uncaught": ["POST /api/properties/[propertyId]/assets/upload-url", "POST /api/assets/[assetId]/complete",
+          "POST /api/assets/[assetId]/retry"]}
+    },
+    "google_logging_metric.malware_found": {
+      "id": "M3", "name": "vtv-malware-found", "labels": [],
+      "filter": [
+        "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"vtv-web\"",
+        "AND severity = \"WARNING\" AND jsonPayload.component = \"assets\"",
+        "AND jsonPayload.code = \"MALWARE_FOUND\""
+      ],
+      "line": {"file": "packages/domain/src/property/asset-service.ts", "componentFile": "apps/web/src/lib/property.ts",
+        "component": "assets", "severity": "WARNING", "codes": ["MALWARE_FOUND"]}
+    },
+    "google_logging_metric.image_failures": {
+      "id": "M4", "name": "vtv-image-failures", "labels": [],
+      "filter": [
+        "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"vtv-web\"",
+        "AND severity = \"WARNING\" AND jsonPayload.component = \"assets\"",
+        "AND jsonPayload.code = \"IMAGE_NOT_PROCESSED\""
+      ],
+      "line": {"file": "packages/domain/src/property/asset-service.ts", "componentFile": "apps/web/src/lib/property.ts",
+        "component": "assets", "severity": "WARNING", "codes": ["IMAGE_NOT_PROCESSED"]}
+    },
+    "google_logging_metric.leftover_objects": {
+      "id": "M5", "name": "vtv-leftover-objects", "labels": ["code"],
+      "filter": [
+        "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"vtv-web\"",
+        "AND severity = \"ERROR\" AND jsonPayload.component = \"assets\"",
+        "AND jsonPayload.code = (\"ORIGINAL_NOT_DELETED\" OR \"DERIVATIVE_NOT_DELETED\")"
+      ],
+      "line": {"file": "packages/domain/src/property/asset-service.ts", "componentFile": "apps/web/src/lib/property.ts",
+        "component": "assets", "severity": "ERROR", "codes": ["ORIGINAL_NOT_DELETED", "DERIVATIVE_NOT_DELETED"]}
+    },
+    "google_logging_metric.email_failures": {
+      "id": "M6", "name": "vtv-email-failures", "labels": ["code"],
+      "filter": [
+        "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"vtv-web\"",
+        "AND severity = \"WARNING\" AND jsonPayload.component = \"email\"",
+        "AND jsonPayload.message = \"An email was not accepted for delivery\"",
+        "AND NOT jsonPayload.code = \"EENVELOPE\""
+      ],
+      "line": {"file": "apps/web/src/lib/adapters.ts", "component": "email", "severity": "WARNING",
+        "messages": ["An email was not accepted for delivery"]},
+      "outage": ["EAUTH", "ECONFIG", "ECONNECTION", "EDNS", "EMESSAGE", "ENOAUTH", "EPROTOCOL", "ESOCKET",
+        "ETIMEDOUT", "ETLS", "UNEXPECTED", "UNKNOWN"],
+      "content": ["EENVELOPE"]
+    }
   }
 }
