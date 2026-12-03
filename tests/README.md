@@ -283,6 +283,14 @@ set among them, and holds the owner's V1 to V6 on the list. It holds
 production start needs among them. It reads the installed Next.js's
 `KEEP_ALIVE_TIMEOUT` code. No negative fragment is added: each rule's
 cases are Vitest's (ADR-0219 Decision 7).*
+*Amended in PT-10a11 (ADR-0219, "Built in PT-10a11"): the policy
+suite plans the load balancer in its good plan. It refuses each P4
+case with one change, the invoker bindings by P4 and P6, P13's other
+global types and the NEG outside the region, and P7's V7 to V10, and
+holds the six entries on the list. The negative fragment
+`second-entrance`, a third forwarding rule, is refused by P4 alone.
+The preflight suite passes the backend service's `backend` block and
+refuses each other `backend`.*
 
 ## Unit tests
 

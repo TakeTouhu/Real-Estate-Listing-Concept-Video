@@ -1,0 +1,14 @@
+# Refused by P4.
+# CI copies this file into a throwaway copy of infra/tofu as negative.tf,
+# plans it with no network, and requires the policy engine to refuse it with
+# that rule alone (ADR-0214). OpenTofu reads no .fragment file, so this folder
+# is no root. A third forwarding rule, a second way in on port 8080 to the
+# HTTPS proxy, of a type P1 lists: the entrance is exactly 443 and a
+# redirecting 80 (ADR-0219, "Built in PT-10a11").
+resource "google_compute_global_forwarding_rule" "negative" {
+  name                  = "vtv-web-negative"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  ip_address            = google_compute_global_address.web[0].id
+  port_range            = "8080"
+  target                = google_compute_target_https_proxy.web[0].id
+}

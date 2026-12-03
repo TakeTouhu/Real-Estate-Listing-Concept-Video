@@ -10,7 +10,8 @@
  * string is refused as a second guard. A code line starting with `=>` is refused, so a for expression's key and its
  * arrow share a line, and so is an iterator named `var`, which would shadow `var.region`. A key computed by an
  * expression, such as `(local.k)`, `lower("LOCATION")`, an index or a conditional, is not read. Since PT-10a4 a
- * `dynamic` block is refused (ADR-0215 Decision 7).
+ * `dynamic` block is refused (ADR-0215 Decision 7). Since PT-10a11 one `backend` is not OpenTofu's: the line
+ * `backend {`, with no label, directly inside a `google_compute_backend_service` resource, which is its NEG.
  *
  * It imports only `node:` built-ins, so the pinned Node.js image runs it by type stripping, as CI does:
  * `node infra/policy/preflight.ts <repository>`. It prints each refusal with its file and exits 1.
@@ -55,6 +56,11 @@ const header = (keywords: string): RegExp => new RegExp(`^(${keywords})(?=[\\s"{
  * leaves out of its configuration, so P7 could not see what it writes (PT-10a4, ADR-0215 Decision 7).
  */
 const BANNED_BLOCK = header("module|backend|cloud|provisioner|connection|import|dynamic");
+/**
+ * The one `backend` header read as no state backend (PT-10a11, ADR-0219 "Built in PT-10a11"): a load balancer's
+ * backend, label-less as OpenTofu's never is, one level inside a resource of this header; all else stays refused.
+ */
+const LB_BACKEND = ["backend {", 'resource "google_compute_backend_service"'] as const;
 /** A block whose type names its provider, or that names one, with its first label as written. */
 const TYPED_BLOCK = new RegExp(`${header("resource|data|ephemeral|provider").source} ?"?([^\\s"{]*)`);
 /**
@@ -187,9 +193,15 @@ function checkCode(path: string, name: string, text: string): string[] {
   const call = BANNED_CALL.exec(code)?.[1];
   if (call !== undefined) problems.push(`${path}: a call of ${call}(), refused in the root`);
   const located = `${path}: a location not var.region`;
+  // The depth of `{` before each line, counted outside strings and comments, and the header that opened depth 1.
+  let [depth, top] = [0, ""];
   for (const line of lines) {
+    if (depth === 0) top = line;
+    const nested = depth === 1 && top.startsWith(`${LB_BACKEND[1]} `) && line === LB_BACKEND[0];
+    const unquoted = scan(line).unquoted;
+    depth += (unquoted.match(/\{/g) ?? []).length - (unquoted.match(/\}/g) ?? []).length;
     const banned = BANNED_BLOCK.exec(line)?.[1];
-    if (banned !== undefined) problems.push(`${path}: a ${banned} block`);
+    if (banned !== undefined && !nested) problems.push(`${path}: a ${banned} block`);
     const [, kind, type = ""] = TYPED_BLOCK.exec(line) ?? [];
     if (kind === "provider" && type !== "google") problems.push(`${path}: provider ${type}`);
     else if (kind !== undefined && kind !== "provider" && !type.startsWith("google_")) {

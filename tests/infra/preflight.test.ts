@@ -87,6 +87,21 @@ describe("the infrastructure preflight", () => {
     expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual([]);
   });
 
+  // A load balancer's backend shares the keyword (PT-10a11, ADR-0219 "Built in PT-10a11"): only the label-less line
+  // one level inside a backend service passes; a labelled one, another place or another resource stays refused.
+  const service = (body: string): string => `resource "google_compute_backend_service" "x" {\n${body}}\n`;
+  it.each([
+    [service('  backend "gcs" {}\n'), ["a backend block"]],
+    [service("  log_config {\n    backend {\n    }\n  }\n"), ["a backend block"]],
+    [service("  backend{\n  }\n"), ["a backend block"]],
+    [`${service("  backend {\n  }\n")}backend {\n}\n`, ["a backend block"]],
+    ['resource "google_compute_url_map" "x" {\n  backend {\n  }\n}\n', ["a backend block"]],
+    [`terraform {\n${service("  backend {\n  }\n")}}\n`, ["a backend block", "a terraform block outside versions.tf"]],
+  ])("refuses a backend block but a backend service's own, %j", (text, problems) => {
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: text }))).toEqual(problems.map((p) => `${ROOT}/extra.tf: ${p}`));
+    expect(preflight(copy({ [`${ROOT}/extra.tf`]: service("  backend {\n    group = \"x\"\n  }\n") }))).toEqual([]);
+  });
+
   // P13's written half (PT-10a2, ADR-0214 Decision 5): the plan's JSON reads each of these as `var.region`, or the
   // last as an alias it does not plan, so only the text tells them apart.
   const bucket = (location: string): string => `resource "google_storage_bucket" "x" {\n  location = ${location}\n}\n`;

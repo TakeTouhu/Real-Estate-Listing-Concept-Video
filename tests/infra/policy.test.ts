@@ -21,7 +21,8 @@ import webEnvList from "../../infra/policy/web-env.json";
  * the network, the bucket and the registry, read from the offline plan and schema with their descriptions dropped;
  * since PT-10a5 also the secret containers, the accounts, the custom role, the bindings and the default accounts;
  * since PT-10a6 the Cloud SQL instance and its database; since PT-10a7 the log buckets, sinks, exclusions and view, the
- * audit configs and the instance's two pgaudit flags; since PT-10a10 the web service.
+ * audit configs and the instance's two pgaudit flags; since PT-10a10 the web service; since PT-10a11 the load
+ * balancer.
  */
 const REPO = join(__dirname, "..", "..");
 const ENGINE = "infra/policy/check-plan.ts";
@@ -112,6 +113,21 @@ const WEB_ACCOUNT = "vtv-web-run@offline-google-ci.iam.gserviceaccount.com";
 const SECOND = ["P1 google_cloud_run_v2_service: 2 planned with workloads on, not exactly one",
   `P1 google_cloud_run_v2_service.x: a Cloud Run service other than ${WEB}`];
 const unknownSecret = "P2 google_secret_manager_secret.x: a secret container not known when planned";
+/** The load balancer (PT-10a11): its resources in P4's order, and what a plan of another domain or region gets. */
+const [NEG, BACKEND, MAP, REDIRECT, TLS, CERT, HTTPS, HTTP, ADDRESS, RULE_443, RULE_80] = [
+  "google_compute_region_network_endpoint_group.web", "google_compute_backend_service.web",
+  "google_compute_url_map.web", "google_compute_url_map.redirect", "google_compute_ssl_policy.web",
+  "google_compute_managed_ssl_certificate.web", "google_compute_target_https_proxy.web",
+  "google_compute_target_http_proxy.redirect", "google_compute_global_address.web",
+  "google_compute_global_forwarding_rule.https", "google_compute_global_forwarding_rule.http"] as const;
+const ENTRANCE: string[] = [NEG, BACKEND, MAP, REDIRECT, TLS, CERT, HTTPS, HTTP, ADDRESS, RULE_443, RULE_80];
+const CERT_UNNAMED = `P4 ${CERT}: managed.domains, not var.domain alone`;
+const NEG_OUTSIDE = `P13 ${NEG}[0]: region, planned outside the region`;
+/** The load balancer's time fields, unlisted, in the configuration's or the plan's order (PT-10a11). */
+const lbUnlisted = (how: string, key: string): string[] => [
+  `${BACKEND}${key}: connection_draining_timeout_sec`, ...(how === "planned" ? [`${BACKEND}${key}: timeout_sec`] : []),
+  `${HTTP}${key}: http_keep_alive_timeout_sec`, `${HTTPS}${key}: http_keep_alive_timeout_sec`,
+].map((field) => `P7 ${field}, a time field ${how}, not listed`);
 /** The instance's fields the owner's answers to PT-10 Q3 write (PT-10a6, ADR-0216 Decision 4), in the list's order. */
 const SQL_LISTED = ["backup_configuration.backup_retention_settings.retained_backups",
   "backup_configuration.backup_retention_settings.retention_unit", "backup_configuration.enabled",
@@ -164,9 +180,9 @@ function instance(plan: Plan, part: "configuration" | "plan"): Record<string, un
 }
 
 describe("the infrastructure policy engine", () => {
-  it("has the rules of PT-10a2 to PT-10a10 and passes the good plan", () => {
-    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P3", "P5", "P6", "P7", "P9", "P10", "P12", "P13", "P14", "P15",
-      "P16"]);
+  it("has the rules of PT-10a2 to PT-10a11 and passes the good plan", () => {
+    expect(Object.keys(RULES)).toEqual(["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P9", "P10", "P12", "P13", "P14",
+      "P15", "P16"]);
     expect(printed(GOOD)).toEqual([]);
   });
 
@@ -247,7 +263,7 @@ describe("the infrastructure policy engine", () => {
     ["an input not required, with no default", (p) => (variables(p).project_id = { type: "string", required: false }),
       ["P12 var.project_id: a default"]],
     ["a fixture domain not under example.com", (p) => (p.variables.domain = { value: "app.example.org" }),
-      ["P12 var.domain: not the fixture's fixed fake value"]],
+      [CERT_UNNAMED, "P12 var.domain: not the fixture's fixed fake value"]],
     ["a second runner", (p) => (p.variables.ops_runners = { value: ["user:runner@example.com", "user:b@example.com"] }),
       ["P12 var.ops_runners: not the fixture's fixed fake value"]],
     ["an input not listed", (p) => {
@@ -284,8 +300,8 @@ describe("the infrastructure policy engine", () => {
         "P13 google_artifact_registry_repository.images: location, planned outside the region",
         "P13 google_compute_subnetwork.run: region, planned outside the region",
         `P13 ${BUCKET}: location, planned outside the region`, ...replicasOutside, ...instanceOutside.slice(0, 2),
-        ...logsOutside.slice(0, 2), `P13 ${WEB0}: location, planned outside the region`, ...instanceOutside.slice(2),
-        ...logsOutside.slice(2), ...logsUnplaced]],
+        ...logsOutside.slice(0, 2), `P13 ${WEB0}: location, planned outside the region`, NEG_OUTSIDE,
+        ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
     ["the bucket in US", (p) => {
       const declared = p.configuration.root_module.resources.find((r) => r.address === BUCKET);
       if (declared !== undefined) declared.expressions.location = { constant_value: "US" };
@@ -416,9 +432,11 @@ describe("P7, the owner's list", () => {
         `P7 ${file}: ${key}, an owner's setting written, not listed`),
         "P7 env:web/KEEP_ALIVE_TIMEOUT: an owner's setting written, not listed",
         ...unlisted(BUCKET, BUCKET_LISTED, "written"), ...unlisted(INSTANCE, SQL_LISTED, "written"),
-        ...logs("written"), ...unlisted(WEB, WEB_LISTED, "written"), ...unlisted(BUCKET, BUCKET_LISTED, "planned"),
+        ...logs("written"), ...unlisted(WEB, WEB_LISTED, "written"), ...lbUnlisted("written", ""),
+        ...unlisted(BUCKET, BUCKET_LISTED, "planned"),
         ...SECRETS.map((s) => `P7 ${s}: expire_time, a time field planned, not listed`),
-        ...unlisted(INSTANCE, SQL_LISTED, "planned"), ...logs("planned"), ...unlisted(WEB0, WEB_LISTED, "planned")]],
+        ...unlisted(INSTANCE, SQL_LISTED, "planned"), ...logs("planned"), ...unlisted(WEB0, WEB_LISTED, "planned"),
+        ...lbUnlisted("planned", "[0]")]],
     ["OpenTofu's wait classified", GOOD, { ...owner([]), time: { ...timeFields, google_project_service:
       ["deletion_policy", "timeouts.create"] } },
     ["P7 google_project_service: timeouts.create, OpenTofu's own wait, classified"]],
@@ -528,7 +546,7 @@ describe("P5, the one private bucket", () => {
     `P6 iam.json: ${OBJECTS} ${BUCKET}, not planned`];
   const publicMember = "P6 google_storage_bucket_iam_member.x: a member not a workload account on iam.json";
 
-  it("holds the owner's answers to PT-10 Q2 to Q8 on the list, cited in ADR-0215 to ADR-0219", () => {
+  it("holds the owner's answers to PT-10 Q2 to Q9 on the list, cited in ADR-0215 to ADR-0219", () => {
     const entries = LISTS.approved as Record<string, unknown>[];
     const listed = entries.map((e) => [e.id, e.address, "name" in e ? `${String(e.path)} ${String(e.name)}` : e.path,
       e.kind, e.value]);
@@ -549,6 +567,11 @@ describe("P5, the one private bucket", () => {
       ["V1", WEB, "template.timeout", "value", "300s"],
       ["V2", "env:web/KEEP_ALIVE_TIMEOUT", "value", "value", "620000"],
       ...Q6.map(([id, path, name, kind, value]) => [id, WEB, `${path} ${name}`, kind, value]),
+      ["V7", HTTPS, "http_keep_alive_timeout_sec", "value", 610],
+      ["V7b", HTTP, "http_keep_alive_timeout_sec", "value", 610],
+      ["V8", BACKEND, "timeout_sec", "fixed", 3600], ["V8b", BACKEND, "connection_draining_timeout_sec", "value", 300],
+      ["V9", MAP, "default_route_action.retry_policy.num_retries", "absent", undefined],
+      ["V10", BACKEND, "outlier_detection.base_ejection_time.seconds", "absent", undefined],
     ]);
     expect(printed(GOOD)).toEqual([]);
   });
@@ -617,7 +640,7 @@ describe("P5, the one private bucket", () => {
       "P13 google_artifact_registry_repository.images: location, planned outside the region",
       "P13 google_compute_subnetwork.run: region, planned outside the region", ...replicasOutside,
       ...instanceOutside.slice(0, 2), ...logsOutside.slice(0, 2), `P13 ${WEB0}: location, planned outside the region`,
-      ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
+      NEG_OUTSIDE, ...instanceOutside.slice(2), ...logsOutside.slice(2), ...logsUnplaced]],
     ["a bucket read as data, beside the one bucket, as P1's alone", (p) => {
       const address = "data.google_storage_bucket.x";
       p.configuration.root_module.resources.push({ address, mode: "data", type: "google_storage_bucket",
@@ -727,7 +750,7 @@ describe("P2, no secret value", () => {
     [notListed("google_cloud_run_v2_job"), "P2 google_cloud_run_v2_job.x: SMTP_PASSWORD, a secret's name as a " +
       "plain value"]],
     ["a token in an input's value, read anywhere in the plan", (p) => (p.variables.domain = { value: LEAKS[4]?.[0] }),
-      ["P2 plan: an OAuth access token", "P12 var.domain: not the fixture's fixed fake value"]],
+      ["P2 plan: an OAuth access token", CERT_UNNAMED, "P12 var.domain: not the fixture's fixed fake value"]],
   ])("refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
   });
@@ -1410,9 +1433,10 @@ describe("the engine as CI runs it", () => {
 
   it("runs by type stripping, passing the good plan and refusing a bad one with exit 1", () => {
     expect(run(GOOD)).toEqual({ status: 0,
-      out: "Policies passed: P1, P2, P3, P5, P6, P7, P9, P10, P12, P13, P14, P15, P16.\n" });
+      out: "Policies passed: P1, P2, P3, P4, P5, P6, P7, P9, P10, P12, P13, P14, P15, P16.\n" });
     const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
-    expect(run(domain)).toEqual({ status: 1, out: "Refused: P12 var.domain: not the fixture's fixed fake value\n" });
+    expect(run(domain)).toEqual({ status: 1,
+      out: `Refused: ${CERT_UNNAMED}\nRefused: P12 var.domain: not the fixture's fixed fake value\n` });
   });
 
   it("refuses a file that is not JSON with a fixed line, quoting none of it", () => {
@@ -1453,7 +1477,7 @@ describe("the negative fragments", () => {
 
   it("are fragments alone, each naming the one rule that must refuse it", () => {
     expect(fragments).toEqual(expect.arrayContaining(["database-url.tf.fragment", "second-database.tf.fragment",
-      "timeouts.tf.fragment", "token-urls-kept.tf.fragment", "trigger.tf.fragment"]));
+      "second-entrance.tf.fragment", "timeouts.tf.fragment", "token-urls-kept.tf.fragment", "trigger.tf.fragment"]));
     for (const name of fragments) {
       expect(name).toMatch(/^[a-z][a-z-]*\.tf\.fragment$/);
       const [first = ""] = readFileSync(join(folder, name), "utf8").split("\n");
@@ -1502,6 +1526,7 @@ describe("the web service and its sidecar (PT-10a10)", () => {
   it.each<[string, (plan: Plan) => void, string[]]>([
     ["the service planned with workloads off", (p) => (p.variables.workloads = { value: false }),
       ["P1 google_cloud_run_v2_service: 1 planned with workloads off, not none",
+        ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`),
         "P12 var.workloads: not the fixture's fixed fake value"]],
     ["no service planned with workloads on",
       (p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== WEB0)),
@@ -1762,5 +1787,164 @@ describe("the web service and its sidecar (PT-10a10)", () => {
     const v2 = String(envEntry(GOOD, "KEEP_ALIVE_TIMEOUT", "plan").value);
     expect(String(parseInt(v2, 10))).toBe(v2);
     expect(parseInt(v2, 10)).toBe(620_000);
+  });
+});
+
+/** A load balancer resource as written, or its one instance as planned (PT-10a11). */
+function lb(plan: Plan, address: string, part: Part): Block {
+  if (part === "plan") return plan.resource_changes.find((c) => c.address === `${address}[0]`)?.change.after ?? {};
+  return plan.configuration.root_module.resources.find((r) => r.address === address)?.expressions ?? {};
+}
+/** Sets `field` on a resource as written (a constant) and as planned. */
+const both = (address: string, field: string, value: unknown) => (p: Plan): void =>
+  PARTS.forEach((part) => void (lb(p, address, part)[field] = sets(part, value)));
+/** P4's refusal of a field, written and planned. */
+const p4 = (address: string, field: string, value: unknown): string[] => [
+  `P4 ${address}: ${field}, not written as ${String(value)}`,
+  `P4 ${address}[0]: ${field}, not planned as ${String(value)}`];
+const never = (address: string, field: string): string => `P4 ${address}: ${field}, written or planned`;
+const wired = (address: string, field: string, target: string): string =>
+  `P4 ${address}: ${field}, not written as ${target}'s alone`;
+const global = (type: string): string => `P13 ${type}.x: ${type}, global, not the network's or the entrance's (Q5(a))`;
+
+describe("the load balancer (PT-10a11)", () => {
+  it("passes the good plan, its entrance as ADR-0219 writes it", () => {
+    expect(printed(GOOD)).toEqual([]);
+    expect([lb(GOOD, RULE_443, "plan").port_range, lb(GOOD, RULE_80, "plan").port_range]).toEqual(["443", "80"]);
+    expect(lb(GOOD, BACKEND, "plan")).toMatchObject({ enable_cdn: false, load_balancing_scheme: "EXTERNAL_MANAGED",
+      log_config: [{ enable: false }], security_policy: null, custom_request_headers: null });
+    expect(lb(GOOD, REDIRECT, "plan").default_url_redirect).toEqual([{ host_redirect: null, https_redirect: true,
+      path_redirect: null, prefix_redirect: null, redirect_response_code: null, strip_query: false }]);
+    expect(lb(GOOD, WEB, "plan")).toMatchObject({ default_uri_disabled: true, invoker_iam_disabled: true });
+    // Every global resource of the entrance plans no place of its own; the NEG alone is regional (Q5(a)).
+    const placed = ENTRANCE.filter((a) => ["region", "location", "zone"].some((k) => k in lb(GOOD, a, "plan")));
+    expect(placed).toEqual([NEG]);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["the run.app address on", both(WEB, "default_uri_disabled", false), p4(WEB, "default_uri_disabled", true)],
+    ["the invoker check on", both(WEB, "invoker_iam_disabled", false), p4(WEB, "invoker_iam_disabled", true)],
+    ["ingress from everywhere", both(WEB, "ingress", "INGRESS_TRAFFIC_ALL"),
+      p4(WEB, "ingress", "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER")],
+    ["a NEG of another kind", both(NEG, "network_endpoint_type", "INTERNET_FQDN_PORT"),
+      p4(NEG, "network_endpoint_type", "SERVERLESS")],
+    ["the classic load balancer", both(BACKEND, "load_balancing_scheme", "EXTERNAL"),
+      p4(BACKEND, "load_balancing_scheme", "EXTERNAL_MANAGED")],
+    ["a CDN", both(BACKEND, "enable_cdn", true), p4(BACKEND, "enable_cdn", false)],
+    ["the load balancer's logging on", (p) => {
+      (lb(p, BACKEND, "configuration").log_config as Block[])[0]!.enable = { constant_value: true };
+      (lb(p, BACKEND, "plan").log_config as Block[])[0]!.enable = true;
+    }, p4(BACKEND, "log_config.enable", false)],
+    ["a policy allowing old ciphers", both(TLS, "profile", "COMPATIBLE"), p4(TLS, "profile", "MODERN")],
+    ["TLS 1.0", both(TLS, "min_tls_version", "TLS_1_0"), p4(TLS, "min_tls_version", "TLS_1_2")],
+    ["TLS early data", both(HTTPS, "tls_early_data", "STRICT"), p4(HTTPS, "tls_early_data", "DISABLED")],
+    ["443 on another port", both(RULE_443, "port_range", "8443"), p4(RULE_443, "port_range", "443")],
+    ["80 on another port", both(RULE_80, "port_range", "8080"), p4(RULE_80, "port_range", "80")],
+    ["port 80 serving the backend", (p) => (lb(p, RULE_80, "configuration").target = lb(p, RULE_443,
+      "configuration").target), [wired(RULE_80, "target", HTTP)]],
+    ["port 80 naming a backend service", (p) => (lb(p, RULE_80, "configuration").backend_service =
+      { constant_value: "x" }), [never(RULE_80, "backend_service")]],
+    ["the redirect map with a backend", (p) => (lb(p, REDIRECT, "configuration").default_service =
+      lb(p, MAP, "configuration").default_service), [never(REDIRECT, "default_service")]],
+    ["a redirect to another host", (p) => {
+      (lb(p, REDIRECT, "plan").default_url_redirect as Block[])[0]!.host_redirect = "elsewhere.example.com";
+    }, [never(REDIRECT, "default_url_redirect.host_redirect")]],
+    ["the HTTPS map routing by path", (p) => (lb(p, MAP, "configuration").path_matcher = [{ name:
+      { constant_value: "x" } }]), [never(MAP, "path_matcher")]],
+    ["a request header added by the HTTPS map", (p) => (lb(p, MAP, "configuration").header_action =
+      [{ request_headers_to_add: [{ header_name: { constant_value: "X-A" } }] }]), [never(MAP, "header_action")]],
+    ["a request header added by the redirect map", (p) => (lb(p, REDIRECT, "plan").header_action =
+      [{ request_headers_to_add: [{ header_name: "X-A", header_value: "b", replace: true }] }]),
+    [never(REDIRECT, "header_action")]],
+    ["a Cloud Armor policy on the backend (V11)", (p) => (lb(p, BACKEND, "configuration").security_policy =
+      { constant_value: "x" }), [never(BACKEND, "security_policy")]],
+    ["a request header of the backend's own", (p) => (lb(p, BACKEND, "plan").custom_request_headers = ["X-A: b"]),
+      [never(BACKEND, "custom_request_headers")]],
+    ["a CDN's settings written", (p) => (lb(p, BACKEND, "configuration").cdn_policy = [{}]),
+      [never(BACKEND, "cdn_policy")]],
+    ["IAP on the backend, its client secret planned", (p) => (lb(p, BACKEND, "plan").iap = [{ enabled: true,
+      oauth2_client_id: "id", oauth2_client_secret: "not-a-secret" }]), [never(BACKEND, "iap")]],
+    ["a security setting with a key on the backend", (p) => (lb(p, BACKEND, "configuration").security_settings =
+      [{ aws_v4_authentication: [{ access_key: { constant_value: "not-a-key" } }] }]),
+    [never(BACKEND, "security_settings")]],
+    ["a second backend", (p) => {
+      const written = lb(p, BACKEND, "configuration").backend as Block[];
+      written.push(structuredClone(written[0] ?? {}));
+    }, [wired(BACKEND, "backend.group", NEG), `P4 ${BACKEND}: not exactly one backend`]],
+    ["the NEG's link as a constant", (p) => {
+      (lb(p, BACKEND, "configuration").backend as Block[])[0]!.group = { constant_value: "x" };
+    }, [wired(BACKEND, "backend.group", NEG)]],
+    ["a certificate map", (p) => (lb(p, HTTPS, "plan").certificate_map = "x"), [never(HTTPS, "certificate_map")]],
+    ["a certificate for another name", (p) => {
+      (lb(p, CERT, "configuration").managed as Block[])[0]!.domains = { constant_value: ["elsewhere.example.com"] };
+    }, [CERT_UNNAMED]],
+    ["an internal address", (p) => (lb(p, ADDRESS, "configuration").address_type = { constant_value: "INTERNAL" }),
+      [never(ADDRESS, "address_type")]],
+    ["an App Engine NEG", (p) => (lb(p, NEG, "configuration").app_engine = [{}]), [never(NEG, "app_engine")]],
+    ["the NEG routing to a revision's tag", (p) => {
+      (lb(p, NEG, "configuration").cloud_run as Block[])[0]!.tag = { constant_value: "x" };
+    }, [never(NEG, "cloud_run.tag")]],
+    ["the NEG routing by a URL mask", (p) => void ((lb(p, NEG, "plan").cloud_run as Block[])[0]!.url_mask = "/<s>"),
+      [never(NEG, "cloud_run.url_mask")]],
+    ["a URL map not the entrance's", (p) => add(p, "google_compute_url_map", {}, {}),
+      ["P4 google_compute_url_map.x: a google_compute_url_map not the entrance's"]],
+    ["no load balancer with workloads on", (p) => (p.resource_changes = p.resource_changes.filter((c) =>
+      !ENTRANCE.includes(c.address.replace("[0]", "")))),
+    ENTRANCE.map((a) => `P4 ${a}: 0 planned with workloads on, not exactly one`)],
+    ["a domain mapping", (p) => add(p, "google_cloud_run_domain_mapping", { location: REGION },
+      { location: "zz-offline1" }), [notListed("google_cloud_run_domain_mapping"),
+      "P4 google_cloud_run_domain_mapping.x: a domain mapping, a way in other than the load balancer"]],
+    ["a backend bucket", (p) => add(p, "google_compute_backend_bucket", {}, { bucket_name: "x" }),
+      [notListed("google_compute_backend_bucket"),
+        "P4 google_compute_backend_bucket.x: a backend bucket, content served from storage",
+        global("google_compute_backend_bucket")]],
+  ])("P4 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  const invoker = "P4 google_cloud_run_v2_service_iam_member.x: an invoker binding on a Cloud Run service, whose " +
+    "check is off";
+  const iamType = "P6 google_cloud_run_v2_service_iam_member.x: google_cloud_run_v2_service_iam_member, an IAM type " +
+    "P6 does not allow";
+  it.each<[string, string, string[]]>([
+    ["an allUsers invoker", "allUsers", ["P5 google_cloud_run_v2_service_iam_member.x: allUsers, a public member"]],
+    ["the web account as invoker", `serviceAccount:${WEB_ACCOUNT}`, []],
+  ])("P4 and P6 refuse %s: the invoker check is off, so no binding is needed", (_, member, more) => {
+    const plan = bad((p) => add(p, "google_cloud_run_v2_service_iam_member", { member: { constant_value: member } },
+      { member, role: "roles/run.invoker", name: "vtv-web" }));
+    expect(printed(plan)).toEqual([notListed("google_cloud_run_v2_service_iam_member"), invoker, ...more, iamType]);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a global internet NEG", (p) => add(p, "google_compute_global_network_endpoint_group", {}, {}),
+      ["google_compute_global_network_endpoint_group"].flatMap((type) => [notListed(type), global(type)])],
+    ["a Cloud Armor policy (V11)", (p) => add(p, "google_compute_security_policy", {}, {}),
+      [notListed("google_compute_security_policy"), "P4 google_compute_security_policy.x: a Cloud Armor policy (V11)",
+        global("google_compute_security_policy")]],
+    ["the NEG in another region", (p) => (lb(p, NEG, "plan").region = "asia-northeast1"),
+      [`P13 ${NEG}[0]: region, planned outside the region`]],
+  ])("P13 refuses %s: global only for the network and the entrance (Q5(a))", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a client keep-alive other than V7", both(HTTPS, "http_keep_alive_timeout_sec", 1200),
+      ["P7 V7: http_keep_alive_timeout_sec, not written as the listed constant",
+        `P7 ${HTTPS}[0]: http_keep_alive_timeout_sec, not planned as listed`]],
+    ["the redirect's keep-alive left to Google (V7b)", (p) => delete lb(p, HTTP, "configuration")
+      .http_keep_alive_timeout_sec, ["P7 V7b: http_keep_alive_timeout_sec, left to Google's default, not written"]],
+    ["a backend timeout written (V8)", (p) => (lb(p, BACKEND, "configuration").timeout_sec = { constant_value: 30 }),
+      ["P7 V8: timeout_sec, written, but listed fixed"]],
+    ["draining other than V8b", both(BACKEND, "connection_draining_timeout_sec", 0),
+      ["P7 V8b: connection_draining_timeout_sec, not written as the listed constant",
+        `P7 ${BACKEND}[0]: connection_draining_timeout_sec, not planned as listed`]],
+    ["a retry policy (V9)", (p) => (lb(p, MAP, "configuration").default_route_action = [{ retry_policy:
+      [{ num_retries: { constant_value: 1 } }] }]), [never(MAP, "default_route_action"),
+      "P7 V9: default_route_action.retry_policy.num_retries, written, but listed absent"]],
+    ["outlier detection (V10)", (p) => (lb(p, BACKEND, "configuration").outlier_detection = [{ base_ejection_time:
+      [{ seconds: { constant_value: 30 } }] }]), [never(BACKEND, "outlier_detection"),
+      "P7 V10: outlier_detection.base_ejection_time.seconds, written, but listed absent"]],
+  ])("P7 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
   });
 });

@@ -2605,6 +2605,9 @@ into on 2026-11-17.
       Part 2, with the deployment. *Amended in PT-10a10 (ADR-0219
       Decision 6): the web service sets it to 620000 ms (V2), and P10
       and P7 hold it; G1 measures it ("Open in PT-10a10").*
+      *Amended in PT-10a11 (ADR-0219 Decision 10): the load balancer's
+      two proxies keep an idle client connection 610 s (V7, V7b);
+      610 s against 620 s is proved at G1 ("Open in PT-10a11").*
 - [ ] **Give liveness a build revision.** It reports version `0.0.0`
       in the image; the revision is only an image label.
       *Amended in PT-7a3: liveness now answers `revision`, Cloud Run's
@@ -3644,6 +3647,8 @@ into on 2026-11-17.
 - [ ] **`KEEP_ALIVE_TIMEOUT` 620 s is measured at G1 (Q6).** It is
       Google's example, not measured; G1 counts 5xx with and without
       it. Another value is the owner's (V2; ADR-0219, Risks).
+      *Amended in PT-10a11: the proxies' client keep-alive is 610 s
+      (V7, V7b); G1 measures the two together ("Open in PT-10a11").*
 - [ ] **The sidecar's order and probe, proved at G1 (C-22).** Whether
       Cloud Run's TCP probe reaches clamd's loopback bind, and whether
       a 1-vCPU clamd loads within V5's 180 s, are inferred; C-22's
@@ -3665,11 +3670,16 @@ into on 2026-11-17.
       (`web_cpu_always_allocated`, off in the fixture, Cloud Run's
       default) is not among Q12's answers. With min instances 0,
       every cold start waits for clamd (F14).
-- [ ] **Reaching the service is PT-10a11's**: the load balancer, the
+- [x] **Reaching the service is PT-10a11's**: the load balancer, the
       `run.app` address and who may invoke it (P4). Until then its
       ingress, "Internal and Cloud Load Balancing", blocks direct
       internet requests, no load balancer exists and the code grants
       no one the invoker role (ADR-0219 Decision 2).
+      *Done in PT-10a11 (ADR-0219 Decisions 8 and 9): one global load
+      balancer is the way in, port 80 only redirects, the `run.app`
+      address and the invoker check are off, no invoker binding
+      exists, and P4 holds it. DNS and the certificate are G1's
+      ("Open in PT-10a11").*
 - [ ] **The jobs' halves of P1 and P3 are PT-10a12's**, with their
       environment names and secret containers.
 - [ ] **P6 names only the web service's account.** Its list of who
@@ -3686,10 +3696,43 @@ into on 2026-11-17.
       no row; which milestone builds it is the CTO's (ADR-0214 and
       ADR-0219, "Not decided here").
 
+## Open in PT-10a11 — what the load balancer leaves open
+
+- [ ] **610 s against 620 s, proved at G1 (Q6, Q9).** The proxies keep
+      an idle client connection 610 s (V7, V7b) and the web container
+      620 s (V2); Cloud Run's front sits between them, and how it
+      reuses connections is not documented (inferred). G1 counts 5xx.
+- [ ] **DNS and the certificate are applying's.** At G1 the owner's
+      DNS points `var.domain` at `web_address`; Google issues the
+      managed certificate only once that resolves, and HTTPS fails
+      until then (inferred). Another `var.domain` replaces it.
+- [ ] **What the invoker check off admits inside the VPC.** A request
+      reaching the service's internal ingress needs no Google
+      identity. Its `run.app` address, the one an internal caller
+      would use, is off (`default_uri_disabled`), so from outside only
+      the load balancer reaches it. Nothing but the service itself
+      sends from the VPC today; PT-10a12's jobs will, and G1 confirms
+      what they can reach (ADR-0219 Decision 9).
+- [ ] **The backend's protocol and QUIC are Google's defaults.**
+      `protocol` is planned unknown and `quic_override` `NONE`, both
+      unwritten; G1 reads what Google sets, and writing either is the
+      CTO's.
+- [ ] **Port 80 redirects with Google's default code, 301.** A browser
+      may resend a POST to `http` as a GET; the app's forms post to
+      `APP_BASE_URL`'s `https` alone, which G1 confirms.
+- [ ] **The CDN's cache times are classified as no time value.**
+      Google plans the backend's `cdn_policy` unknown with CDN off, so
+      its six cache times are in `not-time.json`; turning CDN on would
+      need P4 changed and them on the owner's list (ADR-0219
+      Decision 10).
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
       edge limit per client address is part 2's.
+      *Amended in PT-10a11: no Cloud Armor rate rule at launch, the
+      owner's answer to PT-10 Q9 (V11, ADR-0219 Decision 10); P4
+      refuses one, so an edge limit is a new owner's answer.*
 - [ ] **One upload link may be PUT many times within its 600 s**, and the
       PUT reads the whole body before checking its size
       (`storage/upload/route.ts:29-35`).
@@ -3803,6 +3846,10 @@ into on 2026-11-17.
       *Amended in RD-9a (ADR-0174): reaching the service's own URL or
       `http` also refuses every form and JSON change there, since only
       `APP_BASE_URL`'s origin is accepted; redirect them at the front.*
+      *Amended in PT-10a11 (ADR-0219 Decisions 8 and 9): ingress is
+      the load balancer's alone, the service's own URL is off and
+      `http` only redirects to `https`, written; measuring the value
+      stays G1's.*
 - [ ] **Tune the per-address and per-IP values from measurement.** Five
       failures per 15 minutes per IP will catch people behind one carrier
       or office address; the IP key is idle until the setting is set.

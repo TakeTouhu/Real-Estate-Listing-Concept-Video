@@ -421,5 +421,53 @@
     "kind": "absent",
     "google": "No liveness probe: Cloud Run never restarts a running container on a failed check",
     "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:103"
+  },
+  {
+    "id": "V7",
+    "address": "google_compute_target_https_proxy.web",
+    "path": "http_keep_alive_timeout_sec",
+    "kind": "value",
+    "value": 610,
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:230"
+  },
+  {
+    "id": "V7b",
+    "address": "google_compute_target_http_proxy.redirect",
+    "path": "http_keep_alive_timeout_sec",
+    "kind": "value",
+    "value": 610,
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:231"
+  },
+  {
+    "id": "V8",
+    "address": "google_compute_backend_service.web",
+    "path": "timeout_sec",
+    "kind": "fixed",
+    "value": 3600,
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:232"
+  },
+  {
+    "id": "V8b",
+    "address": "google_compute_backend_service.web",
+    "path": "connection_draining_timeout_sec",
+    "kind": "value",
+    "value": 300,
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:233"
+  },
+  {
+    "id": "V9",
+    "address": "google_compute_url_map.web",
+    "path": "default_route_action.retry_policy.num_retries",
+    "kind": "absent",
+    "google": "No retry policy: Google retries a request with no body once on 502, 503 or 504, never a POST",
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:234"
+  },
+  {
+    "id": "V10",
+    "address": "google_compute_backend_service.web",
+    "path": "outlier_detection.base_ejection_time.seconds",
+    "kind": "absent",
+    "google": "No outlier detection: Google never ejects the backend",
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:235"
   }
 ]
