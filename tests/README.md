@@ -367,8 +367,8 @@ or sent anywhere. The rest of the suite is not yet held to this rule
   names `.test`, `.example`, `.invalid` and `.localhost`, such as the
   fragments' `example.invalid`.
 - Any other special-use or private-use name, such as `localhost`,
-  `.local`, `.internal` or `home.arpa`, appears only in a value a test
-  refuses, such as `alerts@vtv-stg.local` or `clamav.internal`.
+  `.local`, `.internal` or `home.arpa`, appears in test data only in a
+  value a test refuses, such as `alerts@vtv-stg.local` or `clamav.internal`.
 - Real-plan mode's placeholders are under `.notlocalhost`, such as
   `alerts@vtv-stg.notlocalhost`. The exceptions are PT-10a14's, merged
   (ADR-0221): the placeholder host `vtv-stg.test` and its runner,
@@ -379,9 +379,9 @@ or sent anywhere. The rest of the suite is not yet held to this rule
   today.
 - Public names appear as they are, where a rule needs them: Google's
   service and host names (`*.googleapis.com`, `*-docker.pkg.dev`,
-  `*.iam.gserviceaccount.com`), with an invented project, and an
-  invented region except where a test needs the owner's
-  (`asia-northeast1`), such as `zz-offline1-docker.pkg.dev` and
+  `*.iam.gserviceaccount.com`), with an invented project, and a
+  region that is invented or the owner's (`asia-northeast1`), such as
+  `zz-offline1-docker.pkg.dev` and
   `vtv-web-run@offline-google-ci.iam.gserviceaccount.com`; the
   provider's registry address
   (`registry.opentofu.org/hashicorp/google`; other providers'
