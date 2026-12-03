@@ -354,28 +354,32 @@ driving through a browser).
 ## Fake data in tests (PT-10b3)
 
 *Added in PT-10b3 (ADR-0223, "Built in PT-10b3"; S12).* Tests,
-fixtures and negative fragments hold addresses and hosts, never a
-real one:
+fixtures and negative fragments never hold a person's address or a
+host of ours. Nothing in them is applied or sent anywhere.
 
-- CI's fixture and every negative test use RFC 2606's names for any
-  invented host or address: `example.com`, `example.net`,
-  `example.org` or a host under them, such as `alerts@example.com`,
-  or a host under the reserved top-level names `.test`, `.example`,
-  `.invalid` and `.localhost`, such as the fragments'
-  `example.invalid`. The one other form is Google's own, where a rule
-  requires it: `*.googleapis.com` API names, `*-docker.pkg.dev` image
-  paths (P11) and `*.iam.gserviceaccount.com` accounts. These sit
-  under the fixture's project `offline-google-ci`, which Google
-  refuses as a project id because it holds `google`, and its region
-  `zz-offline1`, so none can be real;
-- a test whose subject is a special-use name, such as `.local`,
-  `.internal` or `home.arpa`, holds it only to refuse it;
-- real-plan mode's placeholders are under `.notlocalhost`, such as
+- Every invented host or email address uses RFC 2606's names:
+  `example.com`, `example.net`, `example.org` or a host under them,
+  such as `alerts@example.com`, or a host under the reserved top-level
+  names `.test`, `.example`, `.invalid` and `.localhost`, such as the
+  fragments' `example.invalid`.
+- A test whose subject is a special-use name, such as `.local`,
+  `.internal` or `home.arpa`, holds it only to refuse it.
+- Real-plan mode's placeholders are under `.notlocalhost`, such as
   `alerts@vtv-stg.notlocalhost`. The exceptions are PT-10a14's, merged
   (ADR-0221): the placeholder host `vtv-stg.test` and its runner,
   `vtv-stg.example` and `notexample.test`, under reserved names, and
   `smtp.vtv-stg.notinvalid`, under a name no registry holds today.
-  Keeping them is the CTO's call (`TODO.md`, "Open in PT-10b3");
-- no invented host sits under a domain a third party could register;
-- no test holds a person's name, address or phone number, or a
+  Keeping them is the CTO's call (`TODO.md`, "Open in PT-10b3").
+- No invented host sits under a domain a third party could register.
+- Public names appear as they are, where a rule needs them: Google's
+  service and host names (`*.googleapis.com`, `*-docker.pkg.dev`,
+  `*.iam.gserviceaccount.com`, `*.run.app`), the provider's registry
+  address (`registry.opentofu.org/hashicorp/google`), and public image
+  names (`docker.io/...`), these held only to refuse them.
+- Project ids in accounts and image paths are invented. CI's fixture
+  uses `offline-google-ci`, which Google refuses as a project id
+  because it holds `google`. Tests that need a second project or a
+  real-plan input use other invented ids, such as `other-project` or
+  `vtv-stg-test1`; none is a project of ours.
+- No test holds a person's name, address or phone number, or a
   real-looking file name.
