@@ -2574,6 +2574,9 @@ into on 2026-11-17.
       count (T8(k)) and its order before the web revision (PT-10).**
       The image runs `migrate deploy` once per release (ADR-0192
       Decision 2); the owner sets the values, and no ADR fixes them.
+      *Amended in PT-10a13: the values are V14 and V15 (ADR-0220
+      Decision 4); the order is `docs/release-procedure.md`, steps 5
+      to 7 (a target); G1-31 confirms V15.*
 - [ ] **Branch protection names `migrate-image` if checks are listed by
       name, and whether branches must be up to date (T14).** A pull
       request shows 9 checks since PT-8c (ADR-0192 Decision 4); the
@@ -3241,7 +3244,7 @@ into on 2026-11-17.
       and V13. The ops job's runs are kept in their own 7-year bucket. G1
       proves the rest ("Open in PT-10a12b").*
       *Amended in PT-10a13: G1's part is `docs/g1-check-list.md`,
-      G1-16, G1-18 and G1-31 to G1-34.*
+      G1-15, G1-16, G1-18 and G1-31 to G1-35.*
 - [ ] **The bundle's inputs are not checked** (ADR-0206, Risks). A new
       dependency of `apps/ops` grows the bundle without a guard
       failing, and third-party code inlined into it (`zod` today)
@@ -3931,6 +3934,7 @@ into on 2026-11-17.
       PT-10a13 does not choose it: the roles, the grants files,
       pgaudit's setting, a break-glass session and the rotation of
       `database-url-ops` wait on it (`docs/g1-check-list.md`, G1-13).
+      The rotation's apply also waits on G1-09.
 - [ ] **The web and migrate database roles.** Which roles
       `database-url-web` and `database-url-migrate` name, and their
       privileges, are named by no record; the ops role's are the
@@ -3938,12 +3942,36 @@ into on 2026-11-17.
       work. The CTO's, before G1.
 - [ ] **Who the deployers are and what they hold.** The code binds no
       person but the runners, so their permissions are granted outside
-      it; Q13 names the state bucket "deployers only". The owner's, at
-      G1 (G1-07).
+      it; Q13 names the state bucket "deployers only". The records
+      limit them: no run permission on `vtv-ops-job` for a deployer
+      who is not a runner (ADR-0207 Q1), and no read of
+      `vtv-ops-records` (C-23). Who they are, and whether a runner may
+      also be one, is the owner's, at G1 (G1-07). A deployer's grant
+      that cannot be built within those limits goes back to the CTO
+      through a new ADR.
 - [ ] **A pushed image is built again.** CI builds and scans each
       image and pushes nowhere; G1 builds from the released commit with
-      the same command and pushes that. Tying a pushed digest to CI's
-      scan is G2's (A3; G1-35).
+      the same command and pushes that, which is not "the image digest
+      CI built" of `operator-procedures.md`'s precondition 1. How a
+      pushed digest is tied to CI's build and scan, for example CI's
+      SBOM and Grype scan run on the pushed digest before apply, is the
+      CTO's; no record gives it to G2 (G1-35).
+- [ ] **The ops job's output is also in `vtv-app-logs`.** Its filter
+      takes every `cloud_run_job` entry, kept 30 days (ADR-0217
+      Decision 5), so a dumped `database-url-ops` (C-23) and another
+      organization's plan (precondition 3) sit there too, readable by
+      whoever reads that bucket. The CTO's, through a new ADR, if
+      G1-34 finds a reader who may not run the ops job.
+- [ ] **A release whose commit changes `infra/tofu/`.** The release
+      procedure applies the migrate image alone, then the web image; a
+      commit that changes other infrastructure would show it in the
+      first plan, before the migrate job. The release stops; how such
+      a release is ordered is the CTO's.
+- [ ] **Who authorizes a break-glass act** other than a mistaken
+      provision (ADR-0207 Q6). `SaaSOperations.md`'s rule (ADR-0193
+      Decision 5) names no approver, and T15 names who holds production
+      database access, not who approves each act. The owner's or the
+      CTO's, before G1's hand SQL steps.
 - [ ] **The first web revision starts before any migration.** One
       switch makes the jobs and the service in the bootstrap's second
       apply; no user reaches it before DNS points at it, which waits

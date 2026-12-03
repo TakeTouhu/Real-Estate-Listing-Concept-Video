@@ -10,15 +10,15 @@ summary is the change record.
 
 ## The documents
 
-- `docs/release-procedure.md` (new): who may do what (deployers and
-  the two runners); before every release, the roll-back floor
-  (PT-2d's merge, `4c218694`) and the input file outside the
-  repository; a release's steps, images by digest into `vtv-images`,
-  the backend from outside the repository, plan, the engine, the
-  migrate image applied and its job run (retries 0, 1800 s, forward
-  fix only) before the web revision; and the bootstrap order, the
-  first apply with `workloads = false`, the hand steps, then
-  `workloads = true` and DNS. Every step is a target.
+- `docs/release-procedure.md` (new): who may do what (deployers,
+  within the limits the records set, and the runners); before every
+  release, the roll-back floor (PT-2d's merge, `4c218694`) and the
+  input file outside the repository; a release's steps, images by
+  digest into `vtv-images`, the backend from outside the repository,
+  plan, the engine, the migrate image applied and its job run (retries
+  0, 1800 s, forward fix only) before the web revision; and the
+  bootstrap order, the first apply with `workloads = false`, the hand
+  steps, then `workloads = true` and DNS. Every step is a target.
 - `docs/g1-check-list.md` (new): G1-01 to G1-36, each with what is
   checked, how, what passes, what happens on failure and its source.
 - `docs/operator-procedures.md`: a section appended, "The ops job on

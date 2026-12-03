@@ -4,8 +4,9 @@
 no project exists, and every item needs the owner's authorization A2.
 This list gathers what PT-10's records and `TODO.md` say G1 proves,
 measures, reads or confirms: `TODO.md` "Open in PT-10a1" to "Open in
-PT-10a12b", ADR-0212 to ADR-0220, the PT-10 decisions' C-22 and its
-questions Q11 to Q13. `docs/release-procedure.md` says when each runs.
+PT-10a12b", ADR-0212 and ADR-0214 to ADR-0220, the PT-10 decisions'
+C-22 and its questions Q11 to Q13. `docs/release-procedure.md` says
+when each runs.
 
 Each item says what is checked, how (read-only where it can be),
 what passes, what happens on failure, and where it comes from. A
@@ -53,10 +54,12 @@ credential in them.
 - **How:** `gcloud services list --enabled --project=<project-id>`,
   read-only; `tofu output enabled_services`.
 - **Passes:** each of the ten is on, and every other service on is
-  recorded with the reason Google turned it on. No scheduler, event,
-  task, workflow, function, build or messaging service is on.
-- **On failure:** one of those kinds on, or an unexplained extra,
-  goes back to the CTO.
+  recorded with the reason Google turned it on. This code enables no
+  scheduler, event, task, workflow, function, build or messaging
+  service; one of those found on is recorded with that reason and
+  reported to the CTO, since a scheduler stays blocked (ADR-0054
+  Decision 7).
+- **On failure:** an unexplained extra goes back to the CTO.
 - **From:** C-22 (F21); ADR-0212 Decision 6; ADR-0214 Decision 3.
 
 ### G1-04. The network's ranges
@@ -96,13 +99,20 @@ credential in them.
 
 - **Checks:** the project's, the bucket's and each secret's IAM policy
   against `infra/policy/iam.json`. P6 reads only the code's bindings,
-  so a grant made by hand passes offline.
-- **How:** `get-iam-policy` on the project, `gs://<project-id>-content`
-  and each secret, read-only.
+  so a grant made by hand passes offline. The deployers' grants hold
+  the release procedure's limits: a deployer who is not a runner
+  holds no `run.jobs.run` or `run.jobs.runWithOverrides` on
+  `vtv-ops-job` and reads no `vtv-ops-records`; whether a runner may
+  also be a deployer is the owner's.
+- **How:** `get-iam-policy` on the project, `gs://<project-id>-content`,
+  each secret and each job, read-only; the permissions of each role a
+  deployer holds.
 - **Passes:** every binding is `iam.json`'s, a Google service
-  agent's, or a deployer's grant the owner has named.
+  agent's, or a deployer's grant the owner has named that stays
+  within those limits.
 - **On failure:** a hand grant is removed, or a reviewed change to
-  `iam.json` goes back to the CTO.
+  `iam.json` goes back to the CTO. A deployer's grant that cannot be
+  built within the limits goes back to the CTO through a new ADR.
 - **From:** ADR-0215, "Built in PT-10a5" Risks; `TODO.md` "Open in
   PT-10a5"; Q13.
 
@@ -207,8 +217,9 @@ credential in them.
 ### G1-16. pgaudit on the break-glass role
 
 - **Checks:** with `pgaudit.log = 'all'` on the break-glass role
-  alone, the setting change, a `SELECT`, a write and a DDL statement
-  are each recorded with `DATA_READ` alone, and reach `vtv-records`.
+  alone, a setting change made inside the break-glass session, a
+  `SELECT`, a write and a DDL statement are each recorded with
+  `DATA_READ` alone, and reach `vtv-records`.
 - **How:** one break-glass session doing each; read `vtv-records`.
 - **Passes:** four entries, and none for any other role.
 - **On failure:** a write not recorded sends `DATA_WRITE` back to the
@@ -411,12 +422,18 @@ credential in them.
 
 - **Checks:** the record of a **refused** run holds the principal, the
   arguments and the exit code; the runners cannot delete or alter it;
-  only they read the job's log, through the view.
-- **How:** a run refused on purpose; reads as a runner and as a
-  deployer.
-- **Passes:** all three.
+  only they read the job's log, through the view. `vtv-app-logs`
+  also keeps every `cloud_run_job` entry, the ops job's output
+  included, for 30 days (ADR-0217 Decision 5), so it is a second copy
+  of that log.
+- **How:** a run refused on purpose; reads of `vtv-ops-records` and
+  `vtv-app-logs` as a runner and as a deployer.
+- **Passes:** all three, with no one but the runners reading the ops
+  job's entries in `vtv-app-logs` either.
 - **On failure:** arguments not recorded revisit the PT-9 plan's C9
-  through a new ADR.
+  through a new ADR. A reader of the ops job's entries in
+  `vtv-app-logs` who may not run it goes back to the CTO through a
+  new ADR (`TODO.md`, "Open in PT-10a13").
 - **From:** S9; ADR-0207; `docs/operator-procedures.md`,
   precondition 3.
 
@@ -430,8 +447,12 @@ credential in them.
 - **How:** `gcloud artifacts docker images list
   <region>-docker.pkg.dev/<project-id>/vtv-images`, read-only.
 - **Passes:** each digest is the input's; P11 passes.
-- **On failure:** a mismatch is pushed again. Tying a push to CI's
-  scan is G2's (A3).
+- **On failure:** a mismatch is pushed again. A rebuilt image is
+  not "the image digest CI built" of `operator-procedures.md`'s
+  precondition 1, so that precondition stays unmet until the CTO
+  decides how a pushed digest is tied to CI's build and scan, for
+  example CI's SBOM and Grype scan run on the pushed digest before
+  apply (`TODO.md`, "Open in PT-10a13").
 - **From:** P11; ADR-0220 Decision 6; `TODO.md` "Open in PT-10a12".
 
 ### G1-36. Cost (T4)

@@ -5,10 +5,11 @@ project, state bucket, pushed image, secret value or apply exists, and
 none may be made before the owner's authorization A2 (G1, staging) or
 A4 (G3, production). G2 (A3) is to automate this order later. Each
 statement about the code describes `main` as PT-10a1 to PT-10a12b left
-it (ADR-0212 to ADR-0220); every step is a target. Each command shown
-is OpenTofu's or Google's documented form, inferred and not run here:
-G1 confirms it. `<project-id>`, `<region>` and `<domain>` stand for
-G1's values, which never enter the repository.
+it (ADR-0212 and ADR-0214 to ADR-0220); every step is a target.
+Each command shown is OpenTofu's or Google's documented form,
+inferred and not run here: G1 confirms it. `<project-id>`,
+`<region>` and `<domain>` stand for G1's values, which never enter the
+repository.
 
 The checks G1 makes on the way are in `docs/g1-check-list.md`, by id
 (`G1-01` and so on). The ops job's own runs are
@@ -22,19 +23,37 @@ The checks G1 makes on the way are in `docs/g1-check-list.md`, by id
   or the state. The code binds no person but the runners (P6, P8), so
   a deployer's permissions are granted outside it. Who the deployers
   are, and what they hold, is the owner's at G1 (Q13 names the state
-  bucket "deployers only"; G1-07 reads their grants).
-- **The two runners**, `var.ops_runners`: the owner and at most one
-  delegate the owner names (ADR-0207 Q1). With `workloads` on each
-  holds the custom role `vtvOpsRunner` on `vtv-ops-job` alone and
-  `roles/logging.viewAccessor` conditioned to the view `vtv-ops`
-  alone (ADR-0220 Decisions 10 to 12). A runner runs the ops job,
+  bucket "deployers only"; G1-07 reads their grants). The records
+  already limit them:
+  - a deployer who is not a runner holds no `run.jobs.run` or
+    `run.jobs.runWithOverrides` on `vtv-ops-job`: nobody but the
+    runners is given that permission (`operator-procedures.md`, "Who
+    may run it"; ADR-0207 Q1). Run permission on `vtv-migrate-job`
+    alone is what step 6 needs (inferred; G1-07);
+  - a deployer reads no `vtv-ops-records`: only the owner reads that
+    bucket, and the runners only through the view (C-23); the ops
+    job's log is readable only by the people who may run it
+    (`operator-procedures.md`, precondition 3).
+
+  If a deployer's grants cannot be built so, it goes back to the CTO
+  through a new ADR (`TODO.md`, "Open in PT-10a13").
+- **The runners** (one or two, `var.ops_runners`): the owner and at
+  most one delegate the owner names (ADR-0207 Q1). With `workloads`
+  on, each holds the custom role `vtvOpsRunner` on `vtv-ops-job`
+  alone and `roles/logging.viewAccessor` conditioned to the view
+  `vtv-ops` alone (ADR-0220 Decisions 10 to 12). A runner runs the ops job,
   changing only its arguments (PT-10 Q11), and reads its receipt;
   nothing more. The role cannot run the migrate job, change or delete
-  a job, or read a secret. A person may be both a deployer and a
-  runner; the runner grants add nothing of a deployer's.
-- **Break-glass** (a manual SQL statement, a `migrate resolve`) is a
-  privileged action the owner approves per case (`SaaSOperations.md`;
-  ADR-0193 Decision 5; ADR-0207 Q6).
+  a job, or read a secret. Whether a runner may also be a deployer is
+  the owner's, at G1 (G1-07).
+- **Break-glass.** Every manual SQL statement and `migrate resolve` in
+  production is a privileged action under `SaaSOperations.md`'s
+  break-glass rule: explicit reason, highly restricted, fully audited,
+  post-event review (ADR-0054 Decision 6; ADR-0193 Decision 5). A
+  mistaken provision is approved by the owner case by case (ADR-0207
+  Q6), and who holds production database access is the owner's (T15).
+  Who authorizes any other break-glass act is named by no record
+  (`TODO.md`, "Open in PT-10a13").
 
 ## Before every release
 
@@ -65,9 +84,13 @@ The checks G1 makes on the way are in `docs/g1-check-list.md`, by id
    repository, `<region>-docker.pkg.dev/<project-id>/vtv-images/`,
    whose tags never move (ADR-0215 Decision 3). Each input names its
    image by digest alone, `…@sha256:<64 hex digits>`, under that path
-   (P11; ADR-0220 Decision 6). No worker image exists (P11). The
-   names below the repository are G1's (G1-35). A pushed image is
-   built again, not the bytes CI built and scanned (G1-35).
+   (P11; ADR-0220 Decision 6). No worker image is pushed or named by
+   an input; P11 refuses one (ADR-0220 Decision 6). The names below
+   the repository are G1's (G1-35). A pushed image is built again,
+   not the bytes CI built and scanned, so it is not "the image digest
+   CI built" that `operator-procedures.md`'s precondition 1 asks for.
+   How a pushed digest is tied to CI's build and scan is open for the
+   CTO (G1-35; `TODO.md`, "Open in PT-10a13").
 2. **Working copy and backend.** Copy `infra/tofu/` outside the
    repository: the preflight refuses a `.terraform` folder or state
    inside it. Add one file holding `terraform { backend "gcs" {} }`
@@ -89,8 +112,11 @@ The checks G1 makes on the way are in `docs/g1-check-list.md`, by id
    read by a person: it changes what the release changes and nothing
    else.
 5. **Apply the migrate image alone.** The input file changes
-   `migrate_image` and nothing else; steps 3 and 4 run on it; then
-   `tofu apply <plan>`.
+   `migrate_image` and nothing else; steps 3 and 4 run on it, and its
+   plan changes the migrate job alone. If the released commit changes
+   `infra/tofu/` so that the plan changes anything else, the release
+   stops before any apply: how such a release is ordered is open for
+   the CTO (`TODO.md`, "Open in PT-10a13"). Then `tofu apply <plan>`.
 6. **Run the migrate job.** `gcloud run jobs execute vtv-migrate-job
    --region=<region> --wait`. Only exit 0 lets the release go on. It
    is never retried: V14 is 0 retries, and a retry after a cut-off run
@@ -106,7 +132,11 @@ The checks G1 makes on the way are in `docs/g1-check-list.md`, by id
    passes (V5). `ops_image` changes in this apply too: the ops command
    reads the migrated schema, so it waits for step 6 like the web app
    (ADR-0192 Decision 2, read here for the ops image too; the CTO's
-   to confirm).
+   to confirm). A ClamAV re-pin is the CTO's reviewed PR on the
+   owner's Q8 cadence (weekly and at once on a ClamAV security
+   release; the Node.js base monthly), never a timer, released
+   through steps 1 to 7; when that cadence starts stays open
+   (`TODO.md`, "Open in PT-10a8").
 
 **Rolling back** the web app is step 7 with an earlier release's
 digests, only when every migration since then says `Safe with the
@@ -131,7 +161,7 @@ with its own input file and state prefix (Q13).
 1. **Before anything (Q13).** The project exists. The state bucket is
    made by a person, outside this code: versioning on, uniform access,
    public access blocked, deployers only (G1-01). The input file
-   names the region, the domain, the environment and the two runners;
+   names the region, the domain, the environment and the runners;
    whether the project is in an organization is read (G1-02).
 2. **The APIs first.** A deployer enables exactly the ten services of
    `infra/policy/apis.json` and reads them back as on (G1-03, G1-05).
@@ -206,5 +236,14 @@ Each is in `TODO.md` ("Open in PT-10a13") or the check list:
 - which roles the web and migrate secrets name, and their privileges
   (G1-15);
 - which rules a real plan must pass (G1-09);
-- who the deployers are and what they hold (G1-07);
-- how a pushed image is tied to what CI built and scanned (G1-35).
+- who the deployers are and what they hold, within the limits above,
+  and whether a runner may also be one (G1-07);
+- how a pushed image is tied to what CI built and scanned (G1-35);
+- how a release whose commit changes `infra/tofu/` is ordered;
+- the ops job's output also in `vtv-app-logs` for 30 days (G1-34);
+- who authorizes a break-glass act other than a mistaken provision.
+
+Two older G1 items wait here too: recording the migration production
+holds, so CI upgrades from it (`TODO.md`, "Open in RD-10";
+ADR-0191 Decision 1), and how Cloud Logging reads the `request` and `console`
+lines (`TODO.md`, "Open in PT-7b2").

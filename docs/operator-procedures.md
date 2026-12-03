@@ -239,7 +239,13 @@ account `vtv-ops-job`, with `DATABASE_URL` alone, from
 no execution token, so no apply starts a run, and it holds the
 owner's retries 0 (V12) and task timeout of 300 s (V13). P8 holds a
 policy test for each line of ADR-0206 Decision 4, as precondition 1
-asks; the rest of that precondition is G1's (G1-32 to G1-34).
+asks. The rest of that precondition is G1's: the role's grants
+(G1-15), the retries and timeout (G1-31), the run permission and the
+record (G1-32 to G1-34) and the image (G1-35). The release procedure
+builds the pushed image again, so it is not "the image digest CI
+built from the released commit": precondition 1 stays unmet until the
+CTO decides how a pushed digest is tied to CI's build and scan
+(`TODO.md`, "Open in PT-10a13").
 
 ### Who runs it
 
@@ -263,7 +269,7 @@ gcloud run jobs execute vtv-ops-job --region=<region> \
 **Change only the arguments** (PT-10 Q11). The platform also admits,
 for one run, an environment, a task count and a task timeout; IAM
 cannot hold a run to its arguments. The owner accepted that for the
-two runners alone (ADR-0207 Q1, PT-10 Q11; ADR-0220 Decision 11), so
+runners alone (ADR-0207 Q1, PT-10 Q11; ADR-0220 Decision 11), so
 a runner never passes `--update-env-vars`, `--tasks` or
 `--task-timeout`, or any override but the arguments. G1 proves each
 run is recorded with its overrides and principal (G1-33). How
@@ -292,20 +298,25 @@ reads this view and nothing else (G1-22).
 ### After a suspected override misuse: rotate `database-url-ops`
 
 An environment override can print `database-url-ops` into the run's
-output, which `vtv-ops-records` keeps 7 years and both runners read
-through the view (C-23; ADR-0220 Decision 11). After **any**
-suspected misuse, the secret is rotated, by a deployer, since a
-runner holds no secret permission:
+output, which `vtv-ops-records` keeps 7 years and the runners read
+through the view (C-23; ADR-0220 Decision 11). `vtv-app-logs` keeps
+the same output 30 days (ADR-0217 Decision 5); who else reads it
+there is open (G1-34). After **any** suspected misuse, the secret is
+rotated, by a deployer, since a runner holds no secret permission:
 
 1. the ops database role gets a new password, through the method G1
-   decides for reaching the instance (open: G1-13);
+   decides for reaching the instance (open: G1-13). Done by SQL in
+   production, that is a manual SQL statement, so break-glass (ADR-0193
+   Decision 5), audited as below;
 2. a new version of `database-url-ops` is added from standard input,
    never typed on a command line;
 3. the input file's `secret_versions` takes its number, and it is
-   applied through the release procedure's plan, engine and apply.
+   applied through the release procedure's plan, engine and apply,
+   which wait on G1-09 too.
 
 After step 1 the dumped address no longer opens the database; its
-entry stays in the record until its retention ends.
+entry stays in the record until its retention ends, and in
+`vtv-app-logs` for its 30 days.
 
 ### Break-glass
 
