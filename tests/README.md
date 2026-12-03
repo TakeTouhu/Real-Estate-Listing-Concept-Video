@@ -360,8 +360,8 @@ hold a person's address or a host of ours. Nothing in them is applied
 or sent anywhere. The rest of the suite is not yet held to this rule
 (`TODO.md`, "Open in PT-10b3").
 
-- Apart from the names in the next two items, every invented host or
-  email address uses RFC 2606's names:
+- Apart from Google's names below and the names in the next two
+  items, every invented host or email address uses RFC 2606's names:
   `example.com`, `example.net`, `example.org` or a host under them,
   such as `alerts@example.com`, or a host under the reserved top-level
   names `.test`, `.example`, `.invalid` and `.localhost`, such as the
@@ -378,9 +378,12 @@ or sent anywhere. The rest of the suite is not yet held to this rule
   today.
 - Public names appear as they are, where a rule needs them: Google's
   service and host names (`*.googleapis.com`, `*-docker.pkg.dev`,
-  `*.iam.gserviceaccount.com`, `*.run.app`), the provider's registry
-  address (`registry.opentofu.org/hashicorp/google`; other providers'
-  addresses appear only to be refused), and public image names
+  `*.iam.gserviceaccount.com`), with an invented region or project
+  where the name holds one, such as `zz-offline1-docker.pkg.dev` and
+  `vtv-web-run@offline-google-ci.iam.gserviceaccount.com`; the
+  provider's registry address
+  (`registry.opentofu.org/hashicorp/google`; other providers'
+  addresses appear only to be refused); and public image names
   (`docker.io/...`), which appear only to be refused.
 - Project ids in accounts and image paths are invented. CI's fixture
   uses `offline-google-ci`, which Google refuses as a project id
