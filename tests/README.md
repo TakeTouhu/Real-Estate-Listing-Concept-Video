@@ -309,6 +309,13 @@ predefined role and `run.jobs.update` in the role, and P16's and P7's
 cases on the two record buckets. A small reader of the filters' query
 language checks that each kind of entry is kept in exactly its buckets.
 No negative fragment is added.*
+*Amended in PT-10a14 (ADR-0221): the policy suite builds a plan of
+real inputs from the good plan, every fake value replaced by a
+placeholder under the reserved `.test` name, and passes it with
+`--real`, `workloads` on and off. It refuses each fake value or shape
+of the fixture in real-plan mode by P12 alone, refuses the real plan
+in CI's mode by fixture equality, and checks the command line: exit 0
+on a pass, 1 on a refusal, 2 on any argument but `--real` third.*
 
 ## Unit tests
 

@@ -5172,3 +5172,21 @@ migration. `docs/release-procedure.md`, `docs/g1-check-list.md`,
 `docs/operator-procedures.md` and the PT-10a13 lines of this file,
 the Roadmap, `infra/README.md`, the part 2 gap analysis and `TODO.md`
 leave. Nothing applied needs undoing.
+
+## PT-10a14 — The engine's real-plan mode: a plan of real inputs can pass, a fixture value cannot
+
+**Not applicable: no migration.** The policy engine gains a real-plan
+mode, `--real` (ADR-0221); no application, database or OpenTofu code
+changes, CI's call is unchanged, and there are **still 12 checks**. No
+"Safe with the previous build" line is due, since no migration is
+added.
+
+**What changes at deploy.** Nothing yet. The release procedure's
+engine step uses `--real` at G1, under the owner's authorization A2.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration. The engine's mode, its tests, ADR-0221,
+`docs/api-changes-pt-10a14.md` and the PT-10a14 lines of this file,
+the release procedure, the G1 check list, the Roadmap,
+`infra/README.md`, `tests/README.md`, the part 2 gap analysis and
+`TODO.md` leave. Nothing applied needs undoing.

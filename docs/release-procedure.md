@@ -111,6 +111,13 @@ The checks G1 makes on the way are in `docs/g1-check-list.md`, by id
    (G1-09). Until the CTO decides, no apply follows. The plan is also
    read by a person: it changes what the release changes and nothing
    else.
+   *Amended in PT-10a14 (ADR-0221): the engine step is
+   `node infra/policy/check-plan.ts <plan.json> <schema.json> --real`.
+   In real-plan mode P12 refuses any fake value or shape of CI's
+   fixture left in the input file instead of requiring the fixture;
+   every other rule reads the plan as it reads CI's. What a plan of
+   resources that already exist still meets is G1-09's: a refusal
+   stops the release before any apply and goes back to the CTO.*
 5. **Apply the migrate image alone.** The input file changes
    `migrate_image` and nothing else; steps 3 and 4 run on it, and its
    plan changes the migrate job alone. If the released commit changes
@@ -183,6 +190,11 @@ with its own input file and state prefix (Q13).
    the first file holds them in their validated form, as CI's off
    plan does (ADR-0220 Decision 7). Steps 2 to 4 of a release apply
    to it.
+   *Amended in PT-10a14 (ADR-0221 Decision 4): `--real` refuses a
+   digest of zeros with `workloads` off too, so a first file holding
+   the image inputs as CI's off plan does fails the engine. What they
+   hold before the registry exists is the CTO's (`TODO.md`, "Open in
+   PT-10a14").*
 4. **Hand steps on the database (G1).**
    - The `postgres` user gets a generated password, kept outside the
      repository (C-21; ADR-0216 Decision 9). The code writes no user
@@ -236,6 +248,8 @@ Each is in `TODO.md` ("Open in PT-10a13") or the check list:
 - which roles the web and migrate secrets name, and their privileges
   (G1-15);
 - which rules a real plan must pass (G1-09);
+  *amended in PT-10a14: real-plan mode is ADR-0221's, and what a plan
+  with state still meets is G1-09's;*
 - who the deployers are and what they hold, within the limits above,
   and whether a runner may also be one (G1-07);
 - how a pushed image is tied to what CI built and scanned (G1-35);
