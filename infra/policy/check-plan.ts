@@ -16,7 +16,9 @@
  * takes `workloads` off too (ADR-0220); since PT-10a12b P6 and P8 read who may run the ops job and read its record, and
  * P16 two record buckets (ADR-0220, "Built in PT-10a12b"). Since PT-10a14 a third argument, `--real`, reads P12 for a
  * plan of real inputs: no input may hold a fake value or shape of CI's fixture, and every other rule reads both plans
- * alike (ADR-0221).
+ * alike (ADR-0221). Since PT-10b2 P1 admits the three monitoring types and refuses an uptime check or a snooze as a
+ * trigger, P2 refuses a channel's `sensitive_labels`, and P7 classifies their fields, each alert threshold and
+ * severity the owner's; no monitoring resource is declared yet (ADR-0223).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -44,7 +46,8 @@ export const RULES = {
   P5: "Exactly one bucket: private, in the region, never destroyed by an apply; no public member anywhere",
   P6: "Exactly the listed accounts, custom roles and bindings; no key, and no project role but a runner's one view; " +
     "default accounts deprivileged",
-  P7: "Every time, retry, backup, retention and lifecycle value the owner's, as listed; no OpenTofu timeouts",
+  P7: "Every time, retry, backup, retention and lifecycle value, and every alert threshold and severity, " +
+    "the owner's, as listed; no OpenTofu timeouts",
   P8: "The ops run model (ADR-0206 Decision 4): one or two people run the ops job alone, by a role of run. " +
     "permissions with no update, delete or policy, and read its view alone; none on a secret; the ops account its own",
   P9: "Our ClamAV image: exactly the listed clamd.conf and image settings, on loopback, with no signature download; " +
@@ -53,7 +56,8 @@ export const RULES = {
   P11: "Every container's image its own input alone, planned by digest in the project's own registry; no worker image",
   P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values; " +
     "with --real, a plan of real inputs holding none of the fixture's fake values or shapes",
-  P13: "Every location referencing var.region alone and planned in that region; global only the listed types",
+  P13: "Every location referencing var.region alone and planned in that region; global only the listed types: " +
+    "the network's, the entrance's, and the alert policies, log-based metrics and channels (ADR-0223)",
   P14: "The web container's and each job's environment exactly web-env.json's and jobs.json's names; each secret " +
     "from its own container, by number",
   P15: "Exactly one Cloud SQL instance and database: PostgreSQL 16 Enterprise, private, never deleted, in the region",
@@ -239,8 +243,11 @@ function p5(plan: unknown): Refusal[] {
 
 /** The types that hold a secret's value or an account's key, in the plan and the state (P2). */
 const SECRET_TYPES = new Set(["google_secret_manager_secret_version", "google_service_account_key", "google_sql_user"]);
-/** The fields that hold a value no plan may carry (P2). */
-const SECRET_FIELDS = ["root_password", "root_password_wo", "secret_data"];
+/**
+ * The fields that hold a value no plan may carry (P2). Since PT-10b2 a channel's `sensitive_labels` block, whose token,
+ * password and service key are nested, so the block itself is refused, written or planned (ADR-0223).
+ */
+const SECRET_FIELDS = ["root_password", "root_password_wo", "secret_data", "sensitive_labels"];
 /**
  * What no planned or written string and no scanned file may hold (P2, C-9): a PEM block, a URL with a password, a
  * PostgreSQL URL, a Google API key, an OAuth access token or an account's key file. No pattern matches its own text.
@@ -912,7 +919,9 @@ function outside(node: unknown, path: string[], region: string): string[] {
 /**
  * The Compute types P13 admits with no place of their own: the network and its peered range (ADR-0215), and the load
  * balancer's global types, the owner's answer to PT-10 Q5(a): one global entrance that stores nothing (PT-10a11).
- * The serverless NEG is regional, so its region is P13's like any other.
+ * The serverless NEG is regional, so its region is P13's like any other. The three monitoring types of PT-10b2 have
+ * no place either: Cloud Monitoring keeps their configuration globally; whether the owner accepts that is their Q4,
+ * which blocks applying alone (ADR-0223).
  */
 const GLOBAL = new Set(["google_compute_network", "google_compute_global_address", "google_compute_backend_service",
   "google_compute_url_map", "google_compute_ssl_policy", "google_compute_managed_ssl_certificate",

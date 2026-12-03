@@ -52,7 +52,8 @@ outside `infra/tofu/`. CI's `infrastructure` job runs it, then plans
 the root with no network and no credential. To plan locally, work in
 a copy of the root outside the repository
 (`docs/api-changes-pt-10a1.md`): the preflight refuses a `.terraform`
-folder or a state file inside it.
+folder or a state file inside it. *Amended in PT-10b2 (ADR-0223):
+eleven APIs, `monitoring.googleapis.com` added.*
 
 ## The policy engine (PT-10a2)
 
@@ -302,3 +303,22 @@ a `zz-` region), and requires each value of the fixture's kind and
 `secret_versions`'s keys. `--real` goes third and alone; any other
 argument exits 2. Without it the engine is CI's, unchanged. What a
 plan of resources that already exist still meets is G1-09's.
+
+## The monitoring types (PT-10b2)
+
+*Added in PT-10b2 (ADR-0223).* `policy/resource-types.json` admits
+`google_monitoring_alert_policy`, `google_logging_metric` and
+`google_monitoring_notification_channel`; every other monitoring type
+is refused as not listed, and P1 refuses
+`google_monitoring_uptime_check_config` and `google_monitoring_snooze`
+as schedules (the fragment `uptime-check`). `tofu/apis.tf` enables
+`monitoring.googleapis.com`. `policy/schema-fields.json` holds the
+three types' fields from the pinned provider, and
+`policy/time-fields.json` and `policy/not-time.json` classify each
+time-like one: each alert threshold, window and duration, `severity`
+and `alert_strategy.auto_close` are the owner's, so P7 refuses one
+written without an entry. P2 refuses a channel's `sensitive_labels`.
+No monitoring resource is declared yet: the channels, the counters
+and P17, which is to hold which and how many, come in PT-10b3 to
+PT-10b5, the alert policies in PT-10b7 and PT-10b8, after the owner's
+answers.

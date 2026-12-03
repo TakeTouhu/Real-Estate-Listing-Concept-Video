@@ -1558,7 +1558,8 @@ describe("the negative fragments", () => {
 
   it("are fragments alone, each naming the one rule that must refuse it", () => {
     expect(fragments).toEqual(expect.arrayContaining(["database-url.tf.fragment", "second-database.tf.fragment",
-      "second-entrance.tf.fragment", "timeouts.tf.fragment", "token-urls-kept.tf.fragment", "trigger.tf.fragment"]));
+      "second-entrance.tf.fragment", "timeouts.tf.fragment", "token-urls-kept.tf.fragment", "trigger.tf.fragment",
+      "uptime-check.tf.fragment"]));
     for (const name of fragments) {
       expect(name).toMatch(/^[a-z][a-z-]*\.tf\.fragment$/);
       const [first = ""] = readFileSync(join(folder, name), "utf8").split("\n");
@@ -2674,5 +2675,97 @@ describe("real-plan mode (PT-10a14)", () => {
     const plan = realPlan();
     change(plan);
     expect(printedReal(plan)).toEqual(refusals);
+  });
+});
+
+/**
+ * The monitoring types (PT-10b2, ADR-0223): the alert policy, the log-based metric and the notification channel are
+ * admitted, with no place of their own, and every other monitoring type is refused; an uptime check and a snooze are
+ * refused as schedules; the Monitoring API is the eleventh; a channel's `sensitive_labels` is a value P2 refuses; and
+ * every time-like field of the three types is classified, an alert's threshold, window and severity the owner's. No
+ * monitoring resource is declared before PT-10b3, and P17, which holds which and how many, is PT-10b3 to PT-10b5's.
+ */
+describe("the monitoring types (PT-10b2)", () => {
+  const [POLICY, METRIC, CHANNEL] = ["google_monitoring_alert_policy", "google_logging_metric",
+    "google_monitoring_notification_channel"];
+  const trigger = (type: string): string => `P1 ${type}.x: ${type}, a scheduler, trigger or event type`;
+
+  it.each<[string, string]>([
+    ["an uptime check", "google_monitoring_uptime_check_config"], ["a snooze", "google_monitoring_snooze"],
+  ])("P1 refuses %s as a schedule", (_, type) => {
+    expect(printed(bad((p) => add(p, type, {}, {})))).toEqual([trigger(type)]);
+  });
+
+  it.each(["google_monitoring_dashboard", "google_monitoring_group", "google_monitoring_slo",
+    "google_monitoring_service", "google_monitoring_custom_service", "google_monitoring_metric_descriptor",
+    "google_monitoring_monitored_project"])("P1 refuses %s, not on resource-types.json", (type) => {
+    expect(printed(bad((p) => add(p, type, {}, {})))).toEqual([notListed(type)]);
+  });
+
+  it("admits each of the three types with no place of its own, P13 included", () => {
+    expect(printed(bad((p) => [POLICY, METRIC, CHANNEL].forEach((type) => add(p, type, {}, {}))))).toEqual([]);
+    expect(RULES.P13).toContain("the alert policies, log-based metrics and channels");
+  });
+
+  it("enables the Monitoring API as the eleventh, and refuses a plan without it", () => {
+    const listed: unknown = JSON.parse(readFileSync(join(REPO, "infra/policy/apis.json"), "utf8"));
+    expect(Array.isArray(listed) && listed.length === 11 && listed.includes("monitoring.googleapis.com")).toBe(true);
+    const api = 'google_project_service.this["monitoring.googleapis.com"]';
+    expect(printed(bad((p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== api)))))
+      .toEqual(["P1 google_project_service: the API monitoring.googleapis.com, on apis.json but not enabled"]);
+  });
+
+  it.each<[string, Expressions, Record<string, unknown>]>([
+    ["written and planned", { type: { constant_value: "slack" }, sensitive_labels: [{ auth_token: {} }] },
+      { type: "slack", sensitive_labels: [{ auth_token: "negative" }] }],
+    ["written write-only, planned empty", { sensitive_labels: [{ password_wo: { constant_value: "negative" } }] },
+      { sensitive_labels: [] }],
+    ["planned alone", {}, { sensitive_labels: [{ service_key: "negative" }] }],
+  ])("P2 refuses a channel's sensitive_labels %s", (_, expressions, after) => {
+    expect(printed(bad((p) => add(p, CHANNEL, expressions, after))))
+      .toEqual([`P2 ${CHANNEL}.x: sensitive_labels, a value`]);
+  });
+
+  it("passes a channel whose sensitive_labels is planned empty and never written", () => {
+    expect(printed(bad((p) => add(p, CHANNEL, { type: { constant_value: "email" } },
+      { type: "email", sensitive_labels: [] })))).toEqual([]);
+  });
+
+  /** A policy with one condition's `field` and the policy's `top` written and planned, none on the owner's list. */
+  const THRESHOLD = "conditions.condition_threshold";
+  const policy = (field: string, value: unknown, top: Record<string, unknown> = {}) => (p: Plan): void => {
+    const constants = Object.fromEntries(Object.entries(top).map(([k, v]) => [k, { constant_value: v }]));
+    add(p, POLICY, { ...constants, conditions: [{ condition_threshold: [{ [field]: { constant_value: value } }] }] },
+      { ...top, conditions: [{ condition_threshold: [{ [field]: value }] }] });
+  };
+  const unlisted = (path: string): string[] => ["written", "planned"]
+    .map((how) => `P7 ${POLICY}.x: ${path}, a time field ${how}, not listed`);
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a threshold", policy("threshold_value", 0), unlisted(`${THRESHOLD}.threshold_value`)],
+    ["a held duration", policy("duration", "60s"), unlisted(`${THRESHOLD}.duration`)],
+    ["what missing data means", policy("evaluation_missing_data", "EVALUATION_MISSING_DATA_INACTIVE"),
+      unlisted(`${THRESHOLD}.evaluation_missing_data`)],
+    ["a forecast horizon", (p) => add(p, POLICY, { conditions: [{ condition_threshold: [{ forecast_options:
+      [{ forecast_horizon: { constant_value: "3600s" } }] }] }] }, { conditions: [{ condition_threshold:
+      [{ forecast_options: [{ forecast_horizon: "3600s" }] }] }] }),
+    unlisted(`${THRESHOLD}.forecast_options.forecast_horizon`)],
+    ["a severity", policy("comparison", "COMPARISON_GT", { severity: "ERROR" }), unlisted("severity")],
+    ["an auto-close", (p) => add(p, POLICY, { alert_strategy: [{ auto_close: { constant_value: "1800s" } }] },
+      { alert_strategy: [{ auto_close: "1800s" }] }), unlisted("alert_strategy.auto_close")],
+  ])("P7 refuses %s written with no entry on the owner's list", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+    expect(RULES.P7).toContain("every alert threshold and severity");
+  });
+
+  it("classifies every time-like field of the three types, severity and auto-close by hand", () => {
+    const [time, reasons] = [timeFields as Record<string, string[]>, notTime as Record<string, Record<string, string>>];
+    const fields = LISTS.fields as Record<string, string[]>;
+    for (const type of [POLICY, METRIC, CHANNEL]) {
+      const flagged = (fields[type] ?? []).filter((path) => TIME_LIKE.test(path) && !path.startsWith("timeouts."));
+      const sorted = [...(time[type] ?? []), ...Object.keys(reasons[type] ?? {})].filter((p) => TIME_LIKE.test(p));
+      expect(`${type}: ${sorted.sort().join()}`).toBe(`${type}: ${flagged.join()}`);
+    }
+    expect(time[POLICY]).toEqual(expect.arrayContaining(["severity", "alert_strategy.auto_close"]));
+    expect(["severity", "alert_strategy.auto_close"].filter((path) => TIME_LIKE.test(path))).toEqual([]);
   });
 });

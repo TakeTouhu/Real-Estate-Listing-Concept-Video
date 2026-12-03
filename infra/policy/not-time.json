@@ -77,12 +77,31 @@
     "deletion_policy": "Whether OpenTofu may destroy the view: no time or retention value",
     "update_time": "When Google last changed the view, reported: no setting"
   },
+  "google_logging_metric": {
+    "deletion_policy": "Whether OpenTofu may destroy the metric: no time or retention value"
+  },
   "google_logging_project_bucket_config": {
     "deletion_policy": "Whether an apply may destroy the bucket: no time value; P16 holds the records' PREVENT",
     "lifecycle_state": "Whether Google reports the bucket active or deleted: no setting"
   },
   "google_logging_project_sink": {
     "deletion_policy": "Whether OpenTofu may destroy the sink: no time or retention value"
+  },
+  "google_monitoring_alert_policy": {
+    "conditions.condition_threshold.aggregations.cross_series_reducer": "How series are summed: no time or count",
+    "conditions.condition_threshold.aggregations.group_by_fields": "Which labels series keep: no time or count",
+    "conditions.condition_threshold.aggregations.per_series_aligner": "How a series is counted: no time or count",
+    "conditions.condition_threshold.comparison": "Above or below threshold_value: no time or count of its own",
+    "conditions.condition_threshold.denominator_aggregations.cross_series_reducer": "A ratio: no time; P17.4 to refuse",
+    "conditions.condition_threshold.denominator_aggregations.group_by_fields": "A ratio: no time; P17.4 to refuse",
+    "conditions.condition_threshold.denominator_aggregations.per_series_aligner": "A ratio: no time; P17.4 to refuse",
+    "conditions.condition_threshold.denominator_filter": "A ratio's series: no time or count; P17.4 to refuse",
+    "conditions.condition_threshold.filter": "Which series a condition counts: no time or count; P17 to list",
+    "deletion_policy": "Whether OpenTofu may destroy the policy: no time or retention value"
+  },
+  "google_monitoring_notification_channel": {
+    "deletion_policy": "Whether OpenTofu may destroy the channel: no time or retention value",
+    "force_delete": "Whether Google deletes a channel a policy still names: no time or retention value"
   },
   "google_project_iam_custom_role": {
     "deleted": "Whether Google reports the role deleted: no setting",

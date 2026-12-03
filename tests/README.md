@@ -319,6 +319,15 @@ letters. It refuses each fake value or shape
 of the fixture in real-plan mode by P12 alone, refuses the real plan
 in CI's mode by fixture equality, and checks the command line: exit 0
 on a pass, 1 on a refusal, 2 on any argument but `--real` third.*
+*Amended in PT-10b2 (ADR-0223): the policy suite's schema fixture
+holds the alert policy, the log-based metric and the notification
+channel, and its good plan the eleventh API. It refuses an uptime
+check and a snooze by P1 as schedules, seven other monitoring types
+as not listed, a plan without the Monitoring API, a channel's
+`sensitive_labels` by P2, and each alert threshold, duration, window,
+severity and `auto_close` written with no owner's entry by P7; it
+admits the three types with no place, and holds every time-like field
+of them classified. A seventh fragment, `uptime-check`, names P1.*
 
 ## Unit tests
 

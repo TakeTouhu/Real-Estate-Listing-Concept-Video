@@ -1,0 +1,24 @@
+# Refused by P1.
+# CI copies this file into a throwaway copy of infra/tofu as negative.tf,
+# plans it with no network, and requires the policy engine to refuse it with
+# that rule alone (ADR-0214). OpenTofu reads no .fragment file, so this folder
+# is no root. An uptime check is a request Google would send our service on
+# a period of its own, a schedule (ADR-0054 Decision 7, ADR-0223). The
+# provider requires a wait, so one is written; it is no one's value, and the
+# check targets a reserved name.
+resource "google_monitoring_uptime_check_config" "negative" {
+  display_name = "negative"
+  timeout      = "10s"
+
+  http_check {
+    path = "/"
+  }
+
+  monitored_resource {
+    type = "uptime_url"
+    labels = {
+      project_id = var.project_id
+      host       = "example.invalid"
+    }
+  }
+}

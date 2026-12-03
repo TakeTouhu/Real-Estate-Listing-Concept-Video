@@ -3235,6 +3235,85 @@
             }
           }
         },
+        "google_logging_metric": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "bucket_name": {"type": "string", "optional": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true}, "disabled": {"type": "bool", "optional": true},
+              "filter": {"type": "string", "required": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "label_extractors": {"type": ["map", "string"], "optional": true},
+              "name": {"type": "string", "required": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "value_extractor": {"type": "string", "optional": true}
+            },
+            "block_types": {
+              "bucket_options": {
+                "nesting_mode": "list",
+                "block": {
+                  "block_types": {
+                    "explicit_buckets": {
+                      "nesting_mode": "list",
+                      "block": {"attributes": {"bounds": {"type": ["list", "number"], "required": true}}}
+                    },
+                    "exponential_buckets": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "growth_factor": {"type": "number", "required": true},
+                          "num_finite_buckets": {"type": "number", "required": true},
+                          "scale": {"type": "number", "required": true}
+                        }
+                      }
+                    },
+                    "linear_buckets": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "num_finite_buckets": {"type": "number", "required": true},
+                          "offset": {"type": "number", "required": true}, "width": {"type": "number", "required": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "metric_descriptor": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "display_name": {"type": "string", "optional": true},
+                    "metric_kind": {"type": "string", "required": true}, "unit": {"type": "string", "optional": true},
+                    "value_type": {"type": "string", "required": true}
+                  },
+                  "block_types": {
+                    "labels": {
+                      "nesting_mode": "set",
+                      "block": {
+                        "attributes": {
+                          "description": {"type": "string", "optional": true},
+                          "key": {"type": "string", "required": true},
+                          "value_type": {"type": "string", "optional": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
         "google_logging_project_bucket_config": {
           "version": 0,
           "block": {
@@ -3308,6 +3387,310 @@
                   "attributes": {
                     "description": {"type": "string", "optional": true}, "disabled": {"type": "bool", "optional": true},
                     "filter": {"type": "string", "required": true}, "name": {"type": "string", "required": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_monitoring_alert_policy": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "combiner": {"type": "string", "required": true},
+              "creation_record": {
+                "type": ["list", ["object", {"mutate_time": "string", "mutated_by": "string"}]], "computed": true
+              },
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "display_name": {"type": "string", "required": true}, "enabled": {"type": "bool", "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "name": {"type": "string", "computed": true},
+              "notification_channels": {"type": ["list", "string"], "optional": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "severity": {"type": "string", "optional": true},
+              "user_labels": {"type": ["map", "string"], "optional": true}
+            },
+            "block_types": {
+              "alert_strategy": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "auto_close": {"type": "string", "optional": true},
+                    "notification_prompts": {"type": ["list", "string"], "optional": true}
+                  },
+                  "block_types": {
+                    "notification_channel_strategy": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "notification_channel_names": {"type": ["list", "string"], "optional": true},
+                          "renotify_interval": {"type": "string", "optional": true}
+                        }
+                      }
+                    },
+                    "notification_rate_limit": {
+                      "nesting_mode": "list", "block": {"attributes": {"period": {"type": "string", "optional": true}}}
+                    }
+                  }
+                }
+              },
+              "conditions": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "display_name": {"type": "string", "required": true}, "name": {"type": "string", "computed": true}
+                  },
+                  "block_types": {
+                    "condition_absent": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "duration": {"type": "string", "required": true},
+                          "filter": {"type": "string", "optional": true}
+                        },
+                        "block_types": {
+                          "aggregations": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "alignment_period": {"type": "string", "optional": true},
+                                "cross_series_reducer": {"type": "string", "optional": true},
+                                "group_by_fields": {"type": ["list", "string"], "optional": true},
+                                "per_series_aligner": {"type": "string", "optional": true}
+                              }
+                            }
+                          },
+                          "trigger": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "count": {"type": "number", "optional": true},
+                                "percent": {"type": "number", "optional": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "condition_matched_log": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "filter": {"type": "string", "required": true},
+                          "label_extractors": {"type": ["map", "string"], "optional": true}
+                        }
+                      }
+                    },
+                    "condition_monitoring_query_language": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "duration": {"type": "string", "required": true},
+                          "evaluation_missing_data": {"type": "string", "optional": true},
+                          "query": {"type": "string", "required": true}
+                        },
+                        "block_types": {
+                          "trigger": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "count": {"type": "number", "optional": true},
+                                "percent": {"type": "number", "optional": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "condition_prometheus_query_language": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "alert_rule": {"type": "string", "optional": true},
+                          "disable_metric_validation": {"type": "bool", "optional": true},
+                          "duration": {"type": "string", "optional": true},
+                          "evaluation_interval": {"type": "string", "optional": true},
+                          "labels": {"type": ["map", "string"], "optional": true},
+                          "query": {"type": "string", "required": true},
+                          "rule_group": {"type": "string", "optional": true}
+                        }
+                      }
+                    },
+                    "condition_sql": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {"query": {"type": "string", "required": true}},
+                        "block_types": {
+                          "boolean_test": {
+                            "nesting_mode": "list",
+                            "block": {"attributes": {"column": {"type": "string", "required": true}}}
+                          },
+                          "daily": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {"periodicity": {"type": "number", "required": true}},
+                              "block_types": {
+                                "execution_time": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "hours": {"type": "number", "optional": true},
+                                      "minutes": {"type": "number", "optional": true},
+                                      "nanos": {"type": "number", "optional": true},
+                                      "seconds": {"type": "number", "optional": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "hourly": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "minute_offset": {"type": "number", "optional": true},
+                                "periodicity": {"type": "number", "required": true}
+                              }
+                            }
+                          },
+                          "minutes": {
+                            "nesting_mode": "list",
+                            "block": {"attributes": {"periodicity": {"type": "number", "required": true}}}
+                          },
+                          "row_count_test": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "comparison": {"type": "string", "required": true},
+                                "threshold": {"type": "number", "required": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "condition_threshold": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "comparison": {"type": "string", "required": true},
+                          "denominator_filter": {"type": "string", "optional": true},
+                          "duration": {"type": "string", "required": true},
+                          "evaluation_missing_data": {"type": "string", "optional": true},
+                          "filter": {"type": "string", "optional": true},
+                          "threshold_value": {"type": "number", "optional": true}
+                        },
+                        "block_types": {
+                          "aggregations": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "alignment_period": {"type": "string", "optional": true},
+                                "cross_series_reducer": {"type": "string", "optional": true},
+                                "group_by_fields": {"type": ["list", "string"], "optional": true},
+                                "per_series_aligner": {"type": "string", "optional": true}
+                              }
+                            }
+                          },
+                          "denominator_aggregations": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "alignment_period": {"type": "string", "optional": true},
+                                "cross_series_reducer": {"type": "string", "optional": true},
+                                "group_by_fields": {"type": ["list", "string"], "optional": true},
+                                "per_series_aligner": {"type": "string", "optional": true}
+                              }
+                            }
+                          },
+                          "forecast_options": {
+                            "nesting_mode": "list",
+                            "block": {"attributes": {"forecast_horizon": {"type": "string", "required": true}}}
+                          },
+                          "trigger": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "count": {"type": "number", "optional": true},
+                                "percent": {"type": "number", "optional": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "documentation": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "content": {"type": "string", "optional": true}, "mime_type": {"type": "string", "optional": true},
+                    "subject": {"type": "string", "optional": true}
+                  },
+                  "block_types": {
+                    "links": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "display_name": {"type": "string", "optional": true},
+                          "url": {"type": "string", "optional": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_monitoring_notification_channel": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true}, "display_name": {"type": "string", "optional": true},
+              "enabled": {"type": "bool", "optional": true}, "force_delete": {"type": "bool", "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "labels": {"type": ["map", "string"], "optional": true}, "name": {"type": "string", "computed": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "type": {"type": "string", "required": true},
+              "user_labels": {"type": ["map", "string"], "optional": true},
+              "verification_status": {"type": "string", "computed": true}
+            },
+            "block_types": {
+              "sensitive_labels": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "auth_token": {"type": "string", "optional": true},
+                    "auth_token_wo": {"type": "string", "optional": true},
+                    "auth_token_wo_version": {"type": "string", "optional": true},
+                    "password": {"type": "string", "optional": true},
+                    "password_wo": {"type": "string", "optional": true},
+                    "password_wo_version": {"type": "string", "optional": true},
+                    "service_key": {"type": "string", "optional": true},
+                    "service_key_wo": {"type": "string", "optional": true},
+                    "service_key_wo_version": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
                   }
                 }
               }

@@ -71,6 +71,13 @@
       }
     },
     {
+      "address": "google_project_service.this[\"monitoring.googleapis.com\"]", "mode": "managed",
+      "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"], "after": {"service": "monitoring.googleapis.com", "disable_on_destroy": false}
+      }
+    },
+    {
       "address": "google_project_service.this[\"run.googleapis.com\"]", "mode": "managed",
       "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
       "change": {

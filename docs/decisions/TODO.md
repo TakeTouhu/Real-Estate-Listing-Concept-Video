@@ -4039,6 +4039,26 @@ into on 2026-11-17.
       count. Neither is built in PT-10b (ADR-0222, "Not decided
       here").
 
+## Open in PT-10b2 — what the monitoring types leave open
+
+- [ ] **A monitoring resource is held by four rules alone until P17.**
+      An alert policy, a log-based metric or a channel declared before
+      PT-10b3 to PT-10b5 build P17 passes with any shape P1, P2, P7
+      and P13 allow; none is declared, and none is applied before G1
+      (ADR-0223, "Risks").
+- [ ] **CI's step times with the seventh fragment.** The offline step
+      plans the fixture twice and every fragment within 5 minutes, and
+      the checks run within 3 minutes. Locally, outside Docker, they
+      took 16 s and 4 s; the pull request's run gives CI's own. A
+      rise of a step limit is the CTO's, a workflow and guard edit
+      (F16).
+- [ ] **Not now, for after G1** (C-15): an uptime check, a recurring
+      call we would create whose period is the owner's value and which
+      needs a new ADR under ADR-0054 Decision 7; an alert on
+      page-policy reports, which no single report line may raise
+      (`SaaSOperations.md`); ClamAV memory and Cloud SQL capacity
+      alerts.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
