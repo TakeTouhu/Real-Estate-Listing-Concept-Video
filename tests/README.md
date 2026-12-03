@@ -366,8 +366,9 @@ or sent anywhere. The rest of the suite is not yet held to this rule
   such as `alerts@example.com`, or a host under the reserved top-level
   names `.test`, `.example`, `.invalid` and `.localhost`, such as the
   fragments' `example.invalid`.
-- A test whose subject is a special-use name, such as `.local`,
-  `.internal` or `home.arpa`, holds it only to refuse it.
+- Any other special-use or private-use name, such as `localhost`,
+  `.local`, `.internal` or `home.arpa`, appears only in a value a test
+  refuses, such as `alerts@vtv-stg.local` or `clamav.internal`.
 - Real-plan mode's placeholders are under `.notlocalhost`, such as
   `alerts@vtv-stg.notlocalhost`. The exceptions are PT-10a14's, merged
   (ADR-0221): the placeholder host `vtv-stg.test` and its runner,
@@ -378,8 +379,9 @@ or sent anywhere. The rest of the suite is not yet held to this rule
   today.
 - Public names appear as they are, where a rule needs them: Google's
   service and host names (`*.googleapis.com`, `*-docker.pkg.dev`,
-  `*.iam.gserviceaccount.com`), with an invented region or project
-  where the name holds one, such as `zz-offline1-docker.pkg.dev` and
+  `*.iam.gserviceaccount.com`), with an invented project, and an
+  invented region except where a test needs the owner's
+  (`asia-northeast1`), such as `zz-offline1-docker.pkg.dev` and
   `vtv-web-run@offline-google-ci.iam.gserviceaccount.com`; the
   provider's registry address
   (`registry.opentofu.org/hashicorp/google`; other providers'
