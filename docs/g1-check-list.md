@@ -153,7 +153,8 @@ credential in them.
   G1-10, P5, P9, P15, P16); which time fields Google returns with no
   entry on the owner's list (P7, G1-30 among them); whether the
   instance's `server_ca_cert` reaches the plan as a PEM block (P2);
-  and that the plan after each apply is empty. The bootstrap's first
+  that a person leaving `ops_runners` plans a binding destroyed, which
+  P6 refuses; and that the plan after each apply is empty. The bootstrap's first
   file fails P12 with digests of zeros, so its image inputs wait on
   the CTO (`TODO.md`, "Open in PT-10a14").*
 

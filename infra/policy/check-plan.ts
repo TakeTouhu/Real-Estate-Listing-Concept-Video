@@ -821,9 +821,10 @@ const BOTH_WAYS = "workloads";
 /**
  * What no input of a real plan may hold (PT-10a14, ADR-0221 Decision 2): the fixture's project id or region, or CI's
  * dummy token, inside any of its strings; a host under RFC 2606's `example.com`, `example.net` or `example.org`, or
- * named `invalid` or `localhost` (CI's earlier `ci.invalid` among them), as a part of a string between `@`, `/`, `:`
- * and spaces; a digest of one digit repeated, such as the fixture's zeros; a project id holding `google`, which
- * Google refuses (inferred, PT-10 plan section 5), as the fixture's does; and a region of the fixture's `zz-` shape.
+ * named or under `invalid` or `localhost` (CI's earlier `ci.invalid` among them), as a part of a string between `@`,
+ * `/`, `:` and spaces; a digest of one digit repeated, such as the fixture's zeros; a project id holding `google`,
+ * which Google refuses (inferred, PT-10 plan section 5), as the fixture's does; and a region of the fixture's `zz-`
+ * shape.
  */
 const FAKE_TEXT = [inputs.project_id, inputs.region, "offline-plan-not-a-token"];
 const FAKE_HOST = /(?:^|\.)(?:example\.(?:com|net|org)|invalid|localhost)\.?$/i;

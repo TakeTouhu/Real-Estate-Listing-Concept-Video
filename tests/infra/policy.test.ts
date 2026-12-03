@@ -2606,6 +2606,19 @@ describe("real-plan mode (PT-10a14)", () => {
     expect(printed(off).filter((line) => !line.startsWith("P12 "))).toEqual([]);
   });
 
+  // What real-plan mode leaves alone (ADR-0221 Decision 2, "Reserved names"): the `.example` top-level name, a name
+  // merely holding a refused one's letters, and a last label only ending in `invalid` or `localhost`.
+  it.each<[string, Partial<Swap>, Record<string, string>]>([
+    ["hosts under the reserved .example name", { host: "vtv-stg.example" }, {}],
+    ["hosts under notexample.test", { host: "notexample.test" }, {}],
+    ["mail names whose last label only ends in invalid or localhost", {}, { smtp_host: "smtp.vtv-stg.notinvalid",
+      smtp_ehlo_name: "vtv-stg.notlocalhost", email_from: "noreply@vtv-stg.notlocalhost" }],
+  ])("passes %s", (_, swap, values) => {
+    const plan = realPlan(swap);
+    for (const [name, value] of Object.entries(values)) plan.variables[name] = { value };
+    expect(printedReal(plan)).toEqual([]);
+  });
+
   it.each<[string, Partial<Swap>, string[]]>([
     ["the fixture's project id", { project: "offline-google-ci" }, fakeIn("project_id", ...IMAGES_IN)],
     ["a project id holding google, as Google refuses", { project: "vtv-google-stg1" }, fakeIn("project_id")],

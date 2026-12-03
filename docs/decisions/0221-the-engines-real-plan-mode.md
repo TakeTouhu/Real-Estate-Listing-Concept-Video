@@ -45,8 +45,8 @@ of fixture equality, each planned value:
   at any depth: the fixture's project id `offline-google-ci` or region
   `zz-offline1`; CI's dummy token `offline-plan-not-a-token`; a host
   under RFC 2606's `example.com`, `example.net` or `example.org`, or
-  named `invalid` or `localhost` (CI's earlier `ci.invalid` among
-  them), so the fixture's domain, mail settings and runner; a digest of
+  named or under `invalid` or `localhost` (CI's earlier `ci.invalid`
+  among them), so the fixture's domain, mail settings and runner; a digest of
   one digit repeated, as the fixture's zeros; a project id holding
   `google`, which Google refuses (inferred, PT-10 plan section 5); a
   region starting `zz-`.
@@ -64,13 +64,31 @@ digest alone, a version's number, 1 to 5, 465 or 587, `implicit` or
 `starttls`), so the engine does not repeat them. The rules already
 reading inputs do so in both modes: P1 `workloads` true or false, P4
 the certificate's `var.domain`, P8 one or two runners, each `user:`,
-P11 every image by digest under the project's own registry path, P13
-a planned region, P14 each version a number.
+P13 a planned region, P14 each version a number. P11 reads the
+planned containers' images, not the inputs: it holds each by digest
+under the project's own registry path wherever a container is
+planned, so with `workloads` on. With it off no container is planned,
+and only OpenTofu's digest form and P12's fake check hold the four
+image inputs (Decision 4, item 4).
+
+**What neither holds.** Eleven inputs have no validation in
+`variables.tf` and no rule but P12's fake check reads them, so in
+real-plan mode any value of their kind passes, a string's `""`
+included: the mail settings `smtp_host`, `smtp_ehlo_name` and
+`email_from`, and the sizes `web_cpu`, `web_memory`, `clamav_cpu`,
+`clamav_memory`, `web_min_instances`, `web_max_instances`,
+`web_concurrency` and `web_cpu_always_allocated`. In CI's mode
+fixture equality held them. The web app's environment schema refuses
+mail settings that are no DNS name or plain address when it starts
+(`packages/shared/src/env.ts`); the person reading the plan at step 4
+holds all eleven. No rule is added for them here; one would be the
+CTO's (`TODO.md`, "Open in PT-10a14").
 
 **Reserved names.** The engine cannot tell a real domain or project
 from a made-up one; that is G1's, by reading the project and G1-26
 (DNS and the certificate). It refuses the fixture's names, the RFC
-2606 names that resolve (`example.*`), and `invalid` and `localhost`.
+2606 names that resolve (`example.com`, `example.net` and
+`example.org`), and hosts named or under `invalid` or `localhost`.
 It does not refuse RFC 6761's `.test` or `.example` top-level names:
 no public DNS resolves them, a plan naming one gets no certificate at
 G1-26, and the real-mode test uses `.test`, so that no real domain
@@ -119,9 +137,17 @@ exist shows cannot be read offline, so no rule is loosened for it:
    off plan does; that file fails P12. A made-up digest would pass and
    is no better. What the first file holds is the CTO's (`TODO.md`,
    "Open in PT-10a14").
+5. **A binding or audit config destroyed.** P6 refuses a runner's
+   binding or an audit config planned destroyed or replaced, as P5,
+   P15 and P16 refuse their own. CI's create plan never plans a
+   delete; G1's plan with state does when a person leaves
+   `ops_runners`, whose bindings are counted, as a change of the
+   delegate ADR-0207 Q1 allows would. That refusal goes back to the
+   CTO (`TODO.md`, "Open in PT-10a14").
 
-A replaced or deposed object is refused as destroyed by P5, P15 and
-P16, as on CI's plan. Each refusal G1 meets goes back to the CTO
+A replaced or deposed object is refused as destroyed by P5, P6 (the
+runners' bindings and the audit configs), P15 and P16, as on CI's
+plan. Each refusal G1 meets goes back to the CTO
 through a new ADR; none is loosened in place (G1-09).
 
 ## Measured
@@ -133,10 +159,13 @@ project `vtv-stg-test1`, the region `asia-northeast1`, hosts under
 made of those inputs. It passes every rule in real-plan mode, with
 `workloads` on and off; CI's mode refuses it on P12 alone, one line
 per changed input; real-plan mode refuses CI's fixture on P12 alone.
+It also passes with hosts under the `.example` top-level name, with
+hosts under `notexample.test`, and with mail settings whose last
+label merely ends in `invalid` or `localhost`.
 
 ## Not decided here
 
-- Decision 4's four items: G1 measures them (G1-09), the CTO decides.
+- Decision 4's five items: G1 measures them (G1-09), the CTO decides.
 - Whether G2's automation runs real-plan mode: G2's.
 
 ## Consequences
