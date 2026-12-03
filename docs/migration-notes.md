@@ -5276,3 +5276,20 @@ build" line is due, since no migration is added.
 migration: the counters, `monitoring.json`'s `metrics`, P17.2 and
 P17.3, the tests, the fixture and this PR's documents leave. Nothing
 applied needs undoing.
+
+## PT-10b5 — Engine checks P17.4 to P17.6 for alert policies, on fixture policies only
+
+**Not applicable: no migration.** No database code, stored value,
+route, app code or CI step changes; **still 12 checks**. The engine
+gains P17.4 to P17.6 for alert policies, and `monitoring.json` an
+empty `policies` map, keyed by address (ADR-0223, "Built in PT-10b5").
+No "Safe with
+the previous build" line is due, since no migration is added.
+
+**What changes at deploy.** Nothing is applied before G1, and no
+policy is declared. In CI, the `infrastructure` job plans one more
+negative fragment, `log-match`, which P17 alone must refuse.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: P17.4 to P17.6, the empty list, the fragment, the tests and
+this PR's documents leave. Nothing applied needs undoing.

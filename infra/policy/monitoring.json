@@ -84,5 +84,6 @@
         "ETIMEDOUT", "ETLS", "UNEXPECTED", "UNKNOWN"],
       "content": ["EENVELOPE"]
     }
-  }
+  },
+  "policies": {}
 }

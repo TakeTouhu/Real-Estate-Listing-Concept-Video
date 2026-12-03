@@ -1574,7 +1574,7 @@ describe("the negative fragments", () => {
 
   it("are fragments alone, each naming the one rule that must refuse it", () => {
     expect(fragments).toEqual(expect.arrayContaining(["channel-literal.tf.fragment", "database-url.tf.fragment",
-      "second-database.tf.fragment", "second-entrance.tf.fragment", "timeouts.tf.fragment",
+      "log-match.tf.fragment", "second-database.tf.fragment", "second-entrance.tf.fragment", "timeouts.tf.fragment",
       "token-urls-kept.tf.fragment", "trigger.tf.fragment", "uptime-check.tf.fragment"]));
     for (const name of fragments) {
       expect(name).toMatch(/^[a-z][a-z-]*\.tf\.fragment$/);
@@ -2730,12 +2730,13 @@ describe("the monitoring types (PT-10b2)", () => {
   });
 
   // Since PT-10b3 a channel at any address but the listed one, of any shape, is refused by P17 alone (the next
-  // suite), and since PT-10b4 a counter too; P1 and P13 still admit the three types with no place of their own.
-  it("P1 and P13 admit each of the three types with no place; P17 refuses the stray channel and counter", () => {
+  // suite), since PT-10b4 a counter too, and since PT-10b5 a policy; P1 and P13 still admit the three types with no
+  // place of their own.
+  it("P1 and P13 admit the three types with no place; P17 refuses the stray channel, counter and policy", () => {
     const lines = printed(bad((p) => [POLICY, METRIC, CHANNEL].forEach((type) => add(p, type, {}, {}))));
     expect(lines.filter((line) => /^P1[3]? /.test(line))).toEqual([]);
     expect(lines).toEqual([...CHANNEL_ELSEWHERE, `P17 ${METRIC}.x: a counter not on monitoring.json`,
-      `P17 ${METRIC}.x: count, not from var.workloads alone`]);
+      `P17 ${METRIC}.x: count, not from var.workloads alone`, `P17 ${POLICY}.x: a policy not on monitoring.json`]);
   });
 
   // Since PT-10b4 the six counters are declared beside the channel; no policy before PT-10b7.
@@ -2768,8 +2769,10 @@ describe("the monitoring types (PT-10b2)", () => {
       .reduceRight<Record<string, unknown>>((inner, key, i) => ({ [key]: i === keys.length - 1 ? leaf : [inner] }), {});
     add(p, POLICY, nest({ constant_value: value }), nest(value));
   };
-  const unlisted = (path: string): string[] => ["written", "planned"]
-    .map((how) => `P7 ${POLICY}.x: ${path}, a time field ${how}, not listed`);
+  // Since PT-10b5 P17 also refuses the policy, not on monitoring.json.
+  const unlisted = (path: string): string[] => [...["written", "planned"]
+    .map((how) => `P7 ${POLICY}.x: ${path}, a time field ${how}, not listed`),
+  `P17 ${POLICY}.x: a policy not on monitoring.json`];
   it.each<[string, string, unknown]>([
     ["a threshold", `${THRESHOLD}.threshold_value`, 0],
     ["a held duration", `${THRESHOLD}.duration`, "60s"],
@@ -3098,5 +3101,344 @@ describe("the counters (PT-10b4)", () => {
     }, COUNTERS_OFF],
   ])("P17 refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
+  });
+});
+
+/**
+ * The alert policies (PT-10b5, ADR-0223 Decision 8, "Built in PT-10b5"): P17.4 to P17.6, on hand-written fixture
+ * policies alone. `monitoring.json` lists no policy before PT-10b7, and none is declared in `infra/tofu/`, so these
+ * tests give the engine a list of their own: two policies, one on the counter M1 and one on Cloud Run's built-in
+ * request count, built here as the offline plan of the same policies written in HCL gives them, with owner's
+ * entries cited from a record of the tests' own and a runbooks' file holding the fixture's heading. Their values are
+ * the fixture's, never the owner's (Q3 is unanswered).
+ */
+describe("the alert policies (PT-10b5)", () => {
+  const POLICY = "google_monitoring_alert_policy";
+  const [COUNTER_POLICY, BUILTIN_POLICY] = [`${POLICY}.fixture_counter`, `${POLICY}.fixture_builtin`];
+  const [ONE, TWO] = [`${COUNTER_POLICY}[0]`, `${BUILTIN_POLICY}[0]`];
+  const HEADING = "AL0. A fixture alert";
+  const content = (what: string): string[] => [`A fixture alert on ${what}, for the engine's tests alone.`,
+    `Runbook: docs/operator-procedures.md, "${HEADING}".`];
+  type Listed = { id: string; display_name: string; severity: string; condition: string; metric: string;
+    filter: string[]; content: string[] };
+  const LISTED: Record<string, Listed> = {
+    [COUNTER_POLICY]: { id: "AL0", display_name: "vtv-fixture-counter", severity: "WARNING",
+      condition: "vtv-fixture-counter-condition", metric: COUNTERS[0] ?? "",
+      filter: ["metric.type = \"logging.googleapis.com/user/vtv-scan-failures\"",
+        "AND resource.type = \"cloud_run_revision\""], content: content("a counter") },
+    [BUILTIN_POLICY]: { id: "AL9", display_name: "vtv-fixture-builtin", severity: "ERROR",
+      condition: "vtv-fixture-builtin-condition", metric: "run.googleapis.com/request_count",
+      filter: ["metric.type = \"run.googleapis.com/request_count\" AND resource.type = \"cloud_run_revision\"",
+        "AND resource.labels.service_name = \"vtv-web\" AND metric.label.response_code_class = \"5xx\""],
+      content: content("a built-in metric") },
+  };
+  const THRESHOLD = "conditions.condition_threshold";
+  /** The fixture's owner fields and values, each policy's own; never an owner's answer. */
+  const VALUES: [string, string, unknown][] = [[`${THRESHOLD}.threshold_value`, "V91", 1],
+    [`${THRESHOLD}.duration`, "V92", "120s"], [`${THRESHOLD}.aggregations.alignment_period`, "V93", "600s"],
+    [`${THRESHOLD}.evaluation_missing_data`, "V94", "EVALUATION_MISSING_DATA_INACTIVE"],
+    ["alert_strategy.auto_close", "V95", "3600s"]];
+  const valueOf = (path: string, values = VALUES): unknown => values.find(([p]) => p === path)?.[2];
+  /** Declares and plans each listed policy, as `tofu show -json` gives the same policies written in HCL. */
+  const withPolicies = (p: Plan, values = VALUES, listed = LISTED): void => {
+    for (const [address, policy] of Object.entries(listed)) {
+      const v = (path: string): unknown => valueOf(path, values);
+      const c = (value: unknown): Expressions => ({ constant_value: value });
+      const metric = policy.metric;
+      const name = address.slice(POLICY.length + 1);
+      p.configuration.root_module.resources.push({ address, mode: "managed", type: POLICY, name,
+        provider_config_key: "google", count_expression: { references: ["var.workloads"] }, expressions: {
+          alert_strategy: [{ auto_close: c(v("alert_strategy.auto_close")), notification_prompts: c(["OPENED",
+            "CLOSED"]) }], combiner: c("OR"), conditions: [{ condition_threshold: [{ aggregations: [{
+            alignment_period: c(v(`${THRESHOLD}.aggregations.alignment_period`)),
+            cross_series_reducer: c("REDUCE_SUM"), per_series_aligner: c("ALIGN_DELTA") }],
+          comparison: c("COMPARISON_GT"), duration: c(v(`${THRESHOLD}.duration`)),
+          evaluation_missing_data: c(v(`${THRESHOLD}.evaluation_missing_data`)),
+          filter: metric.startsWith("google_") ? { references: [`${metric}[0].name`, `${metric}[0]`, metric] } : {},
+          threshold_value: c(v(`${THRESHOLD}.threshold_value`)) }], display_name: c(policy.condition) }],
+          display_name: c(policy.display_name), documentation: [{ content: c(policy.content.join("\n")),
+            mime_type: c("text/markdown") }], enabled: c(true), notification_channels: { references: [ALERT] },
+          severity: c(policy.severity) } } as Declared);
+      const none = { condition_absent: [], condition_matched_log: [], condition_monitoring_query_language: [],
+        condition_prometheus_query_language: [], condition_sql: [] };
+      p.resource_changes.push({ address: `${address}[0]`, mode: "managed", type: POLICY, name, index: 0,
+        provider_name: PROVIDER,
+        change: { actions: ["create"], after: { alert_strategy: [{ auto_close: v("alert_strategy.auto_close"),
+          notification_channel_strategy: [], notification_prompts: ["OPENED", "CLOSED"],
+          notification_rate_limit: [] }], combiner: "OR", conditions: [{ ...none, condition_threshold: [{
+          aggregations: [{ alignment_period: v(`${THRESHOLD}.aggregations.alignment_period`),
+            cross_series_reducer: "REDUCE_SUM", group_by_fields: null, per_series_aligner: "ALIGN_DELTA" }],
+          comparison: "COMPARISON_GT", denominator_aggregations: [], denominator_filter: null,
+          duration: v(`${THRESHOLD}.duration`), evaluation_missing_data: v(`${THRESHOLD}.evaluation_missing_data`),
+          filter: policy.filter.join(" "), forecast_options: [], threshold_value: v(`${THRESHOLD}.threshold_value`),
+          trigger: [] }], display_name: policy.condition }], deletion_policy: "DELETE",
+        display_name: policy.display_name, documentation: [{ content: policy.content.join("\n"), links: [],
+          mime_type: "text/markdown", subject: null }], enabled: true, project: "offline-google-ci",
+        severity: policy.severity, timeouts: null, user_labels: null }, after_unknown: { alert_strategy: [{
+          notification_channel_strategy: [], notification_prompts: [false, false], notification_rate_limit: [] }],
+        conditions: [{ ...none, condition_threshold: [{ aggregations: [{}], denominator_aggregations: [],
+          forecast_options: [], trigger: [] }], name: true }], creation_record: true, documentation: [{ links: [] }],
+        id: true, name: true, notification_channels: true } } } as Change);
+    }
+  };
+  const RECORD = "docs/decisions/9998-fixture.md";
+  /** The engine's lists with the fixture's policies, their owner's entries and record, and the runbooks' heading. */
+  const fixtureLists = (values = VALUES, listed = LISTED, runbooks = `### ${HEADING}\n`): Lists => {
+    const lines = [...values.map(([path, id, value]) => `- ${id} ${path}: ${String(value)}.`),
+      ...Object.values(listed).map((l, i) => `- V9${6 + i} severity: ${l.severity}.`)];
+    const entry = (address: string, path: string, id: string, value: unknown): object => ({ id, address, path,
+      kind: "value", value, decision: `${RECORD}:${lines.findIndex((line) => line.startsWith(`- ${id} `)) + 2}` });
+    return { ...LISTS, policies: listed, cite: (file) => (file === RECORD ? `# ADR-9998\n${lines.join("\n")}\n` :
+      LISTS.cite(file)), read: (file) => (file === "docs/operator-procedures.md" ? runbooks : LISTS.read(file)),
+    approved: [...(LISTS.approved as object[]), ...Object.entries(listed).flatMap(([address, l], i) =>
+      [...values.map(([path, id, value]) => entry(address, path, id, value)),
+        entry(address, "severity", `V9${6 + i}`, l.severity)])] };
+  };
+  const FIXTURE = bad((p) => withPolicies(p));
+  const check = (plan: Plan, lists = fixtureLists()): string[] => printed(plan, SCHEMA, lists);
+  const on = (change: (p: Plan) => void): Plan => {
+    const plan = structuredClone(FIXTURE);
+    change(plan);
+    return plan;
+  };
+  const written = (p: Plan, address = COUNTER_POLICY): Declared =>
+    p.configuration.root_module.resources.find((r) => r.address === address) ?? ({} as Declared);
+  const planned = (p: Plan, address = ONE): Record<string, unknown> =>
+    p.resource_changes.find((c) => c.address === address)?.change.after ?? {};
+  const first = (value: unknown): Record<string, unknown> => (value as Record<string, unknown>[])[0] ?? {};
+  const threshold = (p: Plan, address = ONE): Record<string, unknown> =>
+    first(first(planned(p, address).conditions).condition_threshold);
+  const p17 = (address: string, ...problems: string[]): string[] => problems.map((x) => `P17 ${address}: ${x}`);
+
+  it("passes the fixture's policies on every rule, and lists no policy of its own before PT-10b7", () => {
+    expect(check(FIXTURE)).toEqual([]);
+    expect(monitoring.policies).toEqual({});
+    expect(printed(FIXTURE).filter((line) => line.startsWith("P17 "))).toEqual([...[COUNTER_POLICY, BUILTIN_POLICY]
+      .map((a) => `P17 ${a}: a policy not on monitoring.json`), ...[ONE, TWO]
+      .map((a) => `P17 ${a}: a policy not on monitoring.json`)]);
+  });
+
+  it("lists texts with no address, link, template or domain, and filters Google takes (C-8, C-9, S8)", () => {
+    for (const listed of [monitoring.policies as Record<string, Listed>, LISTED]) {
+      const ids = Object.values(listed).map((policy) => policy.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const policy of Object.values(listed)) {
+        for (const value of [policy.display_name, policy.condition, ...policy.content]) {
+          expect(value.replace("docs/operator-procedures.md", ""))
+            .not.toMatch(/@|:\/\/|\$\{|[a-z0-9-]+\.(?!example\b)[a-z]{2,}/i);
+        }
+        const filter = policy.filter.join(" ");
+        const type = policy.metric.startsWith("google_") ?
+          `logging.googleapis.com/user/${monitoring.metrics[policy.metric as keyof typeof monitoring.metrics].name}` :
+          policy.metric;
+        expect(filter.startsWith(`metric.type = "${type}" AND resource.type = "cloud_run_revision"`)).toBe(true);
+        expect(filter.length).toBeLessThanOrEqual(2048);
+        expect(policy.content.filter((line) => /^Runbook: docs\/operator-procedures\.md, "[^"]+"\.$/.test(line)))
+          .toHaveLength(1);
+      }
+    }
+  });
+
+  /** P7's refusals of the fixture's owner fields at an address no entry names. */
+  const unlistedOwn = (address: string, how: string): string[] => ["alert_strategy.auto_close",
+    ...["aggregations.alignment_period", "duration", "evaluation_missing_data", "threshold_value"]
+      .map((f) => `${THRESHOLD}.${f}`), "severity"].map((f) => `P7 ${address}: ${f}, a time field ${how}, not listed`);
+  const condition = (kind: string, block: object) => (p: Plan): void => {
+    const conditions = planned(p).conditions as Record<string, unknown>[];
+    conditions.push({ ...first(conditions), condition_threshold: [], [kind]: [block], display_name: "x" });
+  };
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["for_each", (p) => {
+      delete written(p).count_expression;
+      written(p).for_each_expression = { references: ["var.workloads"] };
+    }, p17(COUNTER_POLICY, "for_each, not count", "count, not from var.workloads alone")],
+    ["a count holding a constant", (p) => (written(p).count_expression = { constant_value: 1 }),
+      p17(COUNTER_POLICY, "count, not from var.workloads alone")],
+    ["the first channel alone, by its index", (p) => (written(p).expressions.notification_channels = {
+      references: [`${ALERT}[0].name`, `${ALERT}[0]`, ALERT] }), p17(COUNTER_POLICY, `notification_channels, not ${
+      ALERT} whole`)],
+    ["a literal channel", (p) => (written(p).expressions.notification_channels = { constant_value: ["x"] }),
+      p17(COUNTER_POLICY, `notification_channels, not ${ALERT} whole`)],
+    ["a filter from another counter", (p) => (first(first(written(p).expressions.conditions).condition_threshold)
+      .filter = { references: [`${COUNTERS[1]}[0].name`, `${COUNTERS[1]}[0]`, COUNTERS[1]] }),
+    p17(COUNTER_POLICY, `filter, not from ${COUNTERS[0]} alone`)],
+    ["a built-in metric's filter from a counter", (p) => (first(first(written(p, BUILTIN_POLICY).expressions
+      .conditions).condition_threshold).filter = { references: [COUNTERS[0]] }),
+    p17(BUILTIN_POLICY, "filter, referencing a resource for a built-in metric")],
+    ["a policy not listed", (p) => add(p, POLICY, {}, {}), [`P17 ${POLICY}.x: a policy not on monitoring.json`]],
+    ...["condition_matched_log", "condition_absent", "condition_monitoring_query_language",
+      "condition_prometheus_query_language", "condition_sql"].map((kind): [string, (p: Plan) => void, string[]] =>
+      [`a ${kind} condition beside the threshold`, condition(kind, { filter: "x" }),
+        p17(ONE, `a ${kind} condition`, "not one threshold condition")]),
+    ["two threshold conditions", (p) => (planned(p).conditions as unknown[]).push(first(planned(p).conditions)),
+      p17(ONE, "not one threshold condition")],
+    ["a display name and a condition's name not listed", (p) => {
+      planned(p).display_name = "vtv-alert";
+      first(planned(p).conditions).display_name = "vtv-condition";
+    }, p17(ONE, "display_name, not as monitoring.json lists it",
+      "the condition's display_name, not as monitoring.json lists it")],
+    ["another severity", (p) => (planned(p).severity = "CRITICAL"), [`P7 ${ONE}: severity, not planned as listed`,
+      ...p17(ONE, "severity, not as monitoring.json lists it")]],
+    ["the combiner AND", (p) => (planned(p).combiner = "AND"), p17(ONE, "not enabled with combiner OR")],
+    ["a policy turned off", (p) => (planned(p).enabled = false), p17(ONE, "not enabled with combiner OR")],
+    ["user labels", (p) => (planned(p).user_labels = { team: "ops" }), p17(ONE, "user_labels, planned")],
+    ["a free text", (p) => (first(planned(p).documentation).content = "Free text."), p17(ONE,
+      "documentation, not as monitoring.json lists it", "documentation, naming no runbook heading")],
+    ["a subject, a link and plain text", (p) => Object.assign(first(planned(p).documentation), { subject: "x",
+      links: [{ display_name: "x", url: "https://example.com" }], mime_type: "text/plain" }), p17(ONE,
+      "documentation, not as monitoring.json lists it", "documentation.subject", "documentation.links")],
+    ["a repeat notice", (p) => (first(planned(p).alert_strategy).notification_channel_strategy = [{
+      renotify_interval: "600s" }]), [`P7 ${ONE}: alert_strategy.notification_channel_strategy.renotify_interval, ` +
+      "a time field planned, not listed", ...p17(ONE, "alert_strategy, not prompting on open and close")]],
+    ["a prompt on open alone", (p) => (first(planned(p).alert_strategy).notification_prompts = ["OPENED"]),
+      p17(ONE, "alert_strategy, not prompting on open and close")],
+    ["the comparison LT", (p) => (threshold(p).comparison = "COMPARISON_LT"),
+      p17(ONE, "comparison, not COMPARISON_GT")],
+    ...([["per_series_aligner", "ALIGN_RATE"], ["cross_series_reducer", "REDUCE_MEAN"],
+      ["group_by_fields", ["resource.labels.revision_name"]]] as const).map(([field, value]):
+      [string, (p: Plan) => void, string[]] => [`${field} ${String(value)}`, (p) =>
+      (first(threshold(p).aggregations)[field] = value),
+    p17(ONE, "aggregations, not one ALIGN_DELTA and REDUCE_SUM of every series")]),
+    ["a denominator", (p) => (threshold(p).denominator_filter = "x"), p17(ONE, "denominator_filter, planned")],
+    ["a filter not listed", (p) => (threshold(p).filter = `${String(threshold(p).filter)} AND severity = "ERROR"`),
+      p17(ONE, "filter, not monitoring.json's")],
+    ["the policy missing with workloads on", (p) => (p.resource_changes = p.resource_changes.filter((c) =>
+      c.address !== ONE)), p17(COUNTER_POLICY, "0 planned with workloads on, not one")],
+    ["the policy planned in another project", (p) => (planned(p).project = "another-project"),
+      p17(ONE, "in another project")],
+    ["the policies planned with workloads off", (p) => {
+      p.variables.workloads = { value: false };
+      p.resource_changes = p.resource_changes.filter((c) => !COUNTED.has(c.address.split("[")[0] ?? ""));
+    }, [COUNTER_POLICY, BUILTIN_POLICY].map((a) => `P17 ${a}: 1 planned with workloads off, not none`)],
+    ["seventeen channels", (p) => (planned(p).notification_channels = Array.from({ length: 17 }, (_, i) => `c${i}`)),
+      p17(ONE, "more than 16 channels")],
+    ["sixteen channels, passing", (p) => (planned(p).notification_channels = Array.from({ length: 16 }, (_, i) =>
+      `c${i}`)), []],
+    ["seventeen channels planned", (p) => {
+      const copy = p.resource_changes.find((c) => c.address === `${ALERT}[0]`);
+      for (let i = 2; i < 17 && copy !== undefined; i += 1) {
+        p.resource_changes.push({ ...copy, address: `${ALERT}[${i}]` });
+      }
+    }, [`P17 ${ALERT}: 17 planned with workloads on, not one per recipient`,
+      ...[ONE, TWO].flatMap((a) => p17(a, "more than 16 channels"))]],
+    ["a counter's filter written as a constant", (p) => (first(first(written(p).expressions.conditions)
+      .condition_threshold).filter = { constant_value: LISTED[COUNTER_POLICY]?.filter.join(" ") }),
+    p17(COUNTER_POLICY, `filter, not from ${COUNTERS[0]} alone`)],
+    ["a filter from its counter and another", (p) => (first(first(written(p).expressions.conditions)
+      .condition_threshold).filter = { references: [COUNTERS[0], COUNTERS[1]] }),
+    p17(COUNTER_POLICY, `filter, not from ${COUNTERS[0]} alone`)],
+    ["a policy planned alone at another address", (p) => {
+      const copy = p.resource_changes.find((c) => c.address === ONE);
+      if (copy !== undefined) p.resource_changes.push({ ...copy, address: `module.m.${ONE}` });
+    }, [...unlistedOwn(`module.m.${ONE}`, "planned"), `P17 module.m.${ONE}: a policy not on monitoring.json`]],
+    ["a policy declared alone at another address", (p) => p.configuration.root_module.resources.push({
+      ...written(p), address: `${POLICY}.y` }), [...unlistedOwn(`${POLICY}.y`, "written"),
+      `P17 ${POLICY}.y: a policy not on monitoring.json`]],
+    ["a notification rate", (p) => (first(planned(p).alert_strategy).notification_rate_limit = [{ period: "300s" }]),
+      [`P7 ${ONE}: alert_strategy.notification_rate_limit.period, a time field planned, not listed`,
+        ...p17(ONE, "alert_strategy, not prompting on open and close")]],
+    ...([["denominator_aggregations", [{ per_series_aligner: "ALIGN_DELTA" }], ""],
+      ["forecast_options", [{ forecast_horizon: "3600s" }], "forecast_horizon"],
+      ["trigger", [{ count: 1, percent: null }], "count"]] as const)
+      .map(([field, value, time]): [string, (p: Plan) => void, string[]] => [`${field} planned`, (p) =>
+        (threshold(p)[field] = value), [...(time === "" ? [] : [`P7 ${ONE}: ${THRESHOLD}.${field}.${time}, ` +
+        "a time field planned, not listed"]), ...p17(ONE, `${field}, planned`)]]),
+  ])("P17.4 to P17.6 at %s", (_, change, refusals) => {
+    expect(check(on(change))).toEqual(refusals);
+  });
+
+  // P17.5: an owner's value Google's API refuses, listed and cited, written and planned alike, fails before any apply.
+  it.each<[string, string, unknown, string[]]>([
+    ["a duration of 30 s", `${THRESHOLD}.duration`, "30s",
+      ["duration, not whole minutes", "evaluation_missing_data, with a duration under 60 s"]],
+    ["a duration of 0 s with missing data a rule", `${THRESHOLD}.duration`, "0s",
+      ["evaluation_missing_data, with a duration under 60 s"]],
+    ["a window of 10 s", `${THRESHOLD}.aggregations.alignment_period`, "10s",
+      ["alignment_period, not 60 s to 90,000 s"]],
+    ["a window of 90,060 s", `${THRESHOLD}.aggregations.alignment_period`, "90060s",
+      ["alignment_period, not 60 s to 90,000 s"]],
+    ["an auto-close of 600 s", "alert_strategy.auto_close", "600s", ["auto_close, under 1,800 s"]],
+    ["a duration of 59 s", `${THRESHOLD}.duration`, "59s",
+      ["duration, not whole minutes", "evaluation_missing_data, with a duration under 60 s"]],
+    ["a duration of 1m", `${THRESHOLD}.duration`, "1m", ["duration, absent or not <seconds>s"]],
+    ["a window of 59 s", `${THRESHOLD}.aggregations.alignment_period`, "59s",
+      ["alignment_period, not 60 s to 90,000 s"]],
+    ["a window of 90,001 s", `${THRESHOLD}.aggregations.alignment_period`, "90001s",
+      ["alignment_period, not 60 s to 90,000 s"]],
+    ["a window of 5m", `${THRESHOLD}.aggregations.alignment_period`, "5m",
+      ["alignment_period, absent or not <seconds>s"]],
+    ["an auto-close of 1,799 s", "alert_strategy.auto_close", "1799s", ["auto_close, under 1,800 s"]],
+    ["an auto-close of 30m", "alert_strategy.auto_close", "30m", ["auto_close, not <seconds>s"]],
+    ["a duration of 60 s with missing data a rule", `${THRESHOLD}.duration`, "60s", []],
+    ["a window of 60 s", `${THRESHOLD}.aggregations.alignment_period`, "60s", []],
+    ["a window of 90,000 s", `${THRESHOLD}.aggregations.alignment_period`, "90000s", []],
+    ["an auto-close of 1,800 s", "alert_strategy.auto_close", "1800s", []],
+  ])("P17.5 at %s, listed", (_, path, value, problems) => {
+    const values = VALUES.map(([p, id, v]): [string, string, unknown] => [p, id, p === path ? value : v]);
+    expect(check(bad((p) => withPolicies(p, values)), fixtureLists(values)))
+      .toEqual([ONE, TWO].flatMap((address) => p17(address, ...problems)));
+  });
+
+  // An auto_close planned as null passes P17.5 (Google's 7-day default then applies); P7's lines are its own.
+  it("P17.5 passes an auto-close planned as null", () => {
+    const values = VALUES.map(([p, id, v]): [string, string, unknown] => [p, id, p.endsWith("auto_close") ? null : v]);
+    const lines = check(bad((p) => withPolicies(p, values)), fixtureLists(values));
+    expect(lines.filter((line) => !line.startsWith("P7 "))).toEqual([]);
+  });
+
+  const sized = (length: number): string[] => {
+    const lines = LISTED[BUILTIN_POLICY]?.filter ?? [];
+    return [...lines, `AND ${"x".repeat(length - lines.join(" ").length - 5)}`];
+  };
+  it.each<[string, string[], string[]]>([
+    ["a filter over 2,048 characters", [...(LISTED[BUILTIN_POLICY]?.filter ?? []), `AND ${"x".repeat(2048)}`],
+      ["filter, over 2,048 characters"]],
+    ["a filter of 2,049 characters", sized(2049), ["filter, over 2,048 characters"]],
+    ["a filter of 2,048 characters", sized(2048), []],
+    ["a filter naming resource.type only as a label", ["metric.type = \"run.googleapis.com/request_count\"",
+      "AND metric.label.resource.type = \"cloud_run_revision\""], ["filter, not naming metric.type and resource.type"]],
+    ["a filter naming metric.type only as a label", ["resource.type = \"cloud_run_revision\"",
+      "AND resource.label.metric.type = \"run.googleapis.com/request_count\""],
+    ["filter, not naming metric.type and resource.type"]],
+    ["a filter naming no resource type", ["metric.type = \"run.googleapis.com/request_count\""],
+      ["filter, not naming metric.type and resource.type"]],
+    ["a filter naming no metric type", ["resource.type = \"cloud_run_revision\""],
+      ["filter, not naming metric.type and resource.type"]],
+  ])("P17.5 at %s, listed", (_, filter, problems) => {
+    expect([2048, 2049].map((length) => sized(length).join(" ").length)).toEqual([2048, 2049]);
+    const listed = { ...LISTED, [BUILTIN_POLICY]: { ...(LISTED[BUILTIN_POLICY] as Listed), filter } };
+    expect(check(bad((p) => withPolicies(p, VALUES, listed)), fixtureLists(VALUES, listed)))
+      .toEqual(p17(TWO, ...problems));
+  });
+
+  // P17.6: each policy's runbook heading is a heading of docs/operator-procedures.md; the runbooks are PT-10b6's.
+  it("P17.6 refuses a runbook heading the runbooks' file lacks, as a heading", () => {
+    const missing = [ONE, TWO].flatMap((a) => p17(a, "the runbook's heading, not in docs/operator-procedures.md"));
+    expect(check(FIXTURE, { ...fixtureLists(), read: LISTS.read })).toEqual(missing);
+    expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `${HEADING}\n`))).toEqual(missing);
+    expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `\`\`\`text\n# ${HEADING}\n\`\`\`\n`))).toEqual(missing);
+    expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `~~~\n# ${HEADING}\n~~~\n`))).toEqual(missing);
+    expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `#${HEADING}\n`))).toEqual(missing);
+    expect(LISTS.read("docs/operator-procedures.md")).not.toContain(HEADING);
+  });
+
+  it("P17.6 reads an ATX heading closed by a # run, and one after a fenced block", () => {
+    expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `## ${HEADING} ##\n`))).toEqual([]);
+    expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `~~~\n# x\n~~~\n# ${HEADING}\n`))).toEqual([]);
+  });
+
+  // The fragment log-match.tf.fragment's shape: a log-match policy with no time field, refused by P17 alone. At a
+  // listed address P17 refuses the same condition, and P7 the fixture's listed threshold values it no longer plans.
+  it("P17 alone refuses the fragment's log-match policy; at a listed address P17 refuses its condition", () => {
+    const conditions = [{ condition_matched_log: [{ filter: "x", label_extractors: null }], condition_threshold: [] }];
+    const logMatch = (p: Plan): void => add(p, POLICY, { combiner: { constant_value: "OR" } }, { combiner: "OR",
+      conditions, enabled: true, severity: null });
+    expect(printed(bad(logMatch))).toEqual(p17(`${POLICY}.x`, "a policy not on monitoring.json",
+      "a condition_matched_log condition"));
+    const listed = check(on((p) => (planned(p).conditions = structuredClone(conditions))));
+    expect(listed.filter((line) => !line.startsWith("P7 "))).toEqual(p17(ONE, "a condition_matched_log condition",
+      "not one threshold condition"));
+    expect(listed.filter((line) => line.startsWith("P7 "))).toEqual(VALUES.slice(0, 4).map(([path]) =>
+      `P7 ${ONE}: ${path}, not planned as listed`));
   });
 });

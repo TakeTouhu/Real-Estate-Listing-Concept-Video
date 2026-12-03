@@ -352,3 +352,112 @@ lists the source test reads, and 2 of `monitoring.json`. Before
 review, the source test passed with the session read renamed; it now
 requires the read. The PR is 868 changed lines, every file counted:
 797 before review, unsplit; the review's fixes took it past 800.
+
+## Built in PT-10b5
+
+*Added in PT-10b5, 2026-12-03: P17.4 to P17.6, the engine's checks of
+alert policies, on fixture policies alone. No new record: the CTO's
+decisions give PT-10b5 none. No policy is declared in `infra/tofu/`
+and `monitoring.json` lists none; PT-10b7 and PT-10b8 add them. No
+owner value is written and none of Q1 to Q4 is needed: every
+threshold, window, duration, auto-close and severity in this PR is a
+test fixture's; the number and durations differ from the CTO's
+proposals.*
+
+- **The list.** `monitoring.json` gains `policies`, empty. Each entry
+  is to be keyed by its address and hold an id, the policy's and its
+  condition's display names, the severity, the metric (a listed
+  counter's address or a built-in metric type), the filter and the
+  documentation's content, each whole as lines.
+- **P17.4.** A policy not listed is refused, and so is any planned
+  absence, log-match, MQL, PromQL or SQL condition, listed or not. A
+  listed one is declared with its `count` from
+  `var.workloads` alone, no `for_each`, `notification_channels`
+  exactly the reference `google_monitoring_notification_channel.alert`
+  (C-6), so an index such as `alert[0].name` is refused, and its filter
+  from its listed counter alone, or from no resource for a built-in
+  metric. With `workloads` on each is planned once, none off. Planned,
+  it is in the project, with its listed display name and severity,
+  `OR`, enabled, no user label; one threshold condition of the listed
+  name, `COMPARISON_GT`, one `ALIGN_DELTA` and `REDUCE_SUM` aggregation
+  with no grouping (B-8), no denominator, forecast or trigger, and the
+  listed filter whole (C-8); one documentation block, the listed
+  content in Markdown, no subject or link (C-9); and an alert strategy
+  prompting on `OPENED` and `CLOSED` alone, with no rate limit or
+  repeat notice.
+- **P17.5, each limit and its source.** Each fails before any apply,
+  on a listed policy's planned values, owner's values included:
+  - a filter over 2,048 characters, or naming no `metric.type` or no
+    `resource.type`: the alertPolicies REST reference, read by the
+    CTO on 2026-12-03 (decisions F4);
+  - a duration not whole minutes; a window under 60 s or over
+    90,000 s; `evaluation_missing_data` with a duration under 60 s;
+    more than 16 channels, the planned list's length, or the channel's
+    planned instances while the list is unknown: the provider's
+    schema 8.12.0 and Google's documentation as the platform research
+    records them, each planned with exit 0 in its lab (research 2.1,
+    2.2, 7.3);
+  - an `auto_close` under 1,800 s: the research states it for
+    log-based alerts (2.4, 7.3); holding a threshold policy on a
+    counter to it is the plan's 17.5 and Decision 8's reading
+    (inferred). An unwritten one passes: Google's default is 7 days.
+  None was re-read for this PR. A duration, window or `auto_close`
+  not written as `<seconds>s`, or a duration or window left
+  unwritten, is refused as such and held to no limit: P17.5 reads
+  that form alone (this PR's choice).
+- **P17.6.** One line of each listed policy's documentation reads
+  `Runbook: docs/operator-procedures.md, "<heading>".` and the heading
+  is the text of an ATX heading line of that file: `#` to `######`,
+  a space or tab, the text, any closing `#` run dropped. Lines from
+  a fence line (three or more backticks or tildes) to the next are
+  skipped, and a setext heading is not read. The file is read from
+  the repository as the engine reads its other files (CI mounts it).
+  No alert heading exists there; the runbooks are PT-10b6's.
+- **The fragment** `log-match.tf.fragment`: a policy with one
+  log-match condition and no time field, refused by P17 alone. Nine
+  fragments in all. Unlisted, it would be refused even without the
+  log-match ban; the ban itself is held by the suite's cases on a
+  listed fixture policy.
+- **The tests.** `tests/infra/policy.test.ts`, "the alert policies
+  (PT-10b5)": the good plan with two fixture policies, one on the
+  counter M1 and one on Cloud Run's built-in request count, and the
+  engine's lists with those two listed, their owner's entries cited
+  from a record of the tests' own, and a runbooks' file holding their
+  heading. They pass every rule, and each check's refusal is shown.
+  The fixture's entries in the plan were shown equal, once in this
+  PR's lab, to the offline plan of the same two policies in HCL.
+
+**Measured.** The infrastructure job's steps, run locally with no
+network, the pinned OpenTofu 1.13.11 and provider 8.12.0, not in
+Docker: the preflight, the plan with `workloads` on and off, each
+passing P1 to P17, and each of the nine fragments refused by its rule
+alone; 21 to 22 s and 5 s against the steps' 5 and 3 minutes. The
+log-match fragment's plan passed every rule before this PR.
+Forty-nine mutations, each applied alone, were each caught by
+`tests/infra/policy.test.ts` on the tree before review: 35 of P17.4's
+checks,
+10 of P17.5's, 3 of P17.6's and 1 of `monitoring.json`. A first run
+left one alive, a counter policy's filter written as a constant; a
+case now refuses it. The PR is about 680 changed lines, every file
+counted, over the 600 aimed at: the test builds the two fixture
+policies, declared and planned, in about 70 lines, and the cases
+that catch each mutation add the rest. It stays under the 800 at
+which it would split, so it was not split.
+
+*Amended at review in PT-10b5:* the boundaries of P17.5 are now
+pinned, a duration, window or `auto_close` in another form has its
+own refusal, P17.6 skips fenced blocks and drops a closing `#` run,
+and the fixture's two ids differ. On the tree after review, 69
+mutations, each applied alone, were each caught by
+`tests/infra/policy.test.ts`: the 49 above, six re-anchored to the
+changed lines, and 20 more, 17 of P17.5's limits, forms and
+inequalities, 2 of P17.6's fences and closing run and 1 of the
+fixture's distinct ids. The mutation of `duration % 60 !== 0` to
+`> 0` is not among them: with the form refused first it is
+equivalent. A recheck then found three behaviours above held by no
+test: a tilde fence skipped, a space required after the `#` run, and
+an `auto_close` planned as null passing. Three cases now pin them,
+and each of those three mutations, applied alone, was caught. The PR
+is 813 changed lines, every file counted: about 680 before review,
+797 after it, past the 800 at which it would split; the CTO accepts
+it unsplit, since the cases only pin what this section states.
