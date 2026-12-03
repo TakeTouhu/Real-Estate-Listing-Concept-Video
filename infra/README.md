@@ -322,3 +322,26 @@ which is to hold which and how many, and the triggers, P2's
 `sensitive_labels` and P13's text, moved at the row's seam, come in
 PT-10b3 to PT-10b5, the alert policies in PT-10b7 and PT-10b8, after
 the owner's answers.
+
+## The alert channels (PT-10b3)
+
+*Added in PT-10b3 (ADR-0223, "Built in PT-10b3").* The input
+`alert_recipients` holds 1 to 16 different addresses, `name@host`;
+CI's fixture holds `alerts@example.com` and `alerts-2@example.com`,
+and the real ones are the owner's, in G1's input file outside the
+repository. `tofu/monitoring.tf` declares one email channel per
+recipient with `workloads` on and none off, by `count`, never
+`for_each`, so no address is part of a resource's address. P17,
+listed by `policy/monitoring.json`, holds the channels: the count from
+`var.workloads` and the input alone, `type` email, the one label
+`email_address` from the input and `count.index` alone, never a
+literal, no credential, sensitive or user label, `enabled` not false,
+and the display name and description as listed; with `--real`, no
+recipient under `test`, `example`, `invalid`, `localhost`, `local`,
+`internal` or `home.arpa`. P1 now refuses an uptime check and a
+snooze as triggers, P2 a channel's `sensitive_labels`, and P13's text
+names the three monitoring types global. Two negative fragments,
+`channel-literal` and `uptime-check`, run in CI's loop. A real plan
+holds the recipients' addresses: `docs/release-procedure.md` says how
+it is handled. The counters are PT-10b4's, P17.4 to P17.6 PT-10b5's
+and the alert policies PT-10b7's and PT-10b8's.

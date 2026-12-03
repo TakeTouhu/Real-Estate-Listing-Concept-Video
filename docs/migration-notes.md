@@ -5235,3 +5235,28 @@ file, `infra/README.md`, `tests/README.md`, `docs/architecture.md`,
 the Roadmap, the part 2 gap analysis, `docs/release-procedure.md`,
 `docs/g1-check-list.md` and `TODO.md` leave. Nothing applied
 needs undoing.
+
+## PT-10b3 — Alert recipients as an input and email notification channels, with P17.1 and the items moved from PT-10b2
+
+**Not applicable: no migration.** No database code, stored value,
+route, app code or CI step changes, and there are **still 12 checks**.
+The code gains the input `alert_recipients` and one email channel per
+recipient with `workloads` on, and the engine P17.1, the uptime check
+and the snooze as triggers, P2's `sensitive_labels` and P13's text
+(ADR-0223, "Built in PT-10b3"). No "Safe with the previous build" line
+is due, since no migration is added.
+
+**What changes at deploy.** Nothing: nothing is applied before G1.
+G1's input file gains `alert_recipients`, the owner's answer to Q1;
+a real plan holding those addresses is personal data
+(`docs/release-procedure.md`). In CI, the `infrastructure` job plans
+two fake channels and runs two more fragments.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration. The input, the channels, `monitoring.json`, P17, the
+triggers, P2's field, P13's text, the tests, fixtures and fragments,
+ADR-0223's appended section, `docs/api-changes-pt-10b3.md` and the
+PT-10b3 lines of this file, `infra/README.md`, `tests/README.md`,
+`docs/release-procedure.md`, `docs/architecture.md`, the Roadmap, the
+part 2 gap analysis and `TODO.md` leave. Nothing applied needs
+undoing.

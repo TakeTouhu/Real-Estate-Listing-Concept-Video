@@ -118,6 +118,9 @@ The checks G1 makes on the way are in `docs/g1-check-list.md`, by id
    every other rule reads the plan as it reads CI's. What a plan of
    resources that already exist still meets is G1-09's: a refusal
    stops the release before any apply and goes back to the CTO.*
+   *Amended in PT-10b3: P17 also reads real-plan mode, refusing a
+   recipient under a reserved or local name (ADR-0223, "Built in
+   PT-10b3").*
 5. **Apply the migrate image alone.** The input file changes
    `migrate_image` and nothing else; steps 3 and 4 run on it, and its
    plan changes the migrate job alone. If the released commit changes
@@ -265,3 +268,25 @@ Two older G1 items wait here too: recording the migration production
 holds, so CI upgrades from it (`TODO.md`, "Open in RD-10";
 ADR-0191 Decision 1), and how Cloud Logging reads the `request` and `console`
 lines (`TODO.md`, "Open in PT-7b2").
+
+## Personal data in plans (PT-10b3)
+
+*Added in PT-10b3 (ADR-0223, "Built in PT-10b3"; S6).* The input file
+holds `alert_recipients`, the people who receive alert email: real
+addresses, the owner's answer to Q1, never under `example.com` or a
+reserved name, which the engine's `--real` mode refuses. It also
+holds `ops_runners`. So the real plan file, its JSON from `tofu show
+-json`, and the terminal output of `tofu plan` and `tofu apply` are
+**personal data**:
+
+- each is written outside the repository, as step 3 says, and is
+  deleted once its step is done;
+- none is attached to a ticket, a pull request, a chat or an email,
+  committed, or copied into a log;
+- what a person reports from them is the engine's own lines, which
+  print an address of the plan but never a recipient, and the plan's
+  resource addresses and actions, as CI prints them.
+
+The state in the state bucket and Cloud Monitoring's own
+configuration hold the addresses too, kept in the region and globally
+(Q4). CI's plans hold only the fixture's fake addresses.

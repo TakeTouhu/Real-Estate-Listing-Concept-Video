@@ -69,6 +69,26 @@ variable "ops_runners" {
     error_message = "Each of ops_runners must be one person, user:name@host."
   }
 }
+variable "alert_recipients" {
+  description = "Who receives the alert emails: the owner's answer, written at G1 (ADR-0223 Decision 8)."
+  type        = list(string)
+  nullable    = false
+
+  validation {
+    condition = (
+      length(var.alert_recipients) >= 1 && length(var.alert_recipients) <= 16 &&
+      length(distinct(var.alert_recipients)) == length(var.alert_recipients)
+    )
+    error_message = "alert_recipients must hold 1 to 16 different addresses."
+  }
+
+  validation {
+    condition = alltrue([
+      for recipient in var.alert_recipients : can(regex("^[^@:/[:space:]]+@[^@:/[:space:]]+$", recipient))
+    ])
+    error_message = "Each of alert_recipients must be one address, name@host, with no prefix."
+  }
+}
 variable "sql_tier" {
   description = "The Cloud SQL machine tier: a dedicated-core Enterprise tier (PT-10 Q12)."
   type        = string

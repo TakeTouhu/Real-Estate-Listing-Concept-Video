@@ -39,6 +39,8 @@ interface Declared {
   expressions: Expressions;
   provisioners?: { type: string }[];
   depends_on?: string[];
+  count_expression?: unknown;
+  for_each_expression?: unknown;
 }
 interface Change {
   address: string;
@@ -138,6 +140,16 @@ const JOBS_OUTSIDE = [MIGRATE, OPS].map((job) => `P13 ${job}[0]: location, plann
 const NO_REPOSITORY = "P11 google_artifact_registry_repository.images: no one repository, project and region planned";
 /** The runners' two bindings (PT-10a12b), and what P6 and P13 print of them with no region planned. */
 const [RUNS, VIEWS] = ["google_cloud_run_v2_job_iam_member.ops_runners", "google_project_iam_member.ops_view"];
+/** The alert channels, one per recipient with workloads on (PT-10b3, ADR-0223 Decision 8). */
+const ALERT = "google_monitoring_notification_channel.alert";
+const ALERTS_OFF = `P17 ${ALERT}: 2 planned with workloads off, not none`;
+const CHANNEL_TYPE = "google_monitoring_notification_channel";
+/** A channel of no shape at another address, `.x`: P17's refusals, with workloads on (PT-10b3). */
+const CHANNEL_ELSEWHERE = [`a channel other than ${ALERT}`,
+  "count, not from var.workloads and var.alert_recipients alone", "type, not written as email",
+  "labels, not from var.alert_recipients and count.index alone", "type, not planned as email",
+  "labels, not email_address alone", "display_name, not as monitoring.json lists it",
+  "description, not as monitoring.json lists it"].map((problem) => `P17 ${CHANNEL_TYPE}.x: ${problem}`);
 const runnersUnplaced = [`P6 ${RUNS}[0]: not on google_cloud_run_v2_job.ops`,
   `P6 ${VIEWS}[0]: roles/logging.viewAccessor, not conditioned to google_logging_log_view.ops alone`];
 const RUNNERS_OUTSIDE = [`P13 ${RUNS}[0]: location, planned outside the region`,
@@ -202,9 +214,9 @@ function instance(plan: Plan, part: "configuration" | "plan"): Record<string, un
 }
 
 describe("the infrastructure policy engine", () => {
-  it("has the rules of PT-10a2 to PT-10a12b and passes the good plan", () => {
+  it("has the rules of PT-10a2 to PT-10b3 and passes the good plan", () => {
     expect(Object.keys(RULES)).toEqual(["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11", "P12",
-      "P13", "P14", "P15", "P16"]);
+      "P13", "P14", "P15", "P16", "P17"]);
     expect(printed(GOOD)).toEqual([]);
   });
 
@@ -1491,7 +1503,7 @@ describe("the engine as CI runs it", () => {
 
   it("runs by type stripping, passing the good plan and refusing a bad one with exit 1", () => {
     expect(run(GOOD)).toEqual({ status: 0,
-      out: "Policies passed: P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16.\n" });
+      out: "Policies passed: P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16, P17.\n" });
     const domain = bad((p) => (p.variables.domain = { value: "app.example.org" }));
     expect(run(domain)).toEqual({ status: 1,
       out: `Refused: ${CERT_UNNAMED}\nRefused: P12 var.domain: not the fixture's fixed fake value\n` });
@@ -1508,7 +1520,7 @@ describe("the engine as CI runs it", () => {
   });
 
   // PT-10a14 (ADR-0221 Decision 1): `--real` third, alone, reads a plan of real inputs; CI's call is unchanged.
-  const ALL = "P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16";
+  const ALL = "P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16, P17";
   const USAGE = "Usage: node infra/policy/check-plan.ts <plan.json> <schema.json> [--real] | --fields <schema.json>\n";
   it("passes a plan of real inputs with --real alone, and refuses CI's fixture so, exit 1", () => {
     expect(run(realPlan(), "@plan.json", "@schema.json", "--real")).toEqual({ status: 0,
@@ -1539,7 +1551,7 @@ describe("the engine as CI runs it", () => {
     const json = (file: string): string => `"${file}" with { type: "json" }`;
     expect(imports.map(([, from]) => from)).toEqual(['"node:fs"', '"node:url"', json("../approved-values.json"),
       json("./apis.json"), json("./iam.json"), json("./inputs.json"), json("./jobs.json"), json("./logging.json"),
-      json("./not-time.json"),
+      json("./monitoring.json"), json("./not-time.json"),
       json("./resource-types.json"), json("./schema-fields.json"), json("./secrets.json"), json("./time-fields.json"),
       json("./web-env.json")]);
   });
@@ -1557,8 +1569,9 @@ describe("the negative fragments", () => {
   const fragments = readdirSync(folder);
 
   it("are fragments alone, each naming the one rule that must refuse it", () => {
-    expect(fragments).toEqual(expect.arrayContaining(["database-url.tf.fragment", "second-database.tf.fragment",
-      "second-entrance.tf.fragment", "timeouts.tf.fragment", "token-urls-kept.tf.fragment", "trigger.tf.fragment"]));
+    expect(fragments).toEqual(expect.arrayContaining(["channel-literal.tf.fragment", "database-url.tf.fragment",
+      "second-database.tf.fragment", "second-entrance.tf.fragment", "timeouts.tf.fragment",
+      "token-urls-kept.tf.fragment", "trigger.tf.fragment", "uptime-check.tf.fragment"]));
     for (const name of fragments) {
       expect(name).toMatch(/^[a-z][a-z-]*\.tf\.fragment$/);
       const [first = ""] = readFileSync(join(folder, name), "utf8").split("\n");
@@ -1609,7 +1622,7 @@ describe("the web service and its sidecar (PT-10a10)", () => {
       ["P1 google_cloud_run_v2_service: 1 planned with workloads off, not none",
         ...[MIGRATE, OPS].map((a) => `P1 ${a}: 1 planned with workloads off, not none`),
         ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`),
-        ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`)]],
+        ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`), ALERTS_OFF]],
     ["no service planned with workloads on",
       (p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== WEB0)),
       ["P1 google_cloud_run_v2_service: 0 planned with workloads on, not exactly one"]],
@@ -2087,7 +2100,7 @@ describe("the migrate and ops jobs (PT-10a12)", () => {
   });
 
   it("passes CI's second plan, with workloads off and no workload planned (C-17)", () => {
-    expect([...COUNTED].sort()).toEqual([WEB, MIGRATE, OPS, ...ENTRANCE, RUNS, VIEWS].sort());
+    expect([...COUNTED].sort()).toEqual([WEB, MIGRATE, OPS, ...ENTRANCE, RUNS, VIEWS, ALERT].sort());
     const off = bad((p) => {
       p.variables.workloads = { value: false };
       p.resource_changes = p.resource_changes.filter((c) => !COUNTED.has(c.address.split("[")[0] ?? ""));
@@ -2304,7 +2317,7 @@ describe("the ops job's runners (PT-10a12b)", () => {
       [`P1 google_cloud_run_v2_service: 1 planned with workloads off, not none`,
         ...[MIGRATE, OPS].map((a) => `P1 ${a}: 1 planned with workloads off, not none`),
         ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`),
-        ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`)]],
+        ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`), ALERTS_OFF]],
     ["a runner bound twice", (p) => {
       p.variables.ops_runners = { value: [RUNNER, "user:b@example.com"] };
       for (const at of [RUNS, VIEWS]) {
@@ -2566,16 +2579,24 @@ describe("the ops job's own record (PT-10a12b)", () => {
  * that is none of the fixture's values or shapes, and is still no real one: a project id that is no one's choice, the
  * owner's region of PT-10 Q13, hosts under the reserved `.test` name (RFC 6761), and digests of the image's name.
  * Each swap may be given one of the fixture's values instead, so the plan stays whole and P12 alone refuses it.
+ * Since PT-10b3 the two alert recipients are swapped on their own, to near-fake hosts under `vtv-stg.notlocalhost`
+ * (S2, S12): P17 refuses a recipient under `.test` in this mode, so the other hosts' `.test` would not do.
  */
-interface Swap { project: string; region: string; host: string; runner: string; digest: (image: string) => string }
+interface Swap {
+  project: string; region: string; host: string; runner: string; recipients: readonly [string, string];
+  digest: (image: string) => string;
+}
 const PLACEHOLDER: Swap = { project: "vtv-stg-test1", region: "asia-northeast1", host: "vtv-stg.test",
-  runner: "user:owner@vtv-stg.test", digest: (image) => createHash("sha256").update(image).digest("hex") };
+  runner: "user:owner@vtv-stg.test", recipients: ["alerts@vtv-stg.notlocalhost", "alerts-2@vtv-stg.notlocalhost"],
+  digest: (image) => createHash("sha256").update(image).digest("hex") };
 function realPlan(swap: Partial<Swap> = {}): Plan {
   const s = { ...PLACEHOLDER, ...swap };
-  const runner = "\u0000";
+  const [runner, first, second] = ["\u0000", "\u0001", "\u0002"];
   return JSON.parse(JSON.stringify(GOOD).replaceAll("user:runner@example.com", runner)
+    .replaceAll("alerts-2@example.com", second).replaceAll("alerts@example.com", first)
     .replaceAll("offline-google-ci", s.project).replaceAll("zz-offline1", s.region)
     .replaceAll("ZZ-OFFLINE1", s.region.toUpperCase()).replaceAll("example.com", s.host).replaceAll(runner, s.runner)
+    .replaceAll(first, s.recipients[0]).replaceAll(second, s.recipients[1])
     .replace(/\/(\w+)@sha256:0{64}/g, (_, image: string) => `/${image}@sha256:${s.digest(image)}`)) as Plan;
 }
 const printedReal = (plan: unknown): string[] =>
@@ -2583,8 +2604,8 @@ const printedReal = (plan: unknown): string[] =>
 /** The inputs whose fixture value is fake, in P12's order, and what real-plan mode says of each. */
 const IMAGES_IN = ["clamav_image", "migrate_image", "ops_image", "web_image"];
 const MAIL = ["email_from", "smtp_ehlo_name", "smtp_host"];
-const CHANGED = ["clamav_image", "domain", "email_from", "migrate_image", "ops_image", "ops_runners", "project_id",
-  "region", "smtp_ehlo_name", "smtp_host", "web_image"];
+const CHANGED = ["alert_recipients", "clamav_image", "domain", "email_from", "migrate_image", "ops_image",
+  "ops_runners", "project_id", "region", "smtp_ehlo_name", "smtp_host", "web_image"];
 const FAKE = "a fake value or shape of CI's fixture";
 const REAL_IN_CI = CHANGED.map((name) => `P12 var.${name}: not the fixture's fixed fake value`);
 const fakeIn = (...names: string[]): string[] => names.sort().map((name) => `P12 var.${name}: ${FAKE}`);
@@ -2639,6 +2660,8 @@ describe("real-plan mode (PT-10a14)", () => {
       (host): [string, Partial<Swap>, string[]] => [`hosts under ${host}`, { host }, fakeIn("domain", ...MAIL)]),
     ["the fixture's runner", { runner: "user:runner@example.com" }, fakeIn("ops_runners")],
     ["a runner under example.com", { runner: "user:b@example.com" }, fakeIn("ops_runners")],
+    ["the fixture's alert recipients (PT-10b3)", { recipients: ["alerts@example.com", "alerts-2@example.com"] },
+      fakeIn("alert_recipients")],
     ["the fixture's digests of zeros", { digest: () => "0".repeat(64) }, fakeIn(...IMAGES_IN)],
     ["a digest of one digit repeated", { digest: () => "f".repeat(64) }, fakeIn(...IMAGES_IN)],
   ])("refuses %s, whole plans of it, by P12 alone", (_, swap, refusals) => {
@@ -2683,28 +2706,41 @@ describe("real-plan mode (PT-10a14)", () => {
  * a snooze included; the Monitoring API is the eleventh; and every time-like field of the three types is classified,
  * an alert's threshold, window and severity the owner's. No monitoring resource is declared before PT-10b3; P17, which
  * holds which and how many, and the uptime check and snooze as triggers, P2's `sensitive_labels` and P13's text are
- * PT-10b3 to PT-10b5's (the split at the row's seam, ADR-0223).
+ * PT-10b3 to PT-10b5's (the split at the row's seam, ADR-0223). Since PT-10b3 the uptime check and the snooze are
+ * refused as triggers, and the channel alone is declared, P17's (the next suite).
  */
 describe("the monitoring types (PT-10b2)", () => {
   const [POLICY, METRIC, CHANNEL] = ["google_monitoring_alert_policy", "google_logging_metric",
     "google_monitoring_notification_channel"];
 
-  it.each(["google_monitoring_uptime_check_config", "google_monitoring_snooze", "google_monitoring_dashboard",
-    "google_monitoring_group", "google_monitoring_slo", "google_monitoring_service", "google_monitoring_custom_service",
-    "google_monitoring_metric_descriptor", "google_monitoring_monitored_project",
+  it.each(["google_monitoring_dashboard", "google_monitoring_group", "google_monitoring_slo",
+    "google_monitoring_service", "google_monitoring_custom_service", "google_monitoring_metric_descriptor",
+    "google_monitoring_monitored_project",
   ])("P1 refuses %s, not listed", (type) => {
     expect(printed(bad((p) => add(p, type, {}, {})))).toEqual([notListed(type)]);
   });
 
-  it("admits each of the three types with no place of its own", () => {
-    expect(printed(bad((p) => [POLICY, METRIC, CHANNEL].forEach((type) => add(p, type, {}, {}))))).toEqual([]);
+  // Since PT-10b3 (ADR-0223 Decision 2) an uptime check and a snooze are schedules, refused as triggers.
+  it.each(["google_monitoring_uptime_check_config", "google_monitoring_snooze"])("P1 refuses %s as a trigger", (t) => {
+    expect(printed(bad((p) => add(p, t, {}, {})))).toEqual([`P1 ${t}.x: ${t}, a scheduler, trigger or event type`]);
   });
 
-  it("declares none of the three types in infra/tofu before PT-10b3", () => {
+  // Since PT-10b3 a channel at any address but the listed one, of any shape, is refused by P17 alone (the next
+  // suite); P1 and P13 still admit the three types with no place of their own.
+  it("P1 and P13 admit each of the three types with no place; P17 refuses the stray channel", () => {
+    const lines = printed(bad((p) => [POLICY, METRIC, CHANNEL].forEach((type) => add(p, type, {}, {}))));
+    expect(lines.filter((line) => /^P1[3]? /.test(line))).toEqual([]);
+    expect(lines).toEqual(CHANNEL_ELSEWHERE);
+  });
+
+  it("declares the channel alone in infra/tofu, in monitoring.tf, and no counter or policy before PT-10b4", () => {
     const tofu = join(REPO, "infra/tofu");
-    const code = readdirSync(tofu).filter((name) => name.endsWith(".tf"))
-      .map((name) => readFileSync(join(tofu, name), "utf8")).join("\n");
-    for (const type of [POLICY, METRIC, CHANNEL]) expect(code).not.toContain(`"${type}"`);
+    const files = readdirSync(tofu).filter((name) => name.endsWith(".tf"));
+    const code = files.map((name) => readFileSync(join(tofu, name), "utf8")).join("\n");
+    for (const type of [POLICY, METRIC]) expect(code).not.toContain(`"${type}"`);
+    expect(files.filter((name) => readFileSync(join(tofu, name), "utf8").includes(`"${CHANNEL}"`)))
+      .toEqual(["monitoring.tf"]);
+    expect(code.split(`resource "${CHANNEL}"`).length).toBe(2);
   });
 
   it("enables the Monitoring API as the eleventh, and refuses a plan without it", () => {
@@ -2760,5 +2796,155 @@ describe("the monitoring types (PT-10b2)", () => {
     }
     expect(time[POLICY]).toEqual(expect.arrayContaining(["severity", "alert_strategy.auto_close"]));
     expect(["severity", "alert_strategy.auto_close"].filter((path) => TIME_LIKE.test(path))).toEqual([]);
+  });
+});
+
+/**
+ * The alert channels (PT-10b3, ADR-0223 Decision 8, "Built in PT-10b3"): P17.1. With `workloads` on, one email channel
+ * per recipient of `var.alert_recipients`, by `count` from that input and `var.workloads` alone, its address from the
+ * input and `count.index` alone and its texts as `monitoring.json` lists them; with it off, none. A literal address,
+ * another kind, a second label, a credential and `for_each` are refused, and in real-plan mode a recipient under a
+ * reserved or local name. P2 refuses `sensitive_labels`, and P13's text names the three types global. CI's two
+ * recipients are under RFC 2606's `example.com`; real-mode placeholders under `vtv-stg.notlocalhost` (S12).
+ */
+describe("the alert channels (PT-10b3)", () => {
+  const RECIPIENTS = ["alerts@example.com", "alerts-2@example.com"];
+  const [ALERT0, ALERT1] = [`${ALERT}[0]`, `${ALERT}[1]`];
+  const written = (p: Plan): Declared => {
+    const found = p.configuration.root_module.resources.find((r) => r.address === ALERT);
+    if (found === undefined) throw new Error("no channel declared");
+    return found;
+  };
+  const planned = (p: Plan, address: string): Record<string, unknown> =>
+    p.resource_changes.find((c) => c.address === address)?.change.after ?? {};
+  const p17 = (address: string, ...problems: string[]): string[] => problems.map((x) => `P17 ${address}: ${x}`);
+
+  it("passes the good plan: two channels, email, each address its own recipient's, the texts as listed", () => {
+    expect(printed(GOOD)).toEqual([]);
+    expect(readFileSync(join(REPO, "infra/policy/inputs.json"), "utf8")).toContain(JSON.stringify(RECIPIENTS)
+      .replaceAll(",", ", "));
+    expect(GOOD.variables.alert_recipients).toEqual({ value: RECIPIENTS });
+    expect([ALERT0, ALERT1].map((a) => planned(GOOD, a))).toEqual(RECIPIENTS.map((address, i) =>
+      expect.objectContaining({ type: "email", labels: { email_address: address }, display_name: `vtv-alerts-${i + 1}`,
+        enabled: true })));
+    expect(written(GOOD).count_expression).toEqual({ references: ["var.workloads", "var.alert_recipients"] });
+    expect(written(GOOD).expressions.labels).toEqual({ references: ["var.alert_recipients", "count.index"] });
+  });
+
+  it("lists texts with no address, link, template or domain, and no name of a person (C-9, S8)", () => {
+    const listed: unknown = JSON.parse(readFileSync(join(REPO, "infra/policy/monitoring.json"), "utf8"));
+    const channel = (listed as { channel: Record<string, string> }).channel;
+    expect(channel).toEqual({ address: ALERT, type: "email", label: "email_address", display_name: "vtv-alerts-%d",
+      description: "VTaVision alerts by email" });
+    for (const value of [channel.display_name, channel.description]) {
+      expect(value).not.toMatch(/@|:\/\/|\$\{|[a-z0-9-]+\.(?!example\b)[a-z]{2,}/i);
+    }
+  });
+
+  it("names the three monitoring types global in P13's text (ADR-0223 Decision 7)", () => {
+    expect(RULES.P13).toContain("the alert policy, log-based metric and notification channel among them");
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["the channels planned with workloads off", (p) => {
+      p.variables.workloads = { value: false };
+      p.resource_changes = p.resource_changes.filter((c) => !COUNTED.has(c.address.split("[")[0] ?? "") ||
+        c.address.startsWith(ALERT));
+    }, [ALERTS_OFF]],
+    ["one channel too few with workloads on", (p) => (p.resource_changes = p.resource_changes.filter((c) =>
+      c.address !== ALERT1)), p17(ALERT, "1 planned with workloads on, not one per recipient")],
+    ...["pubsub", "webhook_tokenauth", "slack", "sms"].map((type): [string, (plan: Plan) => void, string[]] =>
+      [`the kind ${type}`, (p) => {
+        written(p).expressions.type = { constant_value: type };
+        planned(p, ALERT0).type = type;
+      }, [...p17(ALERT, "type, not written as email"), ...p17(ALERT0, "type, not planned as email")]]),
+    ["a literal address", (p) => (written(p).expressions.labels = { constant_value: { email_address: RECIPIENTS[0] } }),
+      p17(ALERT, "labels, not from var.alert_recipients and count.index alone")],
+    ["the first recipient for every channel", (p) => {
+      written(p).expressions.labels = { references: ["var.alert_recipients[0]", "var.alert_recipients"] };
+      planned(p, ALERT1).labels = { email_address: RECIPIENTS[0] };
+    }, [...p17(ALERT, "labels, not from var.alert_recipients and count.index alone"),
+      ...p17(ALERT1, "email_address, not its own recipient of var.alert_recipients")]],
+    ["the recipients swapped", (p) => {
+      planned(p, ALERT0).labels = { email_address: RECIPIENTS[1] };
+      planned(p, ALERT1).labels = { email_address: RECIPIENTS[0] };
+    }, [ALERT0, ALERT1].flatMap((a) => p17(a, "email_address, not its own recipient of var.alert_recipients"))],
+    ["a credential in labels", (p) => (planned(p, ALERT0).labels = { email_address: RECIPIENTS[0], auth_token: "x" }),
+      p17(ALERT0, "labels, not email_address alone")],
+    ["for_each", (p) => {
+      const declared = written(p);
+      delete declared.count_expression;
+      declared.for_each_expression = { references: ["var.alert_recipients"] };
+    }, p17(ALERT, "for_each, which puts each key in an address",
+      "count, not from var.workloads and var.alert_recipients alone")],
+    ["count from the recipients alone, with workloads off too", (p) => (Object.assign(written(p),
+      { count_expression: { references: ["var.alert_recipients"] } })),
+    p17(ALERT, "count, not from var.workloads and var.alert_recipients alone")],
+    ["a channel turned off", (p) => {
+      written(p).expressions.enabled = { constant_value: false };
+      planned(p, ALERT0).enabled = false;
+    }, [...p17(ALERT, "enabled, written other than true"), ...p17(ALERT0, "enabled, planned false")]],
+    ["user labels", (p) => {
+      written(p).expressions.user_labels = { constant_value: { team: "ops" } };
+      planned(p, ALERT0).user_labels = { team: "ops" };
+    }, [...p17(ALERT, "user_labels, written"), ...p17(ALERT0, "user_labels, planned")]],
+    ["a display name and a description not listed", (p) => {
+      Object.assign(planned(p, ALERT1), { display_name: "vtv-alerts-1", description: "Mail" });
+    }, p17(ALERT1, "display_name, not as monitoring.json lists it", "description, not as monitoring.json lists it")],
+    ["a channel at another address", (p) => add(p, CHANNEL_TYPE, {}, {}), CHANNEL_ELSEWHERE],
+    ["a count holding a constant beside the two references", (p) => (Object.assign(written(p),
+      { count_expression: { constant_value: 2, references: ["var.workloads", "var.alert_recipients"] } })),
+    p17(ALERT, "count, not from var.workloads and var.alert_recipients alone")],
+    ["a channel planned alone at another address", (p) => {
+      const copy = structuredClone(p.resource_changes.find((c) => c.address === ALERT0));
+      if (copy !== undefined) p.resource_changes.push({ ...copy, address: `module.m.${ALERT0}` });
+    }, p17(`module.m.${ALERT0}`, `a channel other than ${ALERT}`)],
+  ])("P17 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it("P2 and P17 refuse sensitive_labels, written or planned set, and pass an empty block list", () => {
+    const sensitive = [{ auth_token: "x", password: null, service_key: null }];
+    expect(printed(bad((p) => (written(p).expressions.sensitive_labels = [{ auth_token: { constant_value: "x" } }]))))
+      .toEqual([`P2 ${ALERT}: sensitive_labels, a value`, ...p17(ALERT, "sensitive_labels, written")]);
+    expect(printed(bad((p) => (planned(p, ALERT0).sensitive_labels = sensitive))))
+      .toEqual([`P2 ${ALERT0}: sensitive_labels, a value`, ...p17(ALERT0, "sensitive_labels, planned")]);
+    expect(printed(bad((p) => (planned(p, ALERT0).sensitive_labels = [])))).toEqual([]);
+  });
+
+  const notRecipients = "P17 var.alert_recipients: not 1 to 16 different addresses, each name@host";
+  it.each<[string, unknown]>([
+    ["none", []],
+    ["seventeen", Array.from({ length: 17 }, (_, i) => `alerts-${i}@example.com`)],
+    ["one twice", [RECIPIENTS[0], RECIPIENTS[0]]],
+    ["a principal's prefix", ["user:alerts@example.com", RECIPIENTS[1]]],
+    ["a name with no host", ["alerts", RECIPIENTS[1]]],
+    ["a string, not a list", RECIPIENTS.join(",")],
+  ])("P17 refuses %s as the recipients, printing none", (_, value) => {
+    const lines = printed(bad((p) => (p.variables.alert_recipients = { value })));
+    expect(lines).toContain(notRecipients);
+    expect(lines.join("\n")).not.toMatch(/alerts[^\s]*@/);
+  });
+
+  // Real-plan mode (S2, ADR-0223 Decision 8): a recipient under a reserved or local name never receives the mail;
+  // under `invalid` or `localhost` P12 refuses it as well, as it does any input's (ADR-0221).
+  const reserved = "P17 var.alert_recipients: a recipient under a reserved or local name, which no mail reaches";
+  it.each<[string, string[]]>([
+    ["alerts@vtv-stg.test", [reserved]], ["alerts@vtv-stg.example", [reserved]],
+    ["alerts@vtv-stg.local", [reserved]], ["alerts@vtv-stg.internal", [reserved]],
+    ["alerts@router.home.arpa", [reserved]], ["alerts@VTV-STG.TEST.", [reserved]],
+    ["alerts@ci.invalid", ["P12 var.alert_recipients: a fake value or shape of CI's fixture", reserved]],
+    ["alerts@localhost", ["P12 var.alert_recipients: a fake value or shape of CI's fixture", reserved]],
+  ])("refuses the recipient %s in real-plan mode alone", (recipient, refusals) => {
+    const plan = realPlan({ recipients: [recipient, PLACEHOLDER.recipients[1]] });
+    expect(printedReal(plan)).toEqual(refusals);
+    expect(printed(plan).filter((line) => line.startsWith("P17 "))).toEqual([]);
+  });
+
+  // A reserved name as a label short of the last is no reserved host; every placeholder stays under `.notlocalhost`.
+  it.each([
+    "alerts@test.vtv-stg.notlocalhost", "alerts@vtv-stg.test.notlocalhost", "alerts@example.vtv-stg.notlocalhost",
+  ])("passes the recipient %s in real-plan mode", (recipient) => {
+    expect(printedReal(realPlan({ recipients: [recipient, PLACEHOLDER.recipients[1]] }))).toEqual([]);
   });
 });

@@ -1,0 +1,9 @@
+{
+  "channel": {
+    "address": "google_monitoring_notification_channel.alert",
+    "type": "email",
+    "label": "email_address",
+    "display_name": "vtv-alerts-%d",
+    "description": "VTaVision alerts by email"
+  }
+}

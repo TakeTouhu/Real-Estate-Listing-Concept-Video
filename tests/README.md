@@ -329,6 +329,17 @@ severity, `auto_close` and notification rate written with no owner's
 entry by P7; it admits the three types with no place, holds every
 time-like field of them classified, and the fields not the owner's
 exactly the listed ones. No fragment is added.*
+*Amended in PT-10b3 (ADR-0223, "Built in PT-10b3"): the good plan
+holds the input `alert_recipients` and its two channels. The policy
+suite refuses by P17 a channel of another kind, a literal or shared
+address, a credential, a second label, `for_each`, a `count` not from
+`var.workloads` and the input, a channel turned off, user labels and
+unlisted texts, and a recipients list of none, seventeen, a repeat or
+another shape; by P2 `sensitive_labels`; by P1 an uptime check and a
+snooze as triggers. Real-plan mode swaps the recipients to hosts under
+`vtv-stg.notlocalhost` and refuses one under a reserved or local name.
+Two fragments are added: `channel-literal` (P17) and `uptime-check`
+(P1).*
 
 ## Unit tests
 
@@ -339,3 +350,47 @@ Unit tests live next to their source as `*.test.ts` and run via the root
 
 End-to-end Playwright suites (Phase 3B onward, once there is a review UI worth
 driving through a browser).
+
+## Fake data in tests (PT-10b3)
+
+*Added in PT-10b3 (ADR-0223, "Built in PT-10b3"; S12).* The policy
+and preflight tests in `tests/infra/`, their fixtures, the negative
+fragments and CI's fixture (`infra/tofu/ci-fixture.tfvars`) never
+hold a person's address or a host of ours. Nothing in them is applied
+or sent anywhere. The rest of the suite is not yet held to this rule
+(`TODO.md`, "Open in PT-10b3").
+
+- Apart from Google's names below and the names in the next two
+  items, every invented host or email address uses RFC 2606's names:
+  `example.com`, `example.net`, `example.org` or a host under them,
+  such as `alerts@example.com`, or a host under the reserved top-level
+  names `.test`, `.example`, `.invalid` and `.localhost`, such as the
+  fragments' `example.invalid`.
+- Any other special-use or private-use name, such as `localhost`,
+  `.local`, `.internal` or `home.arpa`, appears in test data only in a
+  value a test refuses, such as `alerts@vtv-stg.local` or `clamav.internal`.
+- Real-plan mode's placeholders are under `.notlocalhost`, such as
+  `alerts@vtv-stg.notlocalhost`. The exceptions are PT-10a14's, merged
+  (ADR-0221): the placeholder host `vtv-stg.test` and its runner,
+  `vtv-stg.example` and `notexample.test`, under reserved names, and
+  `smtp.vtv-stg.notinvalid`, under a name no registry holds today.
+  Keeping them is the CTO's call (`TODO.md`, "Open in PT-10b3").
+- No invented host sits under a domain a third party could register
+  today.
+- Public names appear as they are, where a rule needs them: Google's
+  service and host names (`*.googleapis.com`, `*-docker.pkg.dev`,
+  `*.iam.gserviceaccount.com`), with an invented project, and a
+  region that is invented or the owner's (`asia-northeast1`), such as
+  `zz-offline1-docker.pkg.dev` and
+  `vtv-web-run@offline-google-ci.iam.gserviceaccount.com`; the
+  provider's registry address
+  (`registry.opentofu.org/hashicorp/google`; other providers'
+  addresses appear only to be refused); and public image names
+  (`docker.io/...`), which appear only to be refused.
+- Project ids in accounts and image paths are invented. CI's fixture
+  uses `offline-google-ci`, which Google refuses as a project id
+  because it holds `google`. Tests that need a second project or a
+  real-plan input use other invented ids, such as `other-project` or
+  `vtv-stg-test1`; none is a project of ours.
+- No test holds a person's name, address or phone number, or a
+  real-looking file name.

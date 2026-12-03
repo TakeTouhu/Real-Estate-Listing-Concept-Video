@@ -1,4 +1,5 @@
 {
+  "alert_recipients": ["alerts@example.com", "alerts-2@example.com"],
   "clamav_cpu": "1",
   "clamav_image": "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/clamav@sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "clamav_memory": "3Gi",

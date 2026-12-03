@@ -1,0 +1,22 @@
+# Refused by P1.
+# CI copies this file into a throwaway copy of infra/tofu as negative.tf,
+# plans it with no network, and requires the policy engine to refuse it with
+# that rule alone (ADR-0214). OpenTofu reads no .fragment file, so this folder
+# is no root. An uptime check: a request Google would send our service on a
+# period of its own, a recurring call we would create, so a schedule under
+# ADR-0054 Decision 7 (ADR-0223 Decision 2). It checks a reserved name.
+resource "google_monitoring_uptime_check_config" "negative" {
+  display_name = "vtv-negative"
+  timeout      = "10s"
+
+  http_check {
+    path = "/"
+  }
+
+  monitored_resource {
+    type = "uptime_url"
+    labels = {
+      host = "example.invalid"
+    }
+  }
+}

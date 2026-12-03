@@ -4055,7 +4055,13 @@ into on 2026-11-17.
       conditions. None is declared, a test refuses one in
       `infra/tofu/` until PT-10b3, and none is applied before G1
       (ADR-0223, "Risks").
-- [ ] **Moved to PT-10b3 at the row's seam.** PT-10b2 passed about 800
+      *Amended in PT-10b3: P17.1 holds the channels (ADR-0223, "Built
+      in PT-10b3"): a credential in `labels` is refused, the planned
+      labels being `email_address` alone, and P2 refuses
+      `sensitive_labels`. A counter or a policy still meets no P17
+      rule; none is declared, and a test refuses one in `infra/tofu/`
+      until PT-10b4 and PT-10b7.*
+- [x] **Moved to PT-10b3 at the row's seam.** PT-10b2 passed about 800
       lines, so its triggers (`google_monitoring_uptime_check_config`
       and `google_monitoring_snooze`, with the fragment
       `uptime-check`), `sensitive_labels` in P2's `SECRET_FIELDS` and
@@ -4063,6 +4069,8 @@ into on 2026-11-17.
       comment on p13 rather than on `GLOBAL`, are PT-10b3's
       (ADR-0223 Decisions 2, 5 and 7). PT-10b2 stays about 950 lines,
       `schema-good.json` 383 of them; keeping it so is the CTO's call.
+      *Amended in PT-10b3: done (ADR-0223, "Built in PT-10b3"), with
+      the fragment `uptime-check` refused by P1 alone.*
 - [ ] **P7 calls an alert's severity "a time field".** Its refusal
       names every listed field so, `severity` and
       `alert_strategy.auto_close` too; the wording, "an owner's
@@ -4074,12 +4082,60 @@ into on 2026-11-17.
       took 14 s and 3 s; the pull request's run gives CI's own. A
       rise of a step limit is the CTO's, a workflow and guard edit
       (F16).
+      *Amended in PT-10b3: two fragments added, eight in all, and two
+      channels planned; locally 18 s and 4 to 5 s.*
 - [ ] **Not now, for after G1** (C-15): an uptime check, a recurring
       call we would create whose period is the owner's value and which
       needs a new ADR under ADR-0054 Decision 7; an alert on
       page-policy reports, which no single report line may raise
       (`SaaSOperations.md`); ClamAV memory and Cloud SQL capacity
       alerts.
+
+## Open in PT-10b3 — what the alert channels leave open
+
+- [ ] **A recipient that never receives the mail can still pass.**
+      `--real` refuses a recipient under a reserved or local name (P17)
+      and under `example.com`, `.net` or `.org` (P12), not a mistyped
+      or unregistered domain. Delivery to every recipient is proved by
+      G1-39 in staging and by a G3 item after the production apply
+      (C-12); both are PT-10b6's to write.
+- [ ] **Whether creating an email channel sends mail.** Nothing is
+      applied before G1; G1-38, PT-10b6's to write, is to read it and
+      the channel's `verification_status` (ADR-0223, "Built in
+      PT-10b3").
+- [ ] **A change of recipients, by `count`.** Removing one that is not
+      the last is planned, by the order of the list, as later
+      channels updated in place and the last destroyed (inferred).
+      P17 refuses neither; whether an alert's incident or a
+      verification follows a changed address is G1's to read.
+- [ ] **A credential written beside `email_address` is read only when
+      planned.** The configuration keeps the `labels` map's
+      references, not its keys, so P17.1 refuses a second key from the
+      planned labels alone, with `workloads` on, which CI plans as
+      well as off.
+- [ ] **Distinct recipients means distinct text.** P17.1 and
+      `variables.tf` compare the addresses exactly, so one mailbox
+      written twice in another case passes as two recipients, two
+      channels mailing one person. Whether to compare them
+      lower-cased is the CTO's call; a local part may be
+      case-sensitive (RFC 5321).
+- [ ] **Real-plan placeholders outside `.notlocalhost`.** S12 keeps
+      them under `.notlocalhost` alone; PT-10a14's merged tests use
+      `vtv-stg.test`, `vtv-stg.example` and `notexample.test`, under
+      reserved names, and `smtp.vtv-stg.notinvalid`, under a name no
+      registry holds today (`tests/README.md`, "Fake data in tests").
+      Keeping or moving them is the CTO's call.
+- [ ] **The rest of the suite under the fake-data rule.** Outside
+      `tests/infra/`, tests hold forms the rule refuses: addresses
+      under `e.com` (five files in `tests/api/`), `b.co` and
+      `example.co.jp`; the look-alikes `notgoogleapis.com` and
+      `evilfal.media`, held to refuse them; one-label hosts such as
+      `t`; working hosts under `.internal` (`db.internal`,
+      `storage.internal`, `metadata.google.internal`); the
+      providers' hosts (`fal.media`, `queue.fal.run`,
+      `api.wavespeed.ai`) and `github.com`; invented operator names
+      such as `Aoi Tanaka`; and mail sent to the local Mailpit.
+      Widening the rule and moving them is the CTO's call.
 
 ## Open in RD-8 — what the work limits leave open
 
