@@ -340,6 +340,10 @@ snooze as triggers. Real-plan mode swaps the recipients to hosts under
 `vtv-stg.notlocalhost` and refuses one under a reserved or local name.
 Two fragments are added: `channel-literal` (P17) and `uptime-check`
 (P1).*
+*Amended in PT-10b5 (ADR-0223, "Built in PT-10b5"): the policy suite
+gives the engine two fixture policies and a list of its own, and
+refuses by P17 each check of P17.4 to P17.6. One fragment is added,
+`log-match` (P17), nine in all.*
 
 ## Unit tests
 

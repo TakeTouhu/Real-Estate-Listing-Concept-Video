@@ -4065,6 +4065,9 @@ into on 2026-11-17.
       (ADR-0223, "Built in PT-10b4"). A policy still meets no P17
       rule; none is declared, and a test refuses one in `infra/tofu/`
       until PT-10b7.*
+      *Amended in PT-10b5: P17.4 to P17.6 hold the policies (ADR-0223,
+      "Built in PT-10b5"). `monitoring.json` lists none, so P17
+      refuses any policy declared before PT-10b7 lists it.*
 - [x] **Moved to PT-10b3 at the row's seam.** PT-10b2 passed about 800
       lines, so its triggers (`google_monitoring_uptime_check_config`
       and `google_monitoring_snooze`, with the fragment
@@ -4080,6 +4083,9 @@ into on 2026-11-17.
       `alert_strategy.auto_close` too; the wording, "an owner's
       field", is for a later PR, by PT-10b5 when P17.4 lists the
       severities (ADR-0223 Decision 6).
+      *Amended in PT-10b5: still open. P17.4 compares each planned
+      severity with the listed one; P7's wording is unchanged, since
+      the CTO's decisions give PT-10b5 no P7 change.*
 - [ ] **CI's step times.** PT-10b2 adds no fragment. The offline step
       plans the fixture twice and every fragment within 5 minutes, and
       the checks run within 3 minutes. Locally, outside Docker, they
@@ -4090,6 +4096,8 @@ into on 2026-11-17.
       channels planned; locally 18 s and 4 to 5 s.*
       *Amended in PT-10b4: no fragment added, six counters planned;
       locally 19 to 21 s and 5 s.*
+      *Amended in PT-10b5: one fragment added, `log-match`, nine in
+      all; locally 21 to 22 s and 5 s.*
 - [ ] **Not now, for after G1** (C-15): an uptime check, a recurring
       call we would create whose period is the owner's value and which
       needs a new ADR under ADR-0054 Decision 7; an alert on
@@ -4185,6 +4193,56 @@ into on 2026-11-17.
 - [ ] **M3 to M5 count by code, not message** (F15): another `assets`
       line with the same code and severity would count too; none is
       written today.
+
+## Open in PT-10b5 — what the policies' checks leave open
+
+- [ ] **No runbook heading exists yet.** P17.6 reads
+      `docs/operator-procedures.md`, which has no alert heading; the
+      runbooks are PT-10b6's, and P17.6 meets a real policy only from
+      PT-10b7. The line it reads, `Runbook:
+      docs/operator-procedures.md, "<heading>".`, and its match, a
+      Markdown heading of level 1 to 6 with exactly that text, are
+      this PR's choice: PT-10b6's headings are to match it, or a
+      later PR changes the rule.
+- [ ] **P17.5's limits were not re-read for this PR.** The filter's
+      are the CTO's reading of 2026-12-03 (F4); the rest are the
+      platform research's (2.1, 2.2, 2.4, 7.3). The 1,800 s minimum
+      of `auto_close` is stated there for log-based alerts; holding a
+      threshold policy on a counter to it is inferred. Whether Google
+      refuses anything P17.5 passes is G1's (G1-42, G1-45; PT-10b6's
+      to write).
+- [ ] **Limits P17.5 does not hold.** A display name over 512
+      characters, content over 8,192, more than six conditions and a
+      comparison other than greater or less than: P17.4 already holds
+      the texts to the listed ones, one condition and
+      `COMPARISON_GT`. An absence condition's own minimum is not held:
+      P17.4 refuses that kind.
+- [ ] **Prompting on close.** P17.4 requires `notification_prompts`
+      `OPENED` and `CLOSED` (the plan's section 6); the research reads
+      log-based alerts as `OPENED` alone (inferred). Whether Google
+      takes `CLOSED` on a threshold policy over a counter is G1-45's.
+- [ ] **What the policy suite gives the engine for P17.4 to P17.6**:
+      the good plan with two policies `withPolicies` adds, declared
+      and planned, `fixture_counter` on M1 and `fixture_builtin` on
+      Cloud Run's request count; and `fixtureLists`, the repository's
+      lists with `policies` the two, `approved` the repository's
+      entries and twelve of the fixture's (five values and a severity
+      each), `cite` returning a record of the test's own for
+      `docs/decisions/9998-fixture.md`, a file no one writes, and the
+      repository's file for any other, and `read` returning
+      `### AL0. A fixture alert` for `docs/operator-procedures.md` and
+      the repository's file for any other. The P17.5 cases give it
+      and the plan other values or another filter alike; one P17.6
+      case gives `read` the repository's own, one the heading as a
+      plain line. The two
+      policies' entries were shown equal to the offline plan of the
+      same policies in HCL once, in this PR's lab, not in CI: a pin
+      bump that changes the plan's shape is not caught by them.
+- [ ] **The fixture's values decide nothing.** Threshold 1, 120 s,
+      600 s and 3,600 s are the tests' own, chosen to differ from the
+      CTO's proposals; `EVALUATION_MISSING_DATA_INACTIVE`, `WARNING`
+      and `ERROR` are among the few values Google takes. Q2 and Q3 are
+      unanswered, and the owner's values enter with ADR-0224.
 
 ## Open in RD-8 — what the work limits leave open
 

@@ -357,3 +357,16 @@ then the line's message or code. P17.2 and P17.3 hold them as
 `policy/monitoring.json`'s `metrics` lists them, filters whole.
 `tests/infra/monitoring-sources.test.ts` finds each counter's line in
 the files that list names. No alert reads a counter before PT-10b7.
+
+## The alert policies' checks (PT-10b5)
+
+*Added in PT-10b5 (ADR-0223, "Built in PT-10b5").* P17.4 to P17.6
+hold alert policies as `policy/monitoring.json`'s `policies` lists
+them, empty until PT-10b7, so any policy declared now is refused.
+Each listed one is to have one threshold condition of the listed
+shape, severity, filter and texts, send to the channel resource
+whole, stay within Google's limits on durations, windows, auto-close,
+channels and filters, and name a heading of
+`docs/operator-procedures.md`. The tests exercise them on two
+fixture policies of their own. A ninth negative fragment,
+`log-match`, runs in CI's loop.

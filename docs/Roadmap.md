@@ -2305,6 +2305,14 @@ off, project-scoped `DELTA` `INT64` counts labelled by `code` or
 P17.2 and P17.3 hold them as listed; a test finds each counter's line
 in the app's code and holds M1's and M6's codes classified as outage
 or content. No alert yet; still 12 checks.*
+*Amended in PT-10b5 — the engine's checks of alert policies, P17.4 to
+P17.6, on fixture policies alone (ADR-0223, "Built in PT-10b5", no
+migration; `docs/api-changes-pt-10b5.md`). A policy not listed, a
+log-match or other condition, a second form of the channel reference,
+a text not listed and a value outside the Google limits P17.5 holds
+fail before any apply, and each policy must name a runbook heading.
+No policy is declared or listed; one fragment, nine in all; still 12
+checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

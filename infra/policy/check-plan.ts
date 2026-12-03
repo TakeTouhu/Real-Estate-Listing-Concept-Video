@@ -21,7 +21,9 @@
  * alert channels, email alone from `var.alert_recipients`, P1 refuses an uptime check and a snooze as triggers, P2 a
  * channel's `sensitive_labels`, and P13 names the three monitoring types global; P17 also reads `--real`, for the
  * recipients' hosts alone (ADR-0223, "Built in PT-10b3"). Since PT-10b4 P17 also holds the six counters of the upload
- * path's log lines, project-scoped, each filter as listed (ADR-0223, "Built in PT-10b4").
+ * path's log lines, project-scoped, each filter as listed (ADR-0223, "Built in PT-10b4"). Since PT-10b5 P17 also
+ * holds the alert policies `monitoring.json` lists, none before PT-10b7, and reads their runbooks' headings in
+ * `docs/operator-procedures.md` (ADR-0223, "Built in PT-10b5").
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -70,7 +72,9 @@ export const RULES = {
   P17: "Monitoring as listed: with workloads on, one email channel per alert_recipients entry, from that input " +
     "alone, by count; none off; its texts as monitoring.json lists them; with --real, no recipient under a reserved " +
     "or local name; with workloads on, exactly the listed log counters, project-scoped DELTA INT64 counts on the " +
-    "listed filter, labelled by code or route alone; none off",
+    "listed filter, labelled by code or route alone; none off; with workloads on, exactly the listed alert policies, " +
+    "none off, each one threshold condition of the listed shape, severity, filter and texts, sending to the channel " +
+    "resource whole, within the Google limits P17.5 lists, naming its runbook's heading in docs/operator-procedures.md",
 } as const;
 export type RuleId = keyof typeof RULES;
 /** How P12 reads the inputs (PT-10a14, ADR-0221): CI's fixture plan, the default, or a plan of real inputs. */
@@ -984,6 +988,8 @@ export interface Lists {
   readonly files: () => ReadonlyMap<string, string | null>;
   /** A file of the repository by its path from the root, or nothing (PT-10a8): our ClamAV image's two files. */
   readonly read: (file: string) => string | undefined;
+  /** What P17.4 to P17.6 read (PT-10b5): `monitoring.json`'s alert policies by address, none before PT-10b7. */
+  readonly policies: unknown;
 }
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 /**
@@ -1019,6 +1025,7 @@ export const LISTS: Lists = {
   cite: repoFile,
   files: () => (scanned ??= new Map(SCANNED.flatMap(tree))),
   read: repoFile,
+  policies: monitoring.policies,
 };
 
 /**
@@ -1836,10 +1843,10 @@ const onlyFrom = (expression: unknown, names: readonly string[]): boolean =>
  * With `workloads` on one channel is planned per recipient, none off, each planned email and enabled, its labels the
  * one listed key, holding its own recipient, so a credential in `labels` is refused too, with no sensitive or user
  * label, and its display name and description as listed. In real-plan mode no recipient's host is a reserved or
- * local name. It prints no address. Since PT-10b4 also P17.2 and P17.3, the counters (`counters`); the policies
- * (P17.4 to P17.6) are PT-10b5's.
+ * local name. It prints no address. Since PT-10b4 also P17.2 and P17.3, the counters (`counters`), and since PT-10b5
+ * P17.4 to P17.6, the policies (`policies`).
  */
-function p17(plan: unknown, mode: Mode): Refusal[] {
+function p17(plan: unknown, mode: Mode, lists: Lists): Refusal[] {
   const found: Refusal[] = [];
   const refuse = (address: string, problem: string): void => void found.push({ rule: "P17", address, problem });
   const variables = object(object(plan).variables);
@@ -1901,6 +1908,7 @@ function p17(plan: unknown, mode: Mode): Refusal[] {
     refuse(LISTED.address, `${counted.length} planned with workloads ${state}`);
   }
   counters(plan, refuse);
+  policies(plan, lists, refuse);
   return found;
 }
 
@@ -1972,6 +1980,138 @@ function counters(plan: unknown, refuse: (address: string, problem: string) => v
   }
 }
 
+/** The alert policies (P17.4 to P17.6): the kinds of condition no policy may hold, beside its one threshold. */
+const POLICY = "google_monitoring_alert_policy";
+const KINDS = ["condition_absent", "condition_matched_log", "condition_monitoring_query_language",
+  "condition_prometheus_query_language", "condition_sql"];
+/** The runbooks' file, and the one line of a policy's documentation that names its heading there (P17.6). */
+const RUNBOOKS = "docs/operator-procedures.md";
+const RUNBOOK = /^Runbook: docs\/operator-procedures\.md, "([^"\n]+)"\.$/m;
+/** A Markdown heading's text. */
+const HEADING = /^#{1,6} +(.+?) *$/;
+/** Google's limits on a policy (P17.5), each cited in ADR-0223, "Built in PT-10b5". */
+const LIMITS = { channels: 16, filter: 2048, shortest: 60, longest: 90_000, missing: 60, close: 1800 } as const;
+/** A duration as Google takes it, `<seconds>s`, in seconds; NaN for any other form. */
+const seconds = (value: unknown): number =>
+  /^\d+(?:\.\d+)?s$/.test(text(value)) ? Number.parseFloat(text(value)) : Number.NaN;
+/** A list's one block, or nothing when it holds none or more than one. */
+const single = (value: unknown): Record<string, unknown> | undefined =>
+  list(value).length === 1 ? object(list(value)[0]) : undefined;
+const NAMED = /(?<![\w.])metric\.type\s*=/;
+const RESOURCE = /(?<![\w.])resource\.type\s*=/;
+
+/**
+ * P17.4 to P17.6 (PT-10b5, ADR-0223 Decision 8, "Built in PT-10b5"): the alert policies. Each is declared at a listed
+ * address, its `count` from `var.workloads` alone and no `for_each`, `notification_channels` the channel resource
+ * whole (C-6), and its filter from the listed counter alone, or from no resource for a built-in metric. With
+ * `workloads` on each listed policy is planned once, none off. No planned policy holds an absence, log-match, MQL,
+ * PromQL or SQL condition, listed or not. Each listed one, in the project, has its listed display name and
+ * severity, combiner `OR`, is enabled, has no user label, and one threshold condition of the listed name: greater
+ * than, one `ALIGN_DELTA` and `REDUCE_SUM` aggregation over every series (B-8), no denominator, forecast or trigger,
+ * the filter `monitoring.json`'s whole (C-8); one documentation block, the listed content in Markdown, with no subject
+ * or link (C-9); and an alert strategy prompting on open and close alone (P17.4). Google's limits hold (P17.5), and
+ * the documentation names a heading of `docs/operator-procedures.md` (P17.6). A text is compared, never printed.
+ */
+function policies(plan: unknown, lists: Lists, refuse: (address: string, problem: string) => void): void {
+  const listed = own(lists.policies);
+  const unlisted = "a policy not on monitoring.json";
+  for (const resource of declared(plan).filter((r) => r.type === POLICY)) {
+    const [address, written] = [text(resource.address), own(resource.expressions)];
+    if (!listed.has(address)) {
+      refuse(address, unlisted);
+      continue;
+    }
+    if ("for_each_expression" in resource) refuse(address, "for_each, not count");
+    if (!onlyFrom(resource.count_expression, ["var.workloads"])) refuse(address, "count, not from var.workloads alone");
+    if (!onlyFrom(written.get("notification_channels"), [LISTED.address])) {
+      refuse(address, `notification_channels, not ${LISTED.address} whole`);
+    }
+    const metric = text(object(listed.get(address)).metric);
+    const counter = metric.startsWith(`${METRIC}.`);
+    const from = at(written.get("conditions"), ["condition_threshold", "filter"]).flatMap(refs);
+    if (counter ? !from.includes(metric) || !from.every((r) => r === metric || r.startsWith(`${metric}[`)) :
+      from.length > 0) refuse(address, `filter, not from ${counter ? metric : "no resource"} alone`);
+  }
+  const planned = changes(plan).filter((c) => c.type === POLICY && c.mode === "managed" &&
+    isObject(object(c.change).after));
+  const channels = changes(plan).filter((c) => c.type === CHANNEL && base(text(c.address)) === LISTED.address &&
+    isObject(object(c.change).after)).length;
+  const runbooks = (lists.read(RUNBOOKS) ?? "").split(/\r?\n/).map((line) => HEADING.exec(line)?.[1]);
+  for (const change of planned) {
+    const [address, values] = [text(change.address), after(change)];
+    const conditions = list(values.conditions).map(object);
+    for (const kind of KINDS.filter((k) => conditions.some((c) => isSet(c[k])))) {
+      refuse(address, `a ${kind} condition`);
+    }
+    if (!listed.has(base(address))) {
+      refuse(address, unlisted);
+      continue;
+    }
+    const policy = object(listed.get(base(address)));
+    const asListed = (field: string): string => `${field}, not as monitoring.json lists it`;
+    if (elsewhere(plan, change)) refuse(address, "in another project");
+    if (values.display_name !== policy.display_name) refuse(address, asListed("display_name"));
+    if (values.severity !== policy.severity) refuse(address, asListed("severity"));
+    if (values.combiner !== "OR" || values.enabled !== true) refuse(address, "not enabled with combiner OR");
+    if (isSet(values.user_labels) && !same(values.user_labels, {})) refuse(address, "user_labels, planned");
+    const doc = single(values.documentation);
+    if (doc?.content !== list(policy.content).map(text).join("\n") || doc.mime_type !== "text/markdown") {
+      refuse(address, asListed("documentation"));
+    }
+    for (const field of ["subject", "links"].filter((f) => isSet(doc?.[f]))) refuse(address, `documentation.${field}`);
+    const strategy = single(values.alert_strategy);
+    if (!same(strategy?.notification_prompts, ["OPENED", "CLOSED"]) || isSet(strategy?.notification_rate_limit) ||
+      isSet(strategy?.notification_channel_strategy)) {
+      refuse(address, "alert_strategy, not prompting on open and close");
+    }
+    const condition = conditions.length === 1 ? conditions[0] : undefined;
+    const threshold = single(condition?.condition_threshold);
+    if (condition === undefined || threshold === undefined) refuse(address, "not one threshold condition");
+    else {
+      if (condition.display_name !== policy.condition) refuse(address, asListed("the condition's display_name"));
+      if (threshold.comparison !== "COMPARISON_GT") refuse(address, "comparison, not COMPARISON_GT");
+      const sum = single(threshold.aggregations);
+      if (sum?.per_series_aligner !== "ALIGN_DELTA" || sum.cross_series_reducer !== "REDUCE_SUM" ||
+        isSet(sum.group_by_fields)) refuse(address, "aggregations, not one ALIGN_DELTA and REDUCE_SUM of every series");
+      for (const field of ["denominator_filter", "denominator_aggregations", "forecast_options", "trigger"]) {
+        if (isSet(threshold[field])) refuse(address, `${field}, planned`);
+      }
+      if (threshold.filter !== filterOf(policy.filter)) refuse(address, "filter, not monitoring.json's");
+      // P17.5: what Google's API refuses and a plan does not (research 7.3; decisions F4).
+      const [duration, filter] = [seconds(threshold.duration), text(threshold.filter)];
+      if (duration % 60 !== 0) refuse(address, "duration, not whole minutes");
+      const window = seconds(sum?.alignment_period);
+      if (!(window >= LIMITS.shortest && window <= LIMITS.longest)) {
+        refuse(address, "alignment_period, not 60 s to 90,000 s");
+      }
+      if (isSet(threshold.evaluation_missing_data) && !(duration >= LIMITS.missing)) {
+        refuse(address, "evaluation_missing_data, with a duration under 60 s");
+      }
+      if (filter.length > LIMITS.filter) refuse(address, "filter, over 2,048 characters");
+      if (!NAMED.test(filter) || !RESOURCE.test(filter)) {
+        refuse(address, "filter, not naming metric.type and resource.type");
+      }
+    }
+    if (isSet(strategy?.auto_close) && !(seconds(strategy?.auto_close) >= LIMITS.close)) {
+      refuse(address, "auto_close, under 1,800 s");
+    }
+    const sent = Array.isArray(values.notification_channels) ? values.notification_channels.length : channels;
+    if (sent > LIMITS.channels) refuse(address, "more than 16 channels");
+    // P17.6: the runbook's heading, named on its own line, is a heading of the runbooks' file.
+    const heading = RUNBOOK.exec(text(doc?.content))?.[1];
+    if (heading === undefined) refuse(address, "documentation, naming no runbook heading");
+    else if (!runbooks.includes(heading)) refuse(address, `the runbook's heading, not in ${RUNBOOKS}`);
+  }
+  const workloads = object(object(object(plan).variables).workloads).value;
+  if (typeof workloads !== "boolean") return;
+  for (const address of listed.keys()) {
+    const count = planned.filter((c) => base(text(c.address)) === address).length;
+    if (count !== (workloads ? 1 : 0)) {
+      refuse(address, `${count} planned with workloads ${workloads ? "on, not one" : "off, not none"}`);
+    }
+  }
+}
+
 /**
  * Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. The mode is
  * P12's, and since PT-10b3 P17's for the recipients' hosts alone: every other rule reads CI's plan and a real one
@@ -1980,7 +2120,7 @@ function counters(plan: unknown, refuse: (address: string, problem: string) => v
 export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS, mode: Mode = "ci"): Refusal[] {
   const all = [...p1(plan), ...p2(plan, lists), ...p3(plan), ...p4(plan), ...p5(plan), ...p6(plan),
     ...p7(plan, schema, lists), ...p8(plan), ...p9(plan, lists), ...p10(plan), ...p11(plan), ...p12(plan, mode),
-    ...p13(plan), ...p14(plan), ...p15(plan), ...p16(plan), ...p17(plan, mode)];
+    ...p13(plan), ...p14(plan), ...p15(plan), ...p16(plan), ...p17(plan, mode, lists)];
   const seen = new Set<string>();
   return all.filter((refusal) => {
     const key = `${refusal.rule} ${refusal.address}: ${refusal.problem}`;
