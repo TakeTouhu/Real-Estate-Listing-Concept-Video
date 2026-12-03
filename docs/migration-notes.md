@@ -5214,7 +5214,7 @@ migration. The two lines, their tests, the log report's
 `docs/SaaSOperations.md`, the Roadmap, the part 2 gap analysis and
 `TODO.md` leave. Nothing stored needs undoing.
 
-## PT-10b2 — The three monitoring resource types allowed and fully classified; the Monitoring API enabled; uptime checks refused as triggers
+## PT-10b2 — The three monitoring resource types allowed and fully classified; the Monitoring API enabled
 
 **Not applicable: no migration.** No database code, stored value,
 route, app code or CI step changes, and there are **still 12 checks**.
@@ -5225,14 +5225,13 @@ build" line is due, since no migration is added.
 
 **What changes at deploy.** Nothing: nothing is applied before G1,
 and no monitoring resource is declared. In CI, the `infrastructure`
-job plans the eleventh API and refuses the new negative fragment
-`uptime-check` by P1 alone.
+job plans the eleventh API; no fragment is added.
 
 **Rolling back** is a revert, allowed because this PR adds no
-migration. The three types, the two triggers, the eleventh API, the
-regenerated field list and the classification, P2's new field, the
-two rule texts, the fragment, the tests and fixtures, ADR-0223,
-`docs/api-changes-pt-10b2.md` and the PT-10b2 lines of this file,
-`infra/README.md`, `tests/README.md`, `docs/architecture.md`, the
-Roadmap, the part 2 gap analysis and `TODO.md` leave. Nothing applied
+migration. The three types, the eleventh API, the regenerated field
+list and the classification, P7's rule text, the tests and fixtures,
+ADR-0223, `docs/api-changes-pt-10b2.md` and the PT-10b2 lines of this
+file, `infra/README.md`, `tests/README.md`, `docs/architecture.md`,
+the Roadmap, the part 2 gap analysis, `docs/release-procedure.md`,
+`docs/g1-check-list.md` and `TODO.md` leave. Nothing applied
 needs undoing.

@@ -177,6 +177,8 @@ with its own input file and state prefix (Q13).
    so this order is what keeps the first apply from meeting an API
    still off. The first apply then takes the ten
    `google_project_service` resources into its state (inferred).
+   *Amended in PT-10b2 (ADR-0223): eleven, `monitoring.googleapis.com`
+   added.*
 3. **The first apply, `workloads = false` in the input file.** It
    plans the APIs, the network and its peered range, the bucket, the
    registry, the nine secret containers with no version, the three

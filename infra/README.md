@@ -308,17 +308,17 @@ plan of resources that already exist still meets is G1-09's.
 
 *Added in PT-10b2 (ADR-0223).* `policy/resource-types.json` admits
 `google_monitoring_alert_policy`, `google_logging_metric` and
-`google_monitoring_notification_channel`; every other monitoring type
-is refused as not listed, and P1 refuses
-`google_monitoring_uptime_check_config` and `google_monitoring_snooze`
-as schedules (the fragment `uptime-check`). `tofu/apis.tf` enables
-`monitoring.googleapis.com`. `policy/schema-fields.json` holds the
-three types' fields from the pinned provider, and
-`policy/time-fields.json` and `policy/not-time.json` classify each
-time-like one: each alert threshold, window and duration, `severity`
-and `alert_strategy.auto_close` are the owner's, so P7 refuses one
-written without an entry. P2 refuses a channel's `sensitive_labels`.
-No monitoring resource is declared yet: the channels, the counters
-and P17, which is to hold which and how many, come in PT-10b3 to
-PT-10b5, the alert policies in PT-10b7 and PT-10b8, after the owner's
-answers.
+`google_monitoring_notification_channel`; every other monitoring type,
+an uptime check and a snooze included, is refused as not listed.
+`tofu/apis.tf` enables `monitoring.googleapis.com`.
+`policy/schema-fields.json` holds the three types' fields from the
+pinned provider, and `policy/time-fields.json` and
+`policy/not-time.json` classify each time-like one: each alert
+threshold, window and duration, `severity` and
+`alert_strategy.auto_close` are the owner's, so P7 refuses one
+written without an entry. No monitoring resource is declared yet,
+and a test refuses one in `tofu/`: the channels, the counters, P17,
+which is to hold which and how many, and the triggers, P2's
+`sensitive_labels` and P13's text, moved at the row's seam, come in
+PT-10b3 to PT-10b5, the alert policies in PT-10b7 and PT-10b8, after
+the owner's answers.

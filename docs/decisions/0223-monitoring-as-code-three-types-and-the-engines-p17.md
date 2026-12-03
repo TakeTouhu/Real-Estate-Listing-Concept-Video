@@ -34,25 +34,35 @@ P17, the rule that is to hold the monitoring resources, built in
 PT-10b3 to PT-10b5 (C-2), so the engine exists before any owner value
 is written. The owner's answers and the seven alerts are ADR-0224's.
 
+PT-10b2 passed about 800 changed lines, so it split at the seam its
+row names: the triggers, P2's field and P13's text (Decisions 2, 5
+and 7) are PT-10b3's, under this record. The rest is still about 850
+lines, `schema-good.json`'s cut of the three types 383 of them, which
+the engine needs to admit them; keeping it so is the CTO's call.
+
 ## Decision 1 — Three monitoring types, no other
 
 `resource-types.json` admits `google_monitoring_alert_policy`,
 `google_logging_metric` and `google_monitoring_notification_channel`
 (the plan's B-2). Every other monitoring type stays refused as not
 listed: a dashboard, a group, an SLO, a service or custom service, a
-metric descriptor and a monitored project. No monitoring resource is
-declared in `infra/tofu/` by PT-10b2; the channels come in PT-10b3,
-the metrics in PT-10b4 and the policies in PT-10b7 and PT-10b8.
+metric descriptor, a monitored project, and, until Decision 2, an
+uptime check and a snooze. No monitoring resource is declared in
+`infra/tofu/` by PT-10b2, and a test refuses one there; the channels
+come in PT-10b3, the metrics in PT-10b4 and the policies in PT-10b7
+and PT-10b8.
 
-## Decision 2 — An uptime check and a snooze are schedules
+## Decision 2 — An uptime check and a snooze are schedules (PT-10b3)
 
 `google_monitoring_uptime_check_config` and `google_monitoring_snooze`
-join `triggers`, so P1 refuses each as "a scheduler, trigger or event
-type". An uptime check is a request Google would send our service on
+are to join `triggers` in PT-10b3, so P1 refuses each as "a scheduler,
+trigger or event type"; until then P1 refuses each as not listed. An
+uptime check is a request Google would send our service on
 a period of its own, a recurring call we would create; a snooze is a
 time window. Under ADR-0054 Decision 7 neither is built (B-9). The
-negative fragment `uptime-check.tf.fragment` must be refused by P1
-alone through a real offline plan in CI, as `trigger.tf.fragment` is.
+negative fragment `uptime-check.tf.fragment`, PT-10b3's, is to be
+refused by P1 alone through a real offline plan in CI, as
+`trigger.tf.fragment` is.
 Whether an outside "is the site up" check is wanted after G1, with its
 period as the owner's value, is recorded in `TODO.md` (C-15).
 
@@ -67,19 +77,25 @@ API's own G1 item is PT-10b6's.
 ## Decision 4 — The ADR-0054 Decision 7 reading, narrow
 
 An alert policy is evaluated by Google, starts no work of ours and
-only sends email. It is allowed only while P17.1 holds every channel
-to email and P17.4 holds every policy to those channels (C-10). Any
+only sends email. It is to be declared only once P17.1 holds every
+channel to email and P17.4 every policy to those channels (C-10),
+PT-10b3 and PT-10b5. Until then the engine admits the three types but
+holds no channel's kind or policy's target, so none is declared. Any
 other channel (Pub/Sub, webhook, SMS, chat or a paging service), a
 route from an incident to Pub/Sub, or any action an incident takes
 needs a new ADR approved by the owner under ADR-0054 Decision 7.
 
-## Decision 5 — P2 refuses a channel's `sensitive_labels`
+## Decision 5 — P2 to refuse a channel's `sensitive_labels` (PT-10b3)
 
-`SECRET_FIELDS` gains `sensitive_labels`. A channel's token, password
-and service key, and their write-only forms, sit inside that block,
-and P2 reads top-level fields, so the block itself is refused,
-written or planned set; an empty block list is not set (F12). An
-email channel needs none. P2 already refuses an input marked
+`SECRET_FIELDS` is to gain `sensitive_labels` in PT-10b3. The pinned
+provider takes a channel's token, password and service key, and their
+write-only forms, in that block, or as keys of the plain `labels`
+map, never both. P2 reads top-level fields, so the block itself is to
+be refused, written or planned set; an empty block list is not set
+(F12). A credential written in `labels` is not P2's: P17.1 holds
+every channel to `type = "email"` with `labels` exactly
+`email_address`, so no other key passes from PT-10b3. An email
+channel needs no credential. P2 already refuses an input marked
 sensitive (F18).
 
 ## Decision 6 — P7: every leaf classified, threshold and severity the owner's
@@ -93,7 +109,7 @@ for the three types, and every leaf the name lint flags is classified
   `evaluation_missing_data`, `threshold_value`, `trigger.count` and
   `trigger.percent`, the denominator's window and
   `forecast_options.forecast_horizon`; the absence, MQL, PromQL and
-  SQL conditions' time and threshold fields;
+  SQL conditions' flagged time and threshold fields;
   `notification_rate_limit.period` and `renotify_interval`; and, by
   hand since the lint misses them, `alert_strategy.auto_close` (B-7)
   and `severity` (S9).
@@ -103,18 +119,24 @@ for the three types, and every leaf the name lint flags is classified
   `deletion_policy` and the channel's `force_delete`.
 
 So P7 refuses any of the owner's fields written or planned without an
-entry citing the owner's answer. `RULES.P7` adds "every alert
-threshold and severity". The values are the owner's Q2 and Q3; they
+entry citing the owner's answer, and still calls each "a time field".
+`RULES.P7` adds "every alert threshold and severity". That holds for
+the threshold and SQL conditions: the absence and MQL conditions'
+unflagged `trigger.count` and `trigger.percent`, the MQL condition's
+`evaluation_missing_data`, and a threshold an MQL or PromQL condition
+writes in its query text are not P7's, since P17.4 (PT-10b5) refuses
+those kinds of condition. The values are the owner's Q2 and Q3; they
 enter `approved-values.json` in PT-10b7 and PT-10b8 only, after
 ADR-0224 records the answers.
 
-## Decision 7 — P13 names the three types global
+## Decision 7 — P13 to name the three types global (PT-10b3)
 
 The three types have no location: Cloud Monitoring keeps their
 configuration, the recipients' addresses and the alert text with it,
 globally. P13's code gates only Compute types by place, so it passes
-them; `RULES.P13` now names them among the global types it admits
-(F17). Whether the owner accepts that is their Q4, which blocks
+them; they are not in its `GLOBAL` set. In PT-10b3 `RULES.P13` is to
+name them among the global types it admits (F17), and p13's own
+comment to say why. Whether the owner accepts that is their Q4, which blocks
 applying only.
 
 ## Decision 8 — P17, to be built in PT-10b3 to PT-10b5
@@ -132,7 +154,7 @@ one rule.
   never a constant; no `sensitive_labels`; `enabled` not false; texts
   as listed. In real-plan mode it refuses a recipient's host under
   `test`, `example`, `invalid`, `localhost`, `local`, `internal` or
-  `home.arpa`; other inputs keep ADR-0221's rule (C-12).
+  `home.arpa`; other inputs keep ADR-0221's rule (S2, C-12).
 - **P17.2, counters (PT-10b4).** Exactly the listed metrics,
   project-scoped with no `bucket_name` (C-5); `DELTA` `INT64`
   counters with no value extractor, bucket options or `disabled`;
@@ -162,21 +184,22 @@ one rule.
 ## Measured
 
 - `tests/infra/policy.test.ts`, "the monitoring types (PT-10b2)": an
-  uptime check and a snooze refused by P1 as schedules; seven other
-  monitoring types refused as not listed; the three admitted with no
-  place, P13 included; `apis.json` eleven and a plan without the
-  Monitoring API refused; a channel's `sensitive_labels` refused
-  written, write-only or planned; a threshold, a duration,
-  missing data, a forecast horizon, a severity and an `auto_close`
-  each refused written with no entry; every flagged leaf of the three
-  types classified, severity and `auto_close` by hand.
+  uptime check, a snooze and seven other monitoring types refused by
+  P1 as not listed; the three admitted with no place; none of them
+  declared in `infra/tofu/`; `apis.json` eleven and a plan without the
+  Monitoring API refused; a threshold, a duration, a window, missing
+  data, a count of series, a forecast horizon, a severity, an
+  `auto_close` and a notification rate each refused written with no
+  entry; every flagged leaf of the three types classified, severity
+  and `auto_close` by hand, and the fields not the owner's exactly the
+  listed ones.
 - The fixtures: `plan-good.json` gains the eleventh API's instance,
   `schema-good.json` the three types, cut from the offline schema.
 - The infrastructure job's steps, run locally with no network and
   the pinned OpenTofu 1.13.11 and provider 8.12.0: the preflight, the
-  plan with `workloads` on and off and each of the seven fragments'
-  plans, `uptime-check` refused by P1 alone. Not in Docker: the plans
-  and fragments took 16 s and the checks 4 s, against the steps'
+  plan with `workloads` on and off and each of the six fragments'
+  plans, each refused by its rule alone. Not in Docker: the plans
+  and fragments took 14 s and the checks 3 s, against the steps'
   5-minute and 3-minute limits; CI's own times are read on the pull
   request (F16).
 
@@ -192,16 +215,22 @@ one rule.
 
 ## Consequences
 
-- An unlisted monitoring type, an uptime check, a snooze, a channel's
-  secret or an alert value with no owner's entry fails CI.
-- Until P17 is built, only P1, P2, P7 and P13 read a monitoring
-  resource. None is declared, and none is applied before G1.
+- An unlisted monitoring type, an uptime check and a snooze among
+  them, or an alert value with no owner's entry fails CI. A channel's
+  secret does not yet: P2 refuses `sensitive_labels` from PT-10b3, and
+  P17.1 a credential in `labels`.
+- Until P17 is built no rule holds a monitoring resource's shape; the
+  generic checks of P1, P2, P5, P7 and P13 read it. None is declared,
+  a test refuses one in `infra/tofu/`, and none is applied before G1.
 
 ## Risks
 
 - **A monitoring resource added before P17** would pass with any shape
-  those rules allow. Mitigation: PT-10b3 to PT-10b5 build P17 before
-  any policy is written (PT-10b7), and review reads each.
+  those checks allow, a channel holding a credential included.
+  Mitigation: a test refuses any of the three types in `infra/tofu/`
+  until PT-10b3 builds P17.1 with the channel; PT-10b3 to PT-10b5
+  build P17 before any policy is written (PT-10b7), and review reads
+  each.
 - **The provider's schema changes on a pin bump**: the engine refuses
   any unlisted or unclassified field, so the lists are regenerated
   with it.

@@ -322,12 +322,13 @@ on a pass, 1 on a refusal, 2 on any argument but `--real` third.*
 *Amended in PT-10b2 (ADR-0223): the policy suite's schema fixture
 holds the alert policy, the log-based metric and the notification
 channel, and its good plan the eleventh API. It refuses an uptime
-check and a snooze by P1 as schedules, seven other monitoring types
-as not listed, a plan without the Monitoring API, a channel's
-`sensitive_labels` by P2, and each alert threshold, duration, window,
-severity and `auto_close` written with no owner's entry by P7; it
-admits the three types with no place, and holds every time-like field
-of them classified. A seventh fragment, `uptime-check`, names P1.*
+check, a snooze and seven other monitoring types as not listed, a
+plan without the Monitoring API, any of the three types declared in
+`infra/tofu/`, and each alert threshold, duration, window, count,
+severity, `auto_close` and notification rate written with no owner's
+entry by P7; it admits the three types with no place, holds every
+time-like field of them classified, and the fields not the owner's
+exactly the listed ones. No fragment is added.*
 
 ## Unit tests
 
