@@ -64,12 +64,16 @@ cache times, which Google plans unknown with CDN off, are on
     planned exactly once with `workloads` on, or planned with it off;
   - the service's ingress other than the load balancer's, its
     `run.app` address or its invoker check on;
-  - a NEG not serverless, or with another target;
+  - a NEG not serverless, with another kind of target, or with a
+    `cloud_run` `tag` or `url_mask`;
   - a backend not `EXTERNAL_MANAGED`, with CDN or logging on, more
     than one backend, a Cloud Armor policy, a request header, a
-    health check, outlier detection or a `cdn_policy`;
-  - any route on the HTTPS map but its backend;
-  - on the redirect map a backend, a route, or another host or path;
+    health check, outlier detection, a `cdn_policy`, `iap` or
+    `security_settings` (both can hold a client secret or a key);
+  - any route or `header_action` on the HTTPS map but its backend;
+  - on the redirect map a backend, a route, a `header_action`, or
+    another host or path;
+  - a backend service named by either forwarding rule;
   - an SSL policy other than `MODERN` at TLS 1.2, early data on, a
     certificate map or mutual TLS;
   - a certificate naming anything but `var.domain`;

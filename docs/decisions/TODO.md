@@ -3708,9 +3708,11 @@ into on 2026-11-17.
       until then (inferred). Another `var.domain` replaces it.
 - [ ] **What the invoker check off admits inside the VPC.** A request
       reaching the service's internal ingress needs no Google
-      identity. The VPC holds no machine today, so from outside only
-      the load balancer reaches it; G1 confirms no other path
-      (ADR-0219 Decision 9).
+      identity. Its `run.app` address, the one an internal caller
+      would use, is off (`default_uri_disabled`), so from outside only
+      the load balancer reaches it. Nothing but the service itself
+      sends from the VPC today; PT-10a12's jobs will, and G1 confirms
+      what they can reach (ADR-0219 Decision 9).
 - [ ] **The backend's protocol and QUIC are Google's defaults.**
       `protocol` is planned unknown and `quic_override` `NONE`, both
       unwritten; G1 reads what Google sets, and writing either is the

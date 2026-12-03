@@ -1839,8 +1839,11 @@ describe("the load balancer (PT-10a11)", () => {
     ["TLS 1.0", both(TLS, "min_tls_version", "TLS_1_0"), p4(TLS, "min_tls_version", "TLS_1_2")],
     ["TLS early data", both(HTTPS, "tls_early_data", "STRICT"), p4(HTTPS, "tls_early_data", "DISABLED")],
     ["443 on another port", both(RULE_443, "port_range", "8443"), p4(RULE_443, "port_range", "443")],
+    ["80 on another port", both(RULE_80, "port_range", "8080"), p4(RULE_80, "port_range", "80")],
     ["port 80 serving the backend", (p) => (lb(p, RULE_80, "configuration").target = lb(p, RULE_443,
       "configuration").target), [wired(RULE_80, "target", HTTP)]],
+    ["port 80 naming a backend service", (p) => (lb(p, RULE_80, "configuration").backend_service =
+      { constant_value: "x" }), [never(RULE_80, "backend_service")]],
     ["the redirect map with a backend", (p) => (lb(p, REDIRECT, "configuration").default_service =
       lb(p, MAP, "configuration").default_service), [never(REDIRECT, "default_service")]],
     ["a redirect to another host", (p) => {
@@ -1848,12 +1851,22 @@ describe("the load balancer (PT-10a11)", () => {
     }, [never(REDIRECT, "default_url_redirect.host_redirect")]],
     ["the HTTPS map routing by path", (p) => (lb(p, MAP, "configuration").path_matcher = [{ name:
       { constant_value: "x" } }]), [never(MAP, "path_matcher")]],
+    ["a request header added by the HTTPS map", (p) => (lb(p, MAP, "configuration").header_action =
+      [{ request_headers_to_add: [{ header_name: { constant_value: "X-A" } }] }]), [never(MAP, "header_action")]],
+    ["a request header added by the redirect map", (p) => (lb(p, REDIRECT, "plan").header_action =
+      [{ request_headers_to_add: [{ header_name: "X-A", header_value: "b", replace: true }] }]),
+    [never(REDIRECT, "header_action")]],
     ["a Cloud Armor policy on the backend (V11)", (p) => (lb(p, BACKEND, "configuration").security_policy =
       { constant_value: "x" }), [never(BACKEND, "security_policy")]],
     ["a request header of the backend's own", (p) => (lb(p, BACKEND, "plan").custom_request_headers = ["X-A: b"]),
       [never(BACKEND, "custom_request_headers")]],
     ["a CDN's settings written", (p) => (lb(p, BACKEND, "configuration").cdn_policy = [{}]),
       [never(BACKEND, "cdn_policy")]],
+    ["IAP on the backend, its client secret planned", (p) => (lb(p, BACKEND, "plan").iap = [{ enabled: true,
+      oauth2_client_id: "id", oauth2_client_secret: "not-a-secret" }]), [never(BACKEND, "iap")]],
+    ["a security setting with a key on the backend", (p) => (lb(p, BACKEND, "configuration").security_settings =
+      [{ aws_v4_authentication: [{ access_key: { constant_value: "not-a-key" } }] }]),
+    [never(BACKEND, "security_settings")]],
     ["a second backend", (p) => {
       const written = lb(p, BACKEND, "configuration").backend as Block[];
       written.push(structuredClone(written[0] ?? {}));
@@ -1868,6 +1881,11 @@ describe("the load balancer (PT-10a11)", () => {
     ["an internal address", (p) => (lb(p, ADDRESS, "configuration").address_type = { constant_value: "INTERNAL" }),
       [never(ADDRESS, "address_type")]],
     ["an App Engine NEG", (p) => (lb(p, NEG, "configuration").app_engine = [{}]), [never(NEG, "app_engine")]],
+    ["the NEG routing to a revision's tag", (p) => {
+      (lb(p, NEG, "configuration").cloud_run as Block[])[0]!.tag = { constant_value: "x" };
+    }, [never(NEG, "cloud_run.tag")]],
+    ["the NEG routing by a URL mask", (p) => void ((lb(p, NEG, "plan").cloud_run as Block[])[0]!.url_mask = "/<s>"),
+      [never(NEG, "cloud_run.url_mask")]],
     ["a URL map not the entrance's", (p) => add(p, "google_compute_url_map", {}, {}),
       ["P4 google_compute_url_map.x: a google_compute_url_map not the entrance's"]],
     ["no load balancer with workloads on", (p) => (p.resource_changes = p.resource_changes.filter((c) =>

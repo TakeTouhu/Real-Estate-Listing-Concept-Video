@@ -200,14 +200,14 @@ stored there: `enable_cdn` is written false and there is no backend
 bucket; stored data stays in the region. A serverless NEG in the
 region, `vtv-web-neg`, names the service; the backend `vtv-web-backend`
 has it as its one backend, with no health check (not supported), no
-Cloud Armor policy and no request header of its own. The URL map
-`vtv-web` sends every request to it. The HTTPS proxy holds a
-Google-managed certificate for `var.domain`, the SSL policy
-`vtv-web-tls` (`MODERN`, at least TLS 1.2; C-14) and TLS early data
-off. Two forwarding rules share the global address `vtv-web-address`:
-443 to that proxy, 80 to an HTTP proxy whose URL map
-`vtv-web-redirect` only redirects to HTTPS on the same host and path,
-keeping the query, with Google's default code. Logging is written off,
+Cloud Armor policy, no IAP and no request header of its own. The URL
+map `vtv-web` sends every request to it and adds no header. The
+HTTPS proxy holds a Google-managed certificate for `var.domain`, the
+SSL policy `vtv-web-tls` (`MODERN`, at least TLS 1.2; C-14) and TLS
+early data off. Two forwarding rules share the global address
+`vtv-web-address`: 443 to that proxy, 80 to an HTTP proxy whose URL
+map `vtv-web-redirect` only redirects to HTTPS on the same host and
+path, keeping the query, with Google's default code. Logging is written off,
 so no request address with a signed token is kept here (C-14). The
 output `web_address` is where the owner's DNS points `var.domain` (T2).
 
@@ -217,10 +217,11 @@ The service now writes `default_uri_disabled = true`, so its
 `run.app` address does not answer, and `invoker_iam_disabled = true`,
 Google's way to admit requests with no Google identity (plan section
 6.9): the app signs its users in itself, and an `allUsers` binding,
-refused by P5 and by a domain-restricted organization policy, is not
-needed. Its ingress stays "Internal and Cloud Load Balancing", so from
-the internet only the load balancer reaches it. No invoker binding is
-written: P6 allows no Cloud Run IAM type, and P4 refuses any.
+refused by P5, and by a domain-restricted organization policy where
+the project has one (Q13), is not needed. Its ingress stays
+"Internal and Cloud Load Balancing", so from the internet only the
+load balancer reaches it. No invoker binding is written: P6 allows
+no Cloud Run IAM type, and P4 refuses any.
 
 ### Decision 10 — The owner's answer to PT-10 Q9
 
@@ -258,11 +259,15 @@ container's `KEEP_ALIVE_TIMEOUT` of 620 s is proved at G1 (Q6).
   a constant and planned so. Each link is written as a reference to
   its one resource, from each rule to the service, and the
   certificate names `var.domain` alone. Refused, written or planned:
-  another kind of NEG; a Cloud Armor policy, a request header, a
-  health check, outlier detection or a `cdn_policy` on the backend;
-  any route on `vtv-web` but its backend; on `vtv-web-redirect` a
-  backend, a route or another host or path; a certificate map or
-  mutual TLS; an address other than Google's external default.
+  another kind of NEG, or its `cloud_run` `tag` or `url_mask`; a
+  Cloud Armor policy, a request header, a health check, outlier
+  detection, a `cdn_policy`, `iap` or `security_settings` on the
+  backend (the last two can hold a client secret or a key, which P2
+  does not read below the top level); any route or `header_action`
+  on `vtv-web` but its backend; on `vtv-web-redirect` a backend, a
+  route, a `header_action` or another host or path; a backend
+  service named by either rule; a certificate map or mutual TLS; an
+  address other than Google's external default.
   Refused anywhere: a domain mapping, a Cloud Run invoker binding, a
   backend bucket and a Cloud Armor policy.
 - **P13**: a Compute resource planned with no region, location or

@@ -428,7 +428,7 @@
     "path": "http_keep_alive_timeout_sec",
     "kind": "value",
     "value": 610,
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:229"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:230"
   },
   {
     "id": "V7b",
@@ -436,7 +436,7 @@
     "path": "http_keep_alive_timeout_sec",
     "kind": "value",
     "value": 610,
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:230"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:231"
   },
   {
     "id": "V8",
@@ -444,7 +444,7 @@
     "path": "timeout_sec",
     "kind": "fixed",
     "value": 3600,
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:231"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:232"
   },
   {
     "id": "V8b",
@@ -452,7 +452,7 @@
     "path": "connection_draining_timeout_sec",
     "kind": "value",
     "value": 300,
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:232"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:233"
   },
   {
     "id": "V9",
@@ -460,7 +460,7 @@
     "path": "default_route_action.retry_policy.num_retries",
     "kind": "absent",
     "google": "No retry policy: Google retries a request with no body once on 502, 503 or 504, never a POST",
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:233"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:234"
   },
   {
     "id": "V10",
@@ -468,6 +468,6 @@
     "path": "outlier_detection.base_ejection_time.seconds",
     "kind": "absent",
     "google": "No outlier detection: Google never ejects the backend",
-    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:234"
+    "decision": "docs/decisions/0219-the-web-service-with-its-clamav-sidecar-behind-workloads.md:235"
   }
 ]

@@ -1235,17 +1235,19 @@ const WIRED: readonly (readonly [string, string, string])[] = [
   [RULE_80, "ip_address", ADDRESS],
 ];
 /**
- * What each may not have, written or planned set: another backend than the service, a Cloud Armor policy (V11), a
- * request header of its own, a health check or outlier detection (V10), a CDN's settings; any route on the HTTPS map
- * but its one backend; on the redirect map anything but the redirect to HTTPS on the same host and path; a
- * certificate other than the managed one, or mutual TLS; an address of another kind than Google's external default.
+ * What each may not have, written or planned set: another target than the service, or a tag or URL mask routing to
+ * another revision or service; a Cloud Armor policy (V11), a request header of its own, a health check or outlier
+ * detection (V10), a CDN's settings, IAP or security settings, whose fields can hold a secret or key (P2); any
+ * route or request header on the HTTPS map but its one backend; on the redirect map anything but the redirect to
+ * HTTPS on the same host and path; a certificate other than the managed one, or mutual TLS; an address of another
+ * kind than Google's external default.
  */
 const NEVER: readonly (readonly [string, readonly string[]])[] = [
-  [NEG, ["app_engine", "cloud_function", "psc_target_service", "subnetwork"]],
+  [NEG, ["app_engine", "cloud_function", "psc_target_service", "subnetwork", "cloud_run.tag", "cloud_run.url_mask"]],
   [BACKEND, ["security_policy", "edge_security_policy", "custom_request_headers", "health_checks",
-    "outlier_detection", "cdn_policy"]],
-  [MAP, ["default_url_redirect", "default_route_action", "host_rule", "path_matcher"]],
-  [REDIRECT, ["default_service", "default_route_action", "host_rule", "path_matcher",
+    "outlier_detection", "cdn_policy", "iap", "security_settings"]],
+  [MAP, ["default_url_redirect", "default_route_action", "host_rule", "path_matcher", "header_action"]],
+  [REDIRECT, ["default_service", "default_route_action", "host_rule", "path_matcher", "header_action",
     ...["host_redirect", "path_redirect", "prefix_redirect"].map((field) => `default_url_redirect.${field}`)]],
   [HTTPS, ["certificate_map", "certificate_manager_certificates", "server_tls_policy"]],
   [ADDRESS, ["address_type", "purpose", "network"]],

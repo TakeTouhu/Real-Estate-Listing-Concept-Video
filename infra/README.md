@@ -227,6 +227,7 @@ service's `run.app` address and invoker check are off, so from the
 internet only the load balancer reaches it. The output `web_address`
 is where the owner's DNS points `var.domain` at G1. The keep-alive
 and draining values are the owner's Q9 answers in
-`approved-values.json`. P4 refuses anything else, P13 any global type
-but the network's and the load balancer's, and the preflight passes
-the backend service's own `backend` block alone.
+`approved-values.json`. P4 refuses the cases ADR-0219 Decision 11
+lists, P13 any global type but the network's and the load balancer's,
+and the preflight passes the backend service's own `backend` block
+alone.
