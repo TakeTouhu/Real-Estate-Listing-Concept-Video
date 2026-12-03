@@ -358,10 +358,18 @@ fixtures and negative fragments hold addresses and hosts, never a
 real one:
 
 - CI's fixture and every negative test use only RFC 2606's names:
-  `example.com`, `example.net`, `example.org`, or a host under them,
-  such as `alerts@example.com`;
-- real-plan mode's placeholders use only near-fake hosts the suite
-  already uses, under `vtv-stg.notlocalhost`, or reserved names where
-  the case is meant to pass with them, never a registrable domain;
+  `example.com`, `example.net`, `example.org` or a host under them,
+  such as `alerts@example.com`, or a host under the reserved top-level
+  names `.test`, `.example`, `.invalid` and `.localhost`, such as the
+  fragments' `example.invalid`;
+- a test whose subject is a special-use name, such as `.local`,
+  `.internal` or `home.arpa`, holds it only to refuse it;
+- real-plan mode's placeholders are under `.notlocalhost`, such as
+  `alerts@vtv-stg.notlocalhost`. The exceptions are PT-10a14's, merged
+  (ADR-0221): the placeholder host `vtv-stg.test` and its runner,
+  `vtv-stg.example` and `notexample.test`, under reserved names, and
+  `smtp.vtv-stg.notinvalid`, under a name no registry holds today.
+  Keeping them is the CTO's call (`TODO.md`, "Open in PT-10b3");
+- none uses a registrable domain;
 - no test holds a person's name, address or phone number, or a
   real-looking file name.

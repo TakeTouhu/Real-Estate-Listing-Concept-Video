@@ -45,8 +45,9 @@ record.
 
 - ADR-0223: an appended section, "Built in PT-10b3".
 - `docs/release-procedure.md`: a new end section, personal data in
-  plans (S6). `tests/README.md`: a new end section, fake data in tests
-  (S12), and one amendment.
+  plans (S6), and an amendment to step 4: P17 reads `--real` too.
+  `tests/README.md`: a new end section, fake data in tests (S12), and
+  one amendment.
 - `docs/decisions/TODO.md`: a new section, "Open in PT-10b3", and
   amendments to three items of "Open in PT-10b2", one of them checked.
 - `infra/README.md`, `docs/architecture.md`, the Roadmap, the part 2

@@ -4100,8 +4100,9 @@ into on 2026-11-17.
       G1-39 in staging and by a G3 item after the production apply
       (C-12); both are PT-10b6's to write.
 - [ ] **Whether creating an email channel sends mail.** Nothing is
-      applied before G1; G1-38 reads it and the channel's
-      `verification_status` (ADR-0223, "Built in PT-10b3").
+      applied before G1; G1-38, PT-10b6's to write, is to read it and
+      the channel's `verification_status` (ADR-0223, "Built in
+      PT-10b3").
 - [ ] **A change of recipients, by `count`.** Removing one that is not
       the last is planned, by the order of the list, as later
       channels updated in place and the last destroyed (inferred).
@@ -4112,6 +4113,18 @@ into on 2026-11-17.
       references, not its keys, so P17.1 refuses a second key from the
       planned labels alone, with `workloads` on, which CI plans as
       well as off.
+- [ ] **Distinct recipients means distinct text.** P17.1 and
+      `variables.tf` compare the addresses exactly, so one mailbox
+      written twice in another case passes as two recipients, two
+      channels mailing one person. Whether to compare them
+      lower-cased is the CTO's call; a local part may be
+      case-sensitive (RFC 5321).
+- [ ] **Real-plan placeholders outside `.notlocalhost`.** S12 keeps
+      them under `.notlocalhost` alone; PT-10a14's merged tests use
+      `vtv-stg.test`, `vtv-stg.example` and `notexample.test`, under
+      reserved names, and `smtp.vtv-stg.notinvalid`, under a name no
+      registry holds today (`tests/README.md`, "Fake data in tests").
+      Keeping or moving them is the CTO's call.
 
 ## Open in RD-8 — what the work limits leave open
 

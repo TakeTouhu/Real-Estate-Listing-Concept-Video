@@ -19,7 +19,8 @@
  * alike (ADR-0221). Since PT-10b2 P1 admits the three monitoring types and P7 classifies their fields, each alert
  * threshold and severity the owner's; no monitoring resource is declared yet (ADR-0223). Since PT-10b3 P17 holds the
  * alert channels, email alone from `var.alert_recipients`, P1 refuses an uptime check and a snooze as triggers, P2 a
- * channel's `sensitive_labels`, and P13 names the three monitoring types global (ADR-0223, "Built in PT-10b3").
+ * channel's `sensitive_labels`, and P13 names the three monitoring types global; P17 also reads `--real`, for the
+ * recipients' hosts alone (ADR-0223, "Built in PT-10b3").
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";

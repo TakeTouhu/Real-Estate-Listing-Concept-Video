@@ -118,6 +118,9 @@ The checks G1 makes on the way are in `docs/g1-check-list.md`, by id
    every other rule reads the plan as it reads CI's. What a plan of
    resources that already exist still meets is G1-09's: a refusal
    stops the release before any apply and goes back to the CTO.*
+   *Amended in PT-10b3: P17 also reads real-plan mode, refusing a
+   recipient under a reserved or local name (ADR-0223, "Built in
+   PT-10b3").*
 5. **Apply the migrate image alone.** The input file changes
    `migrate_image` and nothing else; steps 3 and 4 run on it, and its
    plan changes the migrate job alone. If the released commit changes

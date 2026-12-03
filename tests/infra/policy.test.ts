@@ -2727,9 +2727,10 @@ describe("the monitoring types (PT-10b2)", () => {
 
   // Since PT-10b3 a channel at any address but the listed one, of any shape, is refused by P17 alone (the next
   // suite); P1 and P13 still admit the three types with no place of their own.
-  it("admits each of the three types with no place of its own", () => {
-    expect(printed(bad((p) => [POLICY, METRIC, CHANNEL].forEach((type) => add(p, type, {}, {})))))
-      .toEqual(CHANNEL_ELSEWHERE);
+  it("P1 and P13 admit each of the three types with no place; P17 refuses the stray channel", () => {
+    const lines = printed(bad((p) => [POLICY, METRIC, CHANNEL].forEach((type) => add(p, type, {}, {}))));
+    expect(lines.filter((line) => /^P1[3]? /.test(line))).toEqual([]);
+    expect(lines).toEqual(CHANNEL_ELSEWHERE);
   });
 
   it("declares the channel alone in infra/tofu, in monitoring.tf, and no counter or policy before PT-10b4", () => {
@@ -2891,6 +2892,13 @@ describe("the alert channels (PT-10b3)", () => {
       Object.assign(planned(p, ALERT1), { display_name: "vtv-alerts-1", description: "Mail" });
     }, p17(ALERT1, "display_name, not as monitoring.json lists it", "description, not as monitoring.json lists it")],
     ["a channel at another address", (p) => add(p, CHANNEL_TYPE, {}, {}), CHANNEL_ELSEWHERE],
+    ["a count holding a constant beside the two references", (p) => (Object.assign(written(p),
+      { count_expression: { constant_value: 2, references: ["var.workloads", "var.alert_recipients"] } })),
+    p17(ALERT, "count, not from var.workloads and var.alert_recipients alone")],
+    ["a channel planned alone at another address", (p) => {
+      const copy = structuredClone(p.resource_changes.find((c) => c.address === ALERT0));
+      if (copy !== undefined) p.resource_changes.push({ ...copy, address: `module.m.${ALERT0}` });
+    }, p17(`module.m.${ALERT0}`, `a channel other than ${ALERT}`)],
   ])("P17 refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
   });
@@ -2933,8 +2941,10 @@ describe("the alert channels (PT-10b3)", () => {
     expect(printed(plan).filter((line) => line.startsWith("P17 "))).toEqual([]);
   });
 
-  it.each(["alerts@test.vtv-stg.notlocalhost", "alerts@vtv-stg.notexample", "alerts@vtv-stg.testing"])(
-    "passes the recipient %s in real-plan mode", (recipient) => {
-      expect(printedReal(realPlan({ recipients: [recipient, PLACEHOLDER.recipients[1]] }))).toEqual([]);
-    });
+  // A reserved name as a label short of the last is no reserved host; every placeholder stays under `.notlocalhost`.
+  it.each([
+    "alerts@test.vtv-stg.notlocalhost", "alerts@vtv-stg.test.notlocalhost", "alerts@example.vtv-stg.notlocalhost",
+  ])("passes the recipient %s in real-plan mode", (recipient) => {
+    expect(printedReal(realPlan({ recipients: [recipient, PLACEHOLDER.recipients[1]] }))).toEqual([]);
+  });
 });

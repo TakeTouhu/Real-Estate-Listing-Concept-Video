@@ -293,6 +293,6 @@ Docker: the preflight, the plan with `workloads` on (two channels) and
 off (none), and each of the eight fragments, each refused by its rule
 alone; the plans and fragments took 18 s and the checks 4 to 5 s,
 against the steps' 5-minute and 3-minute limits; CI's own times are
-read on the pull request. Still 12 checks. The PR is about 700
-changed lines, below the 800 at which it would split, so it was not
-split.
+read on the pull request. Still 12 checks. The PR is about 790
+changed lines, every file counted, `plan-good.json` too, below the
+800 at which it would split, so it was not split.
