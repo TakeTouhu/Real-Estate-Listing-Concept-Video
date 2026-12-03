@@ -143,6 +143,20 @@ credential in them.
 - **From:** ADR-0214 Decision 4 and "Not decided here"; ADR-0216,
   "Not decided here"; `TODO.md` "Open in PT-10a2"; the PT-10
   decisions' risk 5.
+- *Amended in PT-10a14 (ADR-0221): the CTO half is settled. G1 runs
+  `node infra/policy/check-plan.ts <plan.json> <schema.json> --real`:
+  every rule applies, and P12 refuses any fake value or shape of CI's
+  fixture instead of requiring it. What G1 still measures, each
+  refusal going back to the CTO through a new ADR with nothing loosened
+  in place: which stored `""`, `false` or `0` a plan of resources that
+  exist shows where a rule refuses a value set (P1, P2, P3, P4 with
+  G1-10, P5, P9, P15, P16); which time fields Google returns with no
+  entry on the owner's list (P7, G1-30 among them); whether the
+  instance's `server_ca_cert` reaches the plan as a PEM block (P2);
+  that a person leaving `ops_runners` plans a binding destroyed, which
+  P6 refuses; and that the plan after each apply is empty. The
+  bootstrap's first file may hold digests of zeros while `workloads`
+  is off (ADR-0221 Decision 4).*
 
 ### G1-10. The backend's `cdn_policy` after apply
 

@@ -5,16 +5,18 @@
  * address as the plan writes it, so only an instance key the code took from an input would show one. A later
  * milestone adds the rule for what it builds, with its id.
  *
- * Like the preflight, it imports only `node:` built-ins and its own JSON lists, so the pinned Node.js image runs it
- * by type stripping with no network: `node infra/policy/check-plan.ts <plan.json> <schema.json>`. It prints each
- * refusal and exits 1; a file it cannot read as JSON is refused with one fixed line, never a piece of it.
- * `--fields <schema.json>` prints the field list `schema-fields.json` holds (PT-10a3). Vitest imports the same rules.
- * Since PT-10a5 P2 also reads the repository's `infra` and `tests/infra` folders as text; since PT-10a8 P7 and P9
- * read our ClamAV image's two files; since PT-10a10 P3, P9, P10 and P14 read the web service (ADR-0219); since
- * PT-10a11 P4 reads the load balancer, and P13 admits its global types alone (ADR-0219, "Built in PT-10a11"); since
- * PT-10a12 P1, P3, P6, P7 and P14 read the migrate and ops jobs, P11 every image, and P12 takes `workloads` off too
- * (ADR-0220); since PT-10a12b P6 and P8 read who may run the ops job and read its record, and P16 two record buckets
- * (ADR-0220, "Built in PT-10a12b").
+ * Like the preflight, it imports only `node:` built-ins and its own JSON lists, so the pinned Node.js image runs it by
+ * type stripping with no network: `node infra/policy/check-plan.ts <plan.json> <schema.json> [--real]`. It prints each
+ * refusal and exits 1, and refuses any other argument with exit 2; a file it cannot read as JSON is refused with one
+ * fixed line, never a piece of it. `--fields <schema.json>` prints the field list `schema-fields.json` holds (PT-10a3).
+ * Vitest imports the same rules. Since PT-10a5 P2 also reads the repository's `infra` and `tests/infra` folders as
+ * text; since PT-10a8 P7 and P9 read our ClamAV image's two files; since PT-10a10 P3, P9, P10 and P14 read the web
+ * service (ADR-0219); since PT-10a11 P4 reads the load balancer, and P13 admits its global types alone (ADR-0219,
+ * "Built in PT-10a11"); since PT-10a12 P1, P3, P6, P7 and P14 read the migrate and ops jobs, P11 every image, and P12
+ * takes `workloads` off too (ADR-0220); since PT-10a12b P6 and P8 read who may run the ops job and read its record, and
+ * P16 two record buckets (ADR-0220, "Built in PT-10a12b"). Since PT-10a14 a third argument, `--real`, reads P12 for a
+ * plan of real inputs: no input may hold a fake value or shape of CI's fixture, and every other rule reads both plans
+ * alike (ADR-0221).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -49,7 +51,8 @@ export const RULES = {
     "the web service's sidecar from it, with no port, setting or command, the web app scanning on 127.0.0.1:3310",
   P10: "KEEP_ALIVE_TIMEOUT whole milliseconds above 0, on the web container alone (C-11)",
   P11: "Every container's image its own input alone, planned by digest in the project's own registry; no worker image",
-  P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values",
+  P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values; " +
+    "with --real, a plan of real inputs holding none of the fixture's fake values or shapes",
   P13: "Every location referencing var.region alone and planned in that region; global only the listed types",
   P14: "The web container's and each job's environment exactly web-env.json's and jobs.json's names; each secret " +
     "from its own container, by number",
@@ -58,6 +61,10 @@ export const RULES = {
     "no token URL kept",
 } as const;
 export type RuleId = keyof typeof RULES;
+/** How P12 reads the inputs (PT-10a14, ADR-0221): CI's fixture plan, the default, or a plan of real inputs. */
+export type Mode = "ci" | "real";
+/** The one argument that asks for real-plan mode, given third, after the plan and the schema (ADR-0221). */
+export const REAL = "--real";
 
 /** One refusal: the rule, the address it is about, and the problem. */
 export interface Refusal {
@@ -812,16 +819,42 @@ function p16(plan: unknown): Refusal[] {
 const BOTH_WAYS = "workloads";
 
 /**
- * P12: the declared inputs are exactly the fixed set, none has a default, and each value is the fixture's; since
- * PT-10a12 `workloads` may also be false, CI's second plan (ADR-0220).
+ * What no input of a real plan may hold (PT-10a14, ADR-0221 Decision 2): the fixture's project id or region, or CI's
+ * dummy token, inside any of its strings; a host under RFC 2606's `example.com`, `example.net` or `example.org`, or
+ * named or under `invalid` or `localhost` (CI's earlier `ci.invalid` among them), as a part of a string between `@`,
+ * `/`, `:` and spaces; a digest of one digit repeated, such as the fixture's zeros; a project id holding `google`,
+ * which Google refuses (inferred, PT-10 plan section 5), as the fixture's does; and a region of the fixture's `zz-`
+ * shape.
  */
-function p12(plan: unknown): Refusal[] {
+const FAKE_TEXT = [inputs.project_id, inputs.region, "offline-plan-not-a-token"];
+const FAKE_HOST = /(?:^|\.)(?:example\.(?:com|net|org)|invalid|localhost)\.?$/i;
+const FAKE_DIGEST = /sha256:([0-9a-f])\1{63}(?![0-9a-f])/i;
+const FAKE_SHAPE = new Map([["project_id", /google/i], ["region", /^zz-/i]]);
+/**
+ * Whether an input's value holds a fake value or shape of the fixture's. A digest of one digit repeated is refused only
+ * where `workloads` is on: off, no container is planned and the image inputs stand unused (CTO, ADR-0221 Decision 4).
+ */
+const fake = (name: string, value: unknown, workloads: boolean): boolean => strings(value).some((s) =>
+  FAKE_TEXT.some((t) => s.includes(t)) || s.split(/[@/:\s]+/).some((part) => FAKE_HOST.test(part)) ||
+  (workloads && FAKE_DIGEST.test(s)) || FAKE_SHAPE.get(name)?.test(s) === true);
+/** A value's JSON kind, so a real input is planned as the fixture's type: a list, a map, a string, a number. */
+const kind = (value: unknown): string => (value === null ? "null" : Array.isArray(value) ? "list" : typeof value);
+
+/**
+ * P12: the declared inputs are exactly the fixed set, none has a default, and each value is the fixture's; since
+ * PT-10a12 `workloads` may also be false, CI's second plan (ADR-0220). Since PT-10a14, in real-plan mode (ADR-0221),
+ * each value is planned as the fixture's kind, a map with the fixture's keys, and holds none of its fake values or
+ * shapes; `workloads` may be true or false. What each input's validation in `variables.tf` requires is OpenTofu's,
+ * which plans nothing when one fails; P1, P8, P11, P13 and P14 read the inputs they use in both modes.
+ */
+function p12(plan: unknown, mode: Mode): Refusal[] {
   const found: Refusal[] = [];
   const refuse = (name: string, problem: string): void =>
     void found.push({ rule: "P12", address: `var.${name}`, problem });
   const fixed = own(inputs);
   const variables = own(rootModule(plan).variables);
   const given = own(object(plan).variables);
+  const workloads = object(given.get(BOTH_WAYS)).value !== false;
   for (const name of [...new Set([...variables.keys(), ...fixed.keys()])].sort()) {
     if (!fixed.has(name)) refuse(name, "an input not on inputs.json");
     else if (!variables.has(name)) refuse(name, "an input on inputs.json, not declared");
@@ -829,9 +862,14 @@ function p12(plan: unknown): Refusal[] {
       const variable = object(variables.get(name));
       if ("default" in variable || variable.required !== true) refuse(name, "a default");
       // Compared, never printed: a value here could be a real one.
-      const value = object(given.get(name)).value;
+      const [value, fixture] = [object(given.get(name)).value, fixed.get(name)];
       const off = name === BOTH_WAYS && value === false;
-      if (!off && JSON.stringify(value) !== JSON.stringify(fixed.get(name))) {
+      if (mode === "real") {
+        if (kind(value) !== kind(fixture)) refuse(name, "not planned as the kind of value its input takes");
+        else if (isObject(fixture) && !same(Object.keys(object(value)).sort(), Object.keys(fixture).sort())) {
+          refuse(name, "a map whose keys are not the fixture's");
+        } else if (fake(name, value, workloads)) refuse(name, "a fake value or shape of CI's fixture");
+      } else if (!off && JSON.stringify(value) !== JSON.stringify(fixture)) {
         refuse(name, "not the fixture's fixed fake value");
       }
     }
@@ -1752,10 +1790,13 @@ function p9(plan: unknown, lists: Lists): Refusal[] {
   return found;
 }
 
-/** Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. */
-export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS): Refusal[] {
+/**
+ * Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. The mode is
+ * P12's alone: every other rule reads CI's plan and a real one alike (ADR-0221 Decision 3).
+ */
+export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS, mode: Mode = "ci"): Refusal[] {
   const all = [...p1(plan), ...p2(plan, lists), ...p3(plan), ...p4(plan), ...p5(plan), ...p6(plan),
-    ...p7(plan, schema, lists), ...p8(plan), ...p9(plan, lists), ...p10(plan), ...p11(plan), ...p12(plan),
+    ...p7(plan, schema, lists), ...p8(plan), ...p9(plan, lists), ...p10(plan), ...p11(plan), ...p12(plan, mode),
     ...p13(plan), ...p14(plan), ...p15(plan), ...p16(plan)];
   const seen = new Set<string>();
   return all.filter((refusal) => {
@@ -1775,9 +1816,12 @@ function readJson(path: string): unknown {
 
 const invoked = process.argv[1];
 if (invoked !== undefined && import.meta.url === pathToFileURL(invoked).href) {
-  const [first, second] = process.argv.slice(2);
-  if (first === undefined || second === undefined) {
-    console.error("Usage: node infra/policy/check-plan.ts <plan.json> <schema.json> | --fields <schema.json>");
+  const args = process.argv.slice(2);
+  const [first, second] = args;
+  // Exactly the plan and the schema, then `--real` alone or nothing (ADR-0221 Decision 1); the field list takes none.
+  const real = args.length === 3 && args[2] === REAL && first !== "--fields";
+  if (first === undefined || second === undefined || [first, second].includes(REAL) || (args.length > 2 && !real)) {
+    console.error("Usage: node infra/policy/check-plan.ts <plan.json> <schema.json> [--real] | --fields <schema.json>");
     process.exit(2);
   }
   const [plan, schema] = [first === "--fields" ? {} : readJson(first), readJson(second)];
@@ -1789,8 +1833,8 @@ if (invoked !== undefined && import.meta.url === pathToFileURL(invoked).href) {
     console.log(JSON.stringify(fieldList(schema), null, 2));
     process.exit(0);
   }
-  const refusals = checkPlan(plan, schema);
+  const refusals = checkPlan(plan, schema, LISTS, real ? "real" : "ci");
   for (const { rule, address, problem } of refusals) console.error(`Refused: ${rule} ${address}: ${problem}`);
   if (refusals.length > 0) process.exit(1);
-  console.log(`Policies passed: ${Object.keys(RULES).join(", ")}.`);
+  console.log(`Policies passed${real ? " on a real plan" : ""}: ${Object.keys(RULES).join(", ")}.`);
 }

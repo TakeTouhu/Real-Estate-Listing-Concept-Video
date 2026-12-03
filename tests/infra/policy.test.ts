@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
@@ -1506,6 +1507,28 @@ describe("the engine as CI runs it", () => {
     expect(run(GOOD, "@plan.json").status).toBe(2);
   });
 
+  // PT-10a14 (ADR-0221 Decision 1): `--real` third, alone, reads a plan of real inputs; CI's call is unchanged.
+  const ALL = "P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14, P15, P16";
+  const USAGE = "Usage: node infra/policy/check-plan.ts <plan.json> <schema.json> [--real] | --fields <schema.json>\n";
+  it("passes a plan of real inputs with --real alone, and refuses CI's fixture so, exit 1", () => {
+    expect(run(realPlan(), "@plan.json", "@schema.json", "--real")).toEqual({ status: 0,
+      out: `Policies passed on a real plan: ${ALL}.\n` });
+    expect(run(realPlan())).toEqual({ status: 1, out: REAL_IN_CI.map((line) => `Refused: ${line}\n`).join("") });
+    expect(run(GOOD, "@plan.json", "@schema.json", "--real")).toEqual({ status: 1,
+      out: CHANGED.map((name) => `Refused: P12 var.${name}: ${FAKE}\n`).join("") });
+  });
+
+  it.each([["--rea"], ["--REAL"], ["real"], ["--real=1"], ["--real", "--real"], ["--fields"]])(
+    "refuses %s after the plan and the schema with exit 2, the usage line alone", (...extra) => {
+      expect(run(realPlan(), "@plan.json", "@schema.json", ...extra)).toEqual({ status: 2, out: USAGE });
+    });
+
+  it("refuses --real anywhere but third, and with the field list, exit 2", () => {
+    expect(run(realPlan(), "--real", "@plan.json", "@schema.json")).toEqual({ status: 2, out: USAGE });
+    expect(run(realPlan(), "@plan.json", "--real")).toEqual({ status: 2, out: USAGE });
+    expect(run(realPlan(), "--fields", "@schema.json", "--real")).toEqual({ status: 2, out: USAGE });
+  });
+
   it("prints the field list schema-fields.json holds, from the schema", () => {
     const fields = readFileSync(join(REPO, "infra/policy/schema-fields.json"), "utf8");
     expect(run(GOOD, "--fields", "@schema.json")).toEqual({ status: 0, out: fields });
@@ -2535,5 +2558,121 @@ describe("the ops job's own record (PT-10a12b)", () => {
     [P16("google_logging_log_view.ops", `bucket, not ${OPS_RECORDS}`)]],
   ])("refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
+  });
+});
+
+/**
+ * Real-plan mode (PT-10a14, ADR-0221): the good plan with every fake value of CI's fixture replaced by a placeholder
+ * that is none of the fixture's values or shapes, and is still no real one: a project id that is no one's choice, the
+ * owner's region of PT-10 Q13, hosts under the reserved `.test` name (RFC 6761), and digests of the image's name.
+ * Each swap may be given one of the fixture's values instead, so the plan stays whole and P12 alone refuses it.
+ */
+interface Swap { project: string; region: string; host: string; runner: string; digest: (image: string) => string }
+const PLACEHOLDER: Swap = { project: "vtv-stg-test1", region: "asia-northeast1", host: "vtv-stg.test",
+  runner: "user:owner@vtv-stg.test", digest: (image) => createHash("sha256").update(image).digest("hex") };
+function realPlan(swap: Partial<Swap> = {}): Plan {
+  const s = { ...PLACEHOLDER, ...swap };
+  const runner = "\u0000";
+  return JSON.parse(JSON.stringify(GOOD).replaceAll("user:runner@example.com", runner)
+    .replaceAll("offline-google-ci", s.project).replaceAll("zz-offline1", s.region)
+    .replaceAll("ZZ-OFFLINE1", s.region.toUpperCase()).replaceAll("example.com", s.host).replaceAll(runner, s.runner)
+    .replace(/\/(\w+)@sha256:0{64}/g, (_, image: string) => `/${image}@sha256:${s.digest(image)}`)) as Plan;
+}
+const printedReal = (plan: unknown): string[] =>
+  checkPlan(plan, SCHEMA, LISTS, "real").map((r) => `${r.rule} ${r.address}: ${r.problem}`);
+/** The inputs whose fixture value is fake, in P12's order, and what real-plan mode says of each. */
+const IMAGES_IN = ["clamav_image", "migrate_image", "ops_image", "web_image"];
+const MAIL = ["email_from", "smtp_ehlo_name", "smtp_host"];
+const CHANGED = ["clamav_image", "domain", "email_from", "migrate_image", "ops_image", "ops_runners", "project_id",
+  "region", "smtp_ehlo_name", "smtp_host", "web_image"];
+const FAKE = "a fake value or shape of CI's fixture";
+const REAL_IN_CI = CHANGED.map((name) => `P12 var.${name}: not the fixture's fixed fake value`);
+const fakeIn = (...names: string[]): string[] => names.sort().map((name) => `P12 var.${name}: ${FAKE}`);
+
+describe("real-plan mode (PT-10a14)", () => {
+  it("passes a plan of real inputs, holding none of the fixture's, which CI's mode refuses by fixture equality", () => {
+    const real = realPlan();
+    expect(JSON.stringify(real)).not.toMatch(/offline-google-ci|zz-offline1|example\.|\.invalid|0{64}|not-a-token/i);
+    expect(printedReal(real)).toEqual([]);
+    expect(printed(real)).toEqual(REAL_IN_CI);
+    expect(printedReal(GOOD)).toEqual(fakeIn(...CHANGED));
+  });
+
+  it("passes a real plan with workloads off, and changes no rule but P12", () => {
+    const off = realPlan();
+    off.variables.workloads = { value: false };
+    off.resource_changes = off.resource_changes.filter((c) => !COUNTED.has(c.address.split("[")[0] ?? ""));
+    expect(printedReal(off)).toEqual([]);
+    expect(printed(off).filter((line) => !line.startsWith("P12 "))).toEqual([]);
+  });
+
+  // The bootstrap's first apply (ADR-0221 Decision 4): off, no container is planned, so the image inputs may hold
+  // the fixture's digests of zeros; on, the same digests are refused (the next case's table).
+  it("passes digests of zeros with workloads off, and refuses them with workloads on", () => {
+    const zeros = { digest: () => "0".repeat(64) };
+    const off = realPlan(zeros);
+    off.variables.workloads = { value: false };
+    off.resource_changes = off.resource_changes.filter((c) => !COUNTED.has(c.address.split("[")[0] ?? ""));
+    expect(printedReal(off)).toEqual([]);
+    expect(printedReal(realPlan(zeros))).toEqual(fakeIn(...IMAGES_IN));
+  });
+
+  // What real-plan mode leaves alone (ADR-0221 Decision 2, "Reserved names"): the `.example` top-level name, a name
+  // merely holding a refused one's letters, and a last label only ending in `invalid` or `localhost`.
+  it.each<[string, Partial<Swap>, Record<string, string>]>([
+    ["hosts under the reserved .example name", { host: "vtv-stg.example" }, {}],
+    ["hosts under notexample.test", { host: "notexample.test" }, {}],
+    ["mail names whose last label only ends in invalid or localhost", {}, { smtp_host: "smtp.vtv-stg.notinvalid",
+      smtp_ehlo_name: "vtv-stg.notlocalhost", email_from: "noreply@vtv-stg.notlocalhost" }],
+  ])("passes %s", (_, swap, values) => {
+    const plan = realPlan(swap);
+    for (const [name, value] of Object.entries(values)) plan.variables[name] = { value };
+    expect(printedReal(plan)).toEqual([]);
+  });
+
+  it.each<[string, Partial<Swap>, string[]]>([
+    ["the fixture's project id", { project: "offline-google-ci" }, fakeIn("project_id", ...IMAGES_IN)],
+    ["a project id holding google, as Google refuses", { project: "vtv-google-stg1" }, fakeIn("project_id")],
+    ["the fixture's region", { region: "zz-offline1" }, fakeIn("region", ...IMAGES_IN)],
+    ["a region of the fixture's zz- shape", { region: "zz-other1" }, fakeIn("region")],
+    ...["example.com", "example.net", "example.org", "mail.example.org", "ci.invalid", "localhost"].map(
+      (host): [string, Partial<Swap>, string[]] => [`hosts under ${host}`, { host }, fakeIn("domain", ...MAIL)]),
+    ["the fixture's runner", { runner: "user:runner@example.com" }, fakeIn("ops_runners")],
+    ["a runner under example.com", { runner: "user:b@example.com" }, fakeIn("ops_runners")],
+    ["the fixture's digests of zeros", { digest: () => "0".repeat(64) }, fakeIn(...IMAGES_IN)],
+    ["a digest of one digit repeated", { digest: () => "f".repeat(64) }, fakeIn(...IMAGES_IN)],
+  ])("refuses %s, whole plans of it, by P12 alone", (_, swap, refusals) => {
+    expect(printedReal(realPlan(swap))).toEqual(refusals);
+  });
+
+  it.each<[string, string, unknown]>([
+    ["the fixture's sender", "email_from", "noreply@example.com"],
+    ["the fixture's SMTP server", "smtp_host", "smtp.example.com"],
+    ["the fixture's EHLO name", "smtp_ehlo_name", "app.example.com"],
+    ["CI's dummy token", "smtp_ehlo_name", "offline-plan-not-a-token"],
+    ["an image under ci.invalid", "migrate_image", `ci.invalid/migrate@sha256:${PLACEHOLDER.digest("x")}`],
+  ])("refuses %s in one input", (_, name, value) => {
+    const plan = realPlan();
+    plan.variables[name] = { value };
+    expect(printedReal(plan)).toEqual(fakeIn(name));
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["an input not planned", (p) => delete p.variables.email_from,
+      ["P12 var.email_from: not planned as the kind of value its input takes"]],
+    ["a number planned as a string", (p) => (p.variables.smtp_port = { value: "587" }),
+      ["P12 var.smtp_port: not planned as the kind of value its input takes"]],
+    ["a map with a key more", (p) => Object.assign(p.variables.secret_versions?.value ?? {}, { extra: "1" }),
+      ["P12 var.secret_versions: a map whose keys are not the fixture's"]],
+    ["an input not listed", (p) => {
+      p.configuration.root_module.variables.worker_image = { type: "string", required: true };
+      p.variables.worker_image = { value: "x" };
+    }, ["P12 var.worker_image: an input not on inputs.json"]],
+    ["an input with a default", (p) => (p.configuration.root_module.variables.domain = { type: "string",
+      default: "app.vtv-stg.test", required: true }), ["P12 var.domain: a default"]],
+  ])("refuses %s, as CI's mode does its own", (_, change, refusals) => {
+    const plan = realPlan();
+    change(plan);
+    expect(printedReal(plan)).toEqual(refusals);
   });
 });

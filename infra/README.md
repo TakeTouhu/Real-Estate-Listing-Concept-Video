@@ -287,3 +287,18 @@ bootstrap order, with `workloads = false` for the first apply. What
 G1 proves, measures or reads is `docs/g1-check-list.md`. The ops
 job's runs are `docs/operator-procedures.md`'s. Nothing here has been
 applied.
+
+## The engine's real-plan mode (PT-10a14)
+
+*Added in PT-10a14 (ADR-0221).* `node infra/policy/check-plan.ts
+plan.json schema.json --real` checks a plan of real inputs, G1's:
+every rule runs, and P12, instead of holding each input to CI's fake
+fixture, refuses any fake value or shape of it (the fixture's project
+and region, CI's dummy token, hosts under `example.com`, `example.net`
+or `example.org`, hosts named or under `invalid` or `localhost`, a
+digest of one digit repeated with `workloads` on, a project id
+holding `google`,
+a `zz-` region), and requires each value of the fixture's kind and
+`secret_versions`'s keys. `--real` goes third and alone; any other
+argument exits 2. Without it the engine is CI's, unchanged. What a
+plan of resources that already exist still meets is G1-09's.

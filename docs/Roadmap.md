@@ -2262,6 +2262,13 @@ first one, `docs/g1-check-list.md` what G1 proves, and
 `docs/operator-procedures.md` the ops job on Cloud Run. G1 (applying,
 credentials, external accounts) needs the owner's yes (A2). Still 12
 checks.*
+*Amended in PT-10a14 — the engine's real-plan mode (ADR-0221, no
+migration; `docs/api-changes-pt-10a14.md`). `check-plan.ts` with a
+third argument `--real` checks a plan of real inputs: P12 refuses any
+fake value or shape of CI's fixture instead of requiring it, and every
+other rule reads the plan as CI's. CI's mode is unchanged. What a plan
+of resources that already exist still meets, and the bootstrap's image
+inputs, are G1-09's and the CTO's. Still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

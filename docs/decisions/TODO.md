@@ -3374,13 +3374,18 @@ into on 2026-11-17.
 
 ## Open in PT-10a2 — what the policy engine leaves open
 
-- [ ] **How G1's plan, with real inputs, is checked.** P12 holds the
+- [x] **How G1's plan, with real inputs, is checked.** P12 holds the
       inputs to CI's fake fixture, so the engine refuses a plan of
       real values (ADR-0214 Decision 4). Whether G1 runs P1 and P13
       alone on its credentialed plan is open.
       *Amended in PT-10a13: documented as G1 check G1-09; the
       release procedure's engine step waits on it, and no apply
       follows until the CTO decides.*
+      *Closed in PT-10a14 (ADR-0221): every rule runs on G1's plan,
+      with `--real`, under which P12 refuses any fake value or shape
+      of CI's fixture instead of requiring it. What a plan of
+      resources that exist still meets is G1-09's and "Open in
+      PT-10a14".*
 - [x] **P1's counts of the CTO's call C-17**: one service and two
       jobs with `workloads` on, none with it off. They come with that
       input and those resources, PT-10a10 and PT-10a12 (ADR-0214
@@ -3979,6 +3984,44 @@ into on 2026-11-17.
 - [ ] **The ops image changes with the web image**, after the migrate
       job, in the release procedure's step 7: ADR-0192 Decision 2's
       order, read for the ops image too. The CTO's to confirm.
+
+## Open in PT-10a14 — what the engine's real-plan mode leaves open
+
+- [ ] **A stored empty value counts as set.** Each rule's "written or
+      planned set" test refuses a stored `""`, `false` or `0`: P1, P2,
+      P3, P4 (`cdn_policy`, G1-10, among them), P5, P9, P15 and P16.
+      CI's create plan holds such fields null or unknown; which ones
+      Google returns once applied is G1-09's to measure, and how each
+      rule reads them the CTO's (ADR-0221 Decision 4).
+- [ ] **Time fields Google returns.** A classified time field planned
+      null or unknown on a create, such as a job's probe (G1-30), may
+      plan known once applied, and P7 refuses it with no entry. G1-09
+      measures which; a value is listed only with the owner's answer
+      (ADR-0221 Decision 4).
+- [ ] **The instance's CA certificate and P2.** A plan with state may
+      hold `server_ca_cert` as Google's PEM certificate (inferred),
+      which P2's text pattern refuses. Whether P2 admits a public
+      certificate at that path is the CTO's once G1 reads it
+      (ADR-0221 Decision 4).
+- [x] **The bootstrap's image inputs.** The first apply comes before
+      the registry exists. The CTO decided (ADR-0221 Decision 4):
+      `--real` admits digests of zeros while `workloads` is off, an
+      explicit "no image yet", and refuses them with it on.
+- [ ] **A runner removed, and P6.** P6 refuses a runner's binding or
+      an audit config planned destroyed or replaced. G1's plan with
+      state plans one destroyed when a person leaves `ops_runners`,
+      such as a change of ADR-0207 Q1's delegate, so P6 refuses that
+      plan. How such a change passes the engine is the CTO's, through
+      a new ADR; P6 is not loosened (ADR-0221 Decision 4).
+- [ ] **Inputs checked only for fake values.** In real-plan mode
+      only P12's fake check and P2's leak patterns read the mail
+      settings (`smtp_host`, `smtp_ehlo_name`, `email_from`) or the web
+      service's and ClamAV's sizes, and `variables.tf` validates none
+      of them, so any value of their kind with no fake value or leak
+      passes, a string's `""` included. The web app's environment
+      schema holds the mail settings when it starts, and the person
+      reading the plan at the engine step holds all of them. Whether
+      a rule holds them is the CTO's (ADR-0221 Decision 2).
 
 ## Open in RD-8 — what the work limits leave open
 
