@@ -398,3 +398,17 @@ or sent anywhere. The rest of the suite is not yet held to this rule
   `vtv-stg-test1`; none is a project of ours.
 - No test holds a person's name, address or phone number, or a
   real-looking file name.
+
+## `tests/database/*.dbtls.test.ts` (PT-11b1)
+
+What Prisma verifies of a PostgreSQL server's certificate (ADR-0226),
+pinned case by case. It is **excluded** from `pnpm test`. CI runs it
+in the `database` job, which makes the certificates with
+`tests/database/dbtls-certificates.sh`, starts two servers of its own
+image that take TLS alone on `127.0.0.1:5433` (a certificate naming
+`localhost` and 127.0.0.1) and `127.0.0.1:5434` (one naming no host),
+each with role and database `dbtls` and no password, and then runs
+`pnpm test:dbtls` with `DBTLS_DIR` naming the certificates' folder and
+`DATABASE_URL` its own server, which has TLS off. Without either
+variable the run fails: the file fails as it loads. The certificates
+are made at the job's start; none is committed.

@@ -977,10 +977,95 @@ describe("the images together", () => {
     const all = [...IMAGE_JOBS, ...STAND_IN_JOBS];
     const built = new Set(all.flatMap((image) => image.builds.map(([file]) => file)));
     expect([...built].sort()).toEqual([...DOCKERFILES, CLAMAV_DOCKERFILE].sort());
-    const jobs = [...all, ...TOOL_JOBS].map((image) => readJob(ci, image.name));
+    const jobs = [...all, ...TOOL_JOBS, { name: "database" }].map((image) => readJob(ci, image.name));
     const outside = ci.split(/\r?\n/).filter((_, i) => jobs.every((job) => i < job.first || i >= job.last));
     expect(outside.filter((line) => /docker/i.test(line))).toEqual([]);
     expect(ci.split(/\r?\n/).filter((line) => BANNED_WORKFLOW.test(line))).toEqual([]);
+  });
+});
+
+/**
+ * The `database` job's two servers that take TLS alone (PT-11b1, ADR-0226): every Docker command of the job, word for
+ * word. They run the job's own PostgreSQL image, read from its service container, on the runner's loopback, and wait
+ * by the service's own interval and tries; nothing is built, pulled or pushed.
+ */
+const DATABASE_DOCKER = [
+  ["inspect", `image="$(docker inspect --format '{{.Config.Image}}' '\${{ job.services.postgres.id }}')"`],
+  [
+    "run",
+    'docker run -d --name "dbtls-$name" -p "127.0.0.1:${server##*:}:5432" -v "$dir:/run/dbtls:ro" ' +
+      '-e POSTGRES_USER=dbtls -e POSTGRES_HOST_AUTH_METHOD=trust "$image" -c ssl=on ' +
+      '-c "ssl_cert_file=/run/dbtls/$name.pem" -c "ssl_key_file=/run/dbtls/$name.key" ' +
+      "-c hba_file=/run/dbtls/pg_hba.conf",
+  ],
+  ["exec", 'if docker exec "dbtls-$name" pg_isready -h 127.0.0.1 -U dbtls > /dev/null; then break; fi'],
+  ["logs", 'if [ "$try" -eq 20 ]; then docker logs --tail 50 "dbtls-$name"; exit 1; fi'],
+];
+
+/**
+ * The two steps of the measurement, every line but a comment, word for word, so a step cannot be dropped, made to
+ * pass whatever happens (`continue-on-error`, `|| true`) or moved after the migrations it must precede.
+ */
+const DATABASE_TLS_STEPS = [
+  "- name: Start two PostgreSQL servers that take TLS alone",
+  "shell: bash",
+  "run: |",
+  'dir="$RUNNER_TEMP/dbtls"',
+  'bash tests/database/dbtls-certificates.sh "$dir" > /dev/null',
+  'sudo chown 999:999 "$dir/named.key" "$dir/nameless.key"',
+  `image="$(docker inspect --format '{{.Config.Image}}' '\${{ job.services.postgres.id }}')"`,
+  "for server in named:5433 nameless:5434; do",
+  'name="${server%%:*}"',
+  'docker run -d --name "dbtls-$name" -p "127.0.0.1:${server##*:}:5432" -v "$dir:/run/dbtls:ro" \\',
+  '-e POSTGRES_USER=dbtls -e POSTGRES_HOST_AUTH_METHOD=trust "$image" -c ssl=on \\',
+  '-c "ssl_cert_file=/run/dbtls/$name.pem" -c "ssl_key_file=/run/dbtls/$name.key" \\',
+  "-c hba_file=/run/dbtls/pg_hba.conf",
+  "done",
+  "for name in named nameless; do",
+  "for try in $(seq 1 20); do",
+  'if docker exec "dbtls-$name" pg_isready -h 127.0.0.1 -U dbtls > /dev/null; then break; fi',
+  'if [ "$try" -eq 20 ]; then docker logs --tail 50 "dbtls-$name"; exit 1; fi',
+  "sleep 5",
+  "done",
+  "done",
+  "- name: Measure what Prisma verifies over TLS",
+  "env:",
+  "DBTLS_DIR: ${{ runner.temp }}/dbtls",
+  "run: pnpm run test:dbtls",
+];
+
+describe("the database job", () => {
+  it("runs the measurement's two steps as written, after the client is generated and before the migrations", () => {
+    const ci = raw(WORKFLOW);
+    const job = readJob(ci, "database");
+    const lines = ci.split(/\r?\n/).slice(job.first, job.last).map((line) => line.trim());
+    const start = lines.indexOf(DATABASE_TLS_STEPS[0] ?? "");
+    const next = lines.indexOf("- name: Apply migrations to an empty database");
+    expect(lines.slice(start - 2, start)).toEqual(["run: pnpm --filter @app/database run db:generate", ""]);
+    expect(start).toBeLessThan(next);
+    expect(lines.slice(start, next).filter((line) => line !== "" && !line.startsWith("#"))).toEqual(DATABASE_TLS_STEPS);
+  });
+
+  it("runs Docker only to start and wait on its two TLS servers, by its service's own wait", () => {
+    const ci = raw(WORKFLOW);
+    const job = readJob(ci, "database");
+    expect(dockerCommands(job).map(({ command, sub }) => [sub, command])).toEqual(DATABASE_DOCKER);
+    const lines = ci.split(/\r?\n/).slice(job.first, job.last);
+    expect(lines.filter((line) => /docker/i.test(line))).toHaveLength(DATABASE_DOCKER.length);
+
+    // The service's interval and tries, and the step's loop by the same two.
+    const service = lines.slice(lines.indexOf("      postgres:"));
+    const interval = /^\s+--health-interval (\d+)s$/.exec(service.find((l) => l.includes("--health-interval")) ?? "");
+    const tries = /^\s+--health-retries (\d+)$/.exec(service.find((l) => l.includes("--health-retries")) ?? "");
+    expect([interval?.[1], tries?.[1]]).toEqual(["5", "20"]);
+    const run = commands(
+      job.steps.find((step) => step.fields.get("name") === "Start two PostgreSQL servers that take TLS alone")?.fields
+        .get("run") ?? "",
+    );
+    expect(run.filter((line) => /\b(?:seq|sleep)\b/.test(line))).toEqual([
+      `for try in $(seq 1 ${tries?.[1]}); do`,
+      `sleep ${interval?.[1]}`,
+    ]);
   });
 });
 

@@ -53,6 +53,8 @@ export default defineConfig({
       "tests/scanner/**",
       // SMTP suites against Mailpit; run via vitest.smtp.config.ts.
       "tests/email/**",
+      // Prisma against PostgreSQL servers with TLS; run via vitest.dbtls.config.ts.
+      "tests/database/**/*.dbtls.test.ts",
       // Browser tests; run by Playwright (playwright.config.ts).
       "tests/e2e/**/*.spec.ts",
       // The browser through the production-mode job's front; run by Playwright (playwright.production.config.ts).

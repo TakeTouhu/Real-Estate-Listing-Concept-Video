@@ -5310,3 +5310,22 @@ runs the suite before PT-11a5's entry and image.
 migration: the three files, the probe, the subpath, the dependency,
 the guards' entries and this PR's documents leave. Nothing applied
 needs undoing.
+
+## PT-11b1 — Prisma's TLS behaviour measured in the database job
+
+**Not applicable: no migration.** No database code, stored value or
+route changes; **still 12 checks**. The `database` job gains two
+steps: two PostgreSQL servers of its own image that take TLS alone,
+with certificates made at the job's start, and `pnpm run test:dbtls`,
+which pins what Prisma 5.22.0 verifies (ADR-0226). F8 applies the
+migrations to one of those servers, a throwaway of the job. No "Safe
+with the previous build" line is due, since no migration is added.
+
+**What changes at deploy.** Nothing. No image, address or setting of
+a deployed container changes; the addresses' form is PT-11b2 and
+PT-11b3's.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the two steps, the certificate script, the test, its
+configuration, the guard's entry and this PR's documents leave.
+Nothing applied needs undoing.
