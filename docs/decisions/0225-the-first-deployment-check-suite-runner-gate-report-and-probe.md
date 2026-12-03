@@ -200,8 +200,8 @@ No test opens the `google` target on the adapter's own connection.
   changes.
 - **Migration:** none; `docs/migration-notes.md` says so.
 - **`CHANGELOG.md`:** no entry, as for the other PT milestones.
-- **Size:** about 1,500 changed lines, the lock file aside: about 620
-  of code, 550 of tests and 330 of documents. It passes the 800 at
+- **Size:** about 1,510 changed lines, the lock file aside: about 580
+  of code, 590 of tests and 340 of documents. It passes the 800 at
   which the design splits a PR, and the named seam (the probe and the
   guard lists) would leave about 1,160. The CTO waived the split for
   this PR: the report's tests run through the runner
