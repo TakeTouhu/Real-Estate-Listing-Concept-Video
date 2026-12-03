@@ -357,11 +357,17 @@ driving through a browser).
 fixtures and negative fragments hold addresses and hosts, never a
 real one:
 
-- CI's fixture and every negative test use only RFC 2606's names:
-  `example.com`, `example.net`, `example.org` or a host under them,
-  such as `alerts@example.com`, or a host under the reserved top-level
-  names `.test`, `.example`, `.invalid` and `.localhost`, such as the
-  fragments' `example.invalid`;
+- CI's fixture and every negative test use RFC 2606's names for any
+  invented host or address: `example.com`, `example.net`,
+  `example.org` or a host under them, such as `alerts@example.com`,
+  or a host under the reserved top-level names `.test`, `.example`,
+  `.invalid` and `.localhost`, such as the fragments'
+  `example.invalid`. The one other form is Google's own, where a rule
+  requires it: `*.googleapis.com` API names, `*-docker.pkg.dev` image
+  paths (P11) and `*.iam.gserviceaccount.com` accounts. These sit
+  under the fixture's project `offline-google-ci`, which Google
+  refuses as a project id because it holds `google`, and its region
+  `zz-offline1`, so none can be real;
 - a test whose subject is a special-use name, such as `.local`,
   `.internal` or `home.arpa`, holds it only to refuse it;
 - real-plan mode's placeholders are under `.notlocalhost`, such as
@@ -370,6 +376,6 @@ real one:
   `vtv-stg.example` and `notexample.test`, under reserved names, and
   `smtp.vtv-stg.notinvalid`, under a name no registry holds today.
   Keeping them is the CTO's call (`TODO.md`, "Open in PT-10b3");
-- none uses a registrable domain;
+- no invented host sits under a domain a third party could register;
 - no test holds a person's name, address or phone number, or a
   real-looking file name.
