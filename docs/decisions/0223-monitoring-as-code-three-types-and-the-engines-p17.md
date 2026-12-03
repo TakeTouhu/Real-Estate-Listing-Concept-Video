@@ -434,7 +434,8 @@ passing P1 to P17, and each of the nine fragments refused by its rule
 alone; 21 to 22 s and 5 s against the steps' 5 and 3 minutes. The
 log-match fragment's plan passed every rule before this PR.
 Forty-nine mutations, each applied alone, were each caught by
-`tests/infra/policy.test.ts` on the final tree: 35 of P17.4's checks,
+`tests/infra/policy.test.ts` on the tree before review: 35 of P17.4's
+checks,
 10 of P17.5's, 3 of P17.6's and 1 of `monitoring.json`. A first run
 left one alive, a counter policy's filter written as a constant; a
 case now refuses it. The PR is about 680 changed lines, every file
@@ -453,5 +454,10 @@ changed lines, and 20 more, 17 of P17.5's limits, forms and
 inequalities, 2 of P17.6's fences and closing run and 1 of the
 fixture's distinct ids. The mutation of `duration % 60 !== 0` to
 `> 0` is not among them: with the form refused first it is
-equivalent. The PR is 797 changed lines, every file counted: about
-680 before review, unsplit; the review's fixes added the rest.
+equivalent. A recheck then found three behaviours above held by no
+test: a tilde fence skipped, a space required after the `#` run, and
+an `auto_close` planned as null passing. Three cases now pin them,
+and each of those three mutations, applied alone, was caught. The PR
+is 813 changed lines, every file counted: about 680 before review,
+797 after it, past the 800 at which it would split; the CTO accepts
+it unsplit, since the cases only pin what this section states.

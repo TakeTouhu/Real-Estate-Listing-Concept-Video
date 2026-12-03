@@ -3379,6 +3379,13 @@ describe("the alert policies (PT-10b5)", () => {
       .toEqual([ONE, TWO].flatMap((address) => p17(address, ...problems)));
   });
 
+  // An auto_close planned as null passes P17.5 (Google's 7-day default then applies); P7's lines are its own.
+  it("P17.5 passes an auto-close planned as null", () => {
+    const values = VALUES.map(([p, id, v]): [string, string, unknown] => [p, id, p.endsWith("auto_close") ? null : v]);
+    const lines = check(bad((p) => withPolicies(p, values)), fixtureLists(values));
+    expect(lines.filter((line) => !line.startsWith("P7 "))).toEqual([]);
+  });
+
   const sized = (length: number): string[] => {
     const lines = LISTED[BUILTIN_POLICY]?.filter ?? [];
     return [...lines, `AND ${"x".repeat(length - lines.join(" ").length - 5)}`];
@@ -3410,6 +3417,8 @@ describe("the alert policies (PT-10b5)", () => {
     expect(check(FIXTURE, { ...fixtureLists(), read: LISTS.read })).toEqual(missing);
     expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `${HEADING}\n`))).toEqual(missing);
     expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `\`\`\`text\n# ${HEADING}\n\`\`\`\n`))).toEqual(missing);
+    expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `~~~\n# ${HEADING}\n~~~\n`))).toEqual(missing);
+    expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `#${HEADING}\n`))).toEqual(missing);
     expect(LISTS.read("docs/operator-procedures.md")).not.toContain(HEADING);
   });
 
@@ -3420,7 +3429,7 @@ describe("the alert policies (PT-10b5)", () => {
 
   // The fragment log-match.tf.fragment's shape: a log-match policy with no time field, refused by P17 alone. At a
   // listed address P17 refuses the same condition, and P7 the fixture's listed threshold values it no longer plans.
-  it("P17 alone refuses the fragment's log-match policy, and its condition at a listed address", () => {
+  it("P17 alone refuses the fragment's log-match policy; at a listed address P17 refuses its condition", () => {
     const conditions = [{ condition_matched_log: [{ filter: "x", label_extractors: null }], condition_threshold: [] }];
     const logMatch = (p: Plan): void => add(p, POLICY, { combiner: { constant_value: "OR" } }, { combiner: "OR",
       conditions, enabled: true, severity: null });

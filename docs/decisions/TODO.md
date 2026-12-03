@@ -4237,11 +4237,12 @@ into on 2026-11-17.
       the repository's file for any other. The P17.5 cases give it
       and the plan other values or another filter alike; one P17.6
       case gives `read` the repository's own, then the heading as a
-      plain line, then as `# ` and the heading inside a fenced block;
-      another gives it the heading as `## ` and the heading and ` ##`,
-      then a `~~~` block holding `# x` followed by `# ` and the
-      heading. One case gives the plan the log-match condition alone
-      at `fixture_counter[0]`. The two
+      plain line, then as `# ` and the heading inside a backtick
+      fenced block, then the same inside a `~~~` block, then as `#`
+      and the heading with no space; another gives it the heading as
+      `## ` and the heading and ` ##`, then a `~~~` block holding `# x`
+      followed by `# ` and the heading. One case gives the plan the
+      log-match condition alone at `fixture_counter[0]`. The two
       policies' entries were shown equal to the offline plan of the
       same policies in HCL once, in this PR's lab, not in CI: a pin
       bump that changes the plan's shape is not caught by them.
