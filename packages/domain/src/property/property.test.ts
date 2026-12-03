@@ -13,8 +13,10 @@ import { PropertyService } from "./property-service";
 import {
   AssetService,
   DERIVATIVE_NOT_DELETED,
+  IMAGE_NOT_PROCESSED,
   IMAGE_NOT_PROCESSED_REASON,
   LARGER_THAN_DECLARED_REASON,
+  MALWARE_FOUND,
   NO_PLAN_UPLOAD_MESSAGE,
   ORIGINAL_NOT_DELETED,
   SCAN_NOT_COMPLETED_REASON,
@@ -22,6 +24,7 @@ import {
   STORAGE_FULL_READY_REASON,
   STORAGE_FULL_UPLOAD_MESSAGE,
   mustSendAgain,
+  type AssetServiceLog,
 } from "./asset-service";
 import { buildAssetStorageKey } from "./media";
 import type { ImageProcessor, MalwareScanner, ObjectStorage, ProcessedImage, PropertyRepository } from "./ports";
@@ -85,11 +88,14 @@ class FakeScanner implements MalwareScanner {
   scanned = 0;
   /** Set, the scan throws it instead of answering. */
   failure: Error | undefined = undefined;
+  /** Set, the answer names it, as a signature's name. */
+  detail: string | undefined = undefined;
   constructor(public verdict: ScanVerdict = "CLEAN") {}
   scan() {
     this.scanned += 1;
     if (this.failure !== undefined) return Promise.reject(this.failure);
-    return Promise.resolve({ verdict: this.verdict });
+    const { verdict, detail } = this;
+    return Promise.resolve(detail === undefined ? { verdict } : { verdict, detail });
   }
 }
 
@@ -134,6 +140,10 @@ interface Ctx {
   plans: InMemoryUnitsReader;
   /** Each line the service logged, with its fields (ADR-0196). */
   logged: { message: string; fields: Record<string, string> }[];
+  /** Each warning the service logged, with its fields (ADR-0222). */
+  warned: { message: string; fields: Record<string, string> }[];
+  /** The service's log, whose methods a test may replace. */
+  log: AssetServiceLog;
   ownerId: string;
   orgId: string;
 }
@@ -153,9 +163,16 @@ async function setup(): Promise<Ctx> {
   const plans = new InMemoryUnitsReader();
   plans.subscriptions.set(organization.id, subscriptionFor(organization.id));
   const logged: Ctx["logged"] = [];
+  const warned: Ctx["warned"] = [];
+  const log: AssetServiceLog = {
+    warn: (message, fields) => warned.push({ message, fields }),
+    error: (message, fields) => logged.push({ message, fields }),
+  };
 
   return {
     logged,
+    warned,
+    log,
     deps,
     assetRepo,
     propertyRepo,
@@ -181,7 +198,7 @@ async function setup(): Promise<Ctx> {
       clock: deps.clock,
       ids: deps.ids,
       subscriptions: plans,
-      log: { error: (message, fields) => logged.push({ message, fields }) },
+      log,
     }),
   };
 }
@@ -1120,6 +1137,98 @@ describe("a photo whose image could not be processed keeps no original (Owner ca
     ]);
     await ctx.storage.putObject(original, jpegBytes());
     expect((await complete()).asset.status).toBe("READY");
+  });
+});
+
+describe("the two upload lines an alert counts (ADR-0222)", () => {
+  let ctx: Ctx;
+  let propertyId: string;
+  beforeEach(async () => {
+    ctx = await setup();
+    propertyId = (
+      await ctx.properties.create(ctx.ownerId, {
+        organizationId: ctx.orgId,
+        name: "Listing",
+        propertyType: "APARTMENT",
+        rightsConfirmed: true,
+      })
+    ).id;
+  });
+  /** A photo whose bytes are stored, completed once: what it answered, its row and its audit entries. */
+  const completed = async () => {
+    const { asset } = await ctx.assets.requestUpload(ctx.ownerId, {
+      organizationId: ctx.orgId,
+      propertyId,
+      originalFilename: "photo.jpg",
+      declaredSizeBytes: 2048,
+    });
+    await ctx.storage.putObject(asset.storageKey, jpegBytes());
+    const answered = (await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, asset.id)).asset;
+    const row = await ctx.assetRepo.findById(ctx.orgId, asset.id);
+    const entries = (await ctx.deps.repos.auditLogs.listByOrganization(ctx.orgId))
+      .filter((entry) => entry.resourceId === asset.id)
+      .map(({ action, metadata }) => ({ action, metadata }));
+    return {
+      id: asset.id,
+      key: asset.storageKey,
+      outcome: {
+        answered: [answered.status, answered.failureReason],
+        stored: [row?.status, row?.failureReason],
+        originalKept: await ctx.storage.exists(asset.storageKey),
+        entries,
+      },
+    };
+  };
+  const infected = () => {
+    ctx.scanner.verdict = "INFECTED";
+    ctx.scanner.detail = "Test.Signature-1";
+  };
+  const notProcessed = () => {
+    ctx.images.shouldThrow = true;
+  };
+
+  it.each([
+    ["MALWARE_FOUND", infected, "The malware scan found an upload infected", MALWARE_FOUND, "QUARANTINED"],
+    ["IMAGE_NOT_PROCESSED", notProcessed, "A photo could not be processed", IMAGE_NOT_PROCESSED, "FAILED"],
+  ])("writes %s once, with its code and the asset's id alone", async (_, set, message, code, status) => {
+    set();
+    const { id, key, outcome } = await completed();
+    expect(outcome.stored[0]).toBe(status);
+    expect(ctx.warned).toEqual([{ message, fields: { code, assetId: id } }]);
+    expect(Object.keys(ctx.warned[0]?.fields ?? {})).toEqual(["code", "assetId"]);
+    const line = JSON.stringify(ctx.warned);
+    for (const kept of ["Test.Signature-1", "corrupt image", key, ctx.orgId, propertyId, "photo.jpg"]) {
+      expect(line).not.toContain(kept);
+    }
+    expect(ctx.logged).toEqual([]);
+  });
+
+  it.each([
+    ["MALWARE_FOUND", infected],
+    ["IMAGE_NOT_PROCESSED", notProcessed],
+  ])("answers and stores the same when the logger throws on %s", async (_, set) => {
+    set();
+    const written = (await completed()).outcome;
+    let calls = 0;
+    ctx.log.warn = () => {
+      calls += 1;
+      throw new Error("log sink down");
+    };
+    const thrown = (await completed()).outcome;
+    expect(thrown).toEqual(written);
+    expect([calls, ctx.warned.length, ctx.logged]).toEqual([1, 1, []]);
+  });
+
+  it.each([
+    ["READY", "READY", () => undefined],
+    ["REJECTED", "REJECTED", () => (ctx.images.width = ctx.images.height = 100)],
+    ["FAILED by the scanner", "FAILED", () => (ctx.scanner.verdict = "SCAN_FAILED")],
+    ["FAILED by a scanner that throws", "FAILED", () => (ctx.scanner.failure = new Error("scanner down"))],
+  ])("writes neither line for a photo %s", async (_, status, set) => {
+    set();
+    const { outcome } = await completed();
+    expect(outcome.stored[0]).toBe(status);
+    expect(ctx.warned).toEqual([]);
   });
 });
 

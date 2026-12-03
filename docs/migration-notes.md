@@ -5190,3 +5190,26 @@ migration. The engine's mode, its tests, ADR-0221,
 the release procedure, the G1 check list, the Roadmap,
 `infra/README.md`, `tests/README.md`, the part 2 gap analysis and
 `TODO.md` leave. Nothing applied needs undoing.
+
+## PT-10b1 — Two upload log lines for alerting: MALWARE_FOUND in the quarantine branch and IMAGE_NOT_PROCESSED in the image catch
+
+**Not applicable: no migration.** The upload's completion writes two
+new `WARNING` lines (ADR-0222); no database code, stored value, route,
+OpenTofu code or CI step changes, and there are **still 12 checks**.
+The production-mode job's log report, run by an unchanged step,
+requires the one `MALWARE_FOUND` line its browser test causes.
+No "Safe with the previous build" line is due, since no migration is
+added.
+
+**What changes at deploy.** The web app writes one line of the
+component `assets` for each quarantine and each photo whose image
+could not be processed. Nothing counts them before PT-10b4 and G1.
+In CI, `tests/production/log-report.mjs` requires exactly one
+`MALWARE_FOUND` line in the production-mode web log.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration. The two lines, their tests, the log report's
+`MALWARE_FOUND` entry and its tests, ADR-0222,
+`docs/api-changes-pt-10b1.md` and the PT-10b1 lines of this file,
+`docs/SaaSOperations.md`, the Roadmap, the part 2 gap analysis and
+`TODO.md` leave. Nothing stored needs undoing.

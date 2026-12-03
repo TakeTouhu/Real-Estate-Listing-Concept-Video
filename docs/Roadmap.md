@@ -2269,6 +2269,14 @@ fake value or shape of CI's fixture instead of requiring it, and every
 other rule reads the plan as CI's. CI's mode is unchanged. What a plan
 of resources that already exist still meets, and the bootstrap's image
 inputs, are G1-09's and the CTO's. Still 12 checks.*
+*Amended in PT-10b1 — two upload log lines for alerting (ADR-0222, no
+migration; `docs/api-changes-pt-10b1.md`). The upload's completion
+writes one `WARNING` line of the component `assets` with `code` and
+`assetId` alone: `MALWARE_FOUND` when the scan answers `INFECTED`,
+`IMAGE_NOT_PROCESSED` when the image library fails. A logger that
+throws changes nothing stored. No metric or alert counts them before
+PT-10b4 to PT-10b8. The production-mode job's log report requires the
+one `MALWARE_FOUND` line its browser test causes. Still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

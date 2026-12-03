@@ -4023,6 +4023,22 @@ into on 2026-11-17.
       reading the plan at the engine step holds all of them. Whether
       a rule holds them is the CTO's (ADR-0221 Decision 2).
 
+## Open in PT-10b1 — what the two upload lines leave open
+
+- [ ] **The upload's error lines are not guarded.** A logger that
+      throws while writing `ORIGINAL_NOT_DELETED` (ADR-0196) or
+      `DERIVATIVE_NOT_DELETED` (ADR-0201) ends the completion with
+      that error, after the refusal is written and before its audit
+      entry; the two warnings of ADR-0222 are guarded. The web app's
+      logger throws only if its output does (inferred). Whether those
+      lines get the same guard is the CTO's.
+- [ ] **No line for a photo left `SCANNING`, and no asset on the
+      scan-failure line.** The first needs a rule on when a scan is
+      abandoned ("Open in RD-5a"); the second, an asset the scanner's
+      adapter does not see (`adapters.ts`), and AL1 needs only the
+      count. Neither is built in PT-10b (ADR-0222, "Not decided
+      here").
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
