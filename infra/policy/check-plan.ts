@@ -1916,7 +1916,7 @@ const EXTRACTED = new Map([["code", "EXTRACT(jsonPayload.code)"], ["route", "EXT
  * on each listed counter is planned once, none off. Each planned one has its listed name, is in the project and
  * project-scoped, with no `bucket_name`, so it counts lines excluded from `_Default` (C-5); not disabled; one
  * descriptor, `DELTA` and `INT64`, with no value extractor, bucket options, description or display name; its labels
- * exactly the listed ones, each `code` or `route` extracted from that field of the line; and its filter
+ * exactly the listed ones, each a `STRING` `code` or `route` extracted from that field of the line; and its filter
  * `monitoring.json`'s whole (P17.3), which names the service, the severity and the component (C-14). A filter is
  * compared, never printed.
  */
@@ -1958,6 +1958,8 @@ function counters(plan: unknown, refuse: (address: string, problem: string) => v
       !extractors.every(([key, value]) => EXTRACTED.get(key) === value)) {
       refuse(address, "labels, not the listed code or route extracted from the line");
     }
+    if (!list(descriptor.labels).every((label) => !isSet(object(label).value_type) ||
+      object(label).value_type === "STRING")) refuse(address, "a label not a STRING");
     if (values.filter !== filterOf(listed.filter)) refuse(address, "filter, not monitoring.json's");
   }
   const workloads = object(object(object(plan).variables).workloads).value;

@@ -325,15 +325,19 @@ written and none of Q1 to Q4 is needed: a counter has no threshold.*
   listed one planned once, none off; its listed name, in the project,
   no `bucket_name` written or planned, not disabled, one `DELTA`
   `INT64` descriptor, no value extractor, bucket options, description
-  or display name, its labels exactly the listed ones, each extracted
-  from its own field, and its filter `monitoring.json`'s, whole.
+  or display name, its labels exactly the listed ones, each a
+  `STRING` extracted from its own field, and its filter
+  `monitoring.json`'s, whole.
 - **The tests.** `tests/infra/policy.test.ts`, "the counters
   (PT-10b4)": a refusal for each check, and a list test that each
   listed filter starts with the service, severity and component and
   names no field but the listed ones, by `=` alone, shown to refuse
   eight changed filters. `tests/infra/monitoring-sources.test.ts`: in
-  the files `monitoring.json` names, each counter's component, its
-  messages or code constants and M2's routes; and M1's and M6's lists
+  the files `monitoring.json` names, each counter's messages or code
+  constants, each logged by the logger created with its component
+  (for M3 to M5, the `log` that `property.ts` gives the class), and
+  M2's routes, the three uncaught ones reading the session before
+  their `try`; and M1's and M6's lists
   equal to the codes `ClamAvFailureCode`, `LOGGED_CODES` and the three
   fallbacks name, so a new code fails until it is classified.
 
@@ -341,6 +345,10 @@ written and none of Q1 to Q4 is needed: a counter has no threshold.*
 network, the pinned OpenTofu and provider, not in Docker: the
 preflight, the plan with `workloads` on (six counters) and off
 (none), each of the eight fragments refused by its rule alone; 19 to
-21 s and 5 s against the steps' 5 and 3 minutes. Each of P17.2's and
-P17.3's checks and the source test's was mutated away once and a test
-failed. The PR is 797 changed lines, every file counted, so unsplit.
+21 s and 5 s against the steps' 5 and 3 minutes. Thirty-nine
+mutations, each applied alone, were each caught by a test: 22 of
+P17.2's and P17.3's checks, 15 of the lines, loggers, routes and code
+lists the source test reads, and 2 of `monitoring.json`. Before
+review, the source test passed with the session read renamed; it now
+requires the read. The PR is 867 changed lines, every file counted:
+797 before review, unsplit; the review's fixes took it past 800.

@@ -2962,9 +2962,9 @@ describe("the alert channels (PT-10b3)", () => {
  * The counters (PT-10b4, ADR-0223 Decision 8, "Built in PT-10b4"): P17.2 and P17.3. With `workloads` on, the six
  * log-based counters M1 to M6 that `monitoring.json` lists, each once, by `count` from `var.workloads` alone; none off.
  * Each is project-scoped, with no `bucket_name` (C-5), a `DELTA` `INT64` count with no value, labelled by `code` or
- * `route` alone, each extracted from that field of the line, and its filter is the listed one, whole. The listed
- * filters name the service, the severity and the component first, and no field but the line's listed ones (C-14,
- * S7). Where each counter's line is written is `monitoring-sources.test.ts`'s.
+ * `route` alone, each a `STRING` extracted from that field of the line, and its filter is the listed one, whole. The
+ * listed filters name the service, the severity and the component first, and no field but the seven `FIELDS` lists
+ * (C-14, S7). Where each counter's line is written is `monitoring-sources.test.ts`'s.
  */
 describe("the counters (PT-10b4)", () => {
   type Listed = { name: string; labels: string[]; filter: string[] };
@@ -3045,6 +3045,12 @@ describe("the counters (PT-10b4)", () => {
       planned(p).bucket_options = [{ explicit_buckets: [{ bounds: [1, 2] }] }];
     }, p17(M1_0, "not one DELTA INT64 counter", "bucket_options, planned")],
     ["a gauge", (p) => (descriptor(p).metric_kind = "GAUGE"), p17(M1_0, "not one DELTA INT64 counter")],
+    ["two descriptors", (p) => {
+      const descriptors = planned(p).metric_descriptor as unknown[];
+      descriptors.push(structuredClone(descriptors[0]));
+    }, p17(M1_0, "not one DELTA INT64 counter")],
+    ["no descriptor", (p) => (planned(p).metric_descriptor = []), [...p17(M1_0, "not one DELTA INT64 counter"),
+      ...BAD_LABELS]],
     ["a value", (p) => (planned(p).value_extractor = "EXTRACT(jsonPayload.code)"),
       p17(M1_0, "value_extractor, planned")],
     ["a label of the asset", (p) => {
@@ -3056,6 +3062,8 @@ describe("the counters (PT-10b4)", () => {
     ["a second label", (p) => (planned(p).label_extractors = { code: "EXTRACT(jsonPayload.code)",
       route: "EXTRACT(jsonPayload.route)" }), BAD_LABELS],
     ["the descriptor with no label", (p) => (descriptor(p).labels = []), BAD_LABELS],
+    ["a label of numbers", (p) => (descriptor(p).labels = [{ description: "", key: "code", value_type: "INT64" }]),
+      p17(M1_0, "a label not a STRING")],
     ["a counter turned off", (p) => (planned(p).disabled = true), p17(M1_0, "disabled")],
     ["a description and a display name", (p) => {
       planned(p).description = "Scans";

@@ -4160,10 +4160,24 @@ into on 2026-11-17.
       app-route template (inferred) and is G1-39's to see; an upgrade
       may change it.
 - [ ] **What the source test reads**: the files `monitoring.json`
-      names, and the code lists of `clamav-scanner.ts`,
-      `smtp-email-sender.ts` and `adapters.ts`. A `code` field is seen
-      only as a constant of the same file, directly or through an
-      object bound by name there; other lines and files are not read.
+      names, the code lists of `clamav-scanner.ts`,
+      `smtp-email-sender.ts` and `adapters.ts`, `http.ts`, and the
+      four route files named by M2's routes; it calls
+      `uncaughtRequestFields` from `failure-log.ts`. A `code` field is
+      seen only as a constant of the same file, directly or through an
+      object bound by name there. A call's logger is seen only as a
+      function of the same file returning a `createLogger` call, or as
+      `this.deps.log` given by a `new` in `property.ts`; other loggers,
+      lines and files are not read.
+- [ ] **M6 counts `EMESSAGE` as an outage, by inference.** nodemailer
+      raises it when the server refuses a message at `DATA`, which a
+      relay's content filter could do to a mail carrying a customer's
+      text; C-7 names `EENVELOPE` alone as content. Whether a
+      customer can cause it is G1-39's to see or the CTO's to class.
+- [ ] **`plan-good.json`'s counter entries pass 120 columns**, 34
+      lines beside the 11 already there. Each filter is one JSON
+      string, which JSON cannot break; the other lines could be
+      wrapped. Whether fixtures keep the code width is the CTO's call.
 - [ ] **M1's `code` label holds any Node.js transport code** (`E…`,
       up to 32 characters), each an outage (C-7): Node.js's set is
       finite, so the label stays bounded (B-5), but it is not our list.
