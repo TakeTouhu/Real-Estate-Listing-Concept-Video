@@ -5260,3 +5260,19 @@ PT-10b3 lines of this file, `infra/README.md`, `tests/README.md`,
 `docs/release-procedure.md`, `docs/architecture.md`, the Roadmap, the
 part 2 gap analysis and `TODO.md` leave. Nothing applied needs
 undoing.
+
+## PT-10b4 — Six project-scoped log-based counters M1 to M6 for the upload path, P17.2 and P17.3, and a test that their source lines exist
+
+**Not applicable: no migration.** No database code, stored value,
+route, app code or CI step changes; **still 12 checks**. The code
+gains six log-based counters with `workloads` on and the engine P17.2
+and P17.3 (ADR-0223, "Built in PT-10b4"). No "Safe with the previous
+build" line is due, since no migration is added.
+
+**What changes at deploy.** Nothing is applied before G1. In CI, the
+`infrastructure` job plans six more resources with `workloads` on.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the counters, `monitoring.json`'s `metrics`, P17.2 and
+P17.3, the tests, the fixture and this PR's documents leave. Nothing
+applied needs undoing.
