@@ -138,9 +138,11 @@ first file, which narrows one P12 refusal to `workloads` on:
 4. **The bootstrap's image inputs (CTO, 2026-12-03).** The
    bootstrap's first apply comes before the registry exists, and
    `docs/release-procedure.md` (bootstrap step 3) has its file hold
-   the four image inputs as CI's off plan does, with digests of zeros.
-   With `workloads` off no container is planned, so real-plan mode
-   refuses a digest of one digit repeated only with `workloads` on:
+   the four image inputs with digests of zeros, under the project's
+   own registry path, not CI's strings, which hold the fixture's
+   project and region and are refused. With `workloads` off no
+   container is planned, so real-plan mode refuses a digest of one
+   digit repeated only with `workloads` on:
    off, the zeros stand as an explicit "no image yet", which a
    made-up digest would hide; on, every image must be a real one
    (P11 holds its path).
