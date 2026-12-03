@@ -564,7 +564,8 @@ const NOT_RUNNING = /update|delete|setIamPolicy/i;
  * the ops job, never a predefined role or another job; nothing binds one on the migrate job, an account, the bucket
  * or the project but the view. A public member is P5's. (4) None is on a secret, so no runner receives the
  * credential through IAM. (5) The ops account is bound to read its own secret alone. Lines 6 and 7 are P1's and P7's
- * (V12, V13). It prints no member.
+ * (V12, V13). It prints no member. A member written through a local derived from `var.ops_runners` is read only
+ * when planned: with `workloads` on, P6 and P8 refuse its planned member; CI plans both states.
  */
 function p8(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -734,7 +735,8 @@ const filterOf = (parts: unknown): string => list(parts).map(text).join(" ");
 /**
  * P16 (PT-10a7, ADR-0217): exactly the log buckets, sinks, `_Default` exclusions and log views `logging.json` lists,
  * each at its address, in the project, and neither destroyed nor replaced. A bucket has its listed id, is planned in
- * the region and unlocked, and the record bucket's deletion policy is `PREVENT`; a sink's destination and a view's
+ * the region and unlocked, and each record bucket's deletion policy is `PREVENT` (since PT-10a12b two, `vtv-records`
+ * and `vtv-ops-records`, ADR-0220 "Built in PT-10a12b"); a sink's destination and a view's
  * bucket reference their listed bucket and no other resource, and are planned known as that bucket's; each has its
  * listed name and filter; a sink or an exclusion is not disabled, and a sink has no writer of its own; and every
  * sink, listed or not, excludes exactly the request logs whose URL holds a token, by an exclusion not disabled

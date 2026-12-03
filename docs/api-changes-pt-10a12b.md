@@ -3,8 +3,9 @@
 The ops runners: run the ops job only, read only its own 7-year
 record (ADR-0220, "Built in PT-10a12b"). Production readiness, part 2.
 **No API change**: no route, request, response, stored value,
-permission or migration changes, and no application code. What
-changes is the infrastructure code, the policy engine, its lists and
+application permission or migration changes, and no application
+code. What changes is the infrastructure code, its cloud IAM role and
+bindings listed under "The code", the policy engine, its lists and
 their tests. CI's steps are unchanged. Nothing is applied, deployed,
 run or pushed. The repository keeps no OpenAPI file; this summary is
 the change record.

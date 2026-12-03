@@ -244,10 +244,12 @@ this for the two named runners and the narrowed database role
 (ADR-0207 Q1) and accepted the overrides beyond the arguments (PT-10
 Q11). V13's 300 s and `task_count = 1` bind a run with no override.
 An override could print `database-url-ops` into the ops job's record
-(C-23); the runner who did it reads it there, and the operator
-procedure rotates the secret after any suspected misuse
-(PT-10a13). G1 proves that a run with overrides is recorded with its
-overrides and its principal (TODO).
+(C-23); either named runner, the owner or the delegate, reads it
+there through the view for as long as it is kept, within Q11's
+acceptance for the two named runners, and the operator procedure is
+to rotate the secret after any suspected misuse (PT-10a13). G1
+proves that a run with overrides is recorded with its overrides and
+its principal (TODO).
 
 ### Decision 12 — The runners read the ops job's record alone
 
@@ -257,10 +259,14 @@ condition, `vtv-ops view alone`, whose expression is
 `resource.name == "<the view's bucket>/views/vtv-ops"`, built from the
 view's planned bucket and name, so the plan knows it. A project-level
 binding with a condition naming the view is Google's way of granting
-one view (inferred); G1 proves that it grants exactly that view and no
-other, `_Default`'s `_AllLogs` included (TODO). With `workloads` off
-there is no ops job to read, so no binding (the CTO's reading: the
-task asks that the runner bindings vanish when off).
+one view (inferred), the form the CTO's PT-10a12b scope names; G1
+proves that it grants exactly that view and no other, `_Default`'s
+`_AllLogs` included (TODO). Provider 8.12.0 also offers view-level IAM
+(`google_logging_log_view_iam_member`); if G1 finds the condition does
+not grant exactly the view, a change goes back to the CTO through a new
+record. The runner bindings, the view access included, vanish with
+`workloads` off, as the CTO's PT-10a12b scope asks; the record bucket
+and its view stay in both states.
 
 ### Decision 13 — The ops job's own 7-year record
 
@@ -346,7 +352,8 @@ fields of both binding types are `schema-fields.json`'s.
 - The permission names: G1 proves or trims them through a new record;
   whether a runner also needs to cancel a run is G1's (TODO).
 - That the condition grants exactly the view, and that a runner can
-  read it with that role alone: G1 (TODO).
+  read it with that role alone: G1 (TODO); view-level IAM, which the
+  provider also offers, only through a new record.
 - That a run with overrides is recorded, with its principal (Q11): G1.
 - The operator procedure, its rotation of `database-url-ops`, and the
   release order: PT-10a13.

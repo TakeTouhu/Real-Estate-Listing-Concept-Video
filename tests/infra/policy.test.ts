@@ -2282,6 +2282,20 @@ describe("the ops job's runners (PT-10a12b)", () => {
         ...[MIGRATE, OPS].map((a) => `P1 ${a}: 1 planned with workloads off, not none`),
         ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`),
         ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`)]],
+    ["a runner bound twice", (p) => {
+      p.variables.ops_runners = { value: [RUNNER, "user:b@example.com"] };
+      for (const at of [RUNS, VIEWS]) {
+        const copy = structuredClone(p.resource_changes.find((c) => c.address === `${at}[0]`));
+        if (copy !== undefined) p.resource_changes.push({ ...copy, address: `${at}[1]` });
+      }
+      plannedAt(p, `${VIEWS}[1]`).member = "user:b@example.com";
+    }, [`P6 ${RUNS}[1]: a runner bound twice`, "P12 var.ops_runners: not the fixture's fixed fake value"]],
+    ["a runner's binding destroyed or replaced", (p) => {
+      const change = p.resource_changes.find((c) => c.address === `${RUNS}[0]`);
+      if (change !== undefined) change.change.actions = ["delete", "create"];
+    }, [`P6 ${RUNS}[0]: destroyed or replaced`]],
+    ["the view binding in another project", (p) => (plannedAt(p, `${VIEWS}[0]`).project = "other-project-1"),
+      [`P6 ${VIEWS}[0]: a binding in another project`]],
   ])("P6 refuses %s", (_, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
   });
@@ -2356,6 +2370,21 @@ describe("the ops job's runners (PT-10a12b)", () => {
       (plannedAt(p, `${RUNS}[0]`).role = "roles/run.invoker"),
     [`P6 ${RUNS}[0]: roles/run.invoker, not vtvOpsRunner`,
       P8(`${RUNS}[0]`, "roles/run.invoker, a predefined role for a runner, never widened")]],
+    ["Q1, one or two people", "the same runner twice", (p) => (p.variables.ops_runners = { value: [RUNNER, RUNNER] }),
+      [`P6 ${RUNS}: 1 planned with workloads on, not one per runner`,
+        `P6 ${VIEWS}: 1 planned with workloads on, not one per runner`,
+        P8("var.ops_runners", "not one or two different people, each user:"),
+        "P12 var.ops_runners: not the fixture's fixed fake value"]],
+    ["3, not the bucket", "a binding written from var.ops_runners, its member not known when planned", (p) =>
+      add(p, "google_storage_bucket_iam_member", { bucket: { references: [`${BUCKET}.name`, BUCKET] },
+        role: { constant_value: "roles/storage.objectViewer" }, member: { references: ["var.ops_runners"] } },
+      { bucket: "x", role: "roles/storage.objectViewer" }),
+    ["P6 google_storage_bucket_iam_member.x: a member not a workload account on iam.json",
+      P8("google_storage_bucket_iam_member.x", "a person bound on the bucket")]],
+    ["5, the database grants", "the ops account's own binding shared with a second member", (p) => {
+      const values = plannedAt(p, "google_secret_manager_secret_iam_member.ops");
+      values.members = [values.member, "serviceAccount:" + WEB_ACCOUNT];
+    }, [P8("google_secret_manager_secret_iam_member.ops", "the ops account bound beyond reading database-url-ops")]],
   ])("P8, line %s: refuses %s", (_, __, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
   });

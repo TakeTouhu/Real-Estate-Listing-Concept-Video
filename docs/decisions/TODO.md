@@ -3848,13 +3848,18 @@ into on 2026-11-17.
       binding, and nothing else: not `_Default`'s `_AllLogs`, not
       `vtv-records`, not `vtv-app-logs`, and not the bucket itself; and
       that the expression's resource name is the form Google checks
-      (inferred; ADR-0220 Decision 12).
+      (inferred; ADR-0220 Decision 12). The provider also offers
+      view-level IAM (`google_logging_log_view_iam_member`); G1 checks
+      whether it exists for this view and is preferable, and if the
+      condition does not grant exactly the view, a change goes back to
+      the CTO through a new record.
 - [ ] **The ops job's own filter is proved at G1** with the others:
       `vtv-ops-records` keeps the ops job's runs and the audit entries
       about it, and `vtv-records` no longer does (ADR-0220 Decision 13).
 - [ ] **Rotate `database-url-ops` after any suspected override misuse**
       (C-23): an override can print it into the ops job's record, which
-      its runner reads. PT-10a13's operator procedure says so.
+      both runners read through the view. PT-10a13's operator procedure
+      is to say so (C-23).
 
 ## Open in RD-8 — what the work limits leave open
 
