@@ -401,15 +401,23 @@ proposals.*
     log-based alerts (2.4, 7.3); holding a threshold policy on a
     counter to it is the plan's 17.5 and Decision 8's reading
     (inferred). An unwritten one passes: Google's default is 7 days.
-  None was re-read for this PR.
+  None was re-read for this PR. A duration, window or `auto_close`
+  not written as `<seconds>s`, or a duration or window left
+  unwritten, is refused as such and held to no limit: P17.5 reads
+  that form alone (this PR's choice).
 - **P17.6.** One line of each listed policy's documentation reads
   `Runbook: docs/operator-procedures.md, "<heading>".` and the heading
-  is a Markdown heading, level 1 to 6, of that file, read from the
-  repository as the engine reads its other files (CI mounts it). No
-  alert heading exists there; the runbooks are PT-10b6's.
+  is the text of an ATX heading line of that file: `#` to `######`,
+  a space or tab, the text, any closing `#` run dropped. Lines from
+  a fence line (three or more backticks or tildes) to the next are
+  skipped, and a setext heading is not read. The file is read from
+  the repository as the engine reads its other files (CI mounts it).
+  No alert heading exists there; the runbooks are PT-10b6's.
 - **The fragment** `log-match.tf.fragment`: a policy with one
   log-match condition and no time field, refused by P17 alone. Nine
-  fragments in all.
+  fragments in all. Unlisted, it would be refused even without the
+  log-match ban; the ban itself is held by the suite's cases on a
+  listed fixture policy.
 - **The tests.** `tests/infra/policy.test.ts`, "the alert policies
   (PT-10b5)": the good plan with two fixture policies, one on the
   counter M1 and one on Cloud Run's built-in request count, and the
@@ -434,3 +442,16 @@ counted, over the 600 aimed at: the test builds the two fixture
 policies, declared and planned, in about 70 lines, and the cases
 that catch each mutation add the rest. It stays under the 800 at
 which it would split, so it was not split.
+
+*Amended at review in PT-10b5:* the boundaries of P17.5 are now
+pinned, a duration, window or `auto_close` in another form has its
+own refusal, P17.6 skips fenced blocks and drops a closing `#` run,
+and the fixture's two ids differ. On the tree after review, 69
+mutations, each applied alone, were each caught by
+`tests/infra/policy.test.ts`: the 49 above, six re-anchored to the
+changed lines, and 20 more, 17 of P17.5's limits, forms and
+inequalities, 2 of P17.6's fences and closing run and 1 of the
+fixture's distinct ids. The mutation of `duration % 60 !== 0` to
+`> 0` is not among them: with the form refused first it is
+equivalent. The PR is 797 changed lines, every file counted: about
+680 before review, unsplit; the review's fixes added the rest.

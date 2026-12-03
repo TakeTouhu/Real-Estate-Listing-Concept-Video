@@ -4085,7 +4085,9 @@ into on 2026-11-17.
       severities (ADR-0223 Decision 6).
       *Amended in PT-10b5: still open. P17.4 compares each planned
       severity with the listed one; P7's wording is unchanged, since
-      the CTO's decisions give PT-10b5 no P7 change.*
+      the CTO's decisions give PT-10b5 no P7 change. No later row of
+      the CTO's split table carries it; it waits for a CTO call
+      naming its PR.*
 - [ ] **CI's step times.** PT-10b2 adds no fragment. The offline step
       plans the fixture twice and every fragment within 5 minutes, and
       the checks run within 3 minutes. Locally, outside Docker, they
@@ -4200,10 +4202,11 @@ into on 2026-11-17.
       `docs/operator-procedures.md`, which has no alert heading; the
       runbooks are PT-10b6's, and P17.6 meets a real policy only from
       PT-10b7. The line it reads, `Runbook:
-      docs/operator-procedures.md, "<heading>".`, and its match, a
-      Markdown heading of level 1 to 6 with exactly that text, are
-      this PR's choice: PT-10b6's headings are to match it, or a
-      later PR changes the rule.
+      docs/operator-procedures.md, "<heading>".`, and its match, an
+      ATX heading line (`#` to `######`) with exactly that text, its
+      closing `#` run dropped, outside fenced code blocks, are this
+      PR's choice: PT-10b6's headings are to match it (a setext
+      heading is not read), or a later PR changes the rule.
 - [ ] **P17.5's limits were not re-read for this PR.** The filter's
       are the CTO's reading of 2026-12-03 (F4); the rest are the
       platform research's (2.1, 2.2, 2.4, 7.3). The 1,800 s minimum
@@ -4233,8 +4236,12 @@ into on 2026-11-17.
       `### AL0. A fixture alert` for `docs/operator-procedures.md` and
       the repository's file for any other. The P17.5 cases give it
       and the plan other values or another filter alike; one P17.6
-      case gives `read` the repository's own, one the heading as a
-      plain line. The two
+      case gives `read` the repository's own, then the heading as a
+      plain line, then as `# ` and the heading inside a fenced block;
+      another gives it the heading as `## ` and the heading and ` ##`,
+      then a `~~~` block holding `# x` followed by `# ` and the
+      heading. One case gives the plan the log-match condition alone
+      at `fixture_counter[0]`. The two
       policies' entries were shown equal to the offline plan of the
       same policies in HCL once, in this PR's lab, not in CI: a pin
       bump that changes the plan's shape is not caught by them.
@@ -4243,6 +4250,25 @@ into on 2026-11-17.
       CTO's proposals; `EVALUATION_MISSING_DATA_INACTIVE`, `WARNING`
       and `ERROR` are among the few values Google takes. Q2 and Q3 are
       unanswered, and the owner's values enter with ADR-0224.
+- [ ] **"Every channel" rests on the HCL.** P17.4 holds
+      `notification_channels` to the reference
+      `google_monitoring_notification_channel.alert` alone, with no
+      constant. An expression that drops channels, such as a
+      `slice()` of `alert[*].name` or a filtered `for` expression,
+      records the same reference and would pass (inferred from how
+      references are recorded, not run). The planned list is unknown
+      at plan time, so P17.5 counts the channel's planned instances.
+      That every policy sends to every channel is proved at G1-39;
+      PT-10b7's review, or a source test, is to hold the HCL to
+      `alert[*].name` exactly.
+- [ ] **P17.4 does not require every field written** (the plan's
+      B-7). An `alert_strategy` with no `auto_close`, or a threshold
+      with no `evaluation_missing_data`, passes P17: an unwritten
+      `auto_close` gets Google's 7-day default. P7 refuses one listed
+      in `approved-values.json` and left unwritten, but nothing
+      requires the entry. PT-10b7 and PT-10b8 rely on review, or a
+      later PR requires both once ADR-0224 records the owner's
+      values.
 
 ## Open in RD-8 — what the work limits leave open
 

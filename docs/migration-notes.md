@@ -5282,7 +5282,8 @@ applied needs undoing.
 **Not applicable: no migration.** No database code, stored value,
 route, app code or CI step changes; **still 12 checks**. The engine
 gains P17.4 to P17.6 for alert policies, and `monitoring.json` an
-empty `policies` list (ADR-0223, "Built in PT-10b5"). No "Safe with
+empty `policies` map, keyed by address (ADR-0223, "Built in PT-10b5").
+No "Safe with
 the previous build" line is due, since no migration is added.
 
 **What changes at deploy.** Nothing is applied before G1, and no

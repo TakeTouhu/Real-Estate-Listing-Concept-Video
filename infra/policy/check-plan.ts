@@ -986,7 +986,10 @@ export interface Lists {
    * or any other entry that is neither a plain file nor a folder, which is refused unread.
    */
   readonly files: () => ReadonlyMap<string, string | null>;
-  /** A file of the repository by its path from the root, or nothing (PT-10a8): our ClamAV image's two files. */
+  /**
+   * A file of the repository by its path from the root, or nothing (PT-10a8): our ClamAV image's two files, and
+   * since PT-10b5 the runbooks' file, `docs/operator-procedures.md` (P17.6).
+   */
   readonly read: (file: string) => string | undefined;
   /** What P17.4 to P17.6 read (PT-10b5): `monitoring.json`'s alert policies by address, none before PT-10b7. */
   readonly policies: unknown;
@@ -1987,8 +1990,19 @@ const KINDS = ["condition_absent", "condition_matched_log", "condition_monitorin
 /** The runbooks' file, and the one line of a policy's documentation that names its heading there (P17.6). */
 const RUNBOOKS = "docs/operator-procedures.md";
 const RUNBOOK = /^Runbook: docs\/operator-procedures\.md, "([^"\n]+)"\.$/m;
-/** A Markdown heading's text. */
-const HEADING = /^#{1,6} +(.+?) *$/;
+/** An ATX heading line's text, `#` to `######`, its closing `#` run dropped; a setext heading is not read. */
+const HEADING = /^#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/;
+/** A line opening or closing a fenced code block, three or more backticks or tildes. */
+const FENCE = /^ {0,3}(?:`{3,}|~{3,})/;
+/** The headings of a Markdown file, skipping every line from a fence line to the next. */
+const headings = (file: string): string[] => {
+  let fenced = false;
+  return file.split(/\r?\n/).flatMap((line) => {
+    if (FENCE.test(line)) fenced = !fenced;
+    const heading = fenced ? undefined : HEADING.exec(line)?.[1];
+    return heading === undefined ? [] : [heading];
+  });
+};
 /** Google's limits on a policy (P17.5), each cited in ADR-0223, "Built in PT-10b5". */
 const LIMITS = { channels: 16, filter: 2048, shortest: 60, longest: 90_000, missing: 60, close: 1800 } as const;
 /** A duration as Google takes it, `<seconds>s`, in seconds; NaN for any other form. */
@@ -2029,14 +2043,16 @@ function policies(plan: unknown, lists: Lists, refuse: (address: string, problem
     const metric = text(object(listed.get(address)).metric);
     const counter = metric.startsWith(`${METRIC}.`);
     const from = at(written.get("conditions"), ["condition_threshold", "filter"]).flatMap(refs);
-    if (counter ? !from.includes(metric) || !from.every((r) => r === metric || r.startsWith(`${metric}[`)) :
-      from.length > 0) refuse(address, `filter, not from ${counter ? metric : "no resource"} alone`);
+    if (counter && (!from.includes(metric) || !from.every((r) => r === metric || r.startsWith(`${metric}[`)))) {
+      refuse(address, `filter, not from ${metric} alone`);
+    }
+    if (!counter && from.length > 0) refuse(address, "filter, referencing a resource for a built-in metric");
   }
   const planned = changes(plan).filter((c) => c.type === POLICY && c.mode === "managed" &&
     isObject(object(c.change).after));
   const channels = changes(plan).filter((c) => c.type === CHANNEL && base(text(c.address)) === LISTED.address &&
     isObject(object(c.change).after)).length;
-  const runbooks = (lists.read(RUNBOOKS) ?? "").split(/\r?\n/).map((line) => HEADING.exec(line)?.[1]);
+  const runbooks = headings(lists.read(RUNBOOKS) ?? "");
   for (const change of planned) {
     const [address, values] = [text(change.address), after(change)];
     const conditions = list(values.conditions).map(object);
@@ -2078,13 +2094,16 @@ function policies(plan: unknown, lists: Lists, refuse: (address: string, problem
       }
       if (threshold.filter !== filterOf(policy.filter)) refuse(address, "filter, not monitoring.json's");
       // P17.5: what Google's API refuses and a plan does not (research 7.3; decisions F4).
+      // A duration or window unwritten, or not `<seconds>s`, is refused as such, and not held to a limit.
       const [duration, filter] = [seconds(threshold.duration), text(threshold.filter)];
-      if (duration % 60 !== 0) refuse(address, "duration, not whole minutes");
+      if (Number.isNaN(duration)) refuse(address, "duration, absent or not <seconds>s");
+      else if (duration % 60 !== 0) refuse(address, "duration, not whole minutes");
       const window = seconds(sum?.alignment_period);
-      if (!(window >= LIMITS.shortest && window <= LIMITS.longest)) {
+      if (Number.isNaN(window)) refuse(address, "alignment_period, absent or not <seconds>s");
+      else if (!(window >= LIMITS.shortest && window <= LIMITS.longest)) {
         refuse(address, "alignment_period, not 60 s to 90,000 s");
       }
-      if (isSet(threshold.evaluation_missing_data) && !(duration >= LIMITS.missing)) {
+      if (isSet(threshold.evaluation_missing_data) && duration < LIMITS.missing) {
         refuse(address, "evaluation_missing_data, with a duration under 60 s");
       }
       if (filter.length > LIMITS.filter) refuse(address, "filter, over 2,048 characters");
@@ -2092,9 +2111,9 @@ function policies(plan: unknown, lists: Lists, refuse: (address: string, problem
         refuse(address, "filter, not naming metric.type and resource.type");
       }
     }
-    if (isSet(strategy?.auto_close) && !(seconds(strategy?.auto_close) >= LIMITS.close)) {
-      refuse(address, "auto_close, under 1,800 s");
-    }
+    const close = seconds(strategy?.auto_close);
+    if (isSet(strategy?.auto_close) && Number.isNaN(close)) refuse(address, "auto_close, not <seconds>s");
+    else if (close < LIMITS.close) refuse(address, "auto_close, under 1,800 s");
     const sent = Array.isArray(values.notification_channels) ? values.notification_channels.length : channels;
     if (sent > LIMITS.channels) refuse(address, "more than 16 channels");
     // P17.6: the runbook's heading, named on its own line, is a heading of the runbooks' file.

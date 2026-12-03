@@ -3126,7 +3126,7 @@ describe("the alert policies (PT-10b5)", () => {
       condition: "vtv-fixture-counter-condition", metric: COUNTERS[0] ?? "",
       filter: ["metric.type = \"logging.googleapis.com/user/vtv-scan-failures\"",
         "AND resource.type = \"cloud_run_revision\""], content: content("a counter") },
-    [BUILTIN_POLICY]: { id: "AL0", display_name: "vtv-fixture-builtin", severity: "ERROR",
+    [BUILTIN_POLICY]: { id: "AL9", display_name: "vtv-fixture-builtin", severity: "ERROR",
       condition: "vtv-fixture-builtin-condition", metric: "run.googleapis.com/request_count",
       filter: ["metric.type = \"run.googleapis.com/request_count\" AND resource.type = \"cloud_run_revision\"",
         "AND resource.labels.service_name = \"vtv-web\" AND metric.label.response_code_class = \"5xx\""],
@@ -3220,6 +3220,8 @@ describe("the alert policies (PT-10b5)", () => {
 
   it("lists texts with no address, link, template or domain, and filters Google takes (C-8, C-9, S8)", () => {
     for (const listed of [monitoring.policies as Record<string, Listed>, LISTED]) {
+      const ids = Object.values(listed).map((policy) => policy.id);
+      expect(new Set(ids).size).toBe(ids.length);
       for (const policy of Object.values(listed)) {
         for (const value of [policy.display_name, policy.condition, ...policy.content]) {
           expect(value.replace("docs/operator-procedures.md", ""))
@@ -3262,7 +3264,7 @@ describe("the alert policies (PT-10b5)", () => {
     p17(COUNTER_POLICY, `filter, not from ${COUNTERS[0]} alone`)],
     ["a built-in metric's filter from a counter", (p) => (first(first(written(p, BUILTIN_POLICY).expressions
       .conditions).condition_threshold).filter = { references: [COUNTERS[0]] }),
-    p17(BUILTIN_POLICY, "filter, not from no resource alone")],
+    p17(BUILTIN_POLICY, "filter, referencing a resource for a built-in metric")],
     ["a policy not listed", (p) => add(p, POLICY, {}, {}), [`P17 ${POLICY}.x: a policy not on monitoring.json`]],
     ...["condition_matched_log", "condition_absent", "condition_monitoring_query_language",
       "condition_prometheus_query_language", "condition_sql"].map((kind): [string, (p: Plan) => void, string[]] =>
@@ -3310,6 +3312,8 @@ describe("the alert policies (PT-10b5)", () => {
     }, [COUNTER_POLICY, BUILTIN_POLICY].map((a) => `P17 ${a}: 1 planned with workloads off, not none`)],
     ["seventeen channels", (p) => (planned(p).notification_channels = Array.from({ length: 17 }, (_, i) => `c${i}`)),
       p17(ONE, "more than 16 channels")],
+    ["sixteen channels, passing", (p) => (planned(p).notification_channels = Array.from({ length: 16 }, (_, i) =>
+      `c${i}`)), []],
     ["seventeen channels planned", (p) => {
       const copy = p.resource_changes.find((c) => c.address === `${ALERT}[0]`);
       for (let i = 2; i < 17 && copy !== undefined; i += 1) {
@@ -3339,7 +3343,7 @@ describe("the alert policies (PT-10b5)", () => {
       .map(([field, value, time]): [string, (p: Plan) => void, string[]] => [`${field} planned`, (p) =>
         (threshold(p)[field] = value), [...(time === "" ? [] : [`P7 ${ONE}: ${THRESHOLD}.${field}.${time}, ` +
         "a time field planned, not listed"]), ...p17(ONE, `${field}, planned`)]]),
-  ])("P17.4 to P17.6 refuse %s", (_, change, refusals) => {
+  ])("P17.4 to P17.6 at %s", (_, change, refusals) => {
     expect(check(on(change))).toEqual(refusals);
   });
 
@@ -3354,20 +3358,47 @@ describe("the alert policies (PT-10b5)", () => {
     ["a window of 90,060 s", `${THRESHOLD}.aggregations.alignment_period`, "90060s",
       ["alignment_period, not 60 s to 90,000 s"]],
     ["an auto-close of 600 s", "alert_strategy.auto_close", "600s", ["auto_close, under 1,800 s"]],
-  ])("P17.5 refuses %s, listed", (_, path, value, problems) => {
+    ["a duration of 59 s", `${THRESHOLD}.duration`, "59s",
+      ["duration, not whole minutes", "evaluation_missing_data, with a duration under 60 s"]],
+    ["a duration of 1m", `${THRESHOLD}.duration`, "1m", ["duration, absent or not <seconds>s"]],
+    ["a window of 59 s", `${THRESHOLD}.aggregations.alignment_period`, "59s",
+      ["alignment_period, not 60 s to 90,000 s"]],
+    ["a window of 90,001 s", `${THRESHOLD}.aggregations.alignment_period`, "90001s",
+      ["alignment_period, not 60 s to 90,000 s"]],
+    ["a window of 5m", `${THRESHOLD}.aggregations.alignment_period`, "5m",
+      ["alignment_period, absent or not <seconds>s"]],
+    ["an auto-close of 1,799 s", "alert_strategy.auto_close", "1799s", ["auto_close, under 1,800 s"]],
+    ["an auto-close of 30m", "alert_strategy.auto_close", "30m", ["auto_close, not <seconds>s"]],
+    ["a duration of 60 s with missing data a rule", `${THRESHOLD}.duration`, "60s", []],
+    ["a window of 60 s", `${THRESHOLD}.aggregations.alignment_period`, "60s", []],
+    ["a window of 90,000 s", `${THRESHOLD}.aggregations.alignment_period`, "90000s", []],
+    ["an auto-close of 1,800 s", "alert_strategy.auto_close", "1800s", []],
+  ])("P17.5 at %s, listed", (_, path, value, problems) => {
     const values = VALUES.map(([p, id, v]): [string, string, unknown] => [p, id, p === path ? value : v]);
     expect(check(bad((p) => withPolicies(p, values)), fixtureLists(values)))
       .toEqual([ONE, TWO].flatMap((address) => p17(address, ...problems)));
   });
 
+  const sized = (length: number): string[] => {
+    const lines = LISTED[BUILTIN_POLICY]?.filter ?? [];
+    return [...lines, `AND ${"x".repeat(length - lines.join(" ").length - 5)}`];
+  };
   it.each<[string, string[], string[]]>([
     ["a filter over 2,048 characters", [...(LISTED[BUILTIN_POLICY]?.filter ?? []), `AND ${"x".repeat(2048)}`],
       ["filter, over 2,048 characters"]],
+    ["a filter of 2,049 characters", sized(2049), ["filter, over 2,048 characters"]],
+    ["a filter of 2,048 characters", sized(2048), []],
+    ["a filter naming resource.type only as a label", ["metric.type = \"run.googleapis.com/request_count\"",
+      "AND metric.label.resource.type = \"cloud_run_revision\""], ["filter, not naming metric.type and resource.type"]],
+    ["a filter naming metric.type only as a label", ["resource.type = \"cloud_run_revision\"",
+      "AND resource.label.metric.type = \"run.googleapis.com/request_count\""],
+    ["filter, not naming metric.type and resource.type"]],
     ["a filter naming no resource type", ["metric.type = \"run.googleapis.com/request_count\""],
       ["filter, not naming metric.type and resource.type"]],
     ["a filter naming no metric type", ["resource.type = \"cloud_run_revision\""],
       ["filter, not naming metric.type and resource.type"]],
-  ])("P17.5 refuses %s, listed", (_, filter, problems) => {
+  ])("P17.5 at %s, listed", (_, filter, problems) => {
+    expect([2048, 2049].map((length) => sized(length).join(" ").length)).toEqual([2048, 2049]);
     const listed = { ...LISTED, [BUILTIN_POLICY]: { ...(LISTED[BUILTIN_POLICY] as Listed), filter } };
     expect(check(bad((p) => withPolicies(p, VALUES, listed)), fixtureLists(VALUES, listed)))
       .toEqual(p17(TWO, ...problems));
@@ -3378,15 +3409,27 @@ describe("the alert policies (PT-10b5)", () => {
     const missing = [ONE, TWO].flatMap((a) => p17(a, "the runbook's heading, not in docs/operator-procedures.md"));
     expect(check(FIXTURE, { ...fixtureLists(), read: LISTS.read })).toEqual(missing);
     expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `${HEADING}\n`))).toEqual(missing);
+    expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `\`\`\`text\n# ${HEADING}\n\`\`\`\n`))).toEqual(missing);
     expect(LISTS.read("docs/operator-procedures.md")).not.toContain(HEADING);
   });
 
-  // The fragment log-match.tf.fragment's shape: a log-match policy with no time field, refused by P17 alone.
-  it("P17 alone refuses the fragment's log-match policy, listed or not", () => {
+  it("P17.6 reads an ATX heading closed by a # run, and one after a fenced block", () => {
+    expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `## ${HEADING} ##\n`))).toEqual([]);
+    expect(check(FIXTURE, fixtureLists(VALUES, LISTED, `~~~\n# x\n~~~\n# ${HEADING}\n`))).toEqual([]);
+  });
+
+  // The fragment log-match.tf.fragment's shape: a log-match policy with no time field, refused by P17 alone. At a
+  // listed address P17 refuses the same condition, and P7 the fixture's listed threshold values it no longer plans.
+  it("P17 alone refuses the fragment's log-match policy, and its condition at a listed address", () => {
+    const conditions = [{ condition_matched_log: [{ filter: "x", label_extractors: null }], condition_threshold: [] }];
     const logMatch = (p: Plan): void => add(p, POLICY, { combiner: { constant_value: "OR" } }, { combiner: "OR",
-      conditions: [{ condition_matched_log: [{ filter: "x", label_extractors: null }], condition_threshold: [] }],
-      enabled: true, severity: null });
+      conditions, enabled: true, severity: null });
     expect(printed(bad(logMatch))).toEqual(p17(`${POLICY}.x`, "a policy not on monitoring.json",
       "a condition_matched_log condition"));
+    const listed = check(on((p) => (planned(p).conditions = structuredClone(conditions))));
+    expect(listed.filter((line) => !line.startsWith("P7 "))).toEqual(p17(ONE, "a condition_matched_log condition",
+      "not one threshold condition"));
+    expect(listed.filter((line) => line.startsWith("P7 "))).toEqual(VALUES.slice(0, 4).map(([path]) =>
+      `P7 ${ONE}: ${path}, not planned as listed`));
   });
 });

@@ -5,7 +5,9 @@
 # is no root. An alert policy with a log-match condition: no policy but the
 # ones monitoring.json lists, each one threshold condition on a counter or a
 # built-in metric (ADR-0223 Decision 8, P17.4). It writes no time field, so
-# P7 has nothing to refuse (C-3).
+# P7 has nothing to refuse (C-3). Unlisted, it is refused even without the
+# log-match ban; the ban itself is held by the policy suite's cases on a
+# listed fixture policy.
 resource "google_monitoring_alert_policy" "negative" {
   display_name = "vtv-log-match"
   combiner     = "OR"
