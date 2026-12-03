@@ -4125,6 +4125,17 @@ into on 2026-11-17.
       reserved names, and `smtp.vtv-stg.notinvalid`, under a name no
       registry holds today (`tests/README.md`, "Fake data in tests").
       Keeping or moving them is the CTO's call.
+- [ ] **The rest of the suite under the fake-data rule.** Outside
+      `tests/infra/`, tests hold forms the rule refuses: addresses
+      under `e.com` (five files in `tests/api/`), `b.co` and
+      `example.co.jp`; the look-alikes `notgoogleapis.com` and
+      `evilfal.media`, held to refuse them; one-label hosts such as
+      `t`; working hosts under `.internal` (`db.internal`,
+      `storage.internal`, `metadata.google.internal`); the
+      providers' hosts (`fal.media`, `queue.fal.run`,
+      `api.wavespeed.ai`) and `github.com`; invented operator names
+      such as `Aoi Tanaka`; and mail sent to the local Mailpit.
+      Widening the rule and moving them is the CTO's call.
 
 ## Open in RD-8 — what the work limits leave open
 
