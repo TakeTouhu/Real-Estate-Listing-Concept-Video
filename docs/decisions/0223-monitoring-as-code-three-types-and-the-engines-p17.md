@@ -350,5 +350,5 @@ mutations, each applied alone, were each caught by a test: 22 of
 P17.2's and P17.3's checks, 15 of the lines, loggers, routes and code
 lists the source test reads, and 2 of `monitoring.json`. Before
 review, the source test passed with the session read renamed; it now
-requires the read. The PR is 867 changed lines, every file counted:
+requires the read. The PR is 868 changed lines, every file counted:
 797 before review, unsplit; the review's fixes took it past 800.
