@@ -128,20 +128,29 @@ function confined(connected: Connected, run: string): Pick<CheckContext, "storag
   };
 }
 
-/** Each check's line: its result when it has its declared shape, else `error` with a listed code. */
+/**
+ * Each check's line: its result when it has its declared shape, else `error`
+ * with a listed code. The result is read inside the `try`, so a defective
+ * one is that check's own line and the run goes on.
+ */
 async function lineOf(check: FirstDeploymentCheck, context: CheckContext, gate: OpenGate): Promise<CheckLine> {
   const { target, runtime } = gate;
-  let result: CheckResult;
+  let outcome: Outcome | undefined;
+  let facts: ReturnType<typeof allowedFacts>;
   try {
-    result = await check.run(context);
+    const result: unknown = await check.run(context);
+    const read: { readonly outcome?: unknown; readonly facts?: unknown } =
+      typeof result === "object" && result !== null ? result : {};
+    const said = read.outcome;
+    outcome = OUTCOMES.find((listed) => listed === said);
+    facts = allowedFacts(said === "error" ? ERROR_FACTS : check.facts, read.facts);
   } catch (error) {
     return { check: check.id, target, runtime, outcome: "error", facts: { code: errorCodeOf(error) } };
   }
-  const facts = allowedFacts(result.outcome === "error" ? ERROR_FACTS : check.facts, result.facts);
-  if (!OUTCOMES.includes(result.outcome) || facts === null) {
+  if (outcome === undefined || facts === null) {
     return { check: check.id, target, runtime, outcome: "error", facts: { code: "FACTS_REFUSED" } };
   }
-  return { check: check.id, target, runtime, outcome: result.outcome, facts };
+  return { check: check.id, target, runtime, outcome, facts };
 }
 
 /**

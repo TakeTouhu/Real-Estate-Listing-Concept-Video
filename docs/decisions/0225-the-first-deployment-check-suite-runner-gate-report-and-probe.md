@@ -16,7 +16,7 @@ trust-widening settings an ops start refuses).
 
 ## Context
 
-Seven `TODO.md` items leave a storage answer "to the first deployment":
+Seven `TODO.md` items leave a storage answer to the first deployment:
 least privilege, the token on Cloud Run, a second create-only write,
 the resumable precondition, the rest of a resumable upload, the
 worker's first-wins write and streamed reads. PT-11 is to make each a
@@ -68,10 +68,12 @@ not empty, else `other`.
 as for the ops command: an emulator run outside production is not
 refused for `NODE_OPTIONS`.
 
-**What the gate stops.** Off Google Cloud, a run of `google` gets no
-token: the token's only source is the metadata server's constant
-name (ADR-0158 Decision 1). On a Google-hosted machine, the job-name
-check stops it; the infrastructure layer (the job planned only with
+**What the gate stops.** Off Google Cloud, two layers stop a run of
+`google`: the gate itself (layer 1) refuses it in CI, outside
+production and outside the check job, and even past the gate it gets
+no token (layer 2): the token's only source is the metadata server's
+constant name (ADR-0158 Decision 1). On a Google-hosted machine, the
+job-name check stops it; the infrastructure layer (the job planned only with
 an input on, in staging alone) is PT-11a7's and PT-11a8's, and the
 people layer (one execution on the owner's yes) is G1's. None of
 these stops a person who sets the names by hand on a Google-hosted
@@ -90,21 +92,31 @@ A check declares its id (two capitals, one or two digits, an optional
 small letter) and its facts: each key, and for it `number`, `boolean`
 or a list of its own words. A printed value is a finite number, a
 boolean or one of that key's words. A result with an undeclared key,
-a value outside its rule or an outcome not listed is printed as
-`error` with `{"code":"FACTS_REFUSED"}`, none of its facts. A check
-that throws is printed as `error` with `{"code":...}`: the error's own
-`code` when it is one of `report.ts`'s `ERROR_CODES`, else `other`;
-never its message, stack, cause or request. A check list with a
-repeated id, an id or schema not of those shapes, is refused before
-the gate, as a crash.
+a value outside its rule, an outcome not listed, or a result that is
+not an object is printed as `error` with `{"code":"FACTS_REFUSED"}`,
+none of its facts. A declared key may be left out: the report holds
+what a result carries, not that it carries every key. A result whose
+outcome is `error` may carry only `code`, one of `report.ts`'s
+`ERROR_CODES`; any other fact, the check's own included, prints
+`FACTS_REFUSED`. A check that throws, or whose result throws when
+read, is printed as `error` with `{"code":...}`: the error's own
+`code` when it is one of `ERROR_CODES`, else `other`; never its
+message, stack, cause or request; the run goes on to the next check.
+A check list with a repeated id, an id or schema not of those shapes,
+is refused before the gate, as a crash.
+
+The plan's summary line also carries `"gate":{"RP1":...}`. PT-11a1
+holds no check, so its summary has no `gate` field; whether PT-11a3,
+which adds RP1, adds it is open (`TODO.md`, "Open in PT-11a1").
 
 ## Decision 4 — One handler for a crash (C-4)
 
 Any failure of the run itself, outside a check, prints exactly one
 line on standard error, `{"error":"<code>"}`, the code read as in
-Decision 3, and exits 1. Nothing else reaches standard error.
-Process-wide handlers for an uncaught exception or rejection are not
-installed: there is no entry yet (see `TODO.md`, "Open in PT-11a1").
+Decision 3, and exits 1. Nothing else of a failure the run awaits
+reaches standard error. An uncaught exception or a rejection nothing
+awaits is not yet handled: process-wide handlers are not installed,
+as there is no entry yet (`TODO.md`, "Open in PT-11a1").
 
 ## Decision 5 — Keys and the views a check is given
 
@@ -151,30 +163,37 @@ On a stand-in store on this machine, and Google's origin answered by
 the test itself:
 
 - each of the eleven refusal words, caused alone, and five named at
-  once in their order;
+  once in their order; `bucket` on both targets;
 - six refused starts (`off`; `argument` and `emulator-endpoint` on
   `emulator`; `ci`, `not-check-job` and `trust-widening` on `google`)
   that print their line, exit 2, never call `connect`, never run the
   check and leave the stand-in store with no request;
 - an open run's lines, summary, keys and exit codes;
-- six calls naming a key outside the run (three on the store, two on
-  the object client, one on the probe) and `key(-1)`, each printed as
+- a call of each of the thirteen methods that take a key (six on the
+  store, six on the object client, one on the probe) naming a key
+  outside the run's prefix, and `key(-1)`, each printed as
   `INTERNAL_ERROR`, with no request to the store;
 - ten results with a fact outside the check's schema (a bucket name,
   a project-like word and the stand-in token's shape among them) and
   one with an outcome not listed, each printed as `FACTS_REFUSED`;
+- a returned `error` printed with a listed code, and as
+  `FACTS_REFUSED` with an unlisted code, a bucket name or the check's
+  own fact;
+- three results that are not objects, printed as `FACTS_REFUSED`, and
+  one whose fact throws when read, printed with the thrown code, each
+  followed by the next check's line;
 - an error carrying a token and a session address, printed as `other`
   on a check's line and as a crash, the token and the address on
   neither stream;
-- a check list with a repeated id, a malformed id or a malformed word,
-  refused as a crash;
+- a check list with a repeated id, a malformed id, a malformed word
+  or a malformed key, refused as a crash;
 - the probe's reason words, its key refusals with nothing sent, and on
   Google's origin the metadata server's token sent to Google alone and
   a transport's error kept as its code.
 
 No test opens the `google` target on the adapter's own connection.
 
-## Not applicable
+## Documents, and what does not apply
 
 - **API change summary:** `docs/api-changes-pt-11a1.md` records the
   new package subpath and exports; no route, request or response

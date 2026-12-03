@@ -90,6 +90,12 @@ describe("the first-deployment gate", () => {
       });
     }
     expect(gateOf(EMULATOR, ["--endpoint"])).toEqual({ kind: "refused", reasons: ["argument"] });
+    for (const bucket of [undefined, "Not_A_Bucket"]) {
+      expect(gateOf({ ...EMULATOR, GOOGLE_CLOUD_STORAGE_BUCKET: bucket }, [])).toEqual({
+        kind: "refused",
+        reasons: ["bucket"],
+      });
+    }
     expect(gateOf({ ...EMULATOR, NODE_ENV: "production", NODE_OPTIONS: "--inspect" }, [])).toEqual({
       kind: "refused",
       reasons: ["trust-widening"],

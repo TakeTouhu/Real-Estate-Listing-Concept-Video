@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Environment } from "./gate";
-import { runFirstDeploymentChecks, type Connected, type FirstDeploymentCheck } from "./runner";
+import { runFirstDeploymentChecks, type CheckResult, type Connected, type FirstDeploymentCheck } from "./runner";
 
 /**
  * The run against a stand-in store on this machine (ADR-0225). No test here
@@ -135,16 +135,25 @@ describe("an open run", () => {
     }
   });
 
-  it("refuses a key outside the run's prefix, on every view, before anything is sent", async () => {
+  it("refuses a key outside the run's prefix, on each of the thirteen methods, before anything is sent", async () => {
     const outside = "org/org_1/properties/prp_1/assets/ast_1/original.jpg";
+    const data = new Uint8Array([1]);
     const input = { bucket: BUCKET, key: outside, expectedBucketOwner: undefined };
+    const upload = { ...input, uploadId: "u" };
     const attempts: Array<(context: Parameters<FirstDeploymentCheck["run"]>[0]) => Promise<unknown>> = [
-      (c) => c.storage.putObject(outside, new Uint8Array([1])),
-      (c) => c.storage.deleteObject(`g1-checks/fedcba9876543210/PT1/0`),
+      (c) => c.storage.putObject(outside, data),
+      (c) => c.storage.putObjectIfAbsent(outside, data),
+      (c) => c.storage.getObject(outside),
       (c) => c.storage.readObject(`g1-checks/${RUN}/../../${outside}`, null),
-      (c) => c.objectClient.createMultipartUpload(input),
+      (c) => c.storage.deleteObject(`g1-checks/fedcba9876543210/PT1/0`),
+      (c) => c.storage.exists(outside),
       (c) => c.objectClient.getObject(input),
-      (c) => c.probe.reasonOf412(outside, new Uint8Array([1])),
+      (c) => c.objectClient.putObjectIfAbsent({ ...input, localPath: "/dev/null", contentType: "text/plain" }),
+      (c) => c.objectClient.createMultipartUpload(input),
+      (c) => c.objectClient.uploadPart({ ...upload, partNumber: 1, body: data, checksumSha256Base64: "" }),
+      (c) => c.objectClient.completeMultipartUpload({ ...upload, parts: [], ifNoneMatch: "*" }),
+      (c) => c.objectClient.abortMultipartUpload(upload),
+      (c) => c.probe.reasonOf412(outside, data),
       async (c) => c.key(-1),
     ];
     for (const attempt of attempts) {
@@ -197,6 +206,46 @@ describe("an open run", () => {
       facts: { code: "FACTS_REFUSED" },
     });
   });
+
+  it("holds a returned `error` to a listed code alone, not to the check's own facts", async () => {
+    for (const [facts, printed] of [
+      [{ code: "STORAGE_FORBIDDEN" }, { code: "STORAGE_FORBIDDEN" }],
+      [{ code: "NOT_LISTED" }, { code: "FACTS_REFUSED" }],
+      [{ code: BUCKET }, { code: "FACTS_REFUSED" }],
+      [{ status: 403 }, { code: "FACTS_REFUSED" }],
+    ] as const) {
+      const { out } = await runOf([], emulator(), [writing("PT1", { outcome: "error", facts })]);
+      expect(JSON.parse(out.split("\n")[0] ?? "")).toMatchObject({ outcome: "error", facts: printed });
+    }
+  });
+
+  it("prints a defective result as that check's `error` line, and runs the next check", async () => {
+    const throwing = Object.defineProperty({}, "status", {
+      enumerable: true,
+      get: () => {
+        throw Object.assign(new Error(BUCKET), { code: "ECONNRESET" });
+      },
+    });
+    const defective = [undefined, null, 412, { outcome: "pass", facts: throwing }];
+    const checks = defective.map(
+      (result, n): FirstDeploymentCheck => ({
+        id: `PT${n + 1}`,
+        facts: { status: "number" },
+        run: async () => result as CheckResult,
+      }),
+    );
+    const { code, out, err } = await runOf([], emulator(), [...checks, writing("LP1", { outcome: "pass", facts: {} })]);
+    const lines = out.split("\n").slice(0, 5).map((line) => JSON.parse(line) as { outcome: string; facts: object });
+    expect([code, err, lines.map(({ outcome, facts }) => [outcome, facts])]).toEqual([
+      1,
+      "",
+      [
+        ...Array.from({ length: 3 }, () => ["error", { code: "FACTS_REFUSED" }]),
+        ["error", { code: "ECONNRESET" }],
+        ["pass", {}],
+      ],
+    ]);
+  });
 });
 
 describe("a failure", () => {
@@ -238,6 +287,7 @@ describe("a failure", () => {
       [undefined, [writing("PT1", pass), writing("PT1", pass)], defect],
       [undefined, [writing("pt1", pass)], defect],
       [undefined, [{ ...writing("PT1", pass), facts: { k: [BUCKET, "a b"] } }], defect],
+      [undefined, [{ ...writing("PT1", pass), facts: { "bad key": "number" } }], defect],
     ] as const) {
       expect(await runOf([], emulator(), [...checks], connect)).toEqual({ code: 1, out: "", err: line });
     }
