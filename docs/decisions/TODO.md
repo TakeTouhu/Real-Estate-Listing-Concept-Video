@@ -2574,6 +2574,9 @@ into on 2026-11-17.
       count (T8(k)) and its order before the web revision (PT-10).**
       The image runs `migrate deploy` once per release (ADR-0192
       Decision 2); the owner sets the values, and no ADR fixes them.
+      *Amended in PT-10a13: the values are V14 and V15 (ADR-0220
+      Decision 4); the order is `docs/release-procedure.md`, steps 5
+      to 7 (a target); G1-31 confirms V15.*
 - [ ] **Branch protection names `migrate-image` if checks are listed by
       name, and whether branches must be up to date (T14).** A pull
       request shows 9 checks since PT-8c (ADR-0192 Decision 4); the
@@ -2795,6 +2798,10 @@ into on 2026-11-17.
       *Amended in PT-2d: add PT-2d once it merges. An earlier build
       keeps the original of each photo whose processing fails,
       uncounted, the bound Owner call 2(b) closed (ADR-0211, Risks).*
+      *Amended in PT-10a13: `docs/release-procedure.md` (a target, not
+      in force until G1) names the floor: no release or roll-back
+      older than PT-2d's merge, `4c218694`, the latest of these. G2's
+      rollout is still to name it.*
 
 ## Open in PT-2a — what the stored sizes leave open
 
@@ -2812,6 +2819,9 @@ into on 2026-11-17.
       are to say how they handle both cases.
       *Amended in PT-3a: a `FAILED` row counts 0 (ADR-0198 Decision 5),
       and an in-progress row with no declared size counts 0.*
+      *Amended in PT-10a13: the release procedure says the case
+      cannot arise while the floor holds: the first release comes after
+      PT-2a over no data. G2's rollout states its own handling.*
 
 ## Open in PT-2b — what deleting refused originals leaves open
 
@@ -3233,6 +3243,8 @@ into on 2026-11-17.
       ops account reading `database-url-ops` alone; P1's no trigger; P7's V12
       and V13. The ops job's runs are kept in their own 7-year bucket. G1
       proves the rest ("Open in PT-10a12b").*
+      *Amended in PT-10a13: G1's part is `docs/g1-check-list.md`,
+      G1-15, G1-16, G1-18 and G1-31 to G1-35.*
 - [ ] **The bundle's inputs are not checked** (ADR-0206, Risks). A new
       dependency of `apps/ops` grows the bundle without a guard
       failing, and third-party code inlined into it (`zod` today)
@@ -3283,6 +3295,10 @@ into on 2026-11-17.
       *Amended in PT-9e: PT-9e is built (ADR-0210).*
       *Amended in PT-10a7: the break-glass audit mechanism is built in
       code (ADR-0217 Decision 3); G1 proves it.*
+      *Amended in PT-10a13: `docs/operator-procedures.md` gains
+      "The ops job on Cloud Run": the job, its runners, the command,
+      the receipt through `vtv-ops` and the rotation. It stays a
+      target until every precondition holds.*
 
 ## Open in PT-9d1 — what the Enterprise agreed monthly amount leaves open
 
@@ -3346,6 +3362,9 @@ into on 2026-11-17.
       (ADR-0212 Decision 6). *Amended in PT-10a2: `apis.json` exists,
       and P1 holds it equal to the APIs the code enables (ADR-0214
       Decision 3).*
+      *Amended in PT-10a13: documented as G1 checks G1-01 and
+      G1-03 (`docs/g1-check-list.md`); the backend is the release
+      procedure's step 2.*
 - [ ] **Check the npm removal again after the next base digest
       refresh.** The runtime images remove the base image's npm, npx
       and corepack (ADR-0213) because GHSA-ghv9-86vm-4v8m had no fixed
@@ -3359,6 +3378,9 @@ into on 2026-11-17.
       inputs to CI's fake fixture, so the engine refuses a plan of
       real values (ADR-0214 Decision 4). Whether G1 runs P1 and P13
       alone on its credentialed plan is open.
+      *Amended in PT-10a13: documented as G1 check G1-09; the
+      release procedure's engine step waits on it, and no apply
+      follows until the CTO decides.*
 - [x] **P1's counts of the CTO's call C-17**: one service and two
       jobs with `workloads` on, none with it off. They come with that
       input and those resources, PT-10a10 and PT-10a12 (ADR-0214
@@ -3444,9 +3466,12 @@ into on 2026-11-17.
       `/24` for Direct VPC egress and a `/16` for private services
       access are the CTO's constants; G1 checks that both are free
       and large enough (ADR-0215 Decision 1).
+      *Amended in PT-10a13: documented as G1 check G1-04.*
 - [ ] **The bucket's `PREVENT` binds from state.** The first apply
       writes it; removing the bucket later takes a reviewed change of
       `deletion_policy` first (ADR-0215, Risks).
+      *Amended in PT-10a13: G1 check G1-12 reads it in state after the
+      first apply.*
 - [ ] **P5 reads public members as text.** `allUsers` or
       `allAuthenticatedUsers` in any written or planned string fails;
       a member known only after apply is not seen. The bindings come
@@ -3466,6 +3491,10 @@ into on 2026-11-17.
       in the same case and stay with PT-10a13's order; only the default
       accounts' deprivileging `depends_on` the APIs, since run first it
       would miss the Compute Engine account (ADR-0215 Decision 12).*
+      *Amended in PT-10a13: the bootstrap order
+      (`docs/release-procedure.md`) enables `apis.json`'s ten services
+      by hand before the first apply; G1-05 checks it, and a
+      `depends_on` stays the alternative.*
 
 ## Open in PT-10a5 — what the secrets and accounts leave open
 
@@ -3494,15 +3523,19 @@ into on 2026-11-17.
       made after the deprivileging, passes. G1 reads the project's,
       the bucket's and each secret's IAM policy against `iam.json`
       (PT-10a13's G1 list).
+      *Amended in PT-10a13: documented as G1 check G1-07.*
 - [ ] **What Cloud Run needs, proved at G1**: that its service agent
       pulls images from the project's registry with no grant to a
       workload account, and whether a private-IP Cloud SQL connection
       needs `roles/cloudsql.client`. Either found needed is a reviewed
       change to `iam.json` (ADR-0215 Decision 11).
+      *Amended in PT-10a13: documented as G1 check G1-08.*
 - [ ] **The default accounts after the first apply.** G1 checks that
       the default Compute Engine account holds no Editor; ordering the
       deprivileging after the APIs is inferred to be enough (ADR-0215
       Decision 12). Organization policies are Q13's.
+      *Amended in PT-10a13: documented as G1 checks G1-06 and
+      G1-02.*
 - [ ] **Planned text known only at apply is not scanned.** P2 reads
       the plan's values known when planned and the files' text; a
       value built from a resource's attribute is unknown when planned,
@@ -3551,6 +3584,7 @@ into on 2026-11-17.
       the provider's `true` with no limit, so storage, and its cost,
       grows unbounded; a limit is a cost question for G1 (Q12;
       ADR-0216 Decision 3).
+      *Amended in PT-10a13: documented as G1 checks G1-17 and G1-36.*
 
 ## Open in PT-10a7 — what the logs leave open
 
@@ -3566,6 +3600,7 @@ into on 2026-11-17.
       `vtv-app-logs` (inferred). G1 checks a token page's own requests
       for it; widening the filter to `httpRequest.referer` is the
       CTO's call (ADR-0217 Decision 6).
+      *Amended in PT-10a13: documented as G1 check G1-20.*
 - [ ] **G1 proves every logging filter** (ADR-0217, Risks): the
       record keeps each job's runs, the audit entries that start,
       change or delete either job, every secret read and every
@@ -3576,6 +3611,7 @@ into on 2026-11-17.
       pgaudit entries are recorded; and the sinks' destinations, built
       as the bucket's id form, are taken. PT-10a13 puts each on G1's
       list.
+      *Amended in PT-10a13: documented as G1 checks G1-18 and G1-19.*
 - [ ] **pgaudit on the break-glass role at G1** (C-24): a person
       creates the extension and sets `pgaudit.log = 'all'` on that
       role alone, then proves the setting change, a `SELECT`, a write
@@ -3583,6 +3619,8 @@ into on 2026-11-17.
       recorded with `DATA_READ` alone. If a write is not, `DATA_WRITE`
       goes back to the CTO; it is not turned on before that (ADR-0217
       Decision 3).
+      *Amended in PT-10a13: the release procedure's bootstrap
+      step 4 sets it; documented as G1 check G1-16.*
 - [x] **The jobs' names and the runners' view (PT-10a12).** The
       record's filter names the jobs `vtv-migrate-job` and
       `vtv-ops-job`, their accounts' ids; PT-10a12 names its jobs so,
@@ -3617,6 +3655,8 @@ into on 2026-11-17.
       `_Required` keeps Admin Activity entries 400 days there, which
       no project can route out (inferred). Whether `_Default` also
       drops them is the CTO's call (ADR-0217, "Not decided here").
+      *Amended in PT-10a13: G1-21 reads what `_Default` keeps
+      for the CTO's call.*
 - [ ] **Cloud SQL's database logs stay in `_Default`** (Q5(b)).
       Only Cloud Run's entries are routed to the region. PostgreSQL's
       own log (`cloudsql_database`) can hold a customer's email
@@ -3624,8 +3664,10 @@ into on 2026-11-17.
       and is kept 30 days in Google's global store (inferred).
       Whether it also moves to the region is the CTO's call against
       the owner's Q5(b) answer (ADR-0217 Decision 5).
+      *Amended in PT-10a13: G1-21 reads it for the CTO's call.*
 - [ ] **The cost of the record and the Data Access logs** (T4): 7
       years of entries and every secret read; G1 and the owner.
+      *Amended in PT-10a13: documented as G1 check G1-36.*
 
 ## Open in PT-10a8 — what our ClamAV image leaves open
 
@@ -3680,6 +3722,7 @@ into on 2026-11-17.
       (ADR-0219 Decision 4): the order is written; the web container
       `depends_on` the sidecar, so it starts once clamd's startup
       probe passes. G1 proves it ("Open in PT-10a10").*
+      *Amended in PT-10a13: documented as G1 check G1-23.*
 - [ ] **The `storage` job's ClamAV suite still scans with the official
       image's own configuration**, not our `clamd.conf`; whether it
       moves to our image is the CTO's (ADR-0218 Decision 7).
@@ -3691,10 +3734,12 @@ into on 2026-11-17.
       it. Another value is the owner's (V2; ADR-0219, Risks).
       *Amended in PT-10a11: the proxies' client keep-alive is 610 s
       (V7, V7b); G1 measures the two together ("Open in PT-10a11").*
+      *Amended in PT-10a13: documented as G1 check G1-24.*
 - [ ] **The sidecar's order and probe, proved at G1 (C-22).** Whether
       Cloud Run's TCP probe reaches clamd's loopback bind, and whether
       a 1-vCPU clamd loads within V5's 180 s, are inferred; C-22's
       fallbacks apply (ADR-0219 Decision 4).
+      *Amended in PT-10a13: documented as G1 check G1-23.*
 - [x] **CI plans `workloads` on alone (C-17).** Planning it off as
       well comes with the jobs, PT-10a12. Measured offline: off, from
       a tfvars file, plans no service, and only P12 refuses, for the
@@ -3705,7 +3750,7 @@ into on 2026-11-17.
       `workloads = false`, plans the fixture with it, checks the plan's value
       and runs the engine on that plan; P12 admits `false` for `workloads`
       alone, and CI checks that the first plan's `workloads` is true.*
-- [ ] **The bootstrap order reads `workloads` from a file.** G1's
+- [x] **The bootstrap order reads `workloads` from a file.** G1's
       first apply has it off; P1 refuses it given on the command
       line, since the plan records the string. PT-10a13's bootstrap
       document says so, or the CTO has P1 accept the strings
@@ -3713,12 +3758,16 @@ into on 2026-11-17.
       *Amended in PT-10a12 (ADR-0220 Decision 7): CI's off plan reads it from a
       file it writes, and P1 still refuses the string; PT-10a13's document is
       still to say so.*
+      *Done in PT-10a13: `docs/release-procedure.md` gives every input,
+      `workloads` included, from the input file and never by `-var`;
+      the bootstrap's first apply has `workloads = false` in it.*
 - [ ] **The service's sizes are G1's (Q12).** CPU, memory, instances
       and concurrency are inputs; the fixture's equal Q12's
       recommended ones but are a fixture. CPU between requests
       (`web_cpu_always_allocated`, off in the fixture, Cloud Run's
       default) is not among Q12's answers. With min instances 0,
       every cold start waits for clamd (F14).
+      *Amended in PT-10a13: documented as G1 check G1-28.*
 - [x] **Reaching the service is PT-10a11's**: the load balancer, the
       `run.app` address and who may invoke it (P4). Until then its
       ingress, "Internal and Cloud Load Balancing", blocks direct
@@ -3761,10 +3810,13 @@ into on 2026-11-17.
       an idle client connection 610 s (V7, V7b) and the web container
       620 s (V2); Cloud Run's front sits between them, and how it
       reuses connections is not documented (inferred). G1 counts 5xx.
+      *Amended in PT-10a13: documented as G1 check G1-24.*
 - [ ] **DNS and the certificate are applying's.** At G1 the owner's
       DNS points `var.domain` at `web_address`; Google issues the
       managed certificate only once that resolves, and HTTPS fails
       until then (inferred). Another `var.domain` replaces it.
+      *Amended in PT-10a13: the bootstrap order points DNS after
+      the migrate job; documented as G1 check G1-26.*
 - [ ] **What the invoker check off admits inside the VPC.** A request
       reaching the service's internal ingress needs no Google
       identity. Its `run.app` address, the one an internal caller
@@ -3775,18 +3827,23 @@ into on 2026-11-17.
       *Amended in PT-10a12 (ADR-0220 Decision 1): both jobs now send private
       ranges from the VPC through the service's subnet; what they can reach
       there, the service's internal ingress included, is G1's to confirm.*
+      *Amended in PT-10a13: documented as G1 check G1-27.*
 - [ ] **The backend's protocol and QUIC are Google's defaults.**
       `protocol` is planned unknown and `quic_override` `NONE`, both
       unwritten; G1 reads what Google sets, and writing either is the
       CTO's.
+      *Amended in PT-10a13: documented as G1 check G1-11.*
 - [ ] **Port 80 redirects with Google's default code, 301.** A browser
       may resend a POST to `http` as a GET; the app's forms post to
       `APP_BASE_URL`'s `https` alone, which G1 confirms.
+      *Amended in PT-10a13: documented as G1 check G1-25.*
 - [ ] **The CDN's cache times are classified as no time value.**
       Google plans the backend's `cdn_policy` unknown with CDN off, so
       its six cache times are in `not-time.json`; turning CDN on would
       need P4 changed and them on the owner's list (ADR-0219
       Decision 10).
+      *Amended in PT-10a13: whether Google returns a default
+      `cdn_policy` once applied, which P4 refuses, is G1 check G1-10.*
 
 ## Open in PT-10a12 — what the jobs leave open
 
@@ -3818,12 +3875,15 @@ into on 2026-11-17.
       so its four fields are in `not-time.json` and P7 refuses a probe
       written or planned set on a job. G1 reads that Google sets none;
       if it does, its values go to the owner (ADR-0220 Decision 5).
+      *Amended in PT-10a13: documented as G1 check G1-30.*
 - [ ] **V13's 300 s and V15's 1800 s are confirmed at G1.** Neither is
       measured; another value is the owner's (ADR-0220 Decision 4).
+      *Amended in PT-10a13: documented as G1 check G1-31.*
 - [ ] **The image names below the repository are G1's.** P11 holds
       each image to `<region>-docker.pkg.dev/<project>/vtv-images/`
       by digest; the names under it are the fixture's, and building
       and pushing them is G1's and G2's (ADR-0220 Decision 6).
+      *Amended in PT-10a13: documented as G1 check G1-35.*
 - [ ] **The fixture's image lines are wider than 120 columns.** A
       tfvars value is one literal and cannot be split, nor can a JSON
       string, so the four image values of `infra/policy/inputs.json`
@@ -3839,10 +3899,12 @@ into on 2026-11-17.
       record; if the custom role cannot run the job, G1 stops, and the role
       is never widened to a predefined one. Whether a runner also needs to
       cancel a run is G1's to report (ADR-0220 Decision 10).
+      *Amended in PT-10a13: documented as G1 check G1-32.*
 - [ ] **A run with overrides is recorded (PT-10 Q11).** G1 starts a run
       with arguments, and one with an environment override, and proves
       that `vtv-ops-records` keeps each with its principal and its
       overrides, and that the view shows them (ADR-0220 Decision 11).
+      *Amended in PT-10a13: documented as G1 check G1-33.*
 - [ ] **The view accessor's condition grants exactly the view.** G1
       proves that a runner reads `vtv-ops` with that one conditioned
       binding, and nothing else: not `_Default`'s `_AllLogs`, not
@@ -3853,13 +3915,70 @@ into on 2026-11-17.
       whether it exists for this view and is preferable, and if the
       condition does not grant exactly the view, a change goes back to
       the CTO through a new record.
+      *Amended in PT-10a13: documented as G1 check G1-22.*
 - [ ] **The ops job's own filter is proved at G1** with the others:
       `vtv-ops-records` keeps the ops job's runs and the audit entries
       about it, and `vtv-records` no longer does (ADR-0220 Decision 13).
-- [ ] **Rotate `database-url-ops` after any suspected override misuse**
+      *Amended in PT-10a13: documented as G1 check G1-18.*
+- [x] **Rotate `database-url-ops` after any suspected override misuse**
       (C-23): an override can print it into the ops job's record, which
       both runners read through the view. PT-10a13's operator procedure
       is to say so (C-23).
+      *Done in PT-10a13: `docs/operator-procedures.md`, "After a
+      suspected override misuse", rotates it, by a deployer.*
+
+## Open in PT-10a13 — what the release procedure leaves open
+
+- [ ] **How a person reaches the private-IP instance at G1** (C-17;
+      ADR-0216, "Not decided here"). No record decides it, and
+      PT-10a13 does not choose it: the roles, the grants files,
+      pgaudit's setting, a break-glass session and the rotation of
+      `database-url-ops` wait on it (`docs/g1-check-list.md`, G1-13).
+      The rotation's apply also waits on G1-09.
+- [ ] **The web and migrate database roles.** Which roles
+      `database-url-web` and `database-url-migrate` name, and their
+      privileges, are named by no record; the ops role's are the
+      grants file (G1-15). C-18 keeps the web role's narrowing later
+      work. The CTO's, before G1.
+- [ ] **Who the deployers are and what they hold.** The code binds no
+      person but the runners, so their permissions are granted outside
+      it; Q13 names the state bucket "deployers only". The records
+      limit them: no run permission on `vtv-ops-job` for a deployer
+      who is not a runner (ADR-0207 Q1), and, for such a deployer, no
+      read of `vtv-ops-records` (C-23). Who they are, and whether a runner may
+      also be one, is the owner's, at G1 (G1-07). A deployer's grant
+      that cannot be built within those limits goes back to the CTO
+      through a new ADR.
+- [ ] **A pushed image is built again.** CI builds and scans each
+      image and pushes nowhere; G1 builds from the released commit with
+      the same command and pushes that, which is not "the image digest
+      CI built" of `operator-procedures.md`'s precondition 1. How a
+      pushed digest is tied to CI's build and scan, for example CI's
+      SBOM and Grype scan run on the pushed digest before apply, is the
+      CTO's; no record gives it to G2 (G1-35).
+- [ ] **The ops job's output is also in `vtv-app-logs`.** Its filter
+      takes every `cloud_run_job` entry, kept 30 days (ADR-0217
+      Decision 5), so a dumped `database-url-ops` (C-23) and another
+      organization's plan (precondition 3) sit there too, readable by
+      whoever reads that bucket. The CTO's, through a new ADR, if
+      G1-34 finds a reader who may not run the ops job.
+- [ ] **A release whose commit changes `infra/tofu/`.** The release
+      procedure applies the migrate image alone, then the web image; a
+      commit that changes other infrastructure would show it in the
+      first plan, before the migrate job. The release stops; how such
+      a release is ordered is the CTO's.
+- [ ] **Who authorizes a break-glass act** other than a mistaken
+      provision (ADR-0207 Q6). `SaaSOperations.md`'s rule (ADR-0193
+      Decision 5) names no approver, and T15 names who holds production
+      database access, not who approves each act. The owner's or the
+      CTO's, before the first production break-glass act (G3).
+- [ ] **The first web revision starts before any migration.** One
+      switch makes the jobs and the service in the bootstrap's second
+      apply; no user reaches it before DNS points at it, which waits
+      for the migrate job's exit 0 (inferred; G1-26).
+- [ ] **The ops image changes with the web image**, after the migrate
+      job, in the release procedure's step 7: ADR-0192 Decision 2's
+      order, read for the ops image too. The CTO's to confirm.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -3985,6 +4104,7 @@ into on 2026-11-17.
       the load balancer's alone, the service's own URL is off and
       `http` only redirects to `https`, written; measuring the value
       stays G1's.*
+      *Amended in PT-10a13: documented as G1 check G1-29.*
 - [ ] **Tune the per-address and per-IP values from measurement.** Five
       failures per 15 minutes per IP will catch people behind one carrier
       or office address; the IP key is idle until the setting is set.
