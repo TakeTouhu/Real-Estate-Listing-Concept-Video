@@ -154,9 +154,9 @@ credential in them.
   entry on the owner's list (P7, G1-30 among them); whether the
   instance's `server_ca_cert` reaches the plan as a PEM block (P2);
   that a person leaving `ops_runners` plans a binding destroyed, which
-  P6 refuses; and that the plan after each apply is empty. The bootstrap's first
-  file fails P12 with digests of zeros, so its image inputs wait on
-  the CTO (`TODO.md`, "Open in PT-10a14").*
+  P6 refuses; and that the plan after each apply is empty. The
+  bootstrap's first file may hold digests of zeros while `workloads`
+  is off (ADR-0221 Decision 4).*
 
 ### G1-10. The backend's `cdn_policy` after apply
 

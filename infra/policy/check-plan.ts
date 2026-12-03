@@ -830,10 +830,13 @@ const FAKE_TEXT = [inputs.project_id, inputs.region, "offline-plan-not-a-token"]
 const FAKE_HOST = /(?:^|\.)(?:example\.(?:com|net|org)|invalid|localhost)\.?$/i;
 const FAKE_DIGEST = /sha256:([0-9a-f])\1{63}(?![0-9a-f])/i;
 const FAKE_SHAPE = new Map([["project_id", /google/i], ["region", /^zz-/i]]);
-/** Whether an input's value holds a fake value or shape of the fixture's. */
-const fake = (name: string, value: unknown): boolean => strings(value).some((s) =>
+/**
+ * Whether an input's value holds a fake value or shape of the fixture's. A digest of one digit repeated is refused only
+ * where `workloads` is on: off, no container is planned and the image inputs stand unused (CTO, ADR-0221 Decision 4).
+ */
+const fake = (name: string, value: unknown, workloads: boolean): boolean => strings(value).some((s) =>
   FAKE_TEXT.some((t) => s.includes(t)) || s.split(/[@/:\s]+/).some((part) => FAKE_HOST.test(part)) ||
-  FAKE_DIGEST.test(s) || FAKE_SHAPE.get(name)?.test(s) === true);
+  (workloads && FAKE_DIGEST.test(s)) || FAKE_SHAPE.get(name)?.test(s) === true);
 /** A value's JSON kind, so a real input is planned as the fixture's type: a list, a map, a string, a number. */
 const kind = (value: unknown): string => (value === null ? "null" : Array.isArray(value) ? "list" : typeof value);
 
@@ -851,6 +854,7 @@ function p12(plan: unknown, mode: Mode): Refusal[] {
   const fixed = own(inputs);
   const variables = own(rootModule(plan).variables);
   const given = own(object(plan).variables);
+  const workloads = object(given.get(BOTH_WAYS)).value !== false;
   for (const name of [...new Set([...variables.keys(), ...fixed.keys()])].sort()) {
     if (!fixed.has(name)) refuse(name, "an input not on inputs.json");
     else if (!variables.has(name)) refuse(name, "an input on inputs.json, not declared");
@@ -864,7 +868,7 @@ function p12(plan: unknown, mode: Mode): Refusal[] {
         if (kind(value) !== kind(fixture)) refuse(name, "not planned as the kind of value its input takes");
         else if (isObject(fixture) && !same(Object.keys(object(value)).sort(), Object.keys(fixture).sort())) {
           refuse(name, "a map whose keys are not the fixture's");
-        } else if (fake(name, value)) refuse(name, "a fake value or shape of CI's fixture");
+        } else if (fake(name, value, workloads)) refuse(name, "a fake value or shape of CI's fixture");
       } else if (!off && JSON.stringify(value) !== JSON.stringify(fixture)) {
         refuse(name, "not the fixture's fixed fake value");
       }

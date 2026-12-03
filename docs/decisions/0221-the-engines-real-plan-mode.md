@@ -46,8 +46,9 @@ of fixture equality, each planned value:
   `zz-offline1`; CI's dummy token `offline-plan-not-a-token`; a host
   under RFC 2606's `example.com`, `example.net` or `example.org`, or
   named or under `invalid` or `localhost` (CI's earlier `ci.invalid`
-  among them), so the fixture's domain, mail settings and runner; a digest of
-  one digit repeated, as the fixture's zeros; a project id holding
+  among them), so the fixture's domain, mail settings and runner;
+  with `workloads` on, a digest of one digit repeated, as the
+  fixture's zeros (Decision 4, item 4); a project id holding
   `google`, which Google refuses (inferred, PT-10 plan section 5); a
   region starting `zz-`.
 
@@ -72,11 +73,13 @@ and only OpenTofu's digest form and P12's fake check hold the four
 image inputs (Decision 4, item 4).
 
 **What neither holds.** Eleven inputs have no validation in
-`variables.tf` and no rule but P12's fake check reads them, so in
-real-plan mode any value of their kind passes, a string's `""`
-included: the mail settings `smtp_host`, `smtp_ehlo_name` and
-`email_from`, and the sizes `web_cpu`, `web_memory`, `clamav_cpu`,
-`clamav_memory`, `web_min_instances`, `web_max_instances`,
+`variables.tf` and no rule holds their form: only P12's fake check
+and P2's leak patterns, which read every planned string, read them,
+so in real-plan mode any value of their kind that holds no fake value
+or leak passes, a string's `""` included: the mail settings
+`smtp_host`, `smtp_ehlo_name` and `email_from`, and the sizes
+`web_cpu`, `web_memory`, `clamav_cpu`, `clamav_memory`,
+`web_min_instances`, `web_max_instances`,
 `web_concurrency` and `web_cpu_always_allocated`. In CI's mode
 fixture equality held them. The web app's environment schema refuses
 mail settings that are no DNS name or plain address when it starts
@@ -130,13 +133,15 @@ exist shows cannot be read offline, so no rule is loosened for it:
    its prior state: P2 refuses "a PEM block". A public CA certificate
    is no secret, but admitting one is a change of P2, the CTO's once
    G1 has read it.
-4. **The bootstrap's image inputs.** Real-plan mode refuses a digest
-   of zeros with `workloads` off too. The bootstrap's first apply
-   comes before the registry exists, and `docs/release-procedure.md`
-   (bootstrap step 3) has its file hold the four image inputs as CI's
-   off plan does; that file fails P12. A made-up digest would pass and
-   is no better. What the first file holds is the CTO's (`TODO.md`,
-   "Open in PT-10a14").
+4. **The bootstrap's image inputs (CTO, 2026-12-03).** The
+   bootstrap's first apply comes before the registry exists, and
+   `docs/release-procedure.md` (bootstrap step 3) has its file hold
+   the four image inputs as CI's off plan does, with digests of zeros.
+   With `workloads` off no container is planned, so real-plan mode
+   refuses a digest of one digit repeated only with `workloads` on:
+   off, the zeros stand as an explicit "no image yet", which a
+   made-up digest would hide; on, every image must be a real one
+   (P11 holds its path).
 5. **A binding or audit config destroyed.** P6 refuses a runner's
    binding or an audit config planned destroyed or replaced, as P5,
    P15 and P16 refuse their own. CI's create plan never plans a

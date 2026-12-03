@@ -190,11 +190,10 @@ with its own input file and state prefix (Q13).
    the first file holds them in their validated form, as CI's off
    plan does (ADR-0220 Decision 7). Steps 2 to 4 of a release apply
    to it.
-   *Amended in PT-10a14 (ADR-0221 Decision 4): `--real` refuses a
-   digest of zeros with `workloads` off too, so a first file holding
-   the image inputs as CI's off plan does fails the engine. What they
-   hold before the registry exists is the CTO's (`TODO.md`, "Open in
-   PT-10a14").*
+   *Amended in PT-10a14 (ADR-0221 Decision 4): `--real` admits the
+   digests of zeros only while `workloads` is off, so this first file
+   passes the engine as written; the file that turns `workloads` on
+   names the pushed images' digests.*
 4. **Hand steps on the database (G1).**
    - The `postgres` user gets a generated password, kept outside the
      repository (C-21; ADR-0216 Decision 9). The code writes no user

@@ -4003,12 +4003,10 @@ into on 2026-11-17.
       which P2's text pattern refuses. Whether P2 admits a public
       certificate at that path is the CTO's once G1 reads it
       (ADR-0221 Decision 4).
-- [ ] **The bootstrap's image inputs.** `--real` refuses a digest of
-      zeros in either state of `workloads`, and the first apply comes
-      before the registry exists, so the release procedure's bootstrap
-      step 3 file fails P12. What the four image inputs hold before any
-      image can be pushed is the CTO's; a made-up digest would pass
-      and is no better (ADR-0221 Decision 4).
+- [x] **The bootstrap's image inputs.** The first apply comes before
+      the registry exists. The CTO decided (ADR-0221 Decision 4):
+      `--real` admits digests of zeros while `workloads` is off, an
+      explicit "no image yet", and refuses them with it on.
 - [ ] **A runner removed, and P6.** P6 refuses a runner's binding or
       an audit config planned destroyed or replaced. G1's plan with
       state plans one destroyed when a person leaves `ops_runners`,
@@ -4016,14 +4014,14 @@ into on 2026-11-17.
       plan. How such a change passes the engine is the CTO's, through
       a new ADR; P6 is not loosened (ADR-0221 Decision 4).
 - [ ] **Inputs checked only for fake values.** In real-plan mode
-      nothing but P12's fake check reads the mail settings
-      (`smtp_host`, `smtp_ehlo_name`, `email_from`) or the web
+      only P12's fake check and P2's leak patterns read the mail
+      settings (`smtp_host`, `smtp_ehlo_name`, `email_from`) or the web
       service's and ClamAV's sizes, and `variables.tf` validates none
-      of them, so any value of their kind passes, a string's `""`
-      included. The web app's environment schema holds the mail
-      settings when it starts, and the person reading the plan at the
-      engine step holds all of them. Whether a rule holds them is the
-      CTO's (ADR-0221 Decision 2).
+      of them, so any value of their kind with no fake value or leak
+      passes, a string's `""` included. The web app's environment
+      schema holds the mail settings when it starts, and the person
+      reading the plan at the engine step holds all of them. Whether
+      a rule holds them is the CTO's (ADR-0221 Decision 2).
 
 ## Open in RD-8 — what the work limits leave open
 

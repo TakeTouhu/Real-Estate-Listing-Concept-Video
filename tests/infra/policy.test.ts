@@ -2606,6 +2606,17 @@ describe("real-plan mode (PT-10a14)", () => {
     expect(printed(off).filter((line) => !line.startsWith("P12 "))).toEqual([]);
   });
 
+  // The bootstrap's first apply (ADR-0221 Decision 4): off, no container is planned, so the image inputs may hold
+  // the fixture's digests of zeros; on, the same digests are refused (the next case's table).
+  it("passes digests of zeros with workloads off, and refuses them with workloads on", () => {
+    const zeros = { digest: () => "0".repeat(64) };
+    const off = realPlan(zeros);
+    off.variables.workloads = { value: false };
+    off.resource_changes = off.resource_changes.filter((c) => !COUNTED.has(c.address.split("[")[0] ?? ""));
+    expect(printedReal(off)).toEqual([]);
+    expect(printedReal(realPlan(zeros))).toEqual(fakeIn(...IMAGES_IN));
+  });
+
   // What real-plan mode leaves alone (ADR-0221 Decision 2, "Reserved names"): the `.example` top-level name, a name
   // merely holding a refused one's letters, and a last label only ending in `invalid` or `localhost`.
   it.each<[string, Partial<Swap>, Record<string, string>]>([

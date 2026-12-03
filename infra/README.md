@@ -296,7 +296,8 @@ every rule runs, and P12, instead of holding each input to CI's fake
 fixture, refuses any fake value or shape of it (the fixture's project
 and region, CI's dummy token, hosts under `example.com`, `example.net`
 or `example.org`, hosts named or under `invalid` or `localhost`, a
-digest of one digit repeated, a project id holding `google`,
+digest of one digit repeated with `workloads` on, a project id
+holding `google`,
 a `zz-` region), and requires each value of the fixture's kind and
 `secret_versions`'s keys. `--real` goes third and alone; any other
 argument exits 2. Without it the engine is CI's, unchanged. What a
