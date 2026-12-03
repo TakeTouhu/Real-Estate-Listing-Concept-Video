@@ -2313,6 +2313,15 @@ a text not listed and a value outside the Google limits P17.5 holds
 fail before any apply, and each policy must name a runbook heading.
 No policy is declared or listed; one fragment, nine in all; still 12
 checks.*
+*Amended in PT-11a1 — the first-deployment check suite's frame
+(ADR-0225, no migration; `docs/api-changes-pt-11a1.md`): in
+`apps/ops`, a gate that is off unless `FIRST_DEPLOYMENT_CHECK_TARGET`
+names `emulator` or `google`, and refuses `google` outside the Cloud
+Run job `vtv-checks-job`, in CI, outside production, with a
+trust-widening setting or any argument, before anything is sent; a
+report of listed facts alone and a one-line crash; the run's own keys
+under `g1-checks/<run>/`; and a probe subpath with `reasonOf412`
+alone. It holds no check, and nothing runs it; still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

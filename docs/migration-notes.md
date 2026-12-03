@@ -5293,3 +5293,20 @@ negative fragment, `log-match`, which P17 alone must refuse.
 **Rolling back** is a revert, allowed because this PR adds no
 migration: P17.4 to P17.6, the empty list, the fragment, the tests and
 this PR's documents leave. Nothing applied needs undoing.
+
+## PT-11a1 — First-deployment check suite: runner, on/off gate, report and probe
+
+**Not applicable: no migration.** No database code, stored value,
+route or CI step changes; **still 12 checks**. The code gains the
+first-deployment run's gate, report and runner in `apps/ops`, and the
+probe's subpath in `@app/storage` (ADR-0225). No "Safe with the
+previous build" line is due, since no migration is added.
+
+**What changes at deploy.** Nothing. No image bundles the new files:
+the ops image bundles `provision-subscription.ts` alone, and nothing
+runs the suite before PT-11a5's entry and image.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the three files, the probe, the subpath, the dependency,
+the guards' entries and this PR's documents leave. Nothing applied
+needs undoing.

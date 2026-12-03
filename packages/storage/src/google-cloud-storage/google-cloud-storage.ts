@@ -169,8 +169,11 @@ function statusFailure(status: number): GoogleCloudStorageError {
   return new GoogleCloudStorageError("STORAGE_REFUSED");
 }
 
-/** The code of a request that failed before it was answered, read from the error and what caused it. */
-function transportCode(error: unknown): string {
+/**
+ * The code of a request that failed before it was answered, read from the error and what caused it. Shared with
+ * the first-deployment probe (ADR-0225), never through the folder's `index.ts`.
+ */
+export function transportCode(error: unknown): string {
   try {
     let current: unknown = error;
     for (let depth = 0; depth < 4 && typeof current === "object" && current !== null; depth += 1) {
@@ -199,8 +202,8 @@ function transportCode(error: unknown): string {
   return "STORAGE_UNREACHABLE";
 }
 
-/** A path segment or query value with every character that is not unreserved escaped. */
-function escape(value: string): string {
+/** A path segment or query value with every character that is not unreserved escaped. Shared with the probe. */
+export function escape(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
@@ -208,8 +211,8 @@ function configurationError(message: string): AppError {
   return new AppError("CONFIGURATION_ERROR", message);
 }
 
-/** The endpoint's origin. Neither refusal names what was given. */
-function originOf(endpoint: string): string {
+/** The endpoint's origin. Neither refusal names what was given. Shared with the probe. */
+export function originOf(endpoint: string): string {
   let url: URL;
   try {
     url = new URL(endpoint);

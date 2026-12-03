@@ -4271,6 +4271,46 @@ into on 2026-11-17.
       later PR requires both once ADR-0224 records the owner's
       values.
 
+## Open in PT-11a1 — what the first-deployment suite's frame leaves open
+
+- [ ] **A run with no check exits 0.** `runFirstDeploymentChecks`
+      given an empty list prints the summary with every count 0 and
+      exits 0. PT-11a1 holds no check; the decisions' order lets
+      PT-11a5's entry and image merge before PT-11a2 to PT-11a4.
+      Whether the entry refuses an empty list, or waits for the
+      checks, is the CTO's at PT-11a5.
+- [ ] **No process-wide crash handler.** The run's own `try` prints
+      `{"error":"<code>"}` for a failure it awaits. An uncaught
+      exception or a rejection nothing awaits, such as a check's
+      stray promise, is printed by Node.js with its stack, which can
+      carry a request. PT-11a5's entry is to send both to
+      `crashLine` (ADR-0225 Decision 4).
+- [ ] **Unlisted transport codes print as `other`.** `ERROR_CODES`
+      lists the adapter's codes, eight transport codes, two
+      application codes and `FACTS_REFUSED`; a TLS code such as
+      `ERR_TLS_CERT_ALTNAME_INVALID` prints as `other`. Adding a code
+      is a change to `report.ts` with its review.
+- [ ] **An emulator run outside production is not held to the
+      trust-widening settings.** `trustWideningProblems` reports only
+      where `NODE_ENV` is `production`, so `NODE_OPTIONS` refuses an
+      `emulator` run only there (ADR-0225 Decision 2).
+- [ ] **`runtime` rests on two names not yet seen in a job.**
+      `cloud-run-job` needs `CLOUD_RUN_JOB` equal to `vtv-checks-job`
+      and a non-empty `CLOUD_RUN_EXECUTION`, as Cloud Run's container
+      contract documents for jobs; that a job execution sets them is
+      to be read at G1 (an item PT-11a9 writes).
+- [ ] **A key is held to the run, not to its check.**
+      `isFirstDeploymentKey` accepts any canonical key under
+      `g1-checks/<run>/`, so a check may name another check's keys of
+      the same run; `key(n)` alone builds `<check>/<n>`.
+- [ ] **A declared word is printed as it is.** The report refuses
+      any value that is not one of the key's declared words, but it
+      cannot tell whether a word a check declares is itself a value
+      of the run, such as a bucket name: each check's review must.
+- [ ] **The probe and the views ask for a token each.** The probe's
+      `ask` is its own (C-3), so a `google` run asks the metadata
+      server at least twice. No limit or wait follows from it.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

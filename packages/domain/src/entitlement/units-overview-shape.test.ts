@@ -98,12 +98,17 @@ describe("UP-1 shape", () => {
     const files = sourceFiles(join(REPO_ROOT, "apps", "ops", "src")).map(relative).sort();
     // UP-4 added the invoicing export and moved the instant parser to its own module (ADR-0069),
     // and UP-5 the cancellation command (ADR-0070).
+    // PT-11a1 added the first-deployment run (ADR-0225): it sends its requests through `@app/storage`'s adapter
+    // and probe alone, and names no network module itself.
     expect(files).toEqual([
       "apps/ops/src/bin/cancel-unit-purchase.ts",
       "apps/ops/src/bin/export-unit-purchases.ts",
       "apps/ops/src/bin/provision-subscription.ts",
       "apps/ops/src/cancel-unit-purchase.ts",
       "apps/ops/src/export-unit-purchases.ts",
+      "apps/ops/src/first-deployment/gate.ts",
+      "apps/ops/src/first-deployment/report.ts",
+      "apps/ops/src/first-deployment/runner.ts",
       "apps/ops/src/instant.ts",
       "apps/ops/src/provision-subscription.ts",
     ]);
@@ -112,6 +117,10 @@ describe("UP-1 shape", () => {
       for (const banned of [/setInterval/, /setTimeout/, /\bcron\b/i, /stripe/i, /fetch\(/, /SELF_SERVICE/]) {
         expect(`${path}: ${banned}: ${banned.test(source)}`).toBe(`${path}: ${banned}: false`);
       }
+    }
+    const network = /["'](?:node:)?(?:https?|http2|net|tls|dgram)["']|gaxios|undici/;
+    for (const path of files.filter((file) => file.includes("/first-deployment/"))) {
+      expect(`${path}: ${network.test(read(path))}`).toBe(`${path}: false`);
     }
   });
 });

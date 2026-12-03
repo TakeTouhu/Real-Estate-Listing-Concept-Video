@@ -28,6 +28,8 @@ const DOWNLOAD_ROUTE = "apps/web/src/app/api/storage/download/route.ts";
 const UPLOAD_ROUTE = "apps/web/src/app/api/storage/upload/route.ts";
 /** The test provider's photo reader in the development pipeline (ADR-0106). */
 const PHOTO_READER = "apps/worker/src/development-pipeline/photo-reader.ts";
+/** The first-deployment run, which reads its own run's keys alone and serves nothing (ADR-0225). */
+const FIRST_DEPLOYMENT_RUNNER = "apps/ops/src/first-deployment/runner.ts";
 
 function code(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
@@ -203,7 +205,19 @@ describe("DS-4 shape", () => {
     // And hands them to the test provider from one reader, the same way. The
     // route streams them, a range at a time (ADR-0115); the reader reads them
     // whole.
-    expect(matching(["apps"], /\.(?:getObject|readObject)\(/)).toEqual([DOWNLOAD_ROUTE, PHOTO_READER]);
+    expect(matching(["apps"], /\.(?:getObject|readObject)\(/)).toEqual([
+      FIRST_DEPLOYMENT_RUNNER,
+      DOWNLOAD_ROUTE,
+      PHOTO_READER,
+    ]);
+    // The first-deployment run's reads are its checks', each after its key is held to `g1-checks/<run>/`.
+    const runner = read(FIRST_DEPLOYMENT_RUNNER);
+    expect(runner.match(/\.(?:getObject|readObject)\([^)]*\)/g)).toEqual([
+      ".getObject(key)",
+      ".readObject(key, range)",
+      ".getObject(input)",
+    ]);
+    expect(runner).toContain("if (!isFirstDeploymentKey(run, key)) {");
     const route = read(DOWNLOAD_ROUTE);
     expect(route.match(/\.(?:getObject|readObject)\([^)]*\)/g)).toEqual([".readObject(verified.key, range)"]);
     expect(route).toContain(`verifyStorageToken(token, getServerEnv().STORAGE_SIGNING_SECRET, "download")`);
