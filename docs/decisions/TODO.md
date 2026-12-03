@@ -4166,9 +4166,9 @@ into on 2026-11-17.
       `uncaughtRequestFields` from `failure-log.ts`. A `code` field is
       seen only as a constant of the same file, directly or through an
       object bound by name there. A call's logger is seen only as a
-      function of the same file returning a `createLogger` call, or as
-      `this.deps.log` given by a `new` in `property.ts`; other loggers,
-      lines and files are not read.
+      variable of the same file whose value creates the logger with
+      `createLogger`, or as `this.deps.log` given by a `new` in
+      `property.ts`; other loggers, lines and files are not read.
 - [ ] **M6 counts `EMESSAGE` as an outage, by inference.** nodemailer
       raises it when the server refuses a message at `DATA`, which a
       relay's content filter could do to a mail carrying a customer's
