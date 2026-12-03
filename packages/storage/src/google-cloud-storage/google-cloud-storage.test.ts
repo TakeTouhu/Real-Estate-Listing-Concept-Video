@@ -2174,6 +2174,7 @@ describe("where it is constructed", () => {
   it("is built only by the web app's adapters and the development pipeline, loaded by none from `@app/storage`", () => {
     // It reaches Google's store with the process's own identity (ADR-0158): anything else that
     // constructs it gets this review (ADR-0159). The development pipeline builds it on an emulator alone (ADR-0162).
+    // The first-deployment run builds the views and its probe, the probe's `ask` its own (ADR-0225).
     const repo = join(__dirname, "..", "..", "..", "..");
     const sources = (dir: string): string[] =>
       readdirSync(dir).flatMap((name) => {
@@ -2186,22 +2187,27 @@ describe("where it is constructed", () => {
     const naming = (pattern: RegExp): string[] =>
       production.filter((file) => pattern.test(readFileSync(file, "utf8"))).map((file) => file.slice(repo.length + 1));
     expect(naming(/createGoogleCloudStorage\w*\(/).sort()).toEqual([
+      "apps/ops/src/first-deployment/runner.ts",
       "apps/web/src/lib/adapters.ts",
       "apps/worker/src/development-pipeline/assembly.ts",
       "packages/storage/src/google-cloud-storage/google-cloud-storage.ts",
+      "packages/storage/src/google-cloud-storage/probe/probe.ts",
     ]);
     // Google's own origin is named by the settings' rules, the adapter and the web app's adapters: never by the
     // pipeline, which refuses Google's whole API domain (ADR-0162).
     expect(naming(/GOOGLE_CLOUD_STORAGE_ORIGIN/).sort()).toEqual([
+      "apps/ops/src/first-deployment/gate.ts",
       "apps/web/src/lib/adapters.ts",
       "packages/shared/src/env.ts",
       "packages/storage/src/google-cloud-storage/google-cloud-storage.ts",
+      "packages/storage/src/google-cloud-storage/probe/probe.ts",
     ]);
-    // The token is asked for by the adapter alone, and nothing in it is read from the environment.
+    // The token is asked for by the adapter and the probe alone, and nothing in either is read from the environment.
     expect(naming(/metadataAccessToken\(|googleCloudStorageClient\(/).sort()).toEqual([
       "packages/storage/src/google-cloud-storage/access-token.ts",
       "packages/storage/src/google-cloud-storage/client.ts",
       "packages/storage/src/google-cloud-storage/google-cloud-storage.ts",
+      "packages/storage/src/google-cloud-storage/probe/probe.ts",
     ]);
     const reads = /\bprocess\s*(?:\?\.|[.[;,)}])|[=(,{:]\s*process\b|["'`](?:node:)?process["'`]/.source;
     const environment = new RegExp(`${reads}|GCE_METADATA|GOOGLE_APPLICATION_CREDENTIALS|STORAGE_EMULATOR_HOST`);
@@ -2209,15 +2215,24 @@ describe("where it is constructed", () => {
     // Any quoted path beginning with gaxios, or naming the folder or anything below it, so an alias is caught too.
     const loading = /["'`]gaxios(?:\/[^"'`]*)?["'`]|google-cloud-storage(?:\/[\w.-]*)*["'`]/;
     expect(naming(loading).sort()).toEqual([
+      "apps/ops/src/first-deployment/runner.ts",
       "apps/web/src/lib/adapters.ts",
       "apps/worker/src/development-pipeline/assembly.ts",
       "packages/storage/src/google-cloud-storage/access-token.ts",
       "packages/storage/src/google-cloud-storage/client.ts",
       "packages/storage/src/google-cloud-storage/google-cloud-storage.ts",
       "packages/storage/src/google-cloud-storage/index.ts",
+      "packages/storage/src/google-cloud-storage/probe/index.ts",
+      "packages/storage/src/google-cloud-storage/probe/probe.ts",
+    ]);
+    // The probe's subpath is loaded by the first-deployment run alone, and the folder's `index.ts` does not export it.
+    expect(naming(/google-cloud-storage\/probe["'`]|createGoogleCloudStorageProbe/).sort()).toEqual([
+      "apps/ops/src/first-deployment/runner.ts",
+      "packages/storage/src/google-cloud-storage/probe/index.ts",
+      "packages/storage/src/google-cloud-storage/probe/probe.ts",
     ]);
     const subpath = readFileSync(join(repo, "packages/storage/src/google-cloud-storage/index.ts"), "utf8");
-    expect(subpath).not.toMatch(/access-token|\.\/client|metadataAccessToken|Agents/);
+    expect(subpath).not.toMatch(/access-token|\.\/client|metadataAccessToken|Agents|probe/i);
     const barrel = readFileSync(join(repo, "packages/storage/src/index.ts"), "utf8");
     expect(barrel).not.toMatch(/google-cloud-storage|gaxios/);
   });
