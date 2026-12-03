@@ -736,6 +736,336 @@
             }
           }
         },
+        "google_compute_backend_service": {
+          "version": 1,
+          "block": {
+            "attributes": {
+              "affinity_cookie_ttl_sec": {"type": "number", "optional": true},
+              "compression_mode": {"type": "string", "optional": true},
+              "connection_draining_timeout_sec": {"type": "number", "optional": true},
+              "creation_timestamp": {"type": "string", "computed": true},
+              "custom_request_headers": {"type": ["set", "string"], "optional": true},
+              "custom_response_headers": {"type": ["set", "string"], "optional": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true},
+              "edge_security_policy": {"type": "string", "optional": true},
+              "enable_cdn": {"type": "bool", "optional": true},
+              "external_managed_migration_state": {"type": "string", "optional": true},
+              "external_managed_migration_testing_percentage": {"type": "number", "optional": true},
+              "fingerprint": {"type": "string", "computed": true}, "generated_id": {"type": "number", "computed": true},
+              "health_checks": {"type": ["set", "string"], "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "ip_address_selection_policy": {"type": "string", "optional": true},
+              "load_balancing_scheme": {"type": "string", "optional": true},
+              "locality_lb_policy": {"type": "string", "optional": true}, "name": {"type": "string", "required": true},
+              "port_name": {"type": "string", "optional": true, "computed": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "protocol": {"type": "string", "optional": true, "computed": true},
+              "security_policy": {"type": "string", "optional": true},
+              "self_link": {"type": "string", "computed": true},
+              "service_lb_policy": {"type": "string", "optional": true},
+              "session_affinity": {"type": "string", "optional": true, "computed": true},
+              "timeout_sec": {"type": "number", "optional": true, "computed": true}
+            },
+            "block_types": {
+              "backend": {
+                "nesting_mode": "set",
+                "block": {
+                  "attributes": {
+                    "balancing_mode": {"type": "string", "optional": true},
+                    "capacity_scaler": {"type": "number", "optional": true},
+                    "description": {"type": "string", "optional": true}, "group": {"type": "string", "required": true},
+                    "max_connections": {"type": "number", "optional": true, "computed": true},
+                    "max_connections_per_endpoint": {"type": "number", "optional": true, "computed": true},
+                    "max_connections_per_instance": {"type": "number", "optional": true, "computed": true},
+                    "max_rate": {"type": "number", "optional": true, "computed": true},
+                    "max_rate_per_endpoint": {"type": "number", "optional": true, "computed": true},
+                    "max_rate_per_instance": {"type": "number", "optional": true, "computed": true},
+                    "max_utilization": {"type": "number", "optional": true, "computed": true},
+                    "preference": {"type": "string", "optional": true}
+                  },
+                  "block_types": {
+                    "custom_metrics": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "dry_run": {"type": "bool", "required": true},
+                          "max_utilization": {"type": "number", "optional": true},
+                          "name": {"type": "string", "required": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "cdn_policy": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "cache_mode": {"type": "string", "optional": true, "computed": true},
+                    "client_ttl": {"type": "number", "optional": true, "computed": true},
+                    "default_ttl": {"type": "number", "optional": true, "computed": true},
+                    "max_ttl": {"type": "number", "optional": true, "computed": true},
+                    "negative_caching": {"type": "bool", "optional": true, "computed": true},
+                    "request_coalescing": {"type": "bool", "optional": true, "computed": true},
+                    "serve_while_stale": {"type": "number", "optional": true, "computed": true},
+                    "signed_url_cache_max_age_sec": {"type": "number", "optional": true}
+                  },
+                  "block_types": {
+                    "bypass_cache_on_request_headers": {
+                      "nesting_mode": "list",
+                      "block": {"attributes": {"header_name": {"type": "string", "required": true}}}
+                    },
+                    "cache_key_policy": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "include_host": {"type": "bool", "optional": true},
+                          "include_http_headers": {"type": ["list", "string"], "optional": true},
+                          "include_named_cookies": {"type": ["list", "string"], "optional": true},
+                          "include_protocol": {"type": "bool", "optional": true},
+                          "include_query_string": {"type": "bool", "optional": true},
+                          "query_string_blacklist": {"type": ["set", "string"], "optional": true},
+                          "query_string_whitelist": {"type": ["set", "string"], "optional": true}
+                        }
+                      }
+                    },
+                    "negative_caching_policy": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "code": {"type": "number", "optional": true}, "ttl": {"type": "number", "optional": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "circuit_breakers": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "max_connections": {"type": "number", "optional": true},
+                    "max_pending_requests": {"type": "number", "optional": true},
+                    "max_requests": {"type": "number", "optional": true},
+                    "max_requests_per_connection": {"type": "number", "optional": true},
+                    "max_retries": {"type": "number", "optional": true}
+                  }
+                }
+              },
+              "consistent_hash": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "http_header_name": {"type": "string", "optional": true},
+                    "minimum_ring_size": {"type": "number", "optional": true}
+                  },
+                  "block_types": {
+                    "http_cookie": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "name": {"type": "string", "optional": true}, "path": {"type": "string", "optional": true}
+                        },
+                        "block_types": {
+                          "ttl": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "nanos": {"type": "number", "optional": true},
+                                "seconds": {"type": "number", "required": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "custom_metrics": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "dry_run": {"type": "bool", "required": true}, "name": {"type": "string", "required": true}
+                  }
+                }
+              },
+              "iap": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "enabled": {"type": "bool", "required": true},
+                    "oauth2_client_id": {"type": "string", "optional": true},
+                    "oauth2_client_id_wo": {"type": "string", "optional": true},
+                    "oauth2_client_id_wo_version": {"type": "string", "optional": true},
+                    "oauth2_client_secret": {"type": "string", "optional": true},
+                    "oauth2_client_secret_sha256": {"type": "string", "computed": true},
+                    "oauth2_client_secret_wo": {"type": "string", "optional": true},
+                    "oauth2_client_secret_wo_version": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "locality_lb_policies": {
+                "nesting_mode": "list",
+                "block": {
+                  "block_types": {
+                    "custom_policy": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "data": {"type": "string", "optional": true}, "name": {"type": "string", "required": true}
+                        }
+                      }
+                    },
+                    "policy": {
+                      "nesting_mode": "list", "block": {"attributes": {"name": {"type": "string", "required": true}}}
+                    }
+                  }
+                }
+              },
+              "log_config": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "enable": {"type": "bool", "optional": true},
+                    "optional_fields": {"type": ["list", "string"], "optional": true},
+                    "optional_mode": {"type": "string", "optional": true, "computed": true},
+                    "sample_rate": {"type": "number", "optional": true}
+                  },
+                  "block_types": {
+                    "request_headers": {
+                      "nesting_mode": "list",
+                      "block": {"attributes": {"header_name": {"type": "string", "required": true}}}
+                    },
+                    "response_headers": {
+                      "nesting_mode": "list",
+                      "block": {"attributes": {"header_name": {"type": "string", "required": true}}}
+                    }
+                  }
+                }
+              },
+              "max_stream_duration": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "nanos": {"type": "number", "optional": true}, "seconds": {"type": "string", "required": true}
+                  }
+                }
+              },
+              "outlier_detection": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "consecutive_errors": {"type": "number", "optional": true},
+                    "consecutive_gateway_failure": {"type": "number", "optional": true},
+                    "enforcing_consecutive_errors": {"type": "number", "optional": true},
+                    "enforcing_consecutive_gateway_failure": {"type": "number", "optional": true},
+                    "enforcing_success_rate": {"type": "number", "optional": true},
+                    "max_ejection_percent": {"type": "number", "optional": true},
+                    "success_rate_minimum_hosts": {"type": "number", "optional": true},
+                    "success_rate_request_volume": {"type": "number", "optional": true},
+                    "success_rate_stdev_factor": {"type": "number", "optional": true}
+                  },
+                  "block_types": {
+                    "base_ejection_time": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "nanos": {"type": "number", "optional": true},
+                          "seconds": {"type": "number", "required": true}
+                        }
+                      }
+                    },
+                    "interval": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "nanos": {"type": "number", "optional": true},
+                          "seconds": {"type": "number", "required": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "params": {
+                "nesting_mode": "list",
+                "block": {"attributes": {"resource_manager_tags": {"type": ["map", "string"], "optional": true}}}
+              },
+              "security_settings": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "client_tls_policy": {"type": "string", "optional": true},
+                    "subject_alt_names": {"type": ["list", "string"], "optional": true}
+                  },
+                  "block_types": {
+                    "aws_v4_authentication": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "access_key": {"type": "string", "optional": true},
+                          "access_key_id": {"type": "string", "optional": true},
+                          "access_key_version": {"type": "string", "optional": true},
+                          "origin_region": {"type": "string", "optional": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "strong_session_affinity_cookie": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "name": {"type": "string", "optional": true}, "path": {"type": "string", "optional": true}
+                  },
+                  "block_types": {
+                    "ttl": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "nanos": {"type": "number", "optional": true},
+                          "seconds": {"type": "number", "required": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "tls_settings": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "authentication_config": {"type": "string", "optional": true},
+                    "identity": {"type": "string", "optional": true}, "sni": {"type": "string", "optional": true}
+                  },
+                  "block_types": {
+                    "subject_alt_names": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "dns_name": {"type": "string", "optional": true},
+                          "uniform_resource_identifier": {"type": "string", "optional": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "google_compute_global_address": {
           "version": 0,
           "block": {
@@ -763,6 +1093,109 @@
                   "attributes": {
                     "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
                     "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_compute_global_forwarding_rule": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "backend_service": {"type": "string", "optional": true},
+              "base_forwarding_rule": {"type": "string", "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true},
+              "effective_labels": {"type": ["map", "string"], "computed": true},
+              "external_managed_backend_bucket_migration_state": {"type": "string", "optional": true},
+              "external_managed_backend_bucket_migration_testing_percentage": {"type": "number", "optional": true},
+              "forwarding_rule_id": {"type": "number", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "ip_address": {"type": "string", "optional": true, "computed": true},
+              "ip_addresses": {"type": ["list", "string"], "optional": true, "computed": true},
+              "ip_protocol": {"type": "string", "optional": true, "computed": true},
+              "ip_version": {"type": "string", "optional": true},
+              "label_fingerprint": {"type": "string", "computed": true},
+              "labels": {"type": ["map", "string"], "optional": true},
+              "load_balancing_scheme": {"type": "string", "optional": true},
+              "name": {"type": "string", "required": true},
+              "network": {"type": "string", "optional": true, "computed": true},
+              "network_tier": {"type": "string", "optional": true, "computed": true},
+              "no_automate_dns_zone": {"type": "bool", "optional": true},
+              "port_range": {"type": "string", "optional": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "psc_connection_id": {"type": "string", "computed": true},
+              "psc_connection_status": {"type": "string", "computed": true},
+              "self_link": {"type": "string", "computed": true},
+              "source_ip_ranges": {"type": ["list", "string"], "optional": true},
+              "subnetwork": {"type": "string", "optional": true, "computed": true},
+              "target": {"type": "string", "optional": true},
+              "terraform_labels": {"type": ["map", "string"], "computed": true}
+            },
+            "block_types": {
+              "metadata_filters": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {"filter_match_criteria": {"type": "string", "required": true}},
+                  "block_types": {
+                    "filter_labels": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "name": {"type": "string", "required": true}, "value": {"type": "string", "required": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "service_directory_registrations": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "namespace": {"type": "string", "optional": true, "computed": true},
+                    "service_directory_region": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_compute_managed_ssl_certificate": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "certificate_id": {"type": "number", "computed": true},
+              "creation_timestamp": {"type": "string", "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true}, "expire_time": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "name": {"type": "string", "optional": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "self_link": {"type": "string", "computed": true},
+              "subject_alternative_names": {"type": ["list", "string"], "computed": true},
+              "type": {"type": "string", "optional": true}
+            },
+            "block_types": {
+              "managed": {
+                "nesting_mode": "list",
+                "block": {"attributes": {"domains": {"type": ["list", "string"], "required": true}}}
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true}
                   }
                 }
               }
@@ -800,6 +1233,100 @@
                 "nesting_mode": "list",
                 "block": {"attributes": {"resource_manager_tags": {"type": ["map", "string"], "optional": true}}}
               },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_compute_region_network_endpoint_group": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "name": {"type": "string", "required": true},
+              "network": {"type": "string", "optional": true, "computed": true},
+              "network_endpoint_type": {"type": "string", "optional": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "psc_target_service": {"type": "string", "optional": true},
+              "region": {"type": "string", "required": true}, "self_link": {"type": "string", "computed": true},
+              "subnetwork": {"type": "string", "optional": true}
+            },
+            "block_types": {
+              "app_engine": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "service": {"type": "string", "optional": true}, "url_mask": {"type": "string", "optional": true},
+                    "version": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "cloud_function": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "function": {"type": "string", "optional": true}, "url_mask": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "cloud_run": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "service": {"type": "string", "optional": true}, "tag": {"type": "string", "optional": true},
+                    "url_mask": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "psc_data": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "consumer_psc_address": {"type": "string", "computed": true},
+                    "producer_port": {"type": "string", "optional": true},
+                    "psc_connection_id": {"type": "string", "computed": true},
+                    "psc_connection_status": {"type": "string", "computed": true}
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_compute_ssl_policy": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "creation_timestamp": {"type": "string", "computed": true},
+              "custom_features": {"type": ["set", "string"], "optional": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true},
+              "enabled_features": {"type": ["set", "string"], "computed": true},
+              "fingerprint": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "min_tls_version": {"type": "string", "optional": true}, "name": {"type": "string", "required": true},
+              "post_quantum_key_exchange": {"type": "string", "optional": true},
+              "profile": {"type": "string", "optional": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "self_link": {"type": "string", "computed": true}
+            },
+            "block_types": {
               "timeouts": {
                 "nesting_mode": "single",
                 "block": {
@@ -867,6 +1394,1422 @@
                     "ip_cidr_range": {"type": "string", "optional": true, "computed": true},
                     "range_name": {"type": "string", "required": true},
                     "reserved_internal_range": {"type": "string", "optional": true}
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_compute_target_http_proxy": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "creation_timestamp": {"type": "string", "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true}, "fingerprint": {"type": "string", "computed": true},
+              "http_keep_alive_timeout_sec": {"type": "number", "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "name": {"type": "string", "required": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "proxy_bind": {"type": "bool", "optional": true, "computed": true},
+              "proxy_id": {"type": "number", "computed": true}, "self_link": {"type": "string", "computed": true},
+              "url_map": {"type": "string", "required": true}
+            },
+            "block_types": {
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_compute_target_https_proxy": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "certificate_manager_certificates": {"type": ["list", "string"], "optional": true},
+              "certificate_map": {"type": "string", "optional": true},
+              "creation_timestamp": {"type": "string", "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true}, "fingerprint": {"type": "string", "computed": true},
+              "http_keep_alive_timeout_sec": {"type": "number", "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "name": {"type": "string", "required": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "proxy_bind": {"type": "bool", "optional": true, "computed": true},
+              "proxy_id": {"type": "number", "computed": true}, "quic_override": {"type": "string", "optional": true},
+              "self_link": {"type": "string", "computed": true},
+              "server_tls_policy": {"type": "string", "optional": true},
+              "ssl_certificates": {"type": ["list", "string"], "optional": true},
+              "ssl_policy": {"type": "string", "optional": true},
+              "tls_early_data": {"type": "string", "optional": true, "computed": true},
+              "url_map": {"type": "string", "required": true}
+            },
+            "block_types": {
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_compute_url_map": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "creation_timestamp": {"type": "string", "computed": true},
+              "default_service": {"type": "string", "optional": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true}, "fingerprint": {"type": "string", "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "map_id": {"type": "number", "computed": true}, "name": {"type": "string", "required": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "self_link": {"type": "string", "computed": true}
+            },
+            "block_types": {
+              "default_custom_error_response_policy": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {"error_service": {"type": "string", "optional": true}},
+                  "block_types": {
+                    "error_response_rule": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "match_response_codes": {"type": ["list", "string"], "optional": true},
+                          "override_response_code": {"type": "number", "optional": true},
+                          "path": {"type": "string", "optional": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "default_route_action": {
+                "nesting_mode": "list",
+                "block": {
+                  "block_types": {
+                    "cache_policy": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "cache_bypass_request_header_names": {"type": ["list", "string"], "optional": true},
+                          "cache_mode": {"type": "string", "optional": true},
+                          "negative_caching": {"type": "bool", "optional": true},
+                          "request_coalescing": {"type": "bool", "optional": true}
+                        },
+                        "block_types": {
+                          "cache_key_policy": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "excluded_query_parameters": {"type": ["list", "string"], "optional": true},
+                                "include_host": {"type": "bool", "optional": true},
+                                "include_protocol": {"type": "bool", "optional": true},
+                                "include_query_string": {"type": "bool", "optional": true},
+                                "included_cookie_names": {"type": ["list", "string"], "optional": true},
+                                "included_header_names": {"type": ["list", "string"], "optional": true},
+                                "included_query_parameters": {"type": ["list", "string"], "optional": true}
+                              }
+                            }
+                          },
+                          "client_ttl": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "nanos": {"type": "number", "optional": true},
+                                "seconds": {"type": "string", "required": true}
+                              }
+                            }
+                          },
+                          "default_ttl": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "nanos": {"type": "number", "optional": true},
+                                "seconds": {"type": "string", "required": true}
+                              }
+                            }
+                          },
+                          "max_ttl": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "nanos": {"type": "number", "optional": true},
+                                "seconds": {"type": "string", "required": true}
+                              }
+                            }
+                          },
+                          "negative_caching_policy": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {"code": {"type": "number", "optional": true}},
+                              "block_types": {
+                                "ttl": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "nanos": {"type": "number", "optional": true},
+                                      "seconds": {"type": "string", "required": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "serve_while_stale": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "nanos": {"type": "number", "optional": true},
+                                "seconds": {"type": "string", "required": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "cors_policy": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "allow_credentials": {"type": "bool", "optional": true},
+                          "allow_headers": {"type": ["list", "string"], "optional": true},
+                          "allow_methods": {"type": ["list", "string"], "optional": true},
+                          "allow_origin_regexes": {"type": ["list", "string"], "optional": true},
+                          "allow_origins": {"type": ["list", "string"], "optional": true},
+                          "disabled": {"type": "bool", "optional": true},
+                          "expose_headers": {"type": ["list", "string"], "optional": true},
+                          "max_age": {"type": "number", "optional": true}
+                        }
+                      }
+                    },
+                    "fault_injection_policy": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "block_types": {
+                          "abort": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "http_status": {"type": "number", "optional": true},
+                                "percentage": {"type": "number", "optional": true}
+                              }
+                            }
+                          },
+                          "delay": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {"percentage": {"type": "number", "optional": true}},
+                              "block_types": {
+                                "fixed_delay": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "nanos": {"type": "number", "optional": true},
+                                      "seconds": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "image_optimization_policy": {
+                      "nesting_mode": "list",
+                      "block": {"attributes": {"query_parameter_interpretation": {"type": "string", "optional": true}}}
+                    },
+                    "max_stream_duration": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "nanos": {"type": "number", "optional": true},
+                          "seconds": {"type": "string", "required": true}
+                        }
+                      }
+                    },
+                    "request_mirror_policy": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "backend_service": {"type": "string", "required": true},
+                          "mirror_percent": {"type": "number", "optional": true}
+                        }
+                      }
+                    },
+                    "retry_policy": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "num_retries": {"type": "number", "optional": true},
+                          "retry_conditions": {"type": ["list", "string"], "optional": true}
+                        },
+                        "block_types": {
+                          "per_try_timeout": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "nanos": {"type": "number", "optional": true},
+                                "seconds": {"type": "string", "optional": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "timeout": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "nanos": {"type": "number", "optional": true},
+                          "seconds": {"type": "string", "optional": true}
+                        }
+                      }
+                    },
+                    "url_rewrite": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "host_rewrite": {"type": "string", "optional": true},
+                          "path_prefix_rewrite": {"type": "string", "optional": true}
+                        }
+                      }
+                    },
+                    "weighted_backend_services": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "backend_service": {"type": "string", "optional": true},
+                          "weight": {"type": "number", "optional": true}
+                        },
+                        "block_types": {
+                          "header_action": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "request_headers_to_remove": {"type": ["list", "string"], "optional": true},
+                                "response_headers_to_remove": {"type": ["list", "string"], "optional": true}
+                              },
+                              "block_types": {
+                                "request_headers_to_add": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "header_name": {"type": "string", "optional": true},
+                                      "header_value": {"type": "string", "optional": true},
+                                      "replace": {"type": "bool", "optional": true}
+                                    }
+                                  }
+                                },
+                                "response_headers_to_add": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "header_name": {"type": "string", "optional": true},
+                                      "header_value": {"type": "string", "optional": true},
+                                      "replace": {"type": "bool", "optional": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "default_url_redirect": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "host_redirect": {"type": "string", "optional": true},
+                    "https_redirect": {"type": "bool", "optional": true},
+                    "path_redirect": {"type": "string", "optional": true},
+                    "prefix_redirect": {"type": "string", "optional": true},
+                    "redirect_response_code": {"type": "string", "optional": true},
+                    "strip_query": {"type": "bool", "required": true}
+                  }
+                }
+              },
+              "header_action": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "request_headers_to_remove": {"type": ["list", "string"], "optional": true},
+                    "response_headers_to_remove": {"type": ["list", "string"], "optional": true}
+                  },
+                  "block_types": {
+                    "request_headers_to_add": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "header_name": {"type": "string", "required": true},
+                          "header_value": {"type": "string", "required": true},
+                          "replace": {"type": "bool", "required": true}
+                        }
+                      }
+                    },
+                    "response_headers_to_add": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "header_name": {"type": "string", "required": true},
+                          "header_value": {"type": "string", "required": true},
+                          "replace": {"type": "bool", "required": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "host_rule": {
+                "nesting_mode": "set",
+                "block": {
+                  "attributes": {
+                    "description": {"type": "string", "optional": true},
+                    "hosts": {"type": ["set", "string"], "required": true},
+                    "path_matcher": {"type": "string", "required": true}
+                  }
+                }
+              },
+              "path_matcher": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "default_service": {"type": "string", "optional": true},
+                    "description": {"type": "string", "optional": true}, "name": {"type": "string", "required": true}
+                  },
+                  "block_types": {
+                    "default_custom_error_response_policy": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {"error_service": {"type": "string", "optional": true}},
+                        "block_types": {
+                          "error_response_rule": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "match_response_codes": {"type": ["list", "string"], "optional": true},
+                                "override_response_code": {"type": "number", "optional": true},
+                                "path": {"type": "string", "optional": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "default_route_action": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "block_types": {
+                          "cache_policy": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "cache_bypass_request_header_names": {"type": ["list", "string"], "optional": true},
+                                "cache_mode": {"type": "string", "optional": true},
+                                "negative_caching": {"type": "bool", "optional": true},
+                                "request_coalescing": {"type": "bool", "optional": true}
+                              },
+                              "block_types": {
+                                "cache_key_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "excluded_query_parameters": {"type": ["list", "string"], "optional": true},
+                                      "include_host": {"type": "bool", "optional": true},
+                                      "include_protocol": {"type": "bool", "optional": true},
+                                      "include_query_string": {"type": "bool", "optional": true},
+                                      "included_cookie_names": {"type": ["list", "string"], "optional": true},
+                                      "included_header_names": {"type": ["list", "string"], "optional": true},
+                                      "included_query_parameters": {"type": ["list", "string"], "optional": true}
+                                    }
+                                  }
+                                },
+                                "client_ttl": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "nanos": {"type": "number", "optional": true},
+                                      "seconds": {"type": "string", "required": true}
+                                    }
+                                  }
+                                },
+                                "default_ttl": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "nanos": {"type": "number", "optional": true},
+                                      "seconds": {"type": "string", "required": true}
+                                    }
+                                  }
+                                },
+                                "max_ttl": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "nanos": {"type": "number", "optional": true},
+                                      "seconds": {"type": "string", "required": true}
+                                    }
+                                  }
+                                },
+                                "negative_caching_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {"code": {"type": "number", "optional": true}},
+                                    "block_types": {
+                                      "ttl": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "nanos": {"type": "number", "optional": true},
+                                            "seconds": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "serve_while_stale": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "nanos": {"type": "number", "optional": true},
+                                      "seconds": {"type": "string", "required": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "cors_policy": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "allow_credentials": {"type": "bool", "optional": true},
+                                "allow_headers": {"type": ["list", "string"], "optional": true},
+                                "allow_methods": {"type": ["list", "string"], "optional": true},
+                                "allow_origin_regexes": {"type": ["list", "string"], "optional": true},
+                                "allow_origins": {"type": ["list", "string"], "optional": true},
+                                "disabled": {"type": "bool", "optional": true},
+                                "expose_headers": {"type": ["list", "string"], "optional": true},
+                                "max_age": {"type": "number", "optional": true}
+                              }
+                            }
+                          },
+                          "fault_injection_policy": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "block_types": {
+                                "abort": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "http_status": {"type": "number", "optional": true},
+                                      "percentage": {"type": "number", "optional": true}
+                                    }
+                                  }
+                                },
+                                "delay": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {"percentage": {"type": "number", "optional": true}},
+                                    "block_types": {
+                                      "fixed_delay": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "nanos": {"type": "number", "optional": true},
+                                            "seconds": {"type": "string", "optional": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "image_optimization_policy": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {"query_parameter_interpretation": {"type": "string", "optional": true}}
+                            }
+                          },
+                          "max_stream_duration": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "nanos": {"type": "number", "optional": true},
+                                "seconds": {"type": "string", "required": true}
+                              }
+                            }
+                          },
+                          "request_mirror_policy": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "backend_service": {"type": "string", "required": true},
+                                "mirror_percent": {"type": "number", "optional": true}
+                              }
+                            }
+                          },
+                          "retry_policy": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "num_retries": {"type": "number", "optional": true},
+                                "retry_conditions": {"type": ["list", "string"], "optional": true}
+                              },
+                              "block_types": {
+                                "per_try_timeout": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "nanos": {"type": "number", "optional": true},
+                                      "seconds": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "timeout": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "nanos": {"type": "number", "optional": true},
+                                "seconds": {"type": "string", "optional": true}
+                              }
+                            }
+                          },
+                          "url_rewrite": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "host_rewrite": {"type": "string", "optional": true},
+                                "path_prefix_rewrite": {"type": "string", "optional": true}
+                              }
+                            }
+                          },
+                          "weighted_backend_services": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "backend_service": {"type": "string", "optional": true},
+                                "weight": {"type": "number", "optional": true}
+                              },
+                              "block_types": {
+                                "header_action": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "request_headers_to_remove": {"type": ["list", "string"], "optional": true},
+                                      "response_headers_to_remove": {"type": ["list", "string"], "optional": true}
+                                    },
+                                    "block_types": {
+                                      "request_headers_to_add": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "header_name": {"type": "string", "optional": true},
+                                            "header_value": {"type": "string", "optional": true},
+                                            "replace": {"type": "bool", "optional": true}
+                                          }
+                                        }
+                                      },
+                                      "response_headers_to_add": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "header_name": {"type": "string", "optional": true},
+                                            "header_value": {"type": "string", "optional": true},
+                                            "replace": {"type": "bool", "optional": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "default_url_redirect": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "host_redirect": {"type": "string", "optional": true},
+                          "https_redirect": {"type": "bool", "optional": true},
+                          "path_redirect": {"type": "string", "optional": true},
+                          "prefix_redirect": {"type": "string", "optional": true},
+                          "redirect_response_code": {"type": "string", "optional": true},
+                          "strip_query": {"type": "bool", "required": true}
+                        }
+                      }
+                    },
+                    "header_action": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "request_headers_to_remove": {"type": ["list", "string"], "optional": true},
+                          "response_headers_to_remove": {"type": ["list", "string"], "optional": true}
+                        },
+                        "block_types": {
+                          "request_headers_to_add": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "header_name": {"type": "string", "required": true},
+                                "header_value": {"type": "string", "required": true},
+                                "replace": {"type": "bool", "required": true}
+                              }
+                            }
+                          },
+                          "response_headers_to_add": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "header_name": {"type": "string", "required": true},
+                                "header_value": {"type": "string", "required": true},
+                                "replace": {"type": "bool", "required": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "path_rule": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "paths": {"type": ["set", "string"], "required": true},
+                          "service": {"type": "string", "optional": true}
+                        },
+                        "block_types": {
+                          "custom_error_response_policy": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {"error_service": {"type": "string", "optional": true}},
+                              "block_types": {
+                                "error_response_rule": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "match_response_codes": {"type": ["list", "string"], "optional": true},
+                                      "override_response_code": {"type": "number", "optional": true},
+                                      "path": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "route_action": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "block_types": {
+                                "cache_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "cache_bypass_request_header_names": {
+                                        "type": ["list", "string"], "optional": true
+                                      },
+                                      "cache_mode": {"type": "string", "optional": true},
+                                      "negative_caching": {"type": "bool", "optional": true},
+                                      "request_coalescing": {"type": "bool", "optional": true}
+                                    },
+                                    "block_types": {
+                                      "cache_key_policy": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "excluded_query_parameters": {"type": ["list", "string"], "optional": true},
+                                            "include_host": {"type": "bool", "optional": true},
+                                            "include_protocol": {"type": "bool", "optional": true},
+                                            "include_query_string": {"type": "bool", "optional": true},
+                                            "included_cookie_names": {"type": ["list", "string"], "optional": true},
+                                            "included_header_names": {"type": ["list", "string"], "optional": true},
+                                            "included_query_parameters": {"type": ["list", "string"], "optional": true}
+                                          }
+                                        }
+                                      },
+                                      "client_ttl": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "nanos": {"type": "number", "optional": true},
+                                            "seconds": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      },
+                                      "default_ttl": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "nanos": {"type": "number", "optional": true},
+                                            "seconds": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      },
+                                      "max_ttl": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "nanos": {"type": "number", "optional": true},
+                                            "seconds": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      },
+                                      "negative_caching_policy": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {"code": {"type": "number", "optional": true}},
+                                          "block_types": {
+                                            "ttl": {
+                                              "nesting_mode": "list",
+                                              "block": {
+                                                "attributes": {
+                                                  "nanos": {"type": "number", "optional": true},
+                                                  "seconds": {"type": "string", "required": true}
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "serve_while_stale": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "nanos": {"type": "number", "optional": true},
+                                            "seconds": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "cors_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "allow_credentials": {"type": "bool", "optional": true},
+                                      "allow_headers": {"type": ["list", "string"], "optional": true},
+                                      "allow_methods": {"type": ["list", "string"], "optional": true},
+                                      "allow_origin_regexes": {"type": ["list", "string"], "optional": true},
+                                      "allow_origins": {"type": ["list", "string"], "optional": true},
+                                      "disabled": {"type": "bool", "required": true},
+                                      "expose_headers": {"type": ["list", "string"], "optional": true},
+                                      "max_age": {"type": "number", "optional": true}
+                                    }
+                                  }
+                                },
+                                "fault_injection_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "block_types": {
+                                      "abort": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "http_status": {"type": "number", "required": true},
+                                            "percentage": {"type": "number", "required": true}
+                                          }
+                                        }
+                                      },
+                                      "delay": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {"percentage": {"type": "number", "required": true}},
+                                          "block_types": {
+                                            "fixed_delay": {
+                                              "nesting_mode": "list",
+                                              "block": {
+                                                "attributes": {
+                                                  "nanos": {"type": "number", "optional": true},
+                                                  "seconds": {"type": "string", "required": true}
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "image_optimization_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "query_parameter_interpretation": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                },
+                                "max_stream_duration": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "nanos": {"type": "number", "optional": true},
+                                      "seconds": {"type": "string", "required": true}
+                                    }
+                                  }
+                                },
+                                "request_mirror_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "backend_service": {"type": "string", "required": true},
+                                      "mirror_percent": {"type": "number", "optional": true}
+                                    }
+                                  }
+                                },
+                                "retry_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "num_retries": {"type": "number", "optional": true},
+                                      "retry_conditions": {"type": ["list", "string"], "optional": true}
+                                    },
+                                    "block_types": {
+                                      "per_try_timeout": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "nanos": {"type": "number", "optional": true},
+                                            "seconds": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "timeout": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "nanos": {"type": "number", "optional": true},
+                                      "seconds": {"type": "string", "required": true}
+                                    }
+                                  }
+                                },
+                                "url_rewrite": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "host_rewrite": {"type": "string", "optional": true},
+                                      "path_prefix_rewrite": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                },
+                                "weighted_backend_services": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "backend_service": {"type": "string", "required": true},
+                                      "weight": {"type": "number", "required": true}
+                                    },
+                                    "block_types": {
+                                      "header_action": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "request_headers_to_remove": {"type": ["list", "string"], "optional": true},
+                                            "response_headers_to_remove": {
+                                              "type": ["list", "string"], "optional": true
+                                            }
+                                          },
+                                          "block_types": {
+                                            "request_headers_to_add": {
+                                              "nesting_mode": "list",
+                                              "block": {
+                                                "attributes": {
+                                                  "header_name": {"type": "string", "required": true},
+                                                  "header_value": {"type": "string", "required": true},
+                                                  "replace": {"type": "bool", "required": true}
+                                                }
+                                              }
+                                            },
+                                            "response_headers_to_add": {
+                                              "nesting_mode": "list",
+                                              "block": {
+                                                "attributes": {
+                                                  "header_name": {"type": "string", "required": true},
+                                                  "header_value": {"type": "string", "required": true},
+                                                  "replace": {"type": "bool", "required": true}
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "url_redirect": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "host_redirect": {"type": "string", "optional": true},
+                                "https_redirect": {"type": "bool", "optional": true},
+                                "path_redirect": {"type": "string", "optional": true},
+                                "prefix_redirect": {"type": "string", "optional": true},
+                                "redirect_response_code": {"type": "string", "optional": true},
+                                "strip_query": {"type": "bool", "required": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "route_rules": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "priority": {"type": "number", "required": true},
+                          "service": {"type": "string", "optional": true}
+                        },
+                        "block_types": {
+                          "custom_error_response_policy": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {"error_service": {"type": "string", "optional": true}},
+                              "block_types": {
+                                "error_response_rule": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "match_response_codes": {"type": ["list", "string"], "optional": true},
+                                      "override_response_code": {"type": "number", "optional": true},
+                                      "path": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "header_action": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "request_headers_to_remove": {"type": ["list", "string"], "optional": true},
+                                "response_headers_to_remove": {"type": ["list", "string"], "optional": true}
+                              },
+                              "block_types": {
+                                "request_headers_to_add": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "header_name": {"type": "string", "required": true},
+                                      "header_value": {"type": "string", "required": true},
+                                      "replace": {"type": "bool", "required": true}
+                                    }
+                                  }
+                                },
+                                "response_headers_to_add": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "header_name": {"type": "string", "required": true},
+                                      "header_value": {"type": "string", "required": true},
+                                      "replace": {"type": "bool", "required": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "match_rules": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "full_path_match": {"type": "string", "optional": true},
+                                "ignore_case": {"type": "bool", "optional": true},
+                                "path_template_match": {"type": "string", "optional": true},
+                                "prefix_match": {"type": "string", "optional": true},
+                                "regex_match": {"type": "string", "optional": true}
+                              },
+                              "block_types": {
+                                "header_matches": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "exact_match": {"type": "string", "optional": true},
+                                      "header_name": {"type": "string", "required": true},
+                                      "invert_match": {"type": "bool", "optional": true},
+                                      "prefix_match": {"type": "string", "optional": true},
+                                      "present_match": {"type": "bool", "optional": true},
+                                      "regex_match": {"type": "string", "optional": true},
+                                      "suffix_match": {"type": "string", "optional": true}
+                                    },
+                                    "block_types": {
+                                      "range_match": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "range_end": {"type": "number", "required": true},
+                                            "range_start": {"type": "number", "required": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "metadata_filters": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {"filter_match_criteria": {"type": "string", "required": true}},
+                                    "block_types": {
+                                      "filter_labels": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "name": {"type": "string", "required": true},
+                                            "value": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "query_parameter_matches": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "exact_match": {"type": "string", "optional": true},
+                                      "name": {"type": "string", "required": true},
+                                      "present_match": {"type": "bool", "optional": true},
+                                      "regex_match": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "route_action": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "block_types": {
+                                "cache_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "cache_bypass_request_header_names": {
+                                        "type": ["list", "string"], "optional": true
+                                      },
+                                      "cache_mode": {"type": "string", "optional": true},
+                                      "negative_caching": {"type": "bool", "optional": true},
+                                      "request_coalescing": {"type": "bool", "optional": true}
+                                    },
+                                    "block_types": {
+                                      "cache_key_policy": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "excluded_query_parameters": {"type": ["list", "string"], "optional": true},
+                                            "include_host": {"type": "bool", "optional": true},
+                                            "include_protocol": {"type": "bool", "optional": true},
+                                            "include_query_string": {"type": "bool", "optional": true},
+                                            "included_cookie_names": {"type": ["list", "string"], "optional": true},
+                                            "included_header_names": {"type": ["list", "string"], "optional": true},
+                                            "included_query_parameters": {"type": ["list", "string"], "optional": true}
+                                          }
+                                        }
+                                      },
+                                      "client_ttl": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "nanos": {"type": "number", "optional": true},
+                                            "seconds": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      },
+                                      "default_ttl": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "nanos": {"type": "number", "optional": true},
+                                            "seconds": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      },
+                                      "max_ttl": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "nanos": {"type": "number", "optional": true},
+                                            "seconds": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      },
+                                      "negative_caching_policy": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {"code": {"type": "number", "optional": true}},
+                                          "block_types": {
+                                            "ttl": {
+                                              "nesting_mode": "list",
+                                              "block": {
+                                                "attributes": {
+                                                  "nanos": {"type": "number", "optional": true},
+                                                  "seconds": {"type": "string", "required": true}
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "serve_while_stale": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "nanos": {"type": "number", "optional": true},
+                                            "seconds": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "cors_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "allow_credentials": {"type": "bool", "optional": true},
+                                      "allow_headers": {"type": ["list", "string"], "optional": true},
+                                      "allow_methods": {"type": ["list", "string"], "optional": true},
+                                      "allow_origin_regexes": {"type": ["list", "string"], "optional": true},
+                                      "allow_origins": {"type": ["list", "string"], "optional": true},
+                                      "disabled": {"type": "bool", "optional": true},
+                                      "expose_headers": {"type": ["list", "string"], "optional": true},
+                                      "max_age": {"type": "number", "optional": true}
+                                    }
+                                  }
+                                },
+                                "fault_injection_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "block_types": {
+                                      "abort": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "http_status": {"type": "number", "optional": true},
+                                            "percentage": {"type": "number", "optional": true}
+                                          }
+                                        }
+                                      },
+                                      "delay": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {"percentage": {"type": "number", "optional": true}},
+                                          "block_types": {
+                                            "fixed_delay": {
+                                              "nesting_mode": "list",
+                                              "block": {
+                                                "attributes": {
+                                                  "nanos": {"type": "number", "optional": true},
+                                                  "seconds": {"type": "string", "required": true}
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "image_optimization_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "query_parameter_interpretation": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                },
+                                "max_stream_duration": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "nanos": {"type": "number", "optional": true},
+                                      "seconds": {"type": "string", "required": true}
+                                    }
+                                  }
+                                },
+                                "request_mirror_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "backend_service": {"type": "string", "required": true},
+                                      "mirror_percent": {"type": "number", "optional": true}
+                                    }
+                                  }
+                                },
+                                "retry_policy": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "num_retries": {"type": "number", "required": true},
+                                      "retry_conditions": {"type": ["list", "string"], "optional": true}
+                                    },
+                                    "block_types": {
+                                      "per_try_timeout": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "nanos": {"type": "number", "optional": true},
+                                            "seconds": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "timeout": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "nanos": {"type": "number", "optional": true},
+                                      "seconds": {"type": "string", "required": true}
+                                    }
+                                  }
+                                },
+                                "url_rewrite": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "host_rewrite": {"type": "string", "optional": true},
+                                      "path_prefix_rewrite": {"type": "string", "optional": true},
+                                      "path_template_rewrite": {"type": "string", "optional": true}
+                                    },
+                                    "block_types": {
+                                      "regex_rewrite": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "path_pattern": {"type": "string", "required": true},
+                                            "path_substitution": {"type": "string", "required": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "weighted_backend_services": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "backend_service": {"type": "string", "required": true},
+                                      "weight": {"type": "number", "required": true}
+                                    },
+                                    "block_types": {
+                                      "header_action": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "request_headers_to_remove": {"type": ["list", "string"], "optional": true},
+                                            "response_headers_to_remove": {
+                                              "type": ["list", "string"], "optional": true
+                                            }
+                                          },
+                                          "block_types": {
+                                            "request_headers_to_add": {
+                                              "nesting_mode": "list",
+                                              "block": {
+                                                "attributes": {
+                                                  "header_name": {"type": "string", "required": true},
+                                                  "header_value": {"type": "string", "required": true},
+                                                  "replace": {"type": "bool", "required": true}
+                                                }
+                                              }
+                                            },
+                                            "response_headers_to_add": {
+                                              "nesting_mode": "list",
+                                              "block": {
+                                                "attributes": {
+                                                  "header_name": {"type": "string", "required": true},
+                                                  "header_value": {"type": "string", "required": true},
+                                                  "replace": {"type": "bool", "required": true}
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "url_redirect": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "host_redirect": {"type": "string", "optional": true},
+                                "https_redirect": {"type": "bool", "optional": true},
+                                "path_redirect": {"type": "string", "optional": true},
+                                "prefix_redirect": {"type": "string", "optional": true},
+                                "redirect_response_code": {"type": "string", "optional": true},
+                                "strip_query": {"type": "bool", "optional": true}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "test": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "description": {"type": "string", "optional": true},
+                    "expected_output_url": {"type": "string", "optional": true},
+                    "expected_redirect_response_code": {"type": "number", "optional": true},
+                    "host": {"type": "string", "required": true}, "path": {"type": "string", "required": true},
+                    "service": {"type": "string", "optional": true}
+                  },
+                  "block_types": {
+                    "headers": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "name": {"type": "string", "required": true}, "value": {"type": "string", "required": true}
+                        }
+                      }
+                    }
                   }
                 }
               },

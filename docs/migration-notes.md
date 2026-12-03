@@ -5057,3 +5057,34 @@ their tests leave. So do `api-changes-pt-10a10.md`, ADR-0219 and the
 PT-10a10 lines of this file, the Roadmap, `infra/README.md`,
 `tests/README.md`, the part 2 gap analysis and `TODO.md`. Nothing
 applied needs undoing.
+
+## PT-10a11 — The load balancer: one global entrance, HTTPS only, the `run.app` address off
+
+**Not applicable: no migration** (ADR-0219, "Built in PT-10a11"). No
+application or database code, setting or route changes. Nothing is
+applied, deployed or pushed, and there are **still 12 checks**. No
+"Safe with the previous build" line is due, since no migration is
+added.
+
+**What changes.** `infra/tofu/load-balancer.tf` plans one global
+external Application Load Balancer when `workloads` is on: HTTPS on
+443 with a Google-managed certificate for `var.domain`, port 80 only
+redirecting, no CDN, no backend bucket, logging off. The service's
+`run.app` address and invoker check are off. P4 holds it, P13 admits
+its global types alone, the preflight reads the backend service's
+`backend` as no state backend, and the owner's V7 to V10 are on the
+list (`docs/api-changes-pt-10a11.md`).
+
+**What changes at deploy.** Nothing yet. The first apply is G1's,
+under the owner's authorization A2, with `workloads` off. Once on,
+the owner's DNS points `var.domain` at `web_address`, and Google
+issues the certificate only after that resolves.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration. The load balancer, the service's two settings, the
+output, the types' lists, the six entries, P4, P13's global list, the
+preflight's one exception, the fragment and their tests leave. So do
+`api-changes-pt-10a11.md`, ADR-0219's "Built in PT-10a11" section and
+the PT-10a11 lines of this file, the Roadmap, `infra/README.md`,
+`tests/README.md`, the part 2 gap analysis and `TODO.md`. Nothing
+applied needs undoing.

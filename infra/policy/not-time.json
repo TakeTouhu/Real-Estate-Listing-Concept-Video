@@ -12,13 +12,35 @@
     "expire_time": "When Google removes a deleted service, reported: no setting",
     "update_time": "When Google last changed the service, reported: no setting"
   },
+  "google_compute_backend_service": {
+    "cdn_policy.client_ttl": "A CDN cache time Google plans; CDN is off, P4 refuses cdn_policy",
+    "cdn_policy.default_ttl": "A CDN cache time Google plans; CDN is off, P4 refuses cdn_policy",
+    "cdn_policy.max_ttl": "A CDN cache time Google plans; CDN is off, P4 refuses cdn_policy",
+    "cdn_policy.negative_caching_policy.ttl": "A CDN cache time Google plans; CDN is off, P4 refuses cdn_policy",
+    "cdn_policy.serve_while_stale": "A CDN cache time Google plans; CDN is off, P4 refuses cdn_policy",
+    "cdn_policy.signed_url_cache_max_age_sec": "A CDN cache time Google plans; CDN is off, P4 refuses cdn_policy",
+    "deletion_policy": "Whether OpenTofu may destroy the backend: no time or retention value"
+  },
   "google_compute_global_address": {
     "deletion_policy": "Whether OpenTofu may destroy the range: no time or retention value"
+  },
+  "google_compute_global_forwarding_rule": {
+    "deletion_policy": "Whether OpenTofu may destroy the rule: no time or retention value"
+  },
+  "google_compute_managed_ssl_certificate": {
+    "deletion_policy": "Whether OpenTofu may destroy the certificate: no time or retention value",
+    "expire_time": "When the certificate Google renews expires, reported: no setting"
   },
   "google_compute_network": {
     "delete_bgp_always_compare_med": "Whether a routing setting is cleared: no time",
     "delete_default_routes_on_create": "Whether the default routes are removed at creation: no time",
     "deletion_policy": "Whether OpenTofu may destroy the network: no time or retention value"
+  },
+  "google_compute_region_network_endpoint_group": {
+    "deletion_policy": "Whether OpenTofu may destroy the NEG: no time or retention value"
+  },
+  "google_compute_ssl_policy": {
+    "deletion_policy": "Whether OpenTofu may destroy the policy: no time or retention value"
   },
   "google_compute_subnetwork": {
     "deletion_policy": "Whether OpenTofu may destroy the subnet: no time or retention value",
@@ -26,6 +48,16 @@
     "secondary_ip_range.range_name": "An address range's name: no time",
     "secondary_ip_range.reserved_internal_range": "An address range's reservation: no time",
     "send_secondary_ip_range_if_empty": "Whether an empty range list is sent: no time"
+  },
+  "google_compute_target_http_proxy": {
+    "deletion_policy": "Whether OpenTofu may destroy the proxy: no time or retention value"
+  },
+  "google_compute_target_https_proxy": {
+    "deletion_policy": "Whether OpenTofu may destroy the proxy: no time or retention value"
+  },
+  "google_compute_url_map": {
+    "deletion_policy": "Whether OpenTofu may destroy the URL map: no time or retention value",
+    "path_matcher.route_rules.match_rules.header_matches.range_match.range_start": "A number range to match: no time"
   },
   "google_logging_log_view": {
     "create_time": "When Google made the view, reported: no setting",

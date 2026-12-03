@@ -9,15 +9,18 @@
 # plan's V1 to V6, accepted by the owner with PT-10 Q6 and Q8
 # (infra/approved-values.json). Its ingress is Google's "Internal and Cloud
 # Load Balancing": no direct internet request to run.app, but internal
-# traffic and any Google Cloud load balancer, an external one included. No
-# load balancer exists and no one is granted the invoker role here; both are
-# PT-10a11's.
+# traffic and any Google Cloud load balancer, an external one included.
+# Since PT-10a11 the run.app address is off and the invoker check is off, so
+# a request needs no Google identity: the app signs its users in itself, and
+# only the load balancer of load-balancer.tf reaches it from outside (P4).
 resource "google_cloud_run_v2_service" "web" {
-  count               = var.workloads ? 1 : 0
-  name                = "vtv-web"
-  location            = var.region
-  deletion_protection = true
-  ingress             = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  count                = var.workloads ? 1 : 0
+  name                 = "vtv-web"
+  location             = var.region
+  deletion_protection  = true
+  ingress              = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  default_uri_disabled = true
+  invoker_iam_disabled = true
 
   template {
     service_account                  = google_service_account.web.email

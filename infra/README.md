@@ -212,3 +212,21 @@ PT-10a11.
 The request limit, `KEEP_ALIVE_TIMEOUT` and both startup probes are
 the owner's V1 to V6 in `approved-values.json`. P3, P9, P10 and P14
 refuse any other image, command, container, name or source.
+
+## The load balancer (PT-10a11)
+
+*Added in PT-10a11 (ADR-0219, "Built in PT-10a11").*
+`tofu/load-balancer.tf` plans, with `workloads` on, one global
+external Application Load Balancer, the owner's answer to PT-10
+Q5(a): TLS ends at Google's site nearest the user and nothing is
+stored there. A serverless NEG in the region names the web service;
+the backend has no CDN, no Cloud Armor policy and logging off. Port
+443 serves it with a Google-managed certificate for `var.domain` and
+the `MODERN` policy at TLS 1.2; port 80 only redirects to HTTPS. The
+service's `run.app` address and invoker check are off, so from the
+internet only the load balancer reaches it. The output `web_address`
+is where the owner's DNS points `var.domain` at G1. The keep-alive
+and draining values are the owner's Q9 answers in
+`approved-values.json`. P4 refuses anything else, P13 any global type
+but the network's and the load balancer's, and the preflight passes
+the backend service's own `backend` block alone.

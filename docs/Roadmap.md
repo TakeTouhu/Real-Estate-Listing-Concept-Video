@@ -2225,6 +2225,16 @@ web container waits for it. P3, P9's plan half, P10 and P14 hold them,
 and the owner's V1 to V6 are listed. Its ingress blocks direct
 internet requests; no load balancer or invoker grant exists before
 PT-10a11. Still 12 checks.*
+*Amended in PT-10a11 — the load balancer: one global entrance, HTTPS
+only, the `run.app` address off (ADR-0219, "Built in PT-10a11"; no
+migration, no application code; `docs/api-changes-pt-10a11.md`). With
+`workloads` on, the code plans a global external Application Load
+Balancer, the owner's Q5(a): a serverless NEG in the region, HTTPS on
+443 with a Google-managed certificate and a `MODERN` policy, port 80
+only redirecting, no CDN, no backend bucket, logging off. The
+service's `run.app` address and invoker check are off. P4 holds it,
+P13 admits its global types alone, and the owner's Q9 values are
+listed. DNS and the certificate are G1's. Still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

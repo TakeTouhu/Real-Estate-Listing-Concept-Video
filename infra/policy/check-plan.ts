@@ -10,7 +10,8 @@
  * refusal and exits 1; a file it cannot read as JSON is refused with one fixed line, never a piece of it.
  * `--fields <schema.json>` prints the field list `schema-fields.json` holds (PT-10a3). Vitest imports the same rules.
  * Since PT-10a5 P2 also reads the repository's `infra` and `tests/infra` folders as text; since PT-10a8 P7 and P9
- * read our ClamAV image's two files; since PT-10a10 P3, P9, P10 and P14 read the web service (ADR-0219).
+ * read our ClamAV image's two files; since PT-10a10 P3, P9, P10 and P14 read the web service (ADR-0219); since
+ * PT-10a11 P4 reads the load balancer, and P13 admits its global types alone (ADR-0219, "Built in PT-10a11").
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -31,6 +32,7 @@ export const RULES = {
   P1: "No scheduler, trigger or other provider, and nothing OpenTofu itself runs (ADR-0054 Decision 7)",
   P2: "No secret value or key anywhere: containers alone, the nine listed; secret names only by reference",
   P3: "The web image's own entrypoint: no command or args where it runs (ADR-0175 Decision 5)",
+  P4: "Web traffic only through the one global load balancer: HTTPS, port 80 redirecting, no CDN, bucket or run.app",
   P5: "Exactly one bucket: private, in the region, never destroyed by an apply; no public member anywhere",
   P6: "Exactly the listed accounts, custom role and bindings; no project role or key; default accounts deprivileged",
   P7: "Every time, retry, backup, retention and lifecycle value the owner's, as listed; no OpenTofu timeouts",
@@ -38,7 +40,7 @@ export const RULES = {
     "the web service's sidecar from it, with no port, setting or command, the web app scanning on 127.0.0.1:3310",
   P10: "KEEP_ALIVE_TIMEOUT whole milliseconds above 0, on the web container alone (C-11)",
   P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values",
-  P13: "Every location referencing var.region alone and planned in that region",
+  P13: "Every location referencing var.region alone and planned in that region; global only the listed types",
   P14: "The web container's environment exactly web-env.json's names; each secret from its own container, by number",
   P15: "Exactly one Cloud SQL instance and database: PostgreSQL 16 Enterprise, private, never deleted, in the region",
   P16: "Exactly the listed log buckets, sinks, exclusions and view: in the region, unlocked, no token URL kept",
@@ -694,8 +696,20 @@ function outside(node: unknown, path: string[], region: string): string[] {
 }
 
 /**
+ * The Compute types P13 admits with no place of their own: the network and its peered range (ADR-0215), and the load
+ * balancer's global types, the owner's answer to PT-10 Q5(a): one global entrance that stores nothing (PT-10a11).
+ * The serverless NEG is regional, so its region is P13's like any other.
+ */
+const GLOBAL = new Set(["google_compute_network", "google_compute_global_address", "google_compute_backend_service",
+  "google_compute_url_map", "google_compute_ssl_policy", "google_compute_managed_ssl_certificate",
+  "google_compute_target_https_proxy", "google_compute_target_http_proxy", "google_compute_global_forwarding_rule"]);
+/** A Compute resource's place, written or planned: a region, a location or a zone. */
+const PLACED = ["region", "location", "zone"];
+
+/**
  * P13: each configuration of the provider, an alias included, and every written location reference `var.region`
- * alone; every planned location is in the region.
+ * alone; every planned location is in the region. Since PT-10a11 a Compute resource planned with no place of its own
+ * is of a `GLOBAL` type, so no other global type passes for having no location.
  */
 function p13(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -713,6 +727,13 @@ function p13(plan: unknown): Refusal[] {
   if (region === "") refuse("var.region", "no planned region");
   for (const change of changes(plan)) {
     for (const problem of outside(after(change), [], region)) refuse(text(change.address), problem);
+    const [type, values] = [text(change.type), object(object(change.change).after)];
+    const written = object(declared(plan).find((r) => r.address === base(text(change.address)))?.expressions);
+    const placed = PLACED.some((key) => key in values || key in written ||
+      key in object(object(change.change).after_unknown));
+    if (type.startsWith("google_compute_") && isObject(object(change.change).after) && !placed && !GLOBAL.has(type)) {
+      refuse(text(change.address), `${type}, global, not the network's or the entrance's (Q5(a))`);
+    }
   }
   return found;
 }
@@ -1185,6 +1206,132 @@ function p3(plan: unknown): Refusal[] {
   return found;
 }
 
+/** The load balancer (PT-10a11, ADR-0219 "Built in PT-10a11"), each resource at its one address. */
+const [NEG, BACKEND, MAP, REDIRECT, TLS, CERT, HTTPS, HTTP, ADDRESS, RULE_443, RULE_80] = [
+  "google_compute_region_network_endpoint_group.web", "google_compute_backend_service.web",
+  "google_compute_url_map.web", "google_compute_url_map.redirect", "google_compute_ssl_policy.web",
+  "google_compute_managed_ssl_certificate.web", "google_compute_target_https_proxy.web",
+  "google_compute_target_http_proxy.redirect", "google_compute_global_address.web",
+  "google_compute_global_forwarding_rule.https", "google_compute_global_forwarding_rule.http"] as const;
+const ENTRANCE: readonly string[] = [NEG, BACKEND, MAP, REDIRECT, TLS, CERT, HTTPS, HTTP, ADDRESS, RULE_443, RULE_80];
+/** The peered range for Cloud SQL (ADR-0215), a global address that is not the entrance's. */
+const PEERED = "google_compute_global_address.private_services";
+const typeOf = (address: string): string => address.slice(0, address.lastIndexOf("."));
+/** Each setting written as a constant and planned as this value. */
+const HOLDS: readonly (readonly [string, string, unknown])[] = [
+  [WEB, "ingress", "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"], [WEB, "default_uri_disabled", true],
+  [WEB, "invoker_iam_disabled", true], [NEG, "network_endpoint_type", "SERVERLESS"],
+  [BACKEND, "load_balancing_scheme", "EXTERNAL_MANAGED"], [BACKEND, "enable_cdn", false],
+  [BACKEND, "log_config.enable", false], [REDIRECT, "default_url_redirect.https_redirect", true],
+  [TLS, "profile", "MODERN"], [TLS, "min_tls_version", "TLS_1_2"], [HTTPS, "tls_early_data", "DISABLED"],
+  [RULE_443, "load_balancing_scheme", "EXTERNAL_MANAGED"], [RULE_443, "port_range", "443"],
+  [RULE_80, "load_balancing_scheme", "EXTERNAL_MANAGED"], [RULE_80, "port_range", "80"],
+];
+/** Each field written as a reference to that resource alone, so the chain runs from each rule to the service. */
+const WIRED: readonly (readonly [string, string, string])[] = [
+  [NEG, "cloud_run.service", WEB], [BACKEND, "backend.group", NEG], [MAP, "default_service", BACKEND],
+  [HTTPS, "url_map", MAP], [HTTPS, "ssl_certificates", CERT], [HTTPS, "ssl_policy", TLS], [HTTP, "url_map", REDIRECT],
+  [RULE_443, "target", HTTPS], [RULE_443, "ip_address", ADDRESS], [RULE_80, "target", HTTP],
+  [RULE_80, "ip_address", ADDRESS],
+];
+/**
+ * What each may not have, written or planned set: another backend than the service, a Cloud Armor policy (V11), a
+ * request header of its own, a health check or outlier detection (V10), a CDN's settings; any route on the HTTPS map
+ * but its one backend; on the redirect map anything but the redirect to HTTPS on the same host and path; a
+ * certificate other than the managed one, or mutual TLS; an address of another kind than Google's external default.
+ */
+const NEVER: readonly (readonly [string, readonly string[]])[] = [
+  [NEG, ["app_engine", "cloud_function", "psc_target_service", "subnetwork"]],
+  [BACKEND, ["security_policy", "edge_security_policy", "custom_request_headers", "health_checks",
+    "outlier_detection", "cdn_policy"]],
+  [MAP, ["default_url_redirect", "default_route_action", "host_rule", "path_matcher"]],
+  [REDIRECT, ["default_service", "default_route_action", "host_rule", "path_matcher",
+    ...["host_redirect", "path_redirect", "prefix_redirect"].map((field) => `default_url_redirect.${field}`)]],
+  [HTTPS, ["certificate_map", "certificate_manager_certificates", "server_tls_policy"]],
+  [ADDRESS, ["address_type", "purpose", "network"]],
+  [RULE_443, ["backend_service"]], [RULE_80, ["backend_service"]],
+];
+/** Ways in or out that P4 refuses whatever their settings: each type's pattern and why. */
+const NOT_IN: readonly (readonly [RegExp, string])[] = [
+  [/^google_cloud_run_domain_mapping$/, "a domain mapping, a way in other than the load balancer"],
+  [/^google_cloud_run_(?:v2_)?service_iam_/, "an invoker binding on a Cloud Run service, whose check is off"],
+  [/^google_compute_backend_bucket$/, "a backend bucket, content served from storage"],
+  [/^google_compute_(?:region_)?security_policy/, "a Cloud Armor policy (V11)"],
+];
+
+/**
+ * P4 (PT-10a11, ADR-0219 "Built in PT-10a11"; plan P4, C-14, Q5(a), Q9): with `workloads` on, exactly the entrance's
+ * resources are planned, each once, and none with it off; the web service keeps its load balancer ingress with its
+ * `run.app` address and invoker check off; each of `HOLDS` is written and planned as listed, each of `WIRED` written
+ * as that reference alone, and none of `NEVER` written or planned set; the backend has one backend; the certificate
+ * names `var.domain` alone, written and planned; and no type of `NOT_IN` is declared or planned. It prints addresses,
+ * fields and listed values, never an input's value.
+ */
+function p4(plan: unknown): Refusal[] {
+  const found: Refusal[] = [];
+  const refuse = (address: string, problem: string): void => void found.push({ rule: "P4", address, problem });
+  const variables = object(object(plan).variables);
+  const workloads = object(variables.workloads).value;
+  const planned = changes(plan).filter((c) => c.mode === "managed");
+  for (const type of new Set(ENTRANCE.map(typeOf))) {
+    const ours = ENTRANCE.filter((a) => typeOf(a) === type);
+    const bases = planned.filter((c) => c.type === type).map((c) => base(text(c.address))).filter((a) => a !== PEERED);
+    for (const address of new Set(bases.filter((a) => !ours.includes(a)))) {
+      refuse(address, `a ${type} not the entrance's`);
+    }
+    if (typeof workloads !== "boolean") continue;
+    for (const address of ours) {
+      const count = bases.filter((a) => a === address).length;
+      const state = workloads ? "on, not exactly one" : "off, not none";
+      if (count !== (workloads ? 1 : 0)) refuse(address, `${count} planned with workloads ${state}`);
+    }
+  }
+  const resources = new Map(declared(plan).map((r) => [text(r.address), object(r.expressions)]));
+  const instances = (address: string): Record<string, unknown>[] =>
+    planned.filter((c) => base(text(c.address)) === address && isObject(object(c.change).after));
+  for (const [address, path, value] of HOLDS) {
+    const steps = path.split(".");
+    const written = at(resources.get(address), steps);
+    if (written.length === 0 || !written.every((e) => constant(e) === value)) {
+      refuse(address, `${path}, not written as ${String(value)}`);
+    }
+    for (const change of instances(address)) {
+      const values = at(after(change), steps);
+      if (values.length === 0 || !values.every((v) => v === value)) {
+        refuse(text(change.address), `${path}, not planned as ${String(value)}`);
+      }
+    }
+  }
+  const alone = (ref: string, target: string): boolean =>
+    ref === target || ref.startsWith(`${target}[`) || ref.startsWith(`${target}.`);
+  for (const [address, path, target] of WIRED) {
+    const written = at(resources.get(address), path.split("."));
+    const wired = written.length === 1 && constant(written[0]) === undefined && refs(written[0]).length > 0 &&
+      refs(written[0]).every((ref) => alone(ref, target));
+    if (!wired) refuse(address, `${path}, not written as ${target}'s alone`);
+  }
+  for (const [address, paths] of NEVER) {
+    for (const path of paths.map((p) => p.split("."))) {
+      const set = at(resources.get(address), path).length > 0 ||
+        instances(address).some((c) => at(after(c), path).some(isSet));
+      if (set) refuse(address, `${path.join(".")}, written or planned`);
+    }
+  }
+  const backends = [list(resources.get(BACKEND)?.backend), ...instances(BACKEND).map((c) => list(after(c).backend))];
+  if (backends.some((b) => b.length !== 1)) refuse(BACKEND, "not exactly one backend");
+  const domain = object(variables.domain).value;
+  const domains = at(resources.get(CERT), ["managed", "domains"]);
+  const named = domains.length === 1 && same(refs(domains[0]), ["var.domain"]) && constant(domains[0]) === undefined &&
+    instances(CERT).every((c) => same(at(after(c), ["managed", "domains"]), [[domain]]));
+  if (!named) refuse(CERT, "managed.domains, not var.domain alone");
+  for (const resource of [...declared(plan), ...planned]) {
+    for (const [, why] of NOT_IN.filter(([pattern]) => pattern.test(text(resource.type)))) {
+      refuse(text(resource.address), why);
+    }
+  }
+  return found;
+}
+
 /**
  * P10 (PT-10a10, ADR-0219; C-11): `KEEP_ALIVE_TIMEOUT` is set on the web service's web container alone, written as a
  * constant and planned as whole milliseconds above 0, so Next.js's `server.js` reads it; that it equals V2 is P7's.
@@ -1319,8 +1466,9 @@ function p9(plan: unknown, lists: Lists): Refusal[] {
 
 /** Every refusal for a plan and the provider's schema, by rule, each once; empty when the plan passes. */
 export function checkPlan(plan: unknown, schema: unknown, lists: Lists = LISTS): Refusal[] {
-  const all = [...p1(plan), ...p2(plan, lists), ...p3(plan), ...p5(plan), ...p6(plan), ...p7(plan, schema, lists),
-    ...p9(plan, lists), ...p10(plan), ...p12(plan), ...p13(plan), ...p14(plan), ...p15(plan), ...p16(plan)];
+  const all = [...p1(plan), ...p2(plan, lists), ...p3(plan), ...p4(plan), ...p5(plan), ...p6(plan),
+    ...p7(plan, schema, lists), ...p9(plan, lists), ...p10(plan), ...p12(plan), ...p13(plan), ...p14(plan),
+    ...p15(plan), ...p16(plan)];
   const seen = new Set<string>();
   return all.filter((refusal) => {
     const key = `${refusal.rule} ${refusal.address}: ${refusal.problem}`;
