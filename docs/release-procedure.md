@@ -30,10 +30,10 @@ The checks G1 makes on the way are in `docs/g1-check-list.md`, by id
     runners is given that permission (`operator-procedures.md`, "Who
     may run it"; ADR-0207 Q1). Run permission on `vtv-migrate-job`
     alone is what step 6 needs (inferred; G1-07);
-  - a deployer reads no `vtv-ops-records`: only the owner reads that
-    bucket, and the runners only through the view (C-23); the ops
-    job's log is readable only by the people who may run it
-    (`operator-procedures.md`, precondition 3).
+  - a deployer who is not a runner reads no `vtv-ops-records`: only
+    the owner reads that bucket, and the runners only through the
+    view (C-23); the ops job's log is readable only by the people
+    who may run it (`operator-procedures.md`, precondition 3).
 
   If a deployer's grants cannot be built so, it goes back to the CTO
   through a new ADR (`TODO.md`, "Open in PT-10a13").

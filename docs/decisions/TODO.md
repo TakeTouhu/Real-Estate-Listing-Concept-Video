@@ -3944,8 +3944,8 @@ into on 2026-11-17.
       person but the runners, so their permissions are granted outside
       it; Q13 names the state bucket "deployers only". The records
       limit them: no run permission on `vtv-ops-job` for a deployer
-      who is not a runner (ADR-0207 Q1), and no read of
-      `vtv-ops-records` (C-23). Who they are, and whether a runner may
+      who is not a runner (ADR-0207 Q1), and, for such a deployer, no
+      read of `vtv-ops-records` (C-23). Who they are, and whether a runner may
       also be one, is the owner's, at G1 (G1-07). A deployer's grant
       that cannot be built within those limits goes back to the CTO
       through a new ADR.
@@ -3971,7 +3971,7 @@ into on 2026-11-17.
       provision (ADR-0207 Q6). `SaaSOperations.md`'s rule (ADR-0193
       Decision 5) names no approver, and T15 names who holds production
       database access, not who approves each act. The owner's or the
-      CTO's, before G1's hand SQL steps.
+      CTO's, before the first production break-glass act (G3).
 - [ ] **The first web revision starts before any migration.** One
       switch makes the jobs and the service in the bootstrap's second
       apply; no user reaches it before DNS points at it, which waits
