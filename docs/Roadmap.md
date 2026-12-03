@@ -2253,6 +2253,15 @@ alone; each runner reads the view `vtv-ops` alone, now on the ops
 job's own bucket `vtv-ops-records`, kept 2557 days. P8 holds a check
 per line of ADR-0206 Decision 4, P6 the two bindings and P16 two
 record buckets. Still 12 checks.*
+*Amended in PT-10a13 — the release procedure, the bootstrap order and
+the G1 check list, targets not in force until G1 (no ADR, no
+migration, no code; `docs/api-changes-pt-10a13.md`). PT-10's
+infrastructure code, PT-10a1 to PT-10a12b, is complete.
+`docs/release-procedure.md` gives the order of a release and of the
+first one, `docs/g1-check-list.md` what G1 proves, and
+`docs/operator-procedures.md` the ops job on Cloud Run. G1 (applying,
+credentials, external accounts) needs the owner's yes (A2). Still 12
+checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

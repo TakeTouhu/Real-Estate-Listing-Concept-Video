@@ -274,3 +274,16 @@ bindings under `runners`; P6 refuses any other, and P8 holds the run
 model, a check per line of ADR-0206 Decision 4. A run with overrides
 may also set its environment, task count and task timeout: the owner's
 accepted residual risk (ADR-0207 Q1, PT-10 Q11).*
+
+## The release procedure and G1 (PT-10a13)
+
+*Added in PT-10a13; docs only, no ADR.* How this code is to be
+applied is `docs/release-procedure.md`, a target, not in force until
+G1: images pushed by digest to `vtv-images`, every input from a
+reviewed file outside the repository and never by `-var`, the backend
+given by `-backend-config` in a copy of the root outside the
+repository, the migrate job run before the web revision, and the
+bootstrap order, with `workloads = false` for the first apply. What
+G1 proves, measures or reads is `docs/g1-check-list.md`. The ops
+job's runs are `docs/operator-procedures.md`'s. Nothing here has been
+applied.

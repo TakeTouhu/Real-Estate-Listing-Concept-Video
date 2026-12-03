@@ -220,3 +220,101 @@ member holding both `unit.view` and `billing.view`, the agreed amount
 recorded in step 4, as `Paid by invoice · ¥<amount> excluding tax per
 month`, not the list price (ADR-0209). A row with no amount, written
 before PT-9d1, still shows ¥298,000.*
+
+## The ops job on Cloud Run (PT-10a13)
+
+*Added in PT-10a13. A target, like the rest of this file: not in force
+until the six preconditions above hold. The text above is not edited;
+this section names what PT-10's code (ADR-0220) gives its steps. Each
+command is Google's documented form, inferred: G1 confirms it
+(`docs/g1-check-list.md`).*
+
+### The job
+
+`vtv-ops-job`, in `<region>` of `<project-id>`, planned only with
+`workloads` on (ADR-0220 Decisions 1 and 3). It runs one task of the
+ops image by digest, from the project's own registry (P11), as the
+account `vtv-ops-job`, with `DATABASE_URL` alone, from
+`database-url-ops` at a version number. It stores no arguments and has
+no execution token, so no apply starts a run, and it holds the
+owner's retries 0 (V12) and task timeout of 300 s (V13). P8 holds a
+policy test for each line of ADR-0206 Decision 4, as precondition 1
+asks; the rest of that precondition is G1's (G1-32 to G1-34).
+
+### Who runs it
+
+Each principal of `var.ops_runners`: the owner and at most one
+delegate the owner names, one or two `user:` entries (ADR-0207 Q1;
+`variables.tf`). Each holds the custom role `vtvOpsRunner` on
+`vtv-ops-job` alone, standing until PT-22a with no expiry, and the
+view `vtv-ops` alone (ADR-0220 Decisions 10 to 12). The role's six
+permissions are inferred names, which G1 proves or trims through a
+new record (G1-32). It cannot run the migrate job, change or delete
+either job, act as an account or read a secret. Releases are not a
+runner's: `docs/release-procedure.md` says who does what.
+
+### Step 4 with the platform's command
+
+```text
+gcloud run jobs execute vtv-ops-job --region=<region> \
+  --args=<step 4's options>
+```
+
+**Change only the arguments** (PT-10 Q11). The platform also admits,
+for one run, an environment, a task count and a task timeout; IAM
+cannot hold a run to its arguments. The owner accepted that for the
+two runners alone (ADR-0207 Q1, PT-10 Q11; ADR-0220 Decision 11), so
+a runner never passes `--update-env-vars`, `--tasks` or
+`--task-timeout`, or any override but the arguments. G1 proves each
+run is recorded with its overrides and principal (G1-33). How
+`--args` carries a value holding a space or a comma, such as
+`--reason`, is G1's to confirm.
+
+### Step 5: read the receipt through `vtv-ops` alone
+
+The result line is the run's output, kept in `vtv-ops-records` for
+7 years (V29). A runner reads it through the view, and through no
+other log:
+
+```text
+gcloud logging read 'resource.labels.job_name="vtv-ops-job"' \
+  --bucket=vtv-ops-records --location=<region> --view=vtv-ops \
+  --project=<project-id>
+```
+
+or the Logs Explorer scoped to that view. The view shows the ops
+job's runs and the audit entries that start, change or delete it,
+never a migrate run or a break-glass record (ADR-0220 Decision 13).
+Whether the execution's own status shows the exit code is G1's to
+read; step 5's table reads the result line. G1 proves that a runner
+reads this view and nothing else (G1-22).
+
+### After a suspected override misuse: rotate `database-url-ops`
+
+An environment override can print `database-url-ops` into the run's
+output, which `vtv-ops-records` keeps 7 years and both runners read
+through the view (C-23; ADR-0220 Decision 11). After **any**
+suspected misuse, the secret is rotated, by a deployer, since a
+runner holds no secret permission:
+
+1. the ops database role gets a new password, through the method G1
+   decides for reaching the instance (open: G1-13);
+2. a new version of `database-url-ops` is added from standard input,
+   never typed on a command line;
+3. the input file's `secret_versions` takes its number, and it is
+   applied through the release procedure's plan, engine and apply.
+
+After step 1 the dumped address no longer opens the database; its
+entry stays in the record until its retention ends.
+
+### Break-glass
+
+A mistaken provision is corrected only under break-glass (above).
+What audits it is in code (ADR-0217 Decision 3): Data Access audit
+entries for every read of a secret's value, and pgaudit on, recording
+nothing until G1 sets `pgaudit.log = 'all'` on the break-glass role
+alone (`docs/release-procedure.md`, bootstrap step 4; G1-16). Both
+reach `vtv-records`, kept 7 years, which the runners' view does not
+show. How a person reaches the private-IP instance for a break-glass
+session is open (C-17; G1-13). Every `migrate resolve` and manual SQL
+statement in production is break-glass too (ADR-0193 Decision 5).

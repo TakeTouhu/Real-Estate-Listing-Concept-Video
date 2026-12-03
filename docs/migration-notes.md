@@ -5146,3 +5146,29 @@ tests leave. So do `api-changes-pt-10a12b.md`, ADR-0220's "Built in
 PT-10a12b" section and the PT-10a12b lines of this file, the Roadmap,
 `infra/README.md`, `tests/README.md`, the part 2 gap analysis and
 `TODO.md`. Nothing applied needs undoing.
+
+## PT-10a13 — The release procedure, the bootstrap order and the G1 check list (targets, not in force until G1)
+
+**Not applicable: no migration.** Documentation only: no application,
+database or infrastructure code, setting, rule or route changes.
+Nothing is applied, deployed, run or pushed, and there are **still 12
+checks**. No "Safe with the previous build" line is due, since no
+migration is added.
+
+**What changes.** `docs/release-procedure.md` is the target order of
+a release and of the first one: the migrate job runs from the
+release's image, once, before the web revision, as "Running
+migrations in production, and fixing forward" above already says,
+with the owner's retries 0 (V14) and 1800 s (V15). It names the
+roll-back floor, PT-2d's merge `4c218694`. `docs/g1-check-list.md`
+lists what G1 proves (`docs/api-changes-pt-10a13.md`).
+
+**What changes at deploy.** Nothing yet. G1 follows the procedure
+under the owner's authorization A2.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration. `docs/release-procedure.md`, `docs/g1-check-list.md`,
+`docs/api-changes-pt-10a13.md`, the section appended to
+`docs/operator-procedures.md` and the PT-10a13 lines of this file,
+the Roadmap, `infra/README.md`, the part 2 gap analysis and `TODO.md`
+leave. Nothing applied needs undoing.
