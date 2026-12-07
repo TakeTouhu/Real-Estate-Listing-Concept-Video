@@ -4411,20 +4411,20 @@ into on 2026-11-17.
       `checks.test.ts` asserts that line. This departs from plan
       section 4.2, which decisions.md does not change; PT-11a9's G1
       text must send a PT1 `fail` with that reason to G1-02's policy
-      fix, not to a new ADR. Whether the report gains a way to print
-      it as `error` is the CTO's.
+      fix, not to a new ADR. The CTO kept `fail` (2026-12-07): the
+      reason matters more than the word, and both exit 1.
 - [ ] **CL0 is `observed`.** It prints `leftovers`, the count of
       objects listed under `g1-checks/` before the run writes any,
       and no rule: G1-53 (PT-11a9's) passes at 0, or after a deployer
-      removed them with a command limited to that prefix. Whether a
-      count above 0 fails the run is the CTO's.
+      removed them with a command limited to that prefix. The CTO
+      kept it `observed` (2026-12-07): G1-53 holds the rule.
 - [ ] **LP3 prints no status.** The plan observes the status of its
       first request. LP3 prints `absent` alone: the adapter's
       `getObject` answers absent only after a `404` and the list that
       proves the bucket, so a status is not read separately. This
       departs from plan section 4.1, which decisions.md does not
-      change. Whether LP3 adds the first request's status is the
-      CTO's.
+      change. The CTO kept it so (2026-12-07): `absent` implies the
+      `404`.
 - [ ] **The probe lists outside the run's prefix once.**
       `countUnderRoot` lists `g1-checks/`, every run's names, and
       returns their count alone; `runKeys` lists the run's prefix and
@@ -4432,7 +4432,10 @@ into on 2026-11-17.
       the caller. C-3's list of probe functions names neither; the
       views have no list. Each page is asked with the question's
       limit, as the adapter's list is; the pages are not counted, and
-      a page token met twice is refused.
+      a page token met twice is refused. The CTO accepted both
+      functions as additions to C-3 (2026-12-07), needed by S15 and
+      CL1; on the deployed job the job's own limit (Q3, `300s`) bounds
+      the pages.
 - [ ] **WF1's eight writes start together at the call, not on the
       wire.** The eight calls are made before any is awaited; each
       reads and hashes its file before its request, so whether the
@@ -4449,7 +4452,9 @@ into on 2026-11-17.
       codes of `report.ts`'s list; a loser ended by any other code,
       such as `ECONNABORTED` or `STORAGE_UNREACHABLE`, is `other`, so
       WF1 fails at G1, and such a `fail` with `other` above 0 may be
-      a lost race. Whether the list widens is the CTO's.
+      a lost race. The CTO kept the eight (2026-12-07): a narrow list
+      fails, never passes, on a code not seen yet, and G1 reads that
+      line by hand.
 - [ ] **WF1 writes its files to the system's temporary folder.** It
       makes a folder of its own there and deletes it however the race
       ends. That the check image's user can write there is PT-11a5's.

@@ -5419,8 +5419,8 @@ change are in `docs/api-changes-pt-11a2.md`. No ADR: the CTO's
 decisions give PT-11a2 none (section 2's split table), and the choices
 below apply ADR-0225's frame and calls C-3 to C-5 and C-16. The probe's
 two lists add to C-3's closed list of probe functions, as S15's CL0 and
-the plan's CL1 require; whether to keep them is the CTO's (`TODO.md`,
-"The probe lists outside the run's prefix once"). PT1's `fail` for an
+the plan's CL1 require; the CTO kept them (`TODO.md`, "The probe
+lists outside the run's prefix once"). PT1's `fail` for an
 organization policy and LP3's missing status depart from plan rows
 decisions.md does not change. These and the other open choices are in
 `TODO.md`, "Open in PT-11a2".
