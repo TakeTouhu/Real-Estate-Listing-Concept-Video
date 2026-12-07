@@ -5389,10 +5389,11 @@ for `scanner-outage.spec.ts` alone without `grepInvert`, through the
 script `test:scanner-outage`; `--list` with each tag printed one test.
 
 **The log report** requires one `WARNING` line of component
-`malware-scan` with code `ECONNREFUSED`, as it requires the
-quarantine line; any other `malware-scan` warning still fails it, and
-the quarantine line stays required exactly once, so no
-`MALWARE_FOUND` may come of the outage.
+`malware-scan` with code `ECONNREFUSED` and M1's message "A malware
+scan could not be completed", as it requires the quarantine line;
+any other `malware-scan` warning still fails it, and the quarantine
+line stays required exactly once, so no `MALWARE_FOUND` may come of
+the outage.
 
 **No new number.** Each run's step takes the browser step's 20
 minutes; the restart takes the first start's 8 minutes, 200 tries and

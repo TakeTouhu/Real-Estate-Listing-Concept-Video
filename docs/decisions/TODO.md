@@ -4368,7 +4368,8 @@ into on 2026-11-17.
       transport's code on, and the step asserts that the web app's
       connect to `127.0.0.1:3310` ends `ECONNREFUSED` before the
       spec runs. The log report requires exactly one `malware-scan`
-      warning with `ECONNREFUSED` and fails on any other code, a
+      warning with `ECONNREFUSED` and M1's message, and fails on any
+      other code, a
       finding for the CTO, never a widening of the report.
 - [ ] **A clean scan is not read in clamd's log.** Our `clamd.conf`
       sets no `LogClean`, so clamd writes nothing for the re-check;
