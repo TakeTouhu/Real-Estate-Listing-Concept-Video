@@ -5,9 +5,11 @@ import { METADATA_SERVER_ORIGIN, metadataAccessToken } from "../access-token";
 import { googleCloudStorageClient } from "../client";
 import {
   GOOGLE_CLOUD_STORAGE_MAX_KEY_BYTES,
+  GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
   GoogleCloudStorageError,
   escape,
   originOf,
+  statusFailure,
   transportCode,
 } from "../google-cloud-storage";
 
@@ -16,9 +18,10 @@ import {
  * checks send that the adapter's views cannot. A closed set of functions, each
  * with its own method and path; none takes a URL, a path or a method. Each
  * refuses, before any request, a key outside its run's prefix
- * `g1-checks/<run>/`. Its `ask` is its own, built as the adapter's is: the
- * adapter's client, and a token from the metadata server for Google's origin
- * alone; a transport's error is kept as its code alone.
+ * `g1-checks/<run>/`; the two lists take no key, and list `g1-checks/` and
+ * that prefix alone (PT-11a2). Its `ask` is its own, built as the adapter's
+ * is: the adapter's client, and a token from the metadata server for Google's
+ * origin alone; a transport's error is kept as its code alone.
  */
 
 /** Every object a first-deployment run writes is under this prefix, then its run. No application key begins so. */
@@ -55,6 +58,13 @@ export interface GoogleCloudStorageProbe {
    * a `412`, the reason Cloud Storage gave. Nothing else of the answer is kept.
    */
   reasonOf412(key: string, data: Uint8Array): Promise<CreateOnlyAnswer>;
+  /**
+   * How many objects a list under `g1-checks/` names, every run's: a count,
+   * never a name. It takes no key; the names it reads are counted alone.
+   */
+  countUnderRoot(): Promise<number>;
+  /** Every key a list under this run's prefix names; a name outside it is an answer that proves nothing. */
+  runKeys(): Promise<readonly string[]>;
 }
 
 export interface GoogleCloudStorageProbeOptions {
@@ -79,12 +89,41 @@ function reasonOf(body: unknown): PreconditionReason {
   }
 }
 
+/** The names one page of a list names, and the next page's token, `null` on the last page. */
+function pageOf(body: unknown): { readonly names: readonly string[]; readonly next: string | null } {
+  let parsed: unknown;
+  try {
+    parsed = typeof body === "string" ? JSON.parse(body) : undefined;
+  } catch {
+    parsed = undefined;
+  }
+  const { items, nextPageToken } = (typeof parsed === "object" && parsed !== null ? parsed : {}) as {
+    readonly items?: unknown;
+    readonly nextPageToken?: unknown;
+  };
+  const names = (Array.isArray(items) ? items : []).map((item: unknown) =>
+    typeof item === "object" && item !== null ? (item as { readonly name?: unknown }).name : undefined,
+  );
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    Array.isArray(parsed) ||
+    (items !== undefined && !Array.isArray(items)) ||
+    !names.every((name): name is string => typeof name === "string") ||
+    (nextPageToken !== undefined && (typeof nextPageToken !== "string" || nextPageToken === ""))
+  ) {
+    throw new GoogleCloudStorageError("STORAGE_UNEXPECTED_ANSWER");
+  }
+  return { names, next: nextPageToken ?? null };
+}
+
 export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOptions): GoogleCloudStorageProbe {
   if (!isCloudStorageBucketName(options.bucket) || !RUN.test(options.run)) {
     throw new AppError("CONFIGURATION_ERROR", "The probe needs a bucket named by Cloud Storage's rules and a run");
   }
   const origin = originOf(options.endpoint);
   const uploadUrl = `${origin}/upload/storage/v1/b/${escape(options.bucket)}/o`;
+  const listUrl = `${origin}/storage/v1/b/${escape(options.bucket)}/o`;
   const now = options.now ?? (() => new Date());
   const http = googleCloudStorageClient();
   const credential =
@@ -115,6 +154,33 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
     return key;
   };
 
+  /**
+   * Every name a list under one of the two fixed prefixes names, page after
+   * page. It moves no object's bytes, so each page is given the question's
+   * limit, as the adapter's list is. A token met twice proves nothing.
+   */
+  const namesUnder = async (prefix: string): Promise<string[]> => {
+    const names: string[] = [];
+    const seen = new Set<string>();
+    let next: string | null = null;
+    do {
+      const page: string = next === null ? "" : `&pageToken=${escape(next)}`;
+      const response = await ask({
+        url: `${listUrl}?prefix=${escape(prefix)}${page}`,
+        responseType: "text",
+        timeout: GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
+      });
+      if (response.status === 404) throw new GoogleCloudStorageError("STORAGE_BUCKET_MISSING");
+      if (response.status !== 200) throw statusFailure(response.status);
+      const read = pageOf(response.data);
+      names.push(...read.names);
+      next = read.next;
+      if (next !== null && seen.has(next)) throw new GoogleCloudStorageError("STORAGE_UNEXPECTED_ANSWER");
+      if (next !== null) seen.add(next);
+    } while (next !== null);
+    return names;
+  };
+
   return {
     async reasonOf412(key, data) {
       const name = own(key);
@@ -126,6 +192,18 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
         responseType: "text",
       });
       return { status: response.status, reason: response.status === 412 ? reasonOf(response.data) : null };
+    },
+
+    async countUnderRoot() {
+      return (await namesUnder(`${FIRST_DEPLOYMENT_KEY_ROOT}/`)).length;
+    },
+
+    async runKeys() {
+      const names = await namesUnder(`${FIRST_DEPLOYMENT_KEY_ROOT}/${options.run}/`);
+      if (!names.every((name) => isFirstDeploymentKey(options.run, name))) {
+        throw new GoogleCloudStorageError("STORAGE_UNEXPECTED_ANSWER");
+      }
+      return names;
     },
   };
 }

@@ -4304,6 +4304,8 @@ into on 2026-11-17.
       `isFirstDeploymentKey` accepts any canonical key under
       `g1-checks/<run>/`, so a check may name another check's keys of
       the same run; `key(n)` alone builds `<check>/<n>`.
+      *Amended in PT-11a2: CL1 relies on it, deleting every key the
+      run's list names, whichever check wrote it.*
 - [ ] **A declared word is printed as it is.** The report refuses
       any value that is not one of the key's declared words, but it
       cannot tell whether a word a check declares is itself a value
@@ -4330,6 +4332,8 @@ into on 2026-11-17.
       key the check declares, so a `pass` can lack a fact its schema
       names (ADR-0225 Decision 3). Whether a check must carry each
       key is for its PR, PT-11a2 to PT-11a4, or the CTO.
+      *Amended in PT-11a2: each of its seven checks returns every key
+      it declares on each outcome it returns; nothing requires it.*
 
 ## Open in PT-11b1 — what the TLS measurement leaves open
 
@@ -4395,6 +4399,52 @@ into on 2026-11-17.
       the browser spec saved it fails before the second outage run,
       `signed-in.json` stays in the job's `0700` folder until "Stop
       the stand-ins" deletes the folder.
+
+## Open in PT-11a2 — what the first storage checks leave open
+
+- [ ] **PT1 prints an organization policy's refusal as `fail`.** The
+      plan calls a `412` with the reason `orgPolicyConstraintFailed`
+      an `error`; an `error` line carries a listed code alone
+      (ADR-0225 Decision 3), which would drop the reason. PT1 prints
+      every outcome but a pass as `fail` with `first`, `second`,
+      `reason` and `kept`, so the reason is on the line; both exit 1.
+      Whether the report gains a way to print it as `error` is the
+      CTO's.
+- [ ] **CL0 is `observed`.** It prints `leftovers`, the count of
+      objects listed under `g1-checks/` before the run writes any,
+      and no rule: G1-53 (PT-11a9's) passes at 0, or after a deployer
+      removed them with a command limited to that prefix. Whether a
+      count above 0 fails the run is the CTO's.
+- [ ] **LP3 prints no status.** The plan observes the status of its
+      first request. LP3 prints `absent` alone: the adapter's
+      `getObject` answers absent only after a `404` and the list that
+      proves the bucket, so a status is not read separately.
+- [ ] **The probe lists outside the run's prefix once.**
+      `countUnderRoot` lists `g1-checks/`, every run's names, and
+      returns their count alone; `runKeys` lists the run's prefix and
+      refuses a name outside it. Neither takes a key or a token from
+      the caller. C-3's list of probe functions names neither; the
+      views have no list. Each page is asked with the question's
+      limit, as the adapter's list is; the pages are not counted, and
+      a page token met twice is refused.
+- [ ] **WF1's eight writes start together at the call, not on the
+      wire.** The eight calls are made before any is awaited; each
+      reads and hashes its file before its request, so whether the
+      requests overlap at the store is not observed. On the emulator
+      one stored and seven answered already stored; a loser ended by
+      a transport code (F22) is held by `checks.test.ts` alone.
+- [ ] **WF1 writes its files to the system's temporary folder.** It
+      makes a folder of its own there and deletes it however the race
+      ends. That the check image's user can write there is PT-11a5's.
+- [ ] **CL1 cancels no session.** PT-11a2's checks open none; the
+      resumable checks and their cancel are PT-11a3's.
+- [ ] **PT2 sees no soft delete on the emulator.** The emulator keeps
+      no deleted object, so its `second: "CREATED"` says nothing of
+      Google's soft delete; G1 reads it.
+- [ ] **Nothing runs the seven checks but the emulator test.**
+      `FIRST_DEPLOYMENT_CHECKS` lists them in order, CL0 first and CL1
+      last; PT-11a3 and PT-11a4 add theirs before CL1, and the entry
+      that runs the list is PT-11a5's.
 
 ## Open in RD-8 — what the work limits leave open
 

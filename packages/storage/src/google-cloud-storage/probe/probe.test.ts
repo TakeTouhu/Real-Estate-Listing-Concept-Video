@@ -100,6 +100,63 @@ describe("the probe's create-only write", () => {
   });
 });
 
+describe("the probe's two lists (PT-11a2)", () => {
+  /** A stand-in answering each page by its token: the page's answer, as a status and a body. */
+  async function pages(answers: Readonly<Record<string, readonly [number, unknown]>>) {
+    const seen: string[] = [];
+    const server = createServer((request, response) => {
+      const url = new URL(request.url ?? "", "http://127.0.0.1");
+      seen.push(`${request.method} ${url.pathname}?${url.searchParams.toString()} ${request.headers.authorization}`);
+      const [status, body] = answers[url.searchParams.get("pageToken") ?? ""] ?? [500, {}];
+      response.writeHead(status, { "content-type": "application/json" });
+      response.end(typeof body === "string" ? body : JSON.stringify(body));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    closers.push(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    return { probe: createGoogleCloudStorageProbe({ bucket: BUCKET, endpoint, run: RUN }), seen };
+  }
+  const named = (...names: string[]) => names.map((name) => ({ name, bucket: BUCKET }));
+
+  it("counts every page under `g1-checks/`, and lists this run's keys under its prefix alone", async () => {
+    const other = "g1-checks/fedcba9876543210/PT1/0";
+    const { probe, seen } = await pages({
+      "": [200, { items: named(KEY, other), nextPageToken: "p/2" }],
+      "p/2": [200, { nextPageToken: "p3" }],
+      p3: [200, { items: named(`g1-checks/${RUN}/WF1/0`) }],
+    });
+    expect(await probe.countUnderRoot()).toBe(3);
+    const list = `GET /storage/v1/b/${BUCKET}/o?prefix=g1-checks%2F`;
+    expect(seen).toEqual([`${list} undefined`, `${list}&pageToken=p%2F2 undefined`, `${list}&pageToken=p3 undefined`]);
+    const run = await pages({ "": [200, { items: named(KEY) }] });
+    expect(await run.probe.runKeys()).toEqual([KEY]);
+    expect(run.seen).toEqual([`GET /storage/v1/b/${BUCKET}/o?prefix=g1-checks%2F${RUN}%2F undefined`]);
+  });
+
+  it("refuses an answer that proves nothing, and names its status's code", async () => {
+    for (const [answers, code] of [
+      [{ "": [200, { items: named(`g1-checks/${RUN}/../../org/x`) }] }, "STORAGE_UNEXPECTED_ANSWER"],
+      [{ "": [200, { items: named("org/org_1/x") }] }, "STORAGE_UNEXPECTED_ANSWER"],
+      [{ "": [200, { nextPageToken: "a" }], a: [200, { nextPageToken: "a" }] }, "STORAGE_UNEXPECTED_ANSWER"],
+      [{ "": [200, { nextPageToken: "" }] }, "STORAGE_UNEXPECTED_ANSWER"],
+      [{ "": [200, { items: [{}] }] }, "STORAGE_UNEXPECTED_ANSWER"],
+      [{ "": [200, { items: {} }] }, "STORAGE_UNEXPECTED_ANSWER"],
+      [{ "": [200, "[]"] }, "STORAGE_UNEXPECTED_ANSWER"],
+      [{ "": [200, "not json"] }, "STORAGE_UNEXPECTED_ANSWER"],
+      [{ "": [404, {}] }, "STORAGE_BUCKET_MISSING"],
+      [{ "": [403, { error: { message: `${BUCKET} denied` } }] }, "STORAGE_FORBIDDEN"],
+    ] as const) {
+      const { probe } = await pages(answers);
+      const failure: unknown = await probe.runKeys().catch((error: unknown) => error);
+      expect(failure).toMatchObject({ code });
+      expect(inspect(failure, { depth: 8 })).not.toMatch(/vtavision-unit|g1-checks|org_1/);
+    }
+  });
+});
+
 describe("the probe on Google's origin (ADR-0158)", () => {
   const answer = (status: number, data: string, headers: Record<string, string> = {}, options?: GaxiosOptions) =>
     ({ status, statusText: "", headers: new Headers(headers), data, config: options }) as GaxiosResponse;

@@ -5409,3 +5409,49 @@ container changes.
 migration: the three steps, the spec, the second configuration and
 script, the saved state, the log report's line, the guards' entries
 and this PR's documents leave. Nothing applied needs undoing.
+
+## PT-11a2 — PUT twice and first-wins write on the emulator
+
+**Not applicable: no migration.** No database code, stored value or
+route changes; **still 12 checks**. No "Safe with the previous build"
+line is due, since no migration is added. The package interfaces that
+change are in `docs/api-changes-pt-11a2.md`. No ADR: the CTO's
+decisions give PT-11a2 none (section 2's split table), and the choices
+below apply ADR-0225's frame and calls C-3 to C-5 and C-16 without
+changing a rule; the open ones are in `TODO.md`, "Open in PT-11a2".
+
+**The checks** (`apps/ops/src/first-deployment/checks.ts`), in the
+order `FIRST_DEPLOYMENT_CHECKS` lists them:
+
+| Check | What it does | Outcome |
+|---|---|---|
+| CL0 | counts the objects listed under `g1-checks/` | `observed`, `leftovers` |
+| LP3 | reads a key never written | `pass` when absent |
+| LP4 | deletes a key never written | `pass` when it ends |
+| PT1 | create-only write, then the probe's second | `pass`: `412`, `conditionNotMet`, first bytes kept |
+| PT2 | create-only write, delete, write again | `observed`, both kinds and the bytes kept |
+| WF1 | eight first-wins writes of files, one key | `pass`: one stored, seven already stored or a transport code, the winner's bytes |
+| CL1 | deletes every key listed under the run's prefix | `pass` when the list is then empty |
+
+Any outcome of PT1, WF1, LP3 or CL1 other than its pass is `fail`;
+a check that throws is `error`, as ADR-0225 prints it. The transport
+codes WF1 counts are the eight `E` codes of `report.ts`'s list (F22).
+
+**No new number.** The probe's lists are asked as the adapter's list
+is, with `GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS` (C-16). The objects
+are 2 to 16 bytes; the test takes `vitest.gcs.config.ts`'s 30 s.
+
+**What was run.** `first-deployment.gcs.test.ts` ran on the build
+machine against `fake-gcs-server` 1.56.1, the version CI's `storage`
+job pins, built with Go 1.26.11 from the machine's Go module cache
+with downloads turned off, on `127.0.0.1:4443` with the memory
+backend: both tests passed. CI's `storage` job runs it in
+`pnpm run test:gcs` with no workflow change.
+
+**What changes at deploy.** Nothing. No image, setting or deployed
+container changes.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the checks, their tests, the probe's two lists, the
+guards' entries and this PR's documents leave. Nothing applied needs
+undoing.

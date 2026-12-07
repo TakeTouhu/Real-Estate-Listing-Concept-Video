@@ -42,6 +42,8 @@ export type CheckStorage = Pick<
 
 export interface CheckContext {
   readonly target: Target;
+  /** The bucket a worker's request names, as the object client requires; never a fact. */
+  readonly bucket: string;
   readonly storage: CheckStorage;
   readonly objectClient: GoogleCloudStorageObjectClient;
   readonly probe: GoogleCloudStorageProbe;
@@ -182,7 +184,7 @@ export async function runFirstDeploymentChecks(
         if (!Number.isSafeInteger(n) || n < 0) throw new AppError("INTERNAL_ERROR", "A key's number is a count");
         return `${FIRST_DEPLOYMENT_KEY_ROOT}/${run}/${check.id}/${n}`;
       };
-      const line = await lineOf(check, { target: gate.target, ...views, key }, gate);
+      const line = await lineOf(check, { target: gate.target, bucket: gate.bucket, ...views, key }, gate);
       outcomes.push(line.outcome);
       deps.stdout.write(`${JSON.stringify(line)}\n`);
     }

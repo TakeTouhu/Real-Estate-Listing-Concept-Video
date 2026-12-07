@@ -162,7 +162,8 @@ class GoogleCloudStoragePreconditionFailed extends GoogleCloudStorageError {
   }
 }
 
-function statusFailure(status: number): GoogleCloudStorageError {
+/** The code an answer's status is refused with. Shared with the probe. */
+export function statusFailure(status: number): GoogleCloudStorageError {
   if (status === 401 || status === 403) return new GoogleCloudStorageError("STORAGE_FORBIDDEN");
   if (status === 429) return new GoogleCloudStorageError("STORAGE_RATE_LIMITED");
   if (status >= 500) return new GoogleCloudStorageError("STORAGE_UNAVAILABLE");
