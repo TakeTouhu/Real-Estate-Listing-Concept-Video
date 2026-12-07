@@ -5336,15 +5336,16 @@ Nothing applied needs undoing.
 route changes; **still 12 checks**. No "Safe with the previous build"
 line is due, since no migration is added. **No API change**, so no
 `docs/api-changes-pt-11b7.md`: not applicable. No ADR: the CTO's
-decisions give PT-11b7 none (C-14), and none of the choices below
-changes a rule.
+decisions give PT-11b7 none (section 2's split table; C-14 for the
+step), and none of the choices below changes a rule.
 
 **What the job does now.** After "Run the browser through the front",
 three steps:
 
 1. "Stop our clamd, then send a photo": `docker stop clamd`; it
-   asserts that readiness answers `200` with every check ok, as it
-   asks the database and the storage, never clamd, and that the web
+   asserts that readiness answers `200` with its five checks, each
+   ok, as at the first check (it asks the database and the storage,
+   never clamd), and that the web
    app's connect to `127.0.0.1:3310` ends `ECONNREFUSED`; then
    `pnpm run test:scanner-outage --grep @scanner-down`.
 2. "Start our clamd again": `docker start clamd`, then the first

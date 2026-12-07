@@ -138,6 +138,12 @@ describe("the production-mode log report", () => {
       ["lines for the scan"],
     ],
     [
+      "another message",
+      CLEAN.map((line) => (line === SCAN ? SCAN.replace("could not be completed", "failed") : line)),
+      ["0 lines for the scan", "a warning: WARNING | malware-scan | ECONNREFUSED |"],
+      [],
+    ],
+    [
       "the code under another component",
       CLEAN.map((line) => (line === SCAN ? SCAN.replace('"malware-scan"', '"assets"') : line)),
       ["0 lines for the scan", "a warning: WARNING | assets | ECONNREFUSED |"],

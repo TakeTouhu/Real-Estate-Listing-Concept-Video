@@ -2342,10 +2342,10 @@ shown ready, keeps its original, holds no place on the Property page,
 and gets no signed link. clamd is started again under its first
 start's wait, read from the restart on; the `@scanner-back` test
 re-checks the photo through the completion route, as the panel does,
-and asserts it ready. Both
-load the browser's signed-in state; the default run excludes both
-tags. The log report requires the scan's `ECONNREFUSED` warning once.
-CI's run of this PR is the steps' first; still 12 checks.*
+and asserts it ready. Both load the browser's signed-in state; the
+default run excludes both tags. The log report requires the scan's
+`ECONNREFUSED` warning once. CI's run of this PR is the steps' first;
+still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

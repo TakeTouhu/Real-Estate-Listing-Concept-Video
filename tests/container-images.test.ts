@@ -1350,7 +1350,7 @@ describe("the production-mode browser", () => {
         '-H @"$dir/ready.header" https://app.rd11.test:8443/api/health/ready)"',
       'echo "readiness answers $got, 200 expected"',
       'test "$got" = 200',
-      "jq -e '.status == \"ready\" and all(.checks[]; .ok)' \"$dir/answer\"",
+      "jq -e '.status == \"ready\" and (.checks | length) == 5 and all(.checks[]; .ok)' \"$dir/answer\"",
       "docker exec web node -e \"require('node:net').connect(3310, '127.0.0.1').on('connect', () => process.exit(1))",
       ".on('error', (e) => { console.log(e.code); process.exit(e.code === 'ECONNREFUSED' ? 0 : 1); })\"",
       'set -a; . "$dir/runner.env"; set +a',

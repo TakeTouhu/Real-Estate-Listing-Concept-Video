@@ -13,8 +13,8 @@
  * a stopped server closes the open connection, then refuses new ones) or the
  * upload's `MALWARE_FOUND` warning, which the spec's quarantined file causes
  * (PT-10b1, ADR-0222; exactly one), or the scan's warning that it could not
- * be completed, component `malware-scan` and the transport's code
- * `ECONNREFUSED`, which the photo sent while our clamd is stopped causes
+ * be completed, component `malware-scan`, that message and the transport's
+ * code `ECONNREFUSED`, which the photo sent while our clamd is stopped causes
  * (PT-11b7; exactly one). It requires exactly one `csp-report`
  * line per report mechanism, each `INFO`, naming one violation, the sign-in
  * page's with an inline script refused, as the report step posts them
@@ -43,8 +43,13 @@ const WARNINGS = [
 ];
 /** The spec's one quarantined file: the upload's warning an alert counts (PT-10b1, ADR-0222). */
 const QUARANTINE = { severity: "WARNING", component: "assets", code: "MALWARE_FOUND" };
-/** The ClamAV outage's one photo: its scan refused on clamd's port, a line M1 counts (ADR-0223; PT-11b7). */
-const SCAN_FAILED = { severity: "WARNING", component: "malware-scan", code: "ECONNREFUSED" };
+/** The ClamAV outage's one photo: its scan refused on clamd's port, M1's line by its filter's fields (ADR-0223). */
+const SCAN_FAILED = {
+  severity: "WARNING",
+  component: "malware-scan",
+  message: "A malware scan could not be completed",
+  code: "ECONNREFUSED",
+};
 const SEVERITIES = ["DEBUG", "INFO", "WARNING", "ERROR"];
 /** The report step's two accepted reports, one per mechanism (PT-7c3). */
 const REPORTS = ["report-uri", "report-to"];

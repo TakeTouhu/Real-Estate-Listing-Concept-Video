@@ -4381,7 +4381,7 @@ into on 2026-11-17.
       a photo failed by a scanner outage: `POST` to the completion
       route with the organization's id, no file. The panel's own
       branch is held by `upload-panel.test.tsx`.
-- [ ] **"Not counted" is read from the Property page's count.** The
+- [ ] **"Holds no place" is read from the Property page's count.** The
       spec compares the `Photos (used/limit)` count before and after
       (ADR-0165); the storage usage read's 0 for a `FAILED` row
       (ADR-0211 Decision 5) is not read here, as the Units page cuts
@@ -4390,9 +4390,10 @@ into on 2026-11-17.
       browser's report only when the browser step fails; an outage
       run's failure leaves its list output in the step's log, and its
       HTML report replaces the default run's in `playwright-report/`.
-- [ ] **The saved state outlives a failed first run.** If the
-      `@scanner-down` step fails, `signed-in.json` stays in the job's
-      `0700` folder until "Stop the stand-ins" deletes the folder.
+- [ ] **The saved state outlives a failed step.** If any step after
+      the browser spec saved it fails before the second outage run,
+      `signed-in.json` stays in the job's `0700` folder until "Stop
+      the stand-ins" deletes the folder.
 
 ## Open in RD-8 — what the work limits leave open
 

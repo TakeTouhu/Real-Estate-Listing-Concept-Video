@@ -50,7 +50,7 @@ async function filesOf(assetId: string): Promise<string[]> {
 const linkAddress = (photo: OutagePhoto, variant: string): string =>
   `/api/assets/${photo.assetId}/download-url?organizationId=${photo.organizationId}&variant=${variant}`;
 
-test("a photo sent while our clamd is stopped fails, is kept and not counted, and no link is given for it", {
+test("a photo sent while our clamd is stopped fails, is kept, holds no place, and no link is given for it", {
   tag: "@scanner-down",
 }, async ({ page }) => {
   await page.goto("/");
@@ -86,7 +86,7 @@ test("a photo sent while our clamd is stopped fails, is kept and not counted, an
   await expect(row.getByRole("button", { name: "Retry upload" })).toBeVisible();
   await expect(row).not.toContainText("ready");
 
-  // Never shown ready, and holding no place (ADR-0211 Decision 5: neither counts).
+  // Never shown ready, and holding no place on the Property page (ADR-0165: a FAILED photo holds no place).
   await page.reload();
   await expect(page.getByRole("listitem").filter({ hasText: `${PHOTO} — FAILED · ${NOT_SCANNED}` })).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: `${PHOTO} — READY` })).toHaveCount(0);
@@ -98,21 +98,22 @@ test("a photo sent while our clamd is stopped fails, is kept and not counted, an
   const original = names.find((name) => name.endsWith(`/assets/${assetId}/original.bin`)) ?? "";
   expect((await emulatorBytes(run, original)).equals(sent)).toBe(true);
 
-  // Nothing unscanned is served: no link to either variant is signed for it.
+  // Nothing unscanned is served: no link to either variant is signed for it. The link's type alone is compared, so a
+  // failure never prints a signed link.
   for (const variant of ["normalized", "thumbnail"]) {
     const asked = await page.request.get(linkAddress(photo, variant));
     const body = (await asked.json()) as { readonly url?: unknown; readonly error?: { readonly message?: unknown } };
-    expect([variant, asked.status(), body.url, body.error?.message]).toEqual([
+    expect([variant, asked.status(), typeof body.url, body.error?.message]).toEqual([
       variant,
       422,
-      undefined,
+      "undefined",
       "Asset is not available for download",
     ]);
   }
   writeFileSync(run.outagePhotoFile, JSON.stringify(photo), { mode: 0o600, flag: "wx" });
 });
 
-test("the same photo, checked again as the panel does once our clamd is back, is ready and counted", {
+test("the same photo, checked again as the panel does once our clamd is back, is ready and holds a place", {
   tag: "@scanner-back",
 }, async ({ page }) => {
   const photo = JSON.parse(readFileSync(run.outagePhotoFile, "utf8")) as OutagePhoto;
