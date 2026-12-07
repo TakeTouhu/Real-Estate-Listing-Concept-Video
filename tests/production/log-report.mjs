@@ -12,7 +12,10 @@
  * answering `P1001` or `P1017` during the outage (CI's first run read both:
  * a stopped server closes the open connection, then refuses new ones) or the
  * upload's `MALWARE_FOUND` warning, which the spec's quarantined file causes
- * (PT-10b1, ADR-0222; exactly one). It requires exactly one `csp-report`
+ * (PT-10b1, ADR-0222; exactly one), or the scan's warning that it could not
+ * be completed, component `malware-scan`, that message and the transport's
+ * code `ECONNREFUSED`, which the photo sent while our clamd is stopped causes
+ * (PT-11b7; exactly one). It requires exactly one `csp-report`
  * line per report mechanism, each `INFO`, naming one violation, the sign-in
  * page's with an inline script refused, as the report step posts them
  * (PT-7c3, ADR-0189), and fails on any other `csp-report` line: one for the
@@ -40,6 +43,13 @@ const WARNINGS = [
 ];
 /** The spec's one quarantined file: the upload's warning an alert counts (PT-10b1, ADR-0222). */
 const QUARANTINE = { severity: "WARNING", component: "assets", code: "MALWARE_FOUND" };
+/** The ClamAV outage's one photo: its scan refused on clamd's port, M1's line by its filter's fields (ADR-0223). */
+const SCAN_FAILED = {
+  severity: "WARNING",
+  component: "malware-scan",
+  message: "A malware scan could not be completed",
+  code: "ECONNREFUSED",
+};
 const SEVERITIES = ["DEBUG", "INFO", "WARNING", "ERROR"];
 /** The report step's two accepted reports, one per mechanism (PT-7c3). */
 const REPORTS = ["report-uri", "report-to"];
@@ -64,6 +74,7 @@ const counts = new Map();
 const problems = [];
 let outages = 0;
 let quarantines = 0;
+let scanFailures = 0;
 const uncaught = UNCAUGHT.map(() => 0);
 const reports = REPORTS.map(() => 0);
 for (const line of log.split("\n").map((each) => each.trim()).filter((each) => each !== "")) {
@@ -90,12 +101,14 @@ for (const line of log.split("\n").map((each) => each.trim()).filter((each) => e
     else reports[mechanism] += 1;
   }
   if (matches(entry, QUARANTINE)) quarantines += 1;
+  else if (matches(entry, SCAN_FAILED)) scanFailures += 1;
   else if (entry.severity === "WARNING" && !WARNINGS.some((wanted) => matches(entry, wanted))) {
     problems.push(`a warning: ${row}`);
   }
 }
 if (outages !== 1) problems.push(`${outages} lines for the sign-in during the database outage, 1 expected`);
 if (quarantines !== 1) problems.push(`${quarantines} lines for the quarantined file, 1 expected`);
+if (scanFailures !== 1) problems.push(`${scanFailures} lines for the scan during the ClamAV outage, 1 expected`);
 UNCAUGHT.forEach(([component], i) => {
   if (uncaught[i] !== 1) problems.push(`${uncaught[i]} ${component} lines for the error no catch took, 1 expected`);
 });

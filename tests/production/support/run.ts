@@ -22,6 +22,10 @@ export interface ProductionRun {
   readonly folder: string;
   /** `browser-values` in that folder. */
   readonly valuesFile: string;
+  /** `signed-in.json` in that folder: the browser's signed-in state, which the ClamAV outage's runs load (PT-11b7). */
+  readonly signedInFile: string;
+  /** `scanner-outage.json` in that folder: the photo uploaded during the ClamAV outage, for the run after it. */
+  readonly outagePhotoFile: string;
 }
 
 export function productionRun(source: NodeJS.ProcessEnv = process.env): ProductionRun {
@@ -31,7 +35,10 @@ export function productionRun(source: NodeJS.ProcessEnv = process.env): Producti
   }
   const folder = join(temporary, "rd11");
   const valuesFile = join(folder, "browser-values");
-  return { bucket, storageEndpoint: emulatorEndpoint(), mailpitApiPort: mailpitApiPort(), folder, valuesFile };
+  const signedInFile = join(folder, "signed-in.json");
+  const outagePhotoFile = join(folder, "scanner-outage.json");
+  const endpoints = { storageEndpoint: emulatorEndpoint(), mailpitApiPort: mailpitApiPort() };
+  return { bucket, ...endpoints, folder, valuesFile, signedInFile, outagePhotoFile };
 }
 
 /** Lists a value the browser uses, one per line and never printed, for the job's check of the server's log. */

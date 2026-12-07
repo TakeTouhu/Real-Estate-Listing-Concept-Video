@@ -1630,6 +1630,58 @@ jobs:
           docker logs clamd > "$RUNNER_TEMP/rd11/clamd.log" 2>&1
           grep -qE 'instream\(127\.0\.0\.1@[0-9]+\): Eicar-Test-Signature FOUND' "$RUNNER_TEMP/rd11/clamd.log"
 
+      - name: Stop our clamd, then send a photo
+        # A ClamAV outage beside the web app (PT-11b7): readiness asks the database and the storage, never clamd, so it
+        # stays ready; the web app's scan port is refused, as the scan will be. Then the outage spec's first run, by its
+        # tag, with the browser spec's signed-in state, so the sign-in limit's step counts no new sign-in. This step's
+        # limit is the browser step's.
+        timeout-minutes: 20
+        run: |
+          dir="$RUNNER_TEMP/rd11"
+          docker stop clamd
+          got="$(curl -sS --max-time 20 --cacert "$dir/ca.pem" -o "$dir/answer" -w '%{http_code}' \
+            -H @"$dir/ready.header" https://app.rd11.test:8443/api/health/ready)"
+          echo "readiness answers $got, 200 expected"
+          test "$got" = 200
+          jq -e '.status == "ready" and (.checks | length) == 5 and all(.checks[]; .ok)' "$dir/answer"
+          docker exec web node -e "require('node:net').connect(3310, '127.0.0.1').on('connect', () => process.exit(1))
+            .on('error', (e) => { console.log(e.code); process.exit(e.code === 'ECONNREFUSED' ? 0 : 1); })"
+          set -a; . "$dir/runner.env"; set +a
+          pnpm run test:scanner-outage --grep @scanner-down
+
+      - name: Start our clamd again
+        # As at its first start: at most 200 tries a second apart in this step's 8 minutes, but reading the log from
+        # the restart on, as a restarted container keeps its earlier log (F8). Then it is in the web app's namespace
+        # again, and freshclam did not start.
+        timeout-minutes: 8
+        run: |
+          since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
+          docker start clamd
+          for try in $(seq 1 200); do
+            if docker logs --since "$since" clamd 2>&1 | tr '\r' '\n' | grep -qxF 'socket found, clamd started.'; then
+              break
+            fi
+            if [ "$try" -eq 200 ]; then
+              docker logs --since "$since" clamd
+              exit 1
+            fi
+            sleep 1
+          done
+          if docker exec clamd pidof freshclam; then exit 1; fi
+          test "$(docker exec clamd readlink /proc/self/ns/net)" = "$(docker exec web readlink /proc/self/ns/net)"
+
+      - name: Check the photo again with clamd back
+        # The outage spec's second run, by its tag: the panel's re-check through the completion route makes the photo
+        # ready. Then the signed-in state is deleted, whatever the run's outcome; the last step deletes the folder too.
+        # This step's limit is the browser step's.
+        timeout-minutes: 20
+        run: |
+          set -a; . "$RUNNER_TEMP/rd11/runner.env"; set +a
+          code=0
+          pnpm run test:scanner-outage --grep @scanner-back || code=$?
+          rm "$RUNNER_TEMP/rd11/signed-in.json"
+          exit "$code"
+
       - name: Hold the sign-in limit by the front's entry
         # After the browser, whose sign-ins share the key: six typed addresses and six spoofed entries, and the sixth
         # is refused by the client address's limit, keyed by the one entry the front appends (ADR-0170).

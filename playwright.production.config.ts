@@ -11,10 +11,15 @@ import { APP_BASE_URL } from "./tests/production/support/run";
  * The front presents a leaf of this run's own authority, which Chromium is
  * not given: certificate errors are ignored here alone (and on the second
  * person's page), while CI's curl proves the leaf against the authority.
+ *
+ * The ClamAV outage's two tests, tagged `@scanner-down` and `@scanner-back`,
+ * are excluded here: the job runs each by its tag, with our clamd stopped and
+ * then started again, through `playwright.scanner-outage.config.ts` (PT-11b7).
  */
 export default defineConfig({
   testDir: "tests/production",
   testMatch: "*.spec.ts",
+  grepInvert: /@scanner-/,
   outputDir: "test-results/production",
   fullyParallel: false,
   workers: 1,

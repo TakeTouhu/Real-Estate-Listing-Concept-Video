@@ -12,6 +12,7 @@
     "vitest.dbtls.config.ts",
     "playwright.config.ts",
     "playwright.production.config.ts",
+    "playwright.scanner-outage.config.ts",
     "tests/**/*.ts",
     "infra/**/*.ts"
   ]

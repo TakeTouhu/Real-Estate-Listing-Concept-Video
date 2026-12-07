@@ -514,8 +514,8 @@ const STAND_IN_JOBS = [
       ["path", "playwright-report/"],
       ["retention-days", "7"],
     ],
-    // The database's outage: the one container ever stopped or started again (RD-11b).
-    outage: ["docker stop db", "docker start db"],
+    // Our clamd's outage (PT-11b7), then the database's (RD-11b): the two containers ever stopped or started again.
+    outage: ["docker stop clamd", "docker start clamd", "docker stop db", "docker start db"],
     runs: [
       ["docker run -d --name db --network rd11-edge -p 127.0.0.1:5432:5432", '--env-file "$dir/pg.env" "$PG_IMAGE"'],
       [
@@ -1147,6 +1147,9 @@ function reached(file: string, seen = new Set<string>()): Set<string> {
 describe("the production-mode browser", () => {
   const CONFIG = "playwright.production.config.ts";
   const SPEC = "tests/production/sign-up-to-storage.spec.ts";
+  /** The ClamAV outage's configuration and spec (PT-11b7): the production configuration less its `grepInvert`. */
+  const OUTAGE_CONFIG = "playwright.scanner-outage.config.ts";
+  const OUTAGE_SPEC = "tests/production/scanner-outage.spec.ts";
   const code = ["tests", "."].flatMap((dir) =>
     readdirSync(join(REPO_ROOT, dir), { recursive: dir === "tests" })
       .map((name) => (dir === "." ? String(name) : `tests/${String(name)}`))
@@ -1174,19 +1177,31 @@ describe("the production-mode browser", () => {
     const config = raw(CONFIG);
     for (const line of ['trace: "off",', 'screenshot: "only-on-failure",']) expect(config).toContain(`\n    ${line}\n`);
     for (const line of ["workers: 1,", "retries: 0,", "forbidOnly: true,"]) expect(config).toContain(`\n  ${line}\n`);
-    expect(config).not.toMatch(/webServer|video|trace: "(?!off)|grep|testIgnore|repeatEach/);
+    // The default run excludes the ClamAV outage's two tags, and excludes nothing else (PT-11b7).
+    expect(config).toContain('\n  testMatch: "*.spec.ts",\n  grepInvert: /@scanner-/,\n');
+    expect(config.replace("grepInvert: /@scanner-/,", "")).not.toMatch(
+      /webServer|video|trace: "(?!off)|grep|testIgnore|repeatEach/,
+    );
+    // The outage's configuration is the production one, its spec alone and nothing excluded, and nothing else.
+    expect(raw(OUTAGE_CONFIG).split("\n").filter((line) => !/^(?: \*|\/\*\*)/.test(line))).toEqual([
+      'import { defineConfig } from "@playwright/test";',
+      'import production from "./playwright.production.config";',
+      "",
+      'export default defineConfig({ ...production, testMatch: "scanner-outage.spec.ts", grepInvert: undefined });',
+      "",
+    ]);
     for (const file of own) {
       const turned = /trace|tracing|screenshot|video|\.(?:skip|fixme|only|fail)\b/.test(raw(file));
       expect(`${file}: ${turned}`).toBe(`${file}: false`);
     }
-    for (const file of [...own, CONFIG]) {
+    for (const file of [...own, CONFIG, OUTAGE_CONFIG]) {
       expect(`${file}: ${/rejectUnauthorized|NODE_TLS|NODE_OPTIONS/.test(raw(file))}`).toBe(`${file}: false`);
     }
-    for (const file of new Set([...own, CONFIG, ...reached(SPEC)])) {
+    for (const file of new Set([...own, CONFIG, OUTAGE_CONFIG, ...reached(SPEC), ...reached(OUTAGE_SPEC)])) {
       expect(`${file}: ${/set(?:Timeout|Interval)|waitForTimeout/.test(raw(file))}`).toBe(`${file}: false`);
     }
     // The browser's files print nothing: the originals once recorded are asserted since PT-2b (ADR-0196).
-    const printed = [...own, CONFIG].filter((file) => /\.[cm]?tsx?$/.test(file)).flatMap((file) => {
+    const printed = [...own, CONFIG, OUTAGE_CONFIG].filter((file) => /\.[cm]?tsx?$/.test(file)).flatMap((file) => {
       return raw(file).split("\n").filter((line) => /console\.|process\.std(?:out|err)/.test(line));
     });
     expect(printed.map((line) => line.trim())).toEqual([]);
@@ -1195,6 +1210,7 @@ describe("the production-mode browser", () => {
   it("is run by its one script, and its log is reported, and printed only when no listed value is in it", () => {
     const scripts = (JSON.parse(raw("package.json")) as { scripts: Record<string, string> }).scripts;
     expect(scripts["test:production"]).toBe(`playwright test -c ${CONFIG}`);
+    expect(scripts["test:scanner-outage"]).toBe(`playwright test -c ${OUTAGE_CONFIG}`);
     const runs = job.steps.flatMap((s) => commands(s.fields.get("run") ?? ""));
     expect(runs.filter((command) => /playwright/.test(command))).toEqual([
       "pnpm exec playwright install --with-deps chromium",
@@ -1308,6 +1324,71 @@ describe("the production-mode browser", () => {
       "post application/csp-report elsewhere.json 204",
       "post application/csp-report large.json 413",
     ]);
+  });
+
+  it("stops our clamd for the outage's first run and starts it again as at its first start (PT-11b7)", () => {
+    const browser = "Run the browser through the front";
+    const first = "Start our clamd in the web app's network namespace";
+    const down = "Stop our clamd, then send a photo";
+    const restart = "Start our clamd again";
+    const back = "Check the photo again with clamd back";
+    const names = job.steps.map((s) => s.fields.get("name"));
+    expect(names.slice(names.indexOf(browser), names.indexOf(browser) + 5)).toEqual([
+      browser,
+      down,
+      restart,
+      back,
+      "Hold the sign-in limit by the front's entry",
+    ]);
+    // No new limit: each run takes the browser step's, the restart clamd's first start's.
+    const limit = (name: string): string | undefined => step(name)?.fields.get("timeout-minutes");
+    expect([down, restart, back].map(limit)).toEqual([limit(browser), limit(first), limit(browser)]);
+    expect(run(down)).toEqual([
+      'dir="$RUNNER_TEMP/rd11"',
+      "docker stop clamd",
+      "got=\"$(curl -sS --max-time 20 --cacert \"$dir/ca.pem\" -o \"$dir/answer\" -w '%{http_code}' " +
+        '-H @"$dir/ready.header" https://app.rd11.test:8443/api/health/ready)"',
+      'echo "readiness answers $got, 200 expected"',
+      'test "$got" = 200',
+      "jq -e '.status == \"ready\" and (.checks | length) == 5 and all(.checks[]; .ok)' \"$dir/answer\"",
+      "docker exec web node -e \"require('node:net').connect(3310, '127.0.0.1').on('connect', () => process.exit(1))",
+      ".on('error', (e) => { console.log(e.code); process.exit(e.code === 'ECONNREFUSED' ? 0 : 1); })\"",
+      'set -a; . "$dir/runner.env"; set +a',
+      "pnpm run test:scanner-outage --grep @scanner-down",
+    ]);
+    // The restart's wait is the first start's, tries and interval and all, but reads the log from the restart on, as
+    // a restarted container keeps its earlier log (F8); then the first start's namespace and freshclam checks.
+    const started = run(first);
+    const wait = started.slice(started.indexOf("for try in $(seq 1 200); do"), started.indexOf("done") + 1);
+    expect(wait).toHaveLength(10);
+    expect(run(restart)).toEqual([
+      'since="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"',
+      "docker start clamd",
+      ...wait.map((line) => line.replace("docker logs clamd", 'docker logs --since "$since" clamd')),
+      ...started.filter((line) => /pidof freshclam|\/proc\/self\/ns\/net/.test(line)),
+    ]);
+    // The second run, then the signed-in state deleted whatever its outcome; the last step deletes the folder too.
+    expect(run(back)).toEqual([
+      'set -a; . "$RUNNER_TEMP/rd11/runner.env"; set +a',
+      "code=0",
+      "pnpm run test:scanner-outage --grep @scanner-back || code=$?",
+      'rm "$RUNNER_TEMP/rd11/signed-in.json"',
+      'exit "$code"',
+    ]);
+    expect(run("Stop the stand-ins")).toContain('rm -rf "$RUNNER_TEMP/rd11"');
+  });
+
+  it("saves the browser's signed-in state for the outage's two runs, which sign in no more (PT-11b7)", () => {
+    // A file of the job's own folder, outside the report, written once and only this user's.
+    expect(raw("tests/production/support/run.ts")).toContain('const signedInFile = join(folder, "signed-in.json");');
+    const saved = 'writeFileSync(run.signedInFile, JSON.stringify(state), { mode: 0o600, flag: "wx" });';
+    expect(raw(SPEC).split("\n").filter((line) => line.includes("signedInFile"))).toEqual([`  ${saved}`]);
+    const outage = raw(OUTAGE_SPEC);
+    expect(outage).toContain("\ntest.use({ storageState: run.signedInFile });\n");
+    expect(outage).not.toMatch(/\/login|\/api\/auth|Password|totp|signIn|signUp/);
+    // One test for each tag, and no other test file holds either.
+    expect(outage.match(/tag: "@scanner-[a-z]+"/g)).toEqual(['tag: "@scanner-down"', 'tag: "@scanner-back"']);
+    expect(own.filter((file) => file !== OUTAGE_SPEC && raw(file).includes("@scanner-"))).toEqual([]);
   });
 });
 

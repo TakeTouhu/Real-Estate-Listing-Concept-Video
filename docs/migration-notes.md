@@ -5329,3 +5329,83 @@ PT-11b3's.
 migration: the two steps, the certificate script, the test, its
 configuration, the guard's entry and this PR's documents leave.
 Nothing applied needs undoing.
+
+## PT-11b7 — A ClamAV outage in the production-mode job
+
+**Not applicable: no migration.** No database code, stored value or
+route changes; **still 12 checks**. No "Safe with the previous build"
+line is due, since no migration is added. **No API change**, so no
+`docs/api-changes-pt-11b7.md`: not applicable. No ADR: the CTO's
+decisions give PT-11b7 none (section 2's split table; C-14 for the
+step), and none of the choices below changes a rule.
+
+**What the job does now.** After "Run the browser through the front",
+three steps:
+
+1. "Stop our clamd, then send a photo": `docker stop clamd`; it
+   asserts that readiness answers `200` with its five checks, each
+   ok, as at the first check (it asks the database and the storage,
+   never clamd), and that the web
+   app's connect to `127.0.0.1:3310` ends `ECONNREFUSED`; then
+   `pnpm run test:scanner-outage --grep @scanner-down`.
+2. "Start our clamd again": `docker start clamd`, then the first
+   start's wait word for word (200 tries a second apart, an 8-minute
+   step) but reading `docker logs --since` the time taken just before
+   the start, as a restarted container keeps its earlier log (F8);
+   then the first start's freshclam and namespace checks.
+3. "Check the photo again with clamd back": the `@scanner-back` run,
+   then the signed-in state's file is deleted whatever the run's
+   outcome. "Stop the stand-ins" deletes the job's folder as before.
+
+`@scanner-down` sends one PNG to the Property the browser spec made
+and asserts: the completion answers `FAILED`, "Malware scan could not
+be completed", `sendAgain` false; the panel shows it failed with Retry
+and not ready; after a reload the Property page lists it `FAILED`,
+none `READY`, and its `Photos (used/limit)` count is unchanged; the
+emulator holds its `original.bin` alone, equal to the bytes sent; the
+link route refuses both variants, `422` "Asset is not available for
+download". `@scanner-back` sends, from the Property page, the request
+the panel's Retry sends for such a photo (the completion route, no
+file, no new link; never the retry route, which deletes the
+original), and asserts `READY` at 640×480, the count one higher, two
+derived objects beside the original, and a thumbnail link signed.
+
+**The signed-in state.** The browser spec's last step saves it to
+`signed-in.json` in the job's own folder (`$RUNNER_TEMP/rd11`, mode
+`0700`), mode `0600`, written once, outside `playwright-report/`, its
+session listed for the log check. Both outage runs load it and sign
+in no more, so "Hold the sign-in limit" still counts the browser
+spec's sign-ins alone. The photo's ids pass in `scanner-outage.json`
+beside it.
+
+**Two configurations.** `playwright.production.config.ts` gains
+`grepInvert: /@scanner-/`, so the default run excludes both tags.
+Playwright 1.56.1 applies a configuration's `grepInvert` under the
+command line's `--grep` too: on the build machine,
+`pnpm run test:production --grep @scanner-down --list` printed "No
+tests found" and exited 1. So the outage runs use
+`playwright.scanner-outage.config.ts`, the production configuration
+for `scanner-outage.spec.ts` alone without `grepInvert`, through the
+script `test:scanner-outage`; `--list` with each tag printed one test.
+
+**The log report** requires one `WARNING` line of component
+`malware-scan` with code `ECONNREFUSED` and M1's message "A malware
+scan could not be completed", as it requires the quarantine line;
+any other `malware-scan` warning still fails it, and the quarantine
+line stays required exactly once, so no `MALWARE_FOUND` may come of
+the outage.
+
+**No new number.** Each run's step takes the browser step's 20
+minutes; the restart takes the first start's 8 minutes, 200 tries and
+1 s; readiness is asked with the database outage step's
+`--max-time 20`. The job's 60 minutes stay. The build machine has no
+Docker daemon, so these steps have not run: CI's run of this PR is
+their first, and its step times are recorded from it, not here.
+
+**What changes at deploy.** Nothing. No image, setting or deployed
+container changes.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the three steps, the spec, the second configuration and
+script, the saved state, the log report's line, the guards' entries
+and this PR's documents leave. Nothing applied needs undoing.
