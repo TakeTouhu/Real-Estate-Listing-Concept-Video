@@ -30,6 +30,8 @@ const UPLOAD_ROUTE = "apps/web/src/app/api/storage/upload/route.ts";
 const PHOTO_READER = "apps/worker/src/development-pipeline/photo-reader.ts";
 /** The first-deployment run, which reads its own run's keys alone and serves nothing (ADR-0225). */
 const FIRST_DEPLOYMENT_RUNNER = "apps/ops/src/first-deployment/runner.ts";
+/** Its checks (PT-11a2), which read through the views the run gives them, held to the run's keys. */
+const FIRST_DEPLOYMENT_CHECKS = "apps/ops/src/first-deployment/checks.ts";
 
 function code(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
@@ -206,6 +208,7 @@ describe("DS-4 shape", () => {
     // route streams them, a range at a time (ADR-0115); the reader reads them
     // whole.
     expect(matching(["apps"], /\.(?:getObject|readObject)\(/)).toEqual([
+      FIRST_DEPLOYMENT_CHECKS,
       FIRST_DEPLOYMENT_RUNNER,
       DOWNLOAD_ROUTE,
       PHOTO_READER,
@@ -218,6 +221,14 @@ describe("DS-4 shape", () => {
       ".getObject(input)",
     ]);
     expect(runner).toContain("if (!isFirstDeploymentKey(run, key)) {");
+    // The checks read only from the context's store, whose every key the run holds to its prefix first.
+    expect(read(FIRST_DEPLOYMENT_CHECKS).match(/[\w.]*\.(?:getObject|readObject)\([^)]*\)/g)).toEqual([
+      "context.storage.getObject(context.key(0)",
+      "context.storage.getObject(key)",
+      "context.storage.getObject(key)",
+      "context.storage.getObject(context.key(0)",
+    ]);
+    expect(runner).toContain("const views = confined((deps.connect ?? connectToStore)(gate, run), run);");
     const route = read(DOWNLOAD_ROUTE);
     expect(route.match(/\.(?:getObject|readObject)\([^)]*\)/g)).toEqual([".readObject(verified.key, range)"]);
     expect(route).toContain(`verifyStorageToken(token, getServerEnv().STORAGE_SIGNING_SECRET, "download")`);

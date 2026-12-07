@@ -99,13 +99,15 @@ describe("UP-1 shape", () => {
     // UP-4 added the invoicing export and moved the instant parser to its own module (ADR-0069),
     // and UP-5 the cancellation command (ADR-0070).
     // PT-11a1 added the first-deployment run (ADR-0225): it sends its requests through `@app/storage`'s adapter
-    // and probe alone, and names no network module itself.
+    // and probe alone, and names no network module itself. PT-11a2 added its first checks, which write their
+    // race's files to a folder of their own under the system's temporary folder and delete it.
     expect(files).toEqual([
       "apps/ops/src/bin/cancel-unit-purchase.ts",
       "apps/ops/src/bin/export-unit-purchases.ts",
       "apps/ops/src/bin/provision-subscription.ts",
       "apps/ops/src/cancel-unit-purchase.ts",
       "apps/ops/src/export-unit-purchases.ts",
+      "apps/ops/src/first-deployment/checks.ts",
       "apps/ops/src/first-deployment/gate.ts",
       "apps/ops/src/first-deployment/report.ts",
       "apps/ops/src/first-deployment/runner.ts",

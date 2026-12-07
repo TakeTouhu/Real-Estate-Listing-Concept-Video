@@ -64,6 +64,9 @@ read or list is not seen here. Nor does it check a resumable upload's
 precondition before its last chunk, or cancel one, so when Google checks
 the precondition, and that a cancel cancels, are not seen here either. CI
 runs them in the `storage` job beside the emulator's service container.
+*Amended in PT-11a2: `first-deployment.gcs.test.ts` runs the
+first-deployment checks CL0, LP3, LP4, PT1, PT2, WF1 and CL1 on the
+`emulator` target and asserts each line, outcome and facts.*
 
 ## `tests/scanner/*.clamav.test.ts`
 
