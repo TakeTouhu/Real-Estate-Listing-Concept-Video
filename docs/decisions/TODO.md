@@ -4358,6 +4358,42 @@ into on 2026-11-17.
       nothing here exercises a password over TLS; PT-11b2's
       `production-mode` servers use passwords.
 
+## Open in PT-11b7 — what the ClamAV outage step leaves open
+
+- [ ] **The three steps have not run.** The build machine has no
+      Docker daemon; CI's run of PT-11b7 is their first. Its step
+      times are recorded from that run; the job's 60 minutes stay,
+      and a rise is the owner's.
+- [ ] **The scan's code is inferred.** The ClamAV adapter passes a
+      transport's code on, and the step asserts that the web app's
+      connect to `127.0.0.1:3310` ends `ECONNREFUSED` before the
+      spec runs. The log report requires exactly one `malware-scan`
+      warning with `ECONNREFUSED` and fails on any other code, a
+      finding for the CTO, never a widening of the report.
+- [ ] **A clean scan is not read in clamd's log.** Our `clamd.conf`
+      sets no `LogClean`, so clamd writes nothing for the re-check;
+      the spec reads the completion's `READY`, the two derived
+      objects and a signed thumbnail link instead. Whether clamd
+      logs clean scans is the CTO's.
+- [ ] **The re-check is the panel's request, not the panel.** A
+      second Playwright run holds no panel state, so the spec sends
+      from the Property page the request the panel's Retry sends for
+      a photo failed by a scanner outage: `POST` to the completion
+      route with the organization's id, no file. The panel's own
+      branch is held by `upload-panel.test.tsx`.
+- [ ] **"Not counted" is read from the Property page's count.** The
+      spec compares the `Photos (used/limit)` count before and after
+      (ADR-0165); the storage usage read's 0 for a `FAILED` row
+      (ADR-0211 Decision 5) is not read here, as the Units page cuts
+      its figure to 0.1 GB.
+- [ ] **No report is kept for an outage run.** The job keeps the
+      browser's report only when the browser step fails; an outage
+      run's failure leaves its list output in the step's log, and its
+      HTML report replaces the default run's in `playwright-report/`.
+- [ ] **The saved state outlives a failed first run.** If the
+      `@scanner-down` step fails, `signed-in.json` stays in the job's
+      `0700` folder until "Stop the stand-ins" deletes the folder.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

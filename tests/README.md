@@ -412,3 +412,16 @@ each with role and database `dbtls` and no password, and then runs
 `DATABASE_URL` its own server, which has TLS off. Without either
 variable the run fails: the file fails as it loads. The certificates
 are made at the job's start; none is committed.
+
+## `tests/production/scanner-outage.spec.ts` (PT-11b7)
+
+A ClamAV outage beside the web image as built. Its two tests, tagged
+`@scanner-down` and `@scanner-back`, are excluded from
+`pnpm test:production` by the configuration's `grepInvert`. CI's
+`production-mode` job runs each with
+`pnpm test:scanner-outage --grep <tag>` (configuration
+`playwright.scanner-outage.config.ts`): the first after it stops our
+clamd, the second after it starts it again. Both load the signed-in
+state the browser spec saves to `signed-in.json` in the job's folder,
+and pass the photo's ids in `scanner-outage.json` beside it; they have
+no meaning elsewhere.

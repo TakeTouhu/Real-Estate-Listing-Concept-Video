@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { SharpImageProcessor } from "@app/storage";
 import { expect, test } from "../e2e/support/csp-guard";
 import { hydrated } from "../e2e/support/hydration";
@@ -28,7 +29,8 @@ const productionPagePolicy = (nonce: string): string =>
  * sets up MFA, is given a plan by the ops image, stores photos in the emulator through the
  * production adapter, has a disguised test file quarantined by ClamAV and its original deleted,
  * downloads a photo whole and in ranges, invites a colleague who joins, and
- * signs in again; every page under the guard of the page policy.
+ * signs in again; every page under the guard of the page policy. Its
+ * signed-in state is kept for the ClamAV outage's two runs (PT-11b7).
  */
 test("a customer signs up, stores photos, has a file quarantined, invites a colleague and signs in again", async ({
   page,
@@ -244,4 +246,11 @@ test("a customer signs up, stores photos, has a file quarantined, invites a coll
       .poll(() => page.evaluate(() => typeof (globalThis as { next?: { version?: unknown } }).next?.version))
       .toBe("string");
   }
+
+  // 9. The signed-in state, for the ClamAV outage's two runs, which sign in no more: the sign-in limit's step counts
+  // on this spec's sign-ins alone (PT-11b7). A file of the job's own folder, only this user's and outside the report;
+  // its session is listed, and the job deletes the file after the second run.
+  const state = await page.context().storageState();
+  listValue(run, state.cookies.find((each) => each.name === "rev_session")?.value);
+  writeFileSync(run.signedInFile, JSON.stringify(state), { mode: 0o600, flag: "wx" });
 });
