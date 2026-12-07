@@ -5421,9 +5421,9 @@ below apply ADR-0225's frame and calls C-3 to C-5 and C-16. The probe's
 two lists add to C-3's closed list of probe functions, as S15's CL0 and
 the plan's CL1 require; the CTO kept them (`TODO.md`, "The probe
 lists outside the run's prefix once"). PT1's `fail` for an
-organization policy and LP3's missing status depart from plan rows
-decisions.md does not change. These and the other open choices are in
-`TODO.md`, "Open in PT-11a2".
+organization policy and LP3's missing status depart from plan rows;
+the CTO kept both in decisions.md's amendment of 2026-12-07. These
+decided choices and the open ones are in `TODO.md`, "Open in PT-11a2".
 
 **The checks** (`apps/ops/src/first-deployment/checks.ts`), in the
 order `FIRST_DEPLOYMENT_CHECKS` lists them:

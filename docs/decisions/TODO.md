@@ -4402,30 +4402,29 @@ into on 2026-11-17.
 
 ## Open in PT-11a2 — what the first storage checks leave open
 
-- [ ] **PT1 prints an organization policy's refusal as `fail`.** The
+- [x] **PT1 prints an organization policy's refusal as `fail`.** The
       plan calls a `412` with the reason `orgPolicyConstraintFailed`
       an `error`; an `error` line carries a listed code alone
       (ADR-0225 Decision 3), which would drop the reason. PT1 prints
       every outcome but a pass as `fail` with `first`, `second`,
       `reason` and `kept`, so the reason is on the line; both exit 1.
       `checks.test.ts` asserts that line. This departs from plan
-      section 4.2, which decisions.md does not change; PT-11a9's G1
-      text must send a PT1 `fail` with that reason to G1-02's policy
-      fix, not to a new ADR. The CTO kept `fail` (2026-12-07): the
-      reason matters more than the word, and both exit 1.
-- [ ] **CL0 is `observed`.** It prints `leftovers`, the count of
+      section 4.2; the CTO kept `fail` in decisions.md's amendment of
+      2026-12-07, since an `error` line holds a code alone and both
+      exit 1. PT-11a9's G1 text must send a PT1 `fail` with that
+      reason to G1-02's policy fix, not to a new ADR.
+- [x] **CL0 is `observed`.** It prints `leftovers`, the count of
       objects listed under `g1-checks/` before the run writes any,
       and no rule: G1-53 (PT-11a9's) passes at 0, or after a deployer
       removed them with a command limited to that prefix. The CTO
       kept it `observed` (2026-12-07): G1-53 holds the rule.
-- [ ] **LP3 prints no status.** The plan observes the status of its
+- [x] **LP3 prints no status.** The plan observes the status of its
       first request. LP3 prints `absent` alone: the adapter's
       `getObject` answers absent only after a `404` and the list that
       proves the bucket, so a status is not read separately. This
-      departs from plan section 4.1, which decisions.md does not
-      change. The CTO kept it so (2026-12-07): `absent` implies the
-      `404`.
-- [ ] **The probe lists outside the run's prefix once.**
+      departs from plan section 4.1; the CTO kept it in decisions.md's
+      amendment of 2026-12-07, since `absent` implies the `404`.
+- [x] **The probe lists outside the run's prefix once.**
       `countUnderRoot` lists `g1-checks/`, every run's names, and
       returns their count alone; `runKeys` lists the run's prefix and
       refuses a name outside it. Neither takes a key or a token from
@@ -4434,8 +4433,9 @@ into on 2026-11-17.
       limit, as the adapter's list is; the pages are not counted, and
       a page token met twice is refused. The CTO accepted both
       functions as additions to C-3 (2026-12-07), needed by S15 and
-      CL1; on the deployed job the job's own limit (Q3, `300s`) bounds
-      the pages.
+      CL1. Once PT-11a7 enters the owner's Q3 `300s` (V45) on the
+      check job, that limit bounds the pages; until then nothing in
+      the probe or the runner does.
 - [ ] **WF1's eight writes start together at the call, not on the
       wire.** The eight calls are made before any is awaited; each
       reads and hashes its file before its request, so whether the
@@ -4445,7 +4445,7 @@ into on 2026-11-17.
       stand-in write goes on only once all eight calls were made, and
       ends with a code WF1 counts as `other` otherwise, so a WF1 that
       awaited each write before the next fails it.
-- [ ] **WF1 counts eight transport codes.** F22 lets a loser end with
+- [x] **WF1 counts eight transport codes.** F22 lets a loser end with
       a transport code read by `transportCode`, which returns any
       code of its pattern and `STORAGE_UNREACHABLE` or
       `STORAGE_TIMEOUT`. WF1 counts as transport only the eight `E`
