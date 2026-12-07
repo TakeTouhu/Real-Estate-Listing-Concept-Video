@@ -2353,9 +2353,11 @@ deletes a key never written; PT1 writes a key create-only twice and
 reads the second's `412` reason and the bytes kept; PT2 writes,
 deletes and writes again; WF1 races eight first-wins writes from
 files, passing with one stored and every other already stored or
-ended by a transport code; CL1 deletes the run's own objects and
-lists the prefix empty. `first-deployment.gcs.test.ts` asserts each
-line on the emulator; nothing else runs them; still 12 checks.*
+ended by one of `report.ts`'s eight transport codes; CL1 deletes the
+run's own objects and lists the prefix empty.
+`first-deployment.gcs.test.ts` asserts each line on the emulator;
+besides it only `checks.test.ts` runs them, four on an in-memory
+store; still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

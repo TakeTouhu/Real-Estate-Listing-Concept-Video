@@ -4408,8 +4408,11 @@ into on 2026-11-17.
       (ADR-0225 Decision 3), which would drop the reason. PT1 prints
       every outcome but a pass as `fail` with `first`, `second`,
       `reason` and `kept`, so the reason is on the line; both exit 1.
-      Whether the report gains a way to print it as `error` is the
-      CTO's.
+      `checks.test.ts` asserts that line. This departs from plan
+      section 4.2, which decisions.md does not change; PT-11a9's G1
+      text must send a PT1 `fail` with that reason to G1-02's policy
+      fix, not to a new ADR. Whether the report gains a way to print
+      it as `error` is the CTO's.
 - [ ] **CL0 is `observed`.** It prints `leftovers`, the count of
       objects listed under `g1-checks/` before the run writes any,
       and no rule: G1-53 (PT-11a9's) passes at 0, or after a deployer
@@ -4418,7 +4421,10 @@ into on 2026-11-17.
 - [ ] **LP3 prints no status.** The plan observes the status of its
       first request. LP3 prints `absent` alone: the adapter's
       `getObject` answers absent only after a `404` and the list that
-      proves the bucket, so a status is not read separately.
+      proves the bucket, so a status is not read separately. This
+      departs from plan section 4.1, which decisions.md does not
+      change. Whether LP3 adds the first request's status is the
+      CTO's.
 - [ ] **The probe lists outside the run's prefix once.**
       `countUnderRoot` lists `g1-checks/`, every run's names, and
       returns their count alone; `runKeys` lists the run's prefix and
@@ -4432,7 +4438,18 @@ into on 2026-11-17.
       reads and hashes its file before its request, so whether the
       requests overlap at the store is not observed. On the emulator
       one stored and seven answered already stored; a loser ended by
-      a transport code (F22) is held by `checks.test.ts` alone.
+      a transport code (F22) is held by `checks.test.ts` alone. Its
+      stand-in write goes on only once all eight calls were made, and
+      ends with a code WF1 counts as `other` otherwise, so a WF1 that
+      awaited each write before the next fails it.
+- [ ] **WF1 counts eight transport codes.** F22 lets a loser end with
+      a transport code read by `transportCode`, which returns any
+      code of its pattern and `STORAGE_UNREACHABLE` or
+      `STORAGE_TIMEOUT`. WF1 counts as transport only the eight `E`
+      codes of `report.ts`'s list; a loser ended by any other code,
+      such as `ECONNABORTED` or `STORAGE_UNREACHABLE`, is `other`, so
+      WF1 fails at G1, and such a `fail` with `other` above 0 may be
+      a lost race. Whether the list widens is the CTO's.
 - [ ] **WF1 writes its files to the system's temporary folder.** It
       makes a folder of its own there and deletes it however the race
       ends. That the check image's user can write there is PT-11a5's.
@@ -4441,7 +4458,9 @@ into on 2026-11-17.
 - [ ] **PT2 sees no soft delete on the emulator.** The emulator keeps
       no deleted object, so its `second: "CREATED"` says nothing of
       Google's soft delete; G1 reads it.
-- [ ] **Nothing runs the seven checks but the emulator test.**
+- [ ] **No entry runs the seven checks.** Besides their unit tests
+      (`checks.test.ts`, CL1, LP3, PT1 and WF1 on an in-memory store),
+      only the emulator test runs them.
       `FIRST_DEPLOYMENT_CHECKS` lists them in order, CL0 first and CL1
       last; PT-11a3 and PT-11a4 add theirs before CL1, and the entry
       that runs the list is PT-11a5's.

@@ -3,10 +3,11 @@
 The first storage checks of the first-deployment suite, on the
 emulator. Production readiness, part 2. **No HTTP API change**: no
 route, request, response, stored value, audit entry, application
-permission or migration changes. Nothing runs the checks but
-`tests/storage/first-deployment.gcs.test.ts`: no entry, script, image
-or CI step names them. The repository keeps no OpenAPI file; this
-summary is the change record.
+permission or migration changes. No entry, script, image or CI step
+names the checks: besides their unit tests (`checks.test.ts`, which
+runs CL1, LP3, PT1 and WF1 on an in-memory store), only
+`tests/storage/first-deployment.gcs.test.ts` runs them. The repository
+keeps no OpenAPI file; this summary is the change record.
 
 Package interfaces:
 

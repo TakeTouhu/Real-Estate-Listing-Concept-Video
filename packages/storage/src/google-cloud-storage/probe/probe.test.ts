@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { inspect } from "node:util";
 import { Gaxios, type GaxiosOptions, type GaxiosResponse } from "gaxios";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS } from "../google-cloud-storage";
 import { createGoogleCloudStorageProbe, isFirstDeploymentKey } from "./index";
 
 /**
@@ -134,6 +135,14 @@ describe("the probe's two lists (PT-11a2)", () => {
     const run = await pages({ "": [200, { items: named(KEY) }] });
     expect(await run.probe.runKeys()).toEqual([KEY]);
     expect(run.seen).toEqual([`GET /storage/v1/b/${BUCKET}/o?prefix=g1-checks%2F${RUN}%2F undefined`]);
+  });
+
+  it("gives each page of both lists the question's limit, by gaxios's own setting", async () => {
+    const request = vi.spyOn(Gaxios.prototype, "request");
+    const { probe } = await pages({ "": [200, { nextPageToken: "p2" }], p2: [200, { items: named(KEY) }] });
+    expect([await probe.countUnderRoot(), await probe.runKeys()]).toEqual([1, [KEY]]);
+    const limits = request.mock.calls.map(([options]) => options?.timeout);
+    expect(limits).toEqual(Array.from({ length: 4 }, () => GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS));
   });
 
   it("refuses an answer that proves nothing, and names its status's code", async () => {

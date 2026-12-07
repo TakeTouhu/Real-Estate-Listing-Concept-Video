@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { GoogleCloudStorageObjectClient } from "@app/storage/google-cloud-storage";
+import type { CreateOnlyAnswer } from "@app/storage/google-cloud-storage/probe";
 import { CL1, LP3, PT1, WF1 } from "./checks";
 import { allowedFacts } from "./report";
 import type { CheckContext, FirstDeploymentCheck } from "./runner";
@@ -17,7 +18,7 @@ type Put = GoogleCloudStorageObjectClient["putObjectIfAbsent"];
 
 interface Over {
   readonly put?: Put;
-  readonly reason?: { status: number; reason: null | "other" };
+  readonly reason?: CreateOnlyAnswer;
   /** The probe's write stores whatever it is answered. */
   readonly overwrites?: boolean;
 }
@@ -88,11 +89,30 @@ describe("PT1", () => {
       outcome: "fail",
       facts: { first: "CREATED", second: 412, reason: "conditionNotMet", kept: "second" },
     });
+    // An organization policy's refusal is `fail`, its reason on the line (TODO "Open in PT-11a2").
+    const policy = { status: 412, reason: "orgPolicyConstraintFailed" } as const;
+    expect(await resultOf(PT1, contextOf("PT1", { reason: policy }).context)).toEqual({
+      outcome: "fail",
+      facts: { first: "CREATED", second: 412, reason: "orgPolicyConstraintFailed", kept: "first" },
+    });
+  });
+
+  it("fails when its first write finds the key already stored", async () => {
+    const { context, stored } = contextOf("PT1");
+    stored.set(context.key(0), Uint8Array.of(1, 1, 1));
+    expect(await resultOf(PT1, context)).toEqual({
+      outcome: "fail",
+      facts: { first: "ALREADY_EXISTS", second: 412, reason: "conditionNotMet", kept: "first" },
+    });
   });
 });
 
 describe("WF1", () => {
-  /** A writer for each call in turn: its answer, `UNSTORED` a `CREATED` that stores nothing, or its code. */
+  /**
+   * A writer for each call in turn: its answer, `UNSTORED` a `CREATED` that
+   * stores nothing, or its code. Each call goes on only once all eight were
+   * made; a write awaited before the next is called ends `NOT_RACED`.
+   */
   function writers(endings: ReadonlyArray<"CREATED" | "ALREADY_EXISTS" | string>) {
     const folders = new Set<string>();
     let call = 0;
@@ -100,6 +120,8 @@ describe("WF1", () => {
     const put: Put = async (input) => {
       folders.add(dirname(input.localPath));
       const ending = endings[call++] ?? "other";
+      await Promise.resolve();
+      if (call !== 8) throw Object.assign(new Error("awaited early"), { code: "NOT_RACED" });
       if (ending === "CREATED") holder.stored?.set(input.key, new Uint8Array(readFileSync(input.localPath)));
       if (ending === "CREATED" || ending === "ALREADY_EXISTS") return { kind: ending };
       if (ending === "UNSTORED") return { kind: "CREATED" };

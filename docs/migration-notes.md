@@ -5417,8 +5417,13 @@ route changes; **still 12 checks**. No "Safe with the previous build"
 line is due, since no migration is added. The package interfaces that
 change are in `docs/api-changes-pt-11a2.md`. No ADR: the CTO's
 decisions give PT-11a2 none (section 2's split table), and the choices
-below apply ADR-0225's frame and calls C-3 to C-5 and C-16 without
-changing a rule; the open ones are in `TODO.md`, "Open in PT-11a2".
+below apply ADR-0225's frame and calls C-3 to C-5 and C-16. The probe's
+two lists add to C-3's closed list of probe functions, as S15's CL0 and
+the plan's CL1 require; whether to keep them is the CTO's (`TODO.md`,
+"The probe lists outside the run's prefix once"). PT1's `fail` for an
+organization policy and LP3's missing status depart from plan rows
+decisions.md does not change. These and the other open choices are in
+`TODO.md`, "Open in PT-11a2".
 
 **The checks** (`apps/ops/src/first-deployment/checks.ts`), in the
 order `FIRST_DEPLOYMENT_CHECKS` lists them:
@@ -5435,7 +5440,9 @@ order `FIRST_DEPLOYMENT_CHECKS` lists them:
 
 Any outcome of PT1, WF1, LP3 or CL1 other than its pass is `fail`;
 a check that throws is `error`, as ADR-0225 prints it. The transport
-codes WF1 counts are the eight `E` codes of `report.ts`'s list (F22).
+codes WF1 counts are the eight `E` codes of `report.ts`'s list
+(ADR-0225); F22 names `transportCode`, whose other codes WF1 counts as
+`other` (`TODO.md`, "WF1 counts eight transport codes").
 
 **No new number.** The probe's lists are asked as the adapter's list
 is, with `GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS` (C-16). The objects
