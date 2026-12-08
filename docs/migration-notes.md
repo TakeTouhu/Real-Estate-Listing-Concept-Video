@@ -6019,7 +6019,8 @@ is due. ADR-0228 records the delivery: a tenth secret container,
 `database-server-ca`, with no version in the code, read by the web,
 migrate and ops accounts by the secret accessor role alone, and the
 engine's changes to P2, P6, P8 and P12's fixture. The choices it
-leaves open are in `TODO.md`, "Open in PT-11b4".
+left open are in `TODO.md`, "Open in PT-11b4", each ticked
+with the CTO's call of 2026-12-08.
 
 **What was run.** `pnpm run typecheck`, `lint` and `test` on the
 build machine, and the policy and preflight suites in `tests/infra/`.
@@ -6040,9 +6041,9 @@ was added, and it was caught. Review added three on the rule texts
 of P2, P6 and P8, caught by a new case naming the CA in each. Each of
 the 24 is caught.
 
-**Size.** Code and tests, the files outside Markdown, are about 325
-changed lines (about 240 without the hand-written plan fixture), under
-the ~500; with the documents the PR is about 635. The named seam, the
+**Size.** Code and tests, the files outside Markdown, are about 340
+changed lines (about 255 without the hand-written plan fixture), under
+the ~500; with the documents the PR is about 670. The named seam, the
 P12 key and its tests moving to PT-11b4b, was not needed.
 
 **Gap analysis.** `docs/production-readiness-part2-gap-analysis.md`'s
