@@ -5631,14 +5631,17 @@ into on 2026-11-17.
 
 ## Open in PT-11a8 — what the check job's engine rules leave open
 
-- [ ] **P1 holds `vpc_access`, written and planned.** The design names
+- [x] **P1 holds `vpc_access`, written and planned.** The design names
       "the engine's refusal" and the security review the jobs' shape,
       which is P1's; P1 refuses any planned `vpc_access` block on the
       check job, an egress setting alone included, and one written in
       the configuration, at the address it is on. If G1 shows the
       checks need it, that goes back to the CTO by a new ADR (S2).
       The CTO decides.
-- [ ] **A `vpc_access` block unknown at plan time is not read.** P1
+      *CTO call, 2026-12-08: as built: the job needs no path to the
+      database's network, and S2 stands; a need G1 shows comes back by a
+      new ADR.*
+- [x] **A `vpc_access` block unknown at plan time is not read.** P1
       reads the written `expressions` and the planned `after`, never
       `after_unknown`: a `dynamic "vpc_access"` block whose `for_each`
       is unknown at plan time would be in neither (a known `for_each`
@@ -5646,28 +5649,38 @@ into on 2026-11-17.
       blocks. Whether P1 also refuses one in `after_unknown`, failing
       closed, is a later milestone's (review of PT-11a8). The CTO
       decides.
-- [ ] **The zeros are P12's, not P11's.** The plan places the zeros
+      *CTO call, 2026-12-08: as built, nothing added: the preflight
+      refuses every `dynamic` block before anything is planned (ADR-0215
+      Decision 7), so a `vpc_access` block is always written, and P1
+      reads it there; an `after_unknown` read would guard a path the
+      preflight already closes.*
+- [x] **The zeros are P12's, not P11's.** The plan places the zeros
       under P11, but P11 admits any digest by its form, and the
       refusal of a digest of one digit repeated is P12's under
       `--real` (ADR-0221 Decision 4). The check image's exception is
       built there, so its refusal prints as P12. ADR-0221 is not
       edited and no ADR is added (ADR-0230's "Not here"); the record
       is `docs/api-changes-pt-11a8.md`. The CTO decides.
-- [ ] **"Not planned" is read as planned off.** Zeros in
+      *CTO call, 2026-12-08: as built: the refusal stays where ADR-0221
+      put it, and `docs/api-changes-pt-11a8.md` is the record.*
+- [x] **"Not planned" is read as planned off.** Zeros in
       `checks_image` are admitted only with `workloads` or
       `first_deployment_checks` planned `false`; the input missing or
       not a bool keeps them refused (and P1 and P12 refuse the input
       itself). As ADR-0221's rule, any digest of one digit repeated is
       admitted, not only zeros, and every other fake value stays
       refused in that input. The CTO decides.
-- [ ] **The staging rule's reading.** Under `--real` alone, as the
+      *CTO call, 2026-12-08: as built: anything but a planned `false`
+      keeps the zeros refused, failing closed.*
+- [x] **The staging rule's reading.** Under `--real` alone, as the
       design says; CI's mode keeps the fixture's equality. It refuses
       the input planned exactly `true` unless `environment` is planned
       exactly `staging`, with `workloads` on or off, as the input's own
       validation does; a non-bool is left to P1 and P12's kind. The
       refusal names the input, never the environment's value. The CTO
       decides.
-- [ ] **No fragment.** The design listed fragments for a command, a
+      *CTO call, 2026-12-08: as built.*
+- [x] **No fragment.** The design listed fragments for a command, a
       secret, another account, `deletion_protection = true`,
       `vpc_access` and production with the input on. A fragment is a
       new file in a copy of the root and can only add a resource: a
@@ -5677,12 +5690,17 @@ into on 2026-11-17.
       before the engine runs, in CI's mode on the fixture's inputs. Each
       is a policy-suite case (the first four PT-11a7's). The CTO
       decides.
-- [ ] **Step 8b's input file may hold either digest.** With the input
+      *CTO call, 2026-12-08: as built: each is a policy-suite case, as
+      PT-10a12's, PT-11b5's, PT-11b6's and PT-11a7's were.*
+- [x] **Step 8b's input file may hold either digest.** With the input
       off the removal plan passes with G1's digest or with zeros
       (planned offline from a hand-written state holding the job
       alone; no apply ran). Which one step 8b names, and that the
       bootstrap's and production's files hold zeros, are PT-11a9's to
       write. The CTO decides.
+      *CTO call, 2026-12-08: step 8b's input file holds zeros, as the
+      bootstrap's and production's do, since no check image is planned
+      after it; PT-11a9 writes it so.*
 
 ## Open in RD-8 — what the work limits leave open
 
