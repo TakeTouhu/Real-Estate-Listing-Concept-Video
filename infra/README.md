@@ -309,6 +309,16 @@ job's one container at `/database-server-ca` with no `sub_path`. A
 production address's `sslcert` names
 `/database-server-ca/server-ca.pem`. Any other volume or mount on
 them, and any volume on another Cloud Run resource, is refused.*
+*Amended in PT-11a7 (ADR-0230): `tofu/jobs.tf` also plans
+`vtv-checks-job`, only with `workloads` and the input
+`first_deployment_checks` both on; that input's `validation` refuses
+it outside staging. It runs `var.checks_image` as the web account,
+with the switch and the bucket's name alone, no `vpc_access`, secret
+or volume, one task, `deletion_protection = false` (the engine passes
+the plan removing it, its delete alone with the input off, ADR-0230
+Decision 5), retries and timeout the owner's V44 and V45.
+`jobs.json` lists it with its two plain names; P1 counts it from both
+inputs and holds the other jobs protected, and P14 reads its names.*
 
 ## The release procedure and G1 (PT-10a13)
 

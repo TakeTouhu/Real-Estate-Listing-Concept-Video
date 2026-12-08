@@ -129,3 +129,44 @@ resource "google_cloud_run_v2_job" "ops" {
     }
   }
 }
+
+# The first-deployment check job (PT-11a7, ADR-0230), planned only with
+# workloads and first_deployment_checks both on, the latter refused by its own
+# validation outside staging. It runs the check image's own entrypoint, with no
+# command or arguments, as the web service's account, whose bucket role it
+# measures (C-8): its target names Google and its bucket is the web's. It has no
+# vpc_access, so no path to the database's network, no secret and no volume. No
+# execution token is written, so no apply starts a run; a deployer starts its
+# one run at G1. Its retries and task timeout are the owner's Q3 answer, V44 and
+# V45, and an apply may destroy it: the input turned off removes it after G1.
+resource "google_cloud_run_v2_job" "checks" {
+  count               = var.workloads && var.first_deployment_checks ? 1 : 0
+  name                = "vtv-checks-job"
+  location            = var.region
+  deletion_protection = false
+
+  template {
+    task_count  = 1
+    parallelism = 1
+
+    template {
+      service_account = google_service_account.web.email
+      max_retries     = 0
+      timeout         = "300s"
+
+      containers {
+        name  = "checks"
+        image = var.checks_image
+
+        env {
+          name  = "FIRST_DEPLOYMENT_CHECK_TARGET"
+          value = "google"
+        }
+        env {
+          name  = "GOOGLE_CLOUD_STORAGE_BUCKET"
+          value = google_storage_bucket.content.name
+        }
+      }
+    }
+  }
+}

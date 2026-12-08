@@ -4496,6 +4496,8 @@ into on 2026-11-17.
       CL1. Once PT-11a7 enters the owner's Q3 `300s` (V45) on the
       check job, that limit bounds the pages; until then nothing in
       the probe or the runner does.
+      *Amended in PT-11a7: V45, `300s`, is the check job's task
+      timeout (ADR-0230).*
 - [ ] **WF1's eight writes start together at the call, not on the
       wire.** The eight calls are made before any is awaited; each
       reads and hashes its file before its request, so whether the
@@ -5088,6 +5090,8 @@ into on 2026-11-17.
       PT-11a7 adds `vtv-checks-job`'s env to its list. The CTO
       decides.
       *CTO call, 2026-12-08: as built; PT-11a7 adds the job's env.*
+      *Amended in PT-11a7: added, with `jobs.json` and the plan
+      fixture beside `jobs.tf` ("Open in PT-11a7").*
 
 ## Open in PT-11b2 — what `production-mode` over TLS leaves open
 
@@ -5533,6 +5537,93 @@ into on 2026-11-17.
       *CTO call, 2026-12-08: as built. Merge waits on CI's
       `infrastructure` job green, the first plan of both fragments and
       of the iterator's references.*
+
+## Open in PT-11a7 — what the check job as code leaves open
+
+- [x] **P14 reads a new key, `plain`, from `jobs.json`.** The plan
+      said `jobs.json` would carry the job "without new code", but
+      P14 gave every job an empty list of plain names, so the job's
+      two names would be refused. `jobs.json` gains `plain` (the
+      check job's two names) and P14 reads it, as it reads the web
+      container's from `web-env.json`. The migrate and ops jobs have
+      none. The CTO decides.
+      *CTO call, 2026-12-08: as built: one key read as `web-env.json` is
+      read keeps the job's two names in the one list P14 holds.*
+- [x] **No engine rule holds the two values.** P14 holds the names
+      and that each is a plain value; the switch's value `google` and
+      the bucket's name from `google_storage_bucket.content` are held
+      by the word-for-word test of the job's block in `jobs.tf`, not
+      by a rule, as the design names none. Another value would make
+      the job refuse to start (ADR-0225's gate) or measure no bucket
+      of ours. The CTO decides.
+      *CTO call, 2026-12-08: as built: the word-for-word test holds the
+      whole block, values included, and a wrong value fails closed: the
+      gate refuses to start, or no bucket of ours is measured.*
+- [x] **P1 refuses the input not planned as true or false.** Beside
+      `workloads`'s same refusal; a plan missing the input is also
+      refused by P12. The migrate and ops jobs are still counted then.
+      The CTO decides.
+      *CTO call, 2026-12-08: as built.*
+- [x] **The C-7 guard allows three files for the job, not one.**
+      C-7 names "the one env of `vtv-checks-job`"; the name is also
+      in `jobs.json`, which lists the env for P14, and in the policy
+      suite's plan fixture, which plans it. The guard holds `jobs.tf`
+      to one line naming it, `jobs.json` to its one list and the
+      fixture to its two lines, the job's planned env and its
+      configuration's. The policy suite never spells the name; it
+      reads it from `jobs.json`. The CTO decides.
+      *CTO call, 2026-12-08: as built: each of the three files is pinned
+      to its exact lines.*
+- [x] **Names the design left open.** The job is in `jobs.tf` (C-7
+      names that file), its container is `checks`, the bucket's name
+      is written as the web container's, and the inputs' descriptions
+      and the validation's message are as built. The CTO decides.
+      *CTO call, 2026-12-08: as built.*
+- [x] **OpenTofu writes an errored plan file.** With
+      `environment = "production"` and the input on, the plan exits 1 with the
+      validation's message, yet `-out` still writes a plan that
+      `tofu show -json` reads with `errored: true` and no check job.
+      Applying an errored plan is refused (inferred, not run here); a
+      plan that exits 1 stops CI and the release step. The engine does
+      not read `errored`; PT-11a8's P12 refuses production with the
+      input on in real-plan mode either way. Whether the engine should
+      refuse any plan marked `errored` is open. The CTO decides.
+      *CTO call, 2026-12-08: as built, no engine read of `errored`: a
+      plan that exits 1 stops CI and the release step before the engine
+      runs, and PT-11a8's P12 refuses production with the input on under
+      `--real`.*
+- [x] **A real plan with the input off still needs a real check
+      image.** Until PT-11a8 admits zeros for `checks_image` while the
+      job is not planned, P12 under `--real` refuses the fixture's
+      digest of zeros whenever `workloads` is on. Building on it is
+      PT-11a8's. The CTO decides.
+      *CTO call, 2026-12-08: PT-11a8's, as the design says; no real plan
+      is made before it merges.*
+- [x] **The fixture leaves out one `for_each`.** Comparing the fixture
+      with OpenTofu's offline plan of the same code, the only drift
+      outside the fields the fixture omits by design is the CA
+      readers' binding's `for_each_expression`, absent from the
+      fixture since PT-11b4. No rule reads that binding's `for_each`,
+      so nothing passes because of it; it is left as it is here, not
+      this milestone's. The CTO decides.
+      *CTO call, 2026-12-08: as built: no rule reads that binding's
+      `for_each`; the fixture is corrected to the real plan when a rule
+      does.*
+- [x] **The engine refused the plan that removes the job.** The
+      design's step 8b plan, the input off and the job planned `delete`
+      alone, was refused under `--real` by the engine this PR first
+      wrote: P1 counted the delete as a job planned with the input off,
+      and P6 and P7 read its empty planned values as a job with no
+      account, retries or timeout. The release procedure applies no plan
+      the engine refuses, and `deletion_protection = false` only keeps
+      OpenTofu's own guard from stopping it. Whether P1, P6 and P7
+      should pass a delete-only change of the check job alone was put to
+      the CTO before PT-11a9 writes step 8b.
+      *CTO call, 2026-12-08: changed in this PR: the engine passes a
+      delete-only change of the check job alone while the input is
+      planned off, so step 8b's plan passes; a delete with the input on,
+      a replacement, and every other resource's delete are refused or
+      handled as before, each held by a policy-suite case.*
 
 ## Open in RD-8 — what the work limits leave open
 

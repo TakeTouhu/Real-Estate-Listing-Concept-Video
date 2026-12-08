@@ -157,6 +157,24 @@ variable "ops_image" {
     error_message = "ops_image must name an image by its sha256 digest alone, with no tag."
   }
 }
+variable "first_deployment_checks" {
+  description = "Whether the first-deployment check job is planned: on for G1 alone, in staging alone (ADR-0230)."
+  type        = bool
+  nullable    = false
+  validation {
+    condition     = !var.first_deployment_checks || var.environment == "staging"
+    error_message = "first_deployment_checks may be true only when environment is staging."
+  }
+}
+variable "checks_image" {
+  description = "The check image (apps/ops/checks.Dockerfile), by digest: the check job's."
+  type        = string
+  nullable    = false
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}$", var.checks_image))
+    error_message = "checks_image must name an image by its sha256 digest alone, with no tag."
+  }
+}
 variable "secret_versions" {
   description = "Each secret container's version the services read, a number a person adds at G1 (C10)."
   type        = map(string)

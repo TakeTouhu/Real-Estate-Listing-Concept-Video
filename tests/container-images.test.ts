@@ -2910,24 +2910,33 @@ describe("the check image", () => {
 /**
  * The name that turns the first-deployment checks on (C-7, F10, S11): a file outside the documents that holds it fails
  * here unless allowed by name, the suite's source and tests, the storage test's emulator run, this test and the
- * workflow, and the workflow holds it in three steps alone. `vtv-checks-job`'s one env joins with the job (PT-11a7).
+ * workflow, and the workflow holds it in three steps alone. Since PT-11a7 `vtv-checks-job`'s one env in `jobs.tf`
+ * (ADR-0230), with `jobs.json`, which lists it, and the policy suite's plan fixture, which plans it.
  */
 describe("the first-deployment checks' switch", () => {
   const NAME = "FIRST_DEPLOYMENT_CHECK_TARGET";
   const STORAGE_TEST = "tests/storage/first-deployment.gcs.test.ts";
   const SUITE = "apps/ops/src/first-deployment/";
-  const allowed = (file: string): boolean =>
-    file.startsWith(SUITE) || [STORAGE_TEST, "tests/container-images.test.ts", WORKFLOW].includes(file);
+  const [JOB_CODE, JOB_LIST, PLAN] = ["infra/tofu/jobs.tf", "infra/policy/jobs.json",
+    "tests/infra/fixtures/plan-good.json"];
+  const allowed = (file: string): boolean => file.startsWith(SUITE) ||
+    [STORAGE_TEST, "tests/container-images.test.ts", WORKFLOW, JOB_CODE, JOB_LIST, PLAN].includes(file);
 
   it("is named only where the decisions allow it, outside the documents, and in three steps of the workflow", () => {
     const found = spawnSync("git", ["grep", "-l", "--untracked", "-F", NAME], { cwd: REPO_ROOT, encoding: "utf8" });
     expect(found.status).toBe(0);
     const files = found.stdout.split("\n").filter((file) => file !== "" && !file.endsWith(".md"));
     expect(files.filter((file) => !allowed(file))).toEqual([]);
-    expect(files).toEqual(expect.arrayContaining([WORKFLOW, STORAGE_TEST, `${SUITE}gate.ts`]));
-    expect(raw(STORAGE_TEST).split("\n").filter((line) => line.includes(NAME)).map((line) => line.trim())).toEqual([
-      `${NAME}: "emulator",`,
-    ]);
+    expect(files).toEqual(expect.arrayContaining([WORKFLOW, STORAGE_TEST, `${SUITE}gate.ts`, JOB_CODE, JOB_LIST]));
+    const naming = (file: string): string[] =>
+      raw(file).split("\n").filter((line) => line.includes(NAME)).map((line) => line.trim());
+    expect(naming(STORAGE_TEST)).toEqual([`${NAME}: "emulator",`]);
+    // The check job's one env (PT-11a7, ADR-0230): its value, `google`, is on the next line of jobs.tf.
+    expect(naming(JOB_CODE)).toEqual([`name  = "${NAME}"`]);
+    expect(naming(JOB_LIST)).toEqual([`"plain": ["${NAME}", "GOOGLE_CLOUD_STORAGE_BUCKET"],`]);
+    // The plan fixture names it twice: the job's planned env, then its configuration's.
+    expect(naming(PLAN)).toEqual([`{"name": "${NAME}", "value": "google", "value_source": []},`,
+      `"name": {"constant_value": "${NAME}"},`]);
     // Each line of the workflow that names it, by its job and step: checks-image's environment check and refusals
     // (ADR-0227), and production-mode's one run (PT-11a6).
     const lines = raw(WORKFLOW).split(/\r?\n/);

@@ -28,7 +28,10 @@
  * (ADR-0228). Since PT-11b5 P3 admits one volume, that CA read-only by a version's number, mounted at one directory
  * on the web container and each job's one container, and refuses any other volume or mount on them (ADR-0228).
  * Since PT-11b6b P1 admits the database's private DNS zone and record, the twelfth API, Cloud DNS, enabled; P15 holds
- * the two, P13 reads them as global with no place, and P7 their record's TTL as the owner's.
+ * the two, P13 reads them as global with no place, and P7 their record's TTL as the owner's. Since PT-11a7 jobs.json
+ * lists the check job, planned only with `first_deployment_checks` on too, so P1, P3, P6, P11 and P14 read it; P1
+ * holds its OpenTofu guard against a destroy off, the other two's on, and P7 the owner's V44 and V45; and no rule
+ * reads its delete alone with that input planned off, the apply removing it after G1 (ADR-0230).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -49,7 +52,9 @@ import webEnv from "./web-env.json" with { type: "json" };
 /** Each rule's id and what it holds. */
 export const RULES = {
   P1: "No scheduler, trigger or other provider, and nothing OpenTofu itself runs (ADR-0054 Decision 7); " +
-    "exactly the one service and the two jobs with workloads on, none off, each job one task at a time",
+    "exactly the one service and the migrate and ops jobs with workloads on, none off, and the check job only with " +
+    "first_deployment_checks on too; each job one task at a time, and OpenTofu's guard against a destroy on each " +
+    "but the check job, whose delete alone with that input off is none planned",
   P2: "No secret value or key anywhere: containers alone, the ten listed; secret names only by reference",
   P3: "Each image's own entrypoint: no command or args on the web image (ADR-0175 Decision 5) or a job's " +
     "one container, so the ops job's arguments are given for each run (ADR-0206 Decision 4); no sandbox, and no " +
@@ -127,8 +132,12 @@ const configuration = (plan: unknown): Record<string, unknown> => object(object(
 const rootModule = (plan: unknown): Record<string, unknown> => object(configuration(plan).root_module);
 /** The resources and data sources the code declares, each once. */
 const declared = (plan: unknown): Record<string, unknown>[] => list(rootModule(plan).resources).map(object);
-/** Each planned instance, with its values after the change. */
-const changes = (plan: unknown): Record<string, unknown>[] => list(object(plan).resource_changes).map(object);
+/**
+ * Each planned instance, with its values after the change; since PT-11a7 not the check job's delete alone with
+ * `first_deployment_checks` planned off, which no rule reads as planned (ADR-0230 Decision 5).
+ */
+const changes = (plan: unknown): Record<string, unknown>[] =>
+  list(object(plan).resource_changes).map(object).filter((c) => !removesChecks(plan, c));
 const after = (change: Record<string, unknown>): Record<string, unknown> => object(object(change.change).after);
 
 /** P1: the type allowlist, the provider, modules, provisioners, the fields that trigger work and the APIs. */
@@ -180,8 +189,10 @@ function p1(plan: unknown): Refusal[] {
   }
 
   // C-17 (PT-10a10, ADR-0219): exactly one Cloud Run service, the web service at its own address, with `workloads`
-  // on, and none with it off. Since PT-10a12 (ADR-0220) the same of each job of jobs.json, at its own address.
+  // on, and none with it off. Since PT-10a12 (ADR-0220) the same of each job of jobs.json, at its own address; since
+  // PT-11a7 (ADR-0230) the check job's also needs `first_deployment_checks` on.
   const workloads = object(object(object(plan).variables).workloads).value;
+  const checks = object(object(object(plan).variables)[CHECKS_ON]).value;
   const services = changes(plan).filter((c) => c.type === SERVICE && c.mode === "managed");
   const state = workloads ? "on, not exactly one" : "off, not none";
   if (typeof workloads !== "boolean") refuse("var.workloads", "not planned true or false");
@@ -195,15 +206,22 @@ function p1(plan: unknown): Refusal[] {
   for (const resource of [...declared(plan), ...planned].filter((r) => r.type === JOB)) {
     if (!JOBS.has(base(text(resource.address)))) refuse(text(resource.address), "a Cloud Run job not on jobs.json");
   }
+  if (typeof checks !== "boolean") refuse(`var.${CHECKS_ON}`, "not planned true or false");
   for (const address of typeof workloads === "boolean" ? JOBS.keys() : []) {
+    if (address === CHECKS && typeof checks !== "boolean") continue;
     const count = planned.filter((c) => base(text(c.address)) === address).length;
-    if (count !== (workloads ? 1 : 0)) refuse(address, `${count} planned with workloads ${state}`);
+    const gated = address === CHECKS && workloads;
+    const why = !gated ? `workloads ${state}` : checks ? `workloads and ${CHECKS_ON} on, not exactly one` :
+      `${CHECKS_ON} off, not none`;
+    if (count !== (workloads && (!gated || checks) ? 1 : 0)) refuse(address, `${count} planned with ${why}`);
   }
-  // Each job keeps the name the record's filter names (ADR-0217), runs one task at a time and is never destroyed.
+  // Each job keeps the name the record's filter names (ADR-0217) and runs one task at a time; the migrate and ops
+  // jobs keep OpenTofu's guard against a destroy and the check job does not, the input turned off removing it
+  // (ADR-0230).
   for (const change of planned.filter((c) => JOBS.has(base(text(c.address))) && isObject(object(c.change).after))) {
     const [address, values] = [text(change.address), after(change)];
     if (values.name !== jobOf(base(address)).name) refuse(address, "name, not jobs.json's");
-    for (const [path, value] of JOB_SHAPE) {
+    for (const [path, value] of jobShape(base(address))) {
       const set = at(values, path.split("."));
       if (set.length === 0 || !set.every((v) => v === value)) refuse(address, `${path}, not planned as ${value}`);
     }
@@ -1537,14 +1555,32 @@ const SERVICE = "google_cloud_run_v2_service";
 const WEB = `${SERVICE}.web`;
 const [WEB_APP, SIDECAR] = ["web", "clamav"];
 /**
- * The two jobs (PT-10a12, ADR-0220), each at its address in jobs.json with its name, account, one container, image
- * input and secrets; and what each must plan: one task, never two at once, and OpenTofu's guard against a destroy.
+ * The jobs (PT-10a12, ADR-0220), each at its address in jobs.json with its name, account, one container, image input,
+ * plain names and secrets; since PT-11a7 the check job among them (ADR-0230).
  */
 const JOB = "google_cloud_run_v2_job";
 const JOBS = own(jobs);
 const jobOf = (address: string): { name?: unknown; account?: unknown; container?: unknown; image?: unknown;
-  secrets?: unknown } => object(JOBS.get(address));
-const JOB_SHAPE = [["template.task_count", 1], ["template.parallelism", 1], ["deletion_protection", true]] as const;
+  plain?: unknown; secrets?: unknown } => object(JOBS.get(address));
+/**
+ * The first-deployment check job (PT-11a7, ADR-0230), planned only with the input `first_deployment_checks` on as
+ * well, with no OpenTofu guard against a destroy: the input turned off after G1 removes it.
+ */
+const [CHECKS, CHECKS_ON] = [`${JOB}.checks`, "first_deployment_checks"] as const;
+/**
+ * That removal: the check job's change, by our provider, a delete alone with nothing planned after, with the input
+ * planned off (ADR-0230 Decision 5). With the input on, a replacement or any other resource's delete, a change is
+ * read as before.
+ */
+const removesChecks = (plan: unknown, change: Record<string, unknown>): boolean => {
+  const actions = list(object(change.change).actions);
+  return object(object(object(plan).variables)[CHECKS_ON]).value === false && change.mode === "managed" &&
+    change.type === JOB && change.provider_name === PROVIDER && base(text(change.address)) === CHECKS &&
+    actions.length === 1 && actions[0] === "delete" && object(change.change).after === null;
+};
+/** What each job must plan: one task, never two at once, and OpenTofu's guard against a destroy, but the check job. */
+const jobShape = (address: string): readonly (readonly [string, unknown])[] =>
+  [["template.task_count", 1], ["template.parallelism", 1], ["deletion_protection", address !== CHECKS]];
 /** Who runs as whom (P6): the web service as the web account, each job as its own (C-20). */
 const RUNS_AS = new Map([[WEB, "vtv-web-run"], ...[...JOBS.keys()].map((a): [string, string] =>
   [a, text(jobOf(a).account)])]);
@@ -1841,8 +1877,9 @@ function p10(plan: unknown): Refusal[] {
  * and are exactly `web-env.json`'s, each once, written and planned; a plain name has a value and no source; a secret
  * name has no value and its source is its own container of `web-env.json` and that container's number in
  * `var.secret_versions`, referenced alone and planned as a number, never `latest`. Since PT-10a12 the same holds of
- * each job's one container and its names in `jobs.json`, a secret's name alone (ADR-0220). It prints a name only in
- * an environment name's form, and never a value.
+ * each job's one container and its names in `jobs.json`, a secret's name alone (ADR-0220); since PT-11a7 a job's
+ * plain names too, the check job's two (ADR-0230). It prints a name only in an environment name's form, and never a
+ * value.
  */
 function p14(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -1850,7 +1887,7 @@ function p14(plan: unknown): Refusal[] {
   const listed: [string, unknown, string, string[], Map<string, unknown>][] = [
     [WEB, WEB_APP, "web-env.json", webEnv.plain, own(webEnv.secrets)],
     ...[...JOBS.keys()].map((a): [string, unknown, string, string[], Map<string, unknown>] =>
-      [a, jobOf(a).container, "jobs.json", [], own(jobOf(a).secrets)]),
+      [a, jobOf(a).container, "jobs.json", list(jobOf(a).plain).map(text), own(jobOf(a).secrets)]),
   ];
   for (const [resource, name, file, plain, secretOf] of listed) {
     const names = [...plain, ...secretOf.keys()].sort();

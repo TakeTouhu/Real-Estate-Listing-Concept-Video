@@ -1,11 +1,13 @@
 {
   "alert_recipients": ["alerts@example.com", "alerts-2@example.com"],
+  "checks_image": "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/checks@sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "clamav_cpu": "1",
   "clamav_image": "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/clamav@sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "clamav_memory": "3Gi",
   "domain": "app.example.com",
   "email_from": "noreply@example.com",
   "environment": "staging",
+  "first_deployment_checks": true,
   "forwarded_for_trusted_entries": 1,
   "migrate_image": "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/migrate@sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "ops_image": "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/ops@sha256:0000000000000000000000000000000000000000000000000000000000000000",
