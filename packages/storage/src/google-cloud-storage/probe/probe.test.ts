@@ -386,6 +386,15 @@ describe("the probe's resumable steps (PT-11a3)", () => {
     expect(seen).toHaveLength(6);
   });
 
+  it("lets a session go before its cancel is sent: one lost in transit is not sent again (PT-11a3b)", async () => {
+    const { probe, seen } = await sessions([[200], "HANG_UP"]);
+    const session = (await probe.startResumable(KEY)).session as ResumableSession;
+    const failure: unknown = await probe.cancel(session).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ name: "GoogleCloudStorageError", code: "ECONNRESET" });
+    expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
+    expect(seen).toEqual([`${START} undefined undefined 0`, `DELETE ${AT} undefined undefined 0`]);
+  });
+
   it("refuses a key outside the run before anything is sent", async () => {
     const { probe, seen } = await sessions([]);
     await expect(probe.startResumable(`g1-checks/fedcba9876543210/RP1/0`)).rejects.toMatchObject({

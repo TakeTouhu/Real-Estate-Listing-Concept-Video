@@ -27,8 +27,9 @@ Package interfaces:
 
   Each refuses a session the probe did not open before anything is
   sent, and throws for `401`, `403`, `429` and any `5xx` by
-  `sendChunk`'s own rule (the unit tests send `503`). `sendChunk`'s
-  requests and answers are unchanged;
+  `sendChunk`'s own rule (the unit tests send `503` to the status
+  query and the cancel). `sendChunk`'s requests and answers are
+  unchanged;
   `cancelOpenSessions` sends the same `DELETE` and skips a session
   `cancel` let go.
 - `apps/ops/src/first-deployment/checks.ts`: `RP3`, `RP4`, `RP5`,

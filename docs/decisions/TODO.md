@@ -4501,10 +4501,13 @@ into on 2026-11-17.
       `sendChunk` is in this PR, tested on a stand-in; no check of this
       PR sends it, and RP3 to RP6b will.
       *Done in PT-11a3b: RP3 to RP6b and the probe's status query,
-      single cancel and wrong-MD5 last chunk are built, and
-      `first-deployment.gcs.test.ts` saw the answers above. WF2 and WF3
-      move on to PT-11a3c, PT-11a3b's named seam ("Open in
-      PT-11a3b").*
+      single cancel and wrong-MD5 last chunk are built.
+      `first-deployment.gcs.test.ts` saw each status above, RP4's
+      `Range` read as `kept: 262145` and RP5's as `kept: 1000`, and
+      whether each key was then stored; it reads that the key exists,
+      not its size, so the 262,144 bytes stored are the lab script's
+      reading alone. WF2 and WF3 move on to PT-11a3c, PT-11a3b's named
+      seam ("Open in PT-11a3b").*
 - [x] **This PR is still past the 800 lines after the split.** With
       RP3 to RP6b, WF2 and WF3 moved out it was 1,060 changed lines, no
       lock file. The CTO accepts the size or names a further cut.
@@ -4605,13 +4608,18 @@ into on 2026-11-17.
       reading; its line is `observed` on both targets, the emulator's
       `499` being its own answer, which cancels nothing (ADR-0161).
       The CTO decides.
-- [ ] **RP6b takes its `412` from RP1b's order, on the probe.** One
-      256 KiB chunk, a create-only write of the key, then the last
-      chunk; only when that is answered `412` is the cancel sent and
-      `cancel` printed. RP1's two-session race through the staging
-      sink's client already sends the client's cancel after its `412`
-      (RP1's `cancelled` and `uncancelled`). The CTO decides whether
-      RP6b must use RP1's race instead.
+- [ ] **RP6b takes its `412` from RP1b's order, on the probe.** This
+      departs from F19's accepted wording in `decisions.md`, "a
+      `DELETE` after RP1's `412`": the call is on changing a decided
+      design, not on a choice the plan left open. One 256 KiB chunk, a
+      create-only write of the key, then the last chunk; only when that
+      is answered `412` is the cancel sent and `cancel` printed, the
+      order ADR-0161 records as making a last chunk `412` on the
+      emulator.
+      RP1's two-session race through the staging sink's client already
+      sends the client's cancel after its `412` (RP1's `cancelled` and
+      `uncancelled`). The CTO decides whether RP6b must use RP1's race
+      instead.
 - [ ] **A start that opens no session fails RP3 to RP6b.** As RP1's
       line (the CTO's call of 2026-12-08), each prints `fail` with
       `start` and `location: false`, RP4, RP5 and RP6b included,
@@ -4626,11 +4634,26 @@ into on 2026-11-17.
       RP3's refused last chunk, RP4's `308` or RP5's chunk, stays open
       in the probe; CL1 sends it one cancel and fails on an answer
       other than `499`, `404` or `410` (the CTO's call of 2026-12-08).
-      On the emulator RP3's and RP4's are finished, RP5's is open.
+      On the emulator RP3's and RP4's are finished, RP5's is open. The
+      CTO decides.
+- [ ] **RP6's and RP6b's cancels are judged by their checks, not by
+      CL1.** `cancel` lets a session go before its `DELETE` is sent, so
+      CL1 neither sends it another nor counts it. On `google` RP6
+      fails on any cancel answer but `499`. RP6b prints whatever its
+      cancel was answered, such as `400` or `200`, as `observed`, and
+      CL1 still passes though that session may be open at the store;
+      `401`, `403`, `429` and any `5xx` are an `error` line. As for
+      RP1's and RP1b's counts (the CTO's call of 2026-12-08), RP6b's
+      cancel answer is read by hand at G1. This narrows "CL1 keeps
+      judging the probe's cancels" to the sessions no check cancelled.
+      The CTO decides.
 - [ ] **RP4 prints the `Range` as RP1's chunks read it.** `kept` is
       the bytes `bytes=0-<n>` names; the emulator's `bytes=0-262144`,
       one byte more than the 262,144 it stored, prints `kept: 262145`.
-      `stored` is whether the key exists, not its size.
+      `stored` is whether the key exists, not its size. RP4 does not
+      print its first chunk's answer: its reading assumes that chunk
+      was kept whole (`308`, 262,144 bytes). The CTO decides whether
+      RP4 prints it.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -4965,6 +4988,13 @@ into on 2026-11-17.
       *Amended in PT-11a3: RP1 records, as a boolean, whether the
       session's `Location` is one the adapter's session rule takes;
       the rest is PT-11a3b's RP3 to RP6b.*
+      *Amended in PT-11a3b: the wrong MD5 is RP3's; the `308`'s form
+      RP4's, after one 256 KiB chunk; the 256 KiB rule RP5's; the
+      `DELETE` RP6's; the `DELETE` after a `412` RP6b's. On the
+      emulator each prints what it was answered, read at G1. Whether
+      Google ever keeps fewer bytes of a chunk than it was sent (RP5
+      only observes one chunk's `Range`) and whether an abandoned
+      session's bytes are billed stay open for G1.*
 - [ ] **Keep resumable sessions' URLs out of part 2's tracing.** A
       session's URL lets whoever holds it write to the bucket for a week,
       with no other credential. The adapter keeps it in memory and no error

@@ -2378,8 +2378,8 @@ query, RP5 a 1,000-byte middle chunk, RP6 a cancel and a later chunk,
 and RP6b a cancel after a last chunk refused `412`. The probe gains
 `sendLastWithWrongMd5`, `queryStatus` and `cancel`. On the emulator RP3
 to RP6 are `not-measurable` and RP6b `observed`, as
-`first-deployment.gcs.test.ts` asserts in CI's `storage` job; their
-rules are G1's. WF2 and WF3 move to PT-11a3c at this PR's named seam;
+`first-deployment.gcs.test.ts` asserts; CI's `storage` job runs it.
+Their rules are G1's. WF2 and WF3 move to PT-11a3c at this PR's named seam;
 still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
