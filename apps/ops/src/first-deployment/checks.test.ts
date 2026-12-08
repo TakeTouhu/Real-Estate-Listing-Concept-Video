@@ -26,10 +26,16 @@ import {
   SR3,
   SR4,
   STREAMED_BYTES,
+  TK1,
+  TK2,
+  TK3,
+  TK4,
+  WEB_ACCOUNT,
   WEB_OBJECT_PERMISSIONS,
   WF1,
   WF2,
   WF3,
+  resolverFacts,
 } from "./checks";
 import { allowedFacts } from "./report";
 import type { CheckContext, FirstDeploymentCheck } from "./runner";
@@ -154,6 +160,8 @@ function contextOf(id: string, over: Over = {}) {
       sendLastWithWrongMd5: refused,
       queryStatus: refused,
       cancel: refused,
+      tokenFacts: refused,
+      accountIs: refused,
       ...over.probe,
     },
   };
@@ -842,6 +850,83 @@ describe("SR1 to SR4 (PT-11a4)", () => {
         outcome: "observed",
         facts: { status, ...range, ...(length === null ? {} : { length }), same: slice },
       });
+    }
+  });
+});
+
+describe("TK1 to TK4 (PT-11a4b)", () => {
+  it("TK1 passes a list sent with the token, the account a word; on the emulator no account is asked", async () => {
+    for (const [target, is, outcome, facts] of [
+      ["google", true, "pass", { status: 200, account: "vtv-web-run" }],
+      ["google", false, "pass", { status: 200, account: "other" }],
+      ["google", null, "pass", { status: 200, account: "unanswered" }],
+      ["emulator", true, "not-measurable", { status: 200 }],
+    ] as const) {
+      const asked: string[] = [];
+      const probe = {
+        accountIs: async (name: string) => (asked.push(`account ${name}`), is),
+        countUnderRoot: async () => (asked.push("list"), 0),
+      };
+      expect(await resultOf(TK1, contextOf("TK1", { target, probe }).context)).toEqual({ outcome, facts });
+      expect(asked).toEqual(target === "google" ? [`account ${WEB_ACCOUNT}`, "list"] : ["list"]);
+    }
+    const iam = readFileSync(new URL("../../../../infra/policy/iam.json", import.meta.url), "utf8");
+    expect(iam).toContain(`"${WEB_ACCOUNT}"`);
+    // No token: the list's own error, which the runner prints as the line's code.
+    const failure = Object.assign(new Error("no token"), { code: "STORAGE_CREDENTIAL_UNAVAILABLE" });
+    const probe = { accountIs: async () => null, countUnderRoot: () => Promise.reject(failure) };
+    await expect(TK1.run(contextOf("TK1", { target: "google", probe }).context)).rejects.toBe(failure);
+  });
+
+  it("TK2 observes the lifetime and the scopes as words, with no rule, and asks nothing on the emulator", async () => {
+    const answered = { scopes: "answered", fullControl: false };
+    for (const [scopes, facts] of [
+      [["devstorage.read_write"], { ...answered, readWrite: true, cloudPlatform: false, otherScopes: 0 }],
+      [["cloud-platform", "other", "other"], { ...answered, readWrite: false, cloudPlatform: true, otherScopes: 2 }],
+      [[], { ...answered, readWrite: false, cloudPlatform: false, otherScopes: 0 }],
+      [null, { scopes: "not-measurable" }],
+    ] as const) {
+      const probe = { tokenFacts: async () => ({ expiresInSeconds: 120, scopes }) };
+      expect(await resultOf(TK2, contextOf("TK2", { target: "google", probe }).context)).toEqual({
+        outcome: "observed",
+        facts: { expiresInSeconds: 120, ...facts },
+      });
+    }
+    const none = { tokenFacts: async () => null };
+    expect(await TK2.run(contextOf("TK2", { target: "google", probe: none }).context)).toEqual({
+      outcome: "error",
+      facts: { code: "STORAGE_CREDENTIAL_UNAVAILABLE" },
+    });
+    // The fake's `tokenFacts` throws if asked.
+    expect(await resultOf(TK2, contextOf("TK2").context)).toEqual({ outcome: "not-measurable", facts: {} });
+  });
+
+  it("TK3 counts the last search line's names and reads the last ndots, never a name", () => {
+    expect(resolverFacts(null)).toEqual({ file: false });
+    expect(resolverFacts("nameserver 169.254.169.254\n")).toEqual({
+      file: true,
+      ndots: 1,
+      searchDomains: 0,
+      searchFirst: false,
+    });
+    const cloudRun = "search a.internal b.internal  c.internal \noptions rotate ndots:5\n";
+    expect(resolverFacts(cloudRun)).toEqual({ file: true, ndots: 5, searchDomains: 3, searchFirst: true });
+    for (const [text, ndots, searchDomains, searchFirst] of [
+      ["search a b\ndomain c\noptions ndots:3", 3, 1, true],
+      ["domain c\nsearch a b\noptions ndots:2", 2, 2, false],
+      ["search a b\ndomain c d", 1, 1, false],
+      ["search a\noptions ndots:40\noptions ndots:0", 0, 1, false],
+      ["search a\noptions ndots:99", 15, 1, true],
+      ["# search a b\n; search c\n search d\noptions ndots:-3 ndots:x", 1, 0, false],
+    ] as const) {
+      expect(resolverFacts(text)).toEqual({ file: true, ndots, searchDomains, searchFirst });
+    }
+    expect(allowedFacts(TK3.facts, resolverFacts("search a.example\noptions ndots:5"))).not.toBeNull();
+  });
+
+  it("TK4 is never run, on either target", async () => {
+    for (const target of ["google", "emulator"] as const) {
+      expect(await resultOf(TK4, contextOf("TK4", { target }).context)).toEqual({ outcome: "not-run", facts: {} });
     }
   });
 });

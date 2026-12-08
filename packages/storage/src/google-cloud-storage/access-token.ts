@@ -3,7 +3,8 @@ import type { Gaxios, GaxiosResponse } from "gaxios";
 /** The metadata server, as Cloud Run names it. Never read from the environment (ADR-0158 Decision 1). */
 export const METADATA_SERVER_ORIGIN = "http://metadata.google.internal";
 
-const TOKEN_PATH = "/computeMetadata/v1/instance/service-accounts/default/token";
+const ACCOUNT_PATH = "/computeMetadata/v1/instance/service-accounts/default";
+const TOKEN_PATH = `${ACCOUNT_PATH}/token`;
 
 /**
  * The milliseconds the request for a token is given to be answered in full. A
@@ -40,11 +41,15 @@ interface Held {
   readonly endsAt: number;
 }
 
-/** The token an answer holds, timed from when it was asked for, or `null` when the answer is not one. */
-function heldFrom(answer: GaxiosResponse<unknown>, askedAt: number): Held | null {
-  // Anything else answering, such as a proxy, does not say this.
+/** An answer's text when the metadata server gave it: `200` with its flavor; anything else, such as a proxy, `null`. */
+function textOf(answer: GaxiosResponse<unknown>): string | null {
   if (answer.status !== 200 || answer.headers.get("metadata-flavor") !== "Google") return null;
-  const parsed: unknown = typeof answer.data === "string" ? JSON.parse(answer.data) : null;
+  return typeof answer.data === "string" ? answer.data : null;
+}
+
+/** The token a text holds and its lifetime in seconds, or `null` when the text is not one. It may throw. */
+function tokenOf(text: string | null): { readonly token: string; readonly seconds: number } | null {
+  const parsed: unknown = text === null ? null : JSON.parse(text);
   if (typeof parsed !== "object" || parsed === null) return null;
   const { access_token: token, token_type: type, expires_in: seconds } = parsed as Record<string, unknown>;
   if (
@@ -58,6 +63,14 @@ function heldFrom(answer: GaxiosResponse<unknown>, askedAt: number): Held | null
   ) {
     return null;
   }
+  return { token, seconds };
+}
+
+/** The token an answer holds, timed from when it was asked for, or `null` when the answer is not one. */
+function heldFrom(answer: GaxiosResponse<unknown>, askedAt: number): Held | null {
+  const read = tokenOf(textOf(answer));
+  if (read === null) return null;
+  const { token, seconds } = read;
   const endsAt = askedAt + seconds * 1000;
   // A token shorter-lived than twice the margin is kept for half its life.
   return { token, endsAt, renewAt: endsAt - Math.min(GOOGLE_CLOUD_STORAGE_TOKEN_MARGIN_MS, (seconds * 1000) / 2) };
@@ -107,4 +120,76 @@ export function metadataAccessToken(http: Gaxios, origin: string, now: () => Dat
       if (held?.token === token) held = undefined;
     },
   };
+}
+
+/** The words a token's scope is read as (plan section 4.6): three of Google's, or `other`. */
+export const TOKEN_SCOPE_WORDS = [
+  "devstorage.read_write",
+  "devstorage.full_control",
+  "cloud-platform",
+  "other",
+] as const;
+export type TokenScopeWord = (typeof TOKEN_SCOPE_WORDS)[number];
+
+/** A token's facts: its lifetime, and its scopes as words, `null` when the metadata server names none. */
+export interface TokenFacts {
+  readonly expiresInSeconds: number;
+  readonly scopes: readonly TokenScopeWord[] | null;
+}
+
+/** What the metadata server answers at `path` under the default account, as the token is asked; else `null`. */
+async function metadataText(http: Gaxios, origin: string, path: string): Promise<string | null> {
+  try {
+    const answer = await http.request<unknown>({
+      url: `${origin}${ACCOUNT_PATH}${path}`,
+      headers: { "metadata-flavor": "Google" },
+      responseType: "text",
+      timeout: GOOGLE_CLOUD_STORAGE_CREDENTIAL_LIMIT_MS,
+    });
+    return textOf(answer);
+  } catch {
+    // A transport's error carries the request it failed; nothing of it is kept.
+    return null;
+  }
+}
+
+/**
+ * A new token's lifetime and its scopes (TK2, PT-11a4b), each asked of the
+ * metadata server as the token is: the token never leaves this function, and
+ * a scope is a listed word. `null` when no token is had; scopes `null` when
+ * their path is not answered, which Cloud Run's contract does not list (F6).
+ */
+export async function metadataTokenFacts(http: Gaxios, origin: string): Promise<TokenFacts | null> {
+  const text = await metadataText(http, origin, "/token");
+  let token: ReturnType<typeof tokenOf>;
+  try {
+    token = tokenOf(text);
+  } catch {
+    // Not JSON: no token, and nothing of the text is kept.
+    token = null;
+  }
+  if (token === null) return null;
+  const listed = await metadataText(http, origin, "/scopes");
+  const prefix = "https://www.googleapis.com/auth/";
+  const scopes =
+    listed === null
+      ? null
+      : listed
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => line !== "")
+          .map((line) => TOKEN_SCOPE_WORDS.find((word) => word !== "other" && line === `${prefix}${word}`) ?? "other");
+  return { expiresInSeconds: token.seconds, scopes };
+}
+
+/**
+ * Whether the account the process runs as is `name`, by its email's part
+ * before the `@` (TK1, S18); `null` when the email is not answered. The email
+ * never leaves this function.
+ */
+export async function metadataAccountIs(http: Gaxios, origin: string, name: string): Promise<boolean | null> {
+  const email = await metadataText(http, origin, "/email");
+  if (email === null) return null;
+  const at = email.lastIndexOf("@");
+  return at > 0 && email.slice(0, at) === name;
 }

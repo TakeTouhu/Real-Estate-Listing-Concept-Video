@@ -1,15 +1,20 @@
 /**
  * The production-mode job's metadata server (ADR-0178 Decision 4), named
- * `metadata.google.internal` on its internal network. Only the token path,
- * asked with `Metadata-Flavor: Google`, answers `200` with that header and this
- * run's token, `rd11-fake-<32 hex>`; anything else `404`. Each request logs one
- * line: its path, whether the flavor was Google's, whether `Authorization`
- * came; never a header's value. Node.js built-ins only, run by CI.
+ * `metadata.google.internal` on its internal network. Only two paths, asked
+ * with `Metadata-Flavor: Google`, answer `200` with that header: the token
+ * path, with this run's token, `rd11-fake-<32 hex>`, and the email path
+ * (PT-11a4b, S18), with the web account's name at a stand-in domain; anything
+ * else `404`. Each request logs one line: its path, whether the flavor was
+ * Google's, whether `Authorization` came; never a header's value. Node.js
+ * built-ins only, run by CI.
  */
 import { createServer } from "node:http";
 import process from "node:process";
 
-const TOKEN_PATH = "/computeMetadata/v1/instance/service-accounts/default/token";
+const ACCOUNT_PATH = "/computeMetadata/v1/instance/service-accounts/default";
+const TOKEN_PATH = `${ACCOUNT_PATH}/token`;
+const EMAIL_PATH = `${ACCOUNT_PATH}/email`;
+const EMAIL = "vtv-web-run@rd11.test";
 const hex = process.env.RD11_METADATA_TOKEN ?? "";
 if (!/^[0-9a-f]{32}$/.test(hex)) {
   process.stderr.write("RD11_METADATA_TOKEN must be 32 lowercase hex characters\n");
@@ -27,6 +32,8 @@ const server = createServer((request, answer) => {
   request.resume();
   if (request.method === "GET" && path === TOKEN_PATH && flavor === "Google") {
     answer.writeHead(200, { "Metadata-Flavor": "Google", "Content-Type": "application/json" }).end(body);
+  } else if (request.method === "GET" && path === EMAIL_PATH && flavor === "Google") {
+    answer.writeHead(200, { "Metadata-Flavor": "Google", "Content-Type": "application/text" }).end(EMAIL);
   } else {
     answer.writeHead(404, { "Content-Type": "text/plain" }).end("Not found\n");
   }

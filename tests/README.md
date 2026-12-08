@@ -89,6 +89,11 @@ bucket's metadata read `200`, having no IAM, so LP1 and LP2 are
 `404` and streams every old byte after an overwrite or a delete, so SR1
 and SR2 pass; it does not apply `fields`, so SR3 is `not-measurable`;
 SR4 is `observed`. TK1 to TK4 move to PT-11a4b.*
+*Amended in PT-11a4b: it runs TK1 to TK4 too, after SR4. The
+emulator is sent no token and the metadata server is never asked, so
+TK1 (a list, answered `200`) and TK2 are `not-measurable`; TK3 reads
+the machine's own `/etc/resolv.conf`, counts alone, and is `observed`;
+TK4 is `not-run`.*
 
 ## `tests/scanner/*.clamav.test.ts`
 
@@ -450,3 +455,12 @@ clamd, the second after it starts it again. Both load the signed-in
 state the browser spec saves to `signed-in.json` in the job's folder,
 and pass the photo's ids in `scanner-outage.json` beside it; they have
 no meaning elsewhere.
+
+## `tests/production/metadata-server.test.ts` (PT-11a4b)
+
+Runs `production-mode`'s metadata stand-in, `metadata-server.mjs`, as
+a child process on a free port of `127.0.0.1`, and asks it as the
+first-deployment probe does: the token's facts (3,600 seconds, scopes
+not answered) and the account (`vtv-web-run`); every other path, or
+another flavor, `404`; its log holds no token and no email. It runs in
+`pnpm test`.

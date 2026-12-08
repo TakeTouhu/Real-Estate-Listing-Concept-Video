@@ -2080,6 +2080,11 @@ into on 2026-11-17.
       token checks stay open.* *Amended in PT-10a10 (ADR-0219 Decision
       2): the service is written to run as `vtv-web-run`, and P6
       refuses another account; nothing is applied before G1.*
+      *Amended in PT-11a4b: the first-deployment run's TK1 to TK3 ask
+      them at G1 (the account by name, the lifetime and scopes, the
+      resolver's `search` and `ndots`); TK4, a `401` after a token ends
+      and a transfer that outlives it, is `not-run` (B-8), so those two
+      stay open.*
 - [ ] **Decide whether Google's regional or Private Service Connect endpoints
       may be sent a token.** Only `https://storage.googleapis.com` is
       (ADR-0158 Decision 2): another of Google's endpoints is sent none, and
@@ -4310,11 +4315,16 @@ into on 2026-11-17.
       any value that is not one of the key's declared words, but it
       cannot tell whether a word a check declares is itself a value
       of the run, such as a bucket name: each check's review must.
+      *Amended in PT-11a4b: TK1 declares `vtv-web-run`, the account's
+      name in `infra/policy/iam.json`, never an email or a project.*
 - [ ] **The probe and the views ask for a token each.** The probe's
       `ask` is its own (C-3). On a `google` run, each of the two
       (views, probe) asks the metadata server when it first sends a
       request, and again on a renewal, after a failed ask or after a
       401 drops the token. No limit or wait follows from it.
+      *Amended in PT-11a4b: TK2 asks one more token, and its scopes,
+      and TK1 the account's email, each once and never kept; each
+      under the token request's own limit.*
 - [ ] **The a6 stand-in run cannot print `runtime: other`.** C-2
       reads `runtime` from the same two names that open `google`,
       so every open `google` run is `cloud-run-job`; yet the
@@ -4490,6 +4500,8 @@ into on 2026-11-17.
       *Amended in PT-11a4: twenty-three, LP1 and LP2 after CL0, SR1 to
       SR4 after RP6b; still only the unit tests and the emulator test
       run them.*
+      *Amended in PT-11a4b: twenty-seven, TK1 to TK4 after SR4; still
+      only the unit tests and the emulator test run them.*
 
 ## Open in PT-11a3 — what the first part of the resumable checks leaves open
 
@@ -4829,6 +4841,48 @@ into on 2026-11-17.
       would end in `STORAGE_UNEXPECTED_ANSWER` on an answer it refuses.
       A header in another form is left out. The CTO decides.
       *CTO call, 2026-12-08: as built.*
+
+## Open in PT-11a4b — what the token checks leave open
+
+- [ ] **TK1 passes on its list alone.** On `google` the account is
+      asked, then a list under `g1-checks/` is sent with the token;
+      the line passes when the list returns (it returns on `200`
+      alone), and no token is its `STORAGE_CREDENTIAL_UNAVAILABLE`
+      error. `account` (`vtv-web-run`, `other` or `unanswered`) is
+      printed and decides nothing: S18 adds the fact, not a rule, and
+      G1-47 reads it by hand. On the emulator the list is sent, the
+      account is not asked, and the line is `not-measurable`. The CTO
+      decides.
+- [ ] **TK2 is `observed` when its scopes are not answered.** F6
+      reads the scopes as `not-measurable` when their path does not
+      answer; TK2 prints that as `scopes: "not-measurable"` beside the
+      lifetime, and the line stays `observed`. Answered scopes print
+      as three booleans (`readWrite`, `fullControl`, `cloudPlatform`)
+      and a count of others. No token is the line's
+      `STORAGE_CREDENTIAL_UNAVAILABLE` error, which exits 1. The CTO
+      decides.
+- [ ] **The account's name is a second function.** The plan's
+      function returns the lifetime and scopes alone; S18's email is
+      asked by `metadataAccountIs` beside it in `access-token.ts`, and
+      C-3's closed set grows by `tokenFacts` and `accountIs`, which ask
+      nothing off Google's origin. The CTO decides.
+- [ ] **TK3 reads resolv.conf(5)'s rules, and never errs.** The last
+      `search` or `domain` line gives `searchDomains`; the last
+      `ndots` gives `ndots`, 1 when none and capped at 15 as the page
+      says; `searchFirst` is `ndots` above 2 with a name to try, as
+      `metadata.google.internal` has two dots. A file it cannot read
+      prints `file: false`, `observed`, not an `error`. It is
+      `observed` on the emulator too, reading the machine's file. The
+      CTO decides.
+- [ ] **The stand-in's email is `vtv-web-run@rd11.test`.** So
+      PT-11a6's run will print TK1 `account: "vtv-web-run"`, and TK2
+      `expiresInSeconds: 3600` with `scopes: "not-measurable"`, since
+      the stand-in still answers no scopes. The CTO decides.
+- [ ] **The code came to 582 lines, past the ~500.** Code and tests
+      are 582 changed lines, of which the stand-in's own test is 95;
+      no seam was used, since TK3 and TK4 apart would save about 120.
+      With the documents the PR is about 760, under 800. The CTO
+      decides.
 
 ## Open in RD-8 — what the work limits leave open
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ERROR_CODES, errorCodeOf, type ErrorCode, type FactSchema } from "./report";
@@ -39,6 +39,10 @@ import {
  * RP6b, the streamed reads: a read pinned to a generation written over
  * (SR1), an overwrite and a delete while the adapter's read streams (SR2),
  * whether `fields` trims the size question (SR3), and a range's answer (SR4).
+ *
+ * PT-11a4b adds, after SR4, the token on Cloud Run: whether it works and
+ * whose it is (TK1), its lifetime and scopes (TK2), the resolver's search
+ * (TK3), and TK4, never run.
  */
 
 const KINDS = ["CREATED", "ALREADY_EXISTS"] as const;
@@ -726,6 +730,122 @@ export const SR4: FirstDeploymentCheck = {
   },
 };
 
+/** The account the web service runs as (`infra/policy/iam.json`), and so the check job (C-8). */
+export const WEB_ACCOUNT = "vtv-web-run";
+
+/**
+ * TK1 (S18): the metadata server's token works. On `google` the account the
+ * process runs as is asked, then a list under `g1-checks/` is sent with the
+ * token: it passes when the list is answered `200`; no token is the line's
+ * `STORAGE_CREDENTIAL_UNAVAILABLE`. `account` says whether the email's part
+ * before the `@` is `vtv-web-run`, never the email, and does not decide the
+ * line (TODO "Open in PT-11a4b"). The emulator is sent no token: there the
+ * list alone is sent, the metadata server is not asked, and the line is
+ * `not-measurable`.
+ */
+export const TK1: FirstDeploymentCheck = {
+  id: "TK1",
+  facts: { status: "number", account: [WEB_ACCOUNT, "other", "unanswered"] },
+  async run(context) {
+    const google = context.target !== "emulator";
+    const is = google ? await context.probe.accountIs(WEB_ACCOUNT) : null;
+    // The probe's list returns on a `200` alone; any other answer, or no token, is thrown.
+    await context.probe.countUnderRoot();
+    if (!google) return { outcome: "not-measurable", facts: { status: 200 } };
+    const account = is === null ? "unanswered" : is ? WEB_ACCOUNT : "other";
+    return { outcome: "pass", facts: { status: 200, account } };
+  },
+};
+
+/**
+ * TK2 (observed, F6, S17): a new token's lifetime in seconds, and its scopes
+ * when their path is answered (`answered`, each of Google's three as a
+ * boolean and a count of others), else `not-measurable`. No rule decides the
+ * line. No token is the line's `STORAGE_CREDENTIAL_UNAVAILABLE`. On
+ * `emulator` nothing is asked and the line is `not-measurable`.
+ */
+export const TK2: FirstDeploymentCheck = {
+  id: "TK2",
+  facts: {
+    expiresInSeconds: "number",
+    scopes: ["answered", "not-measurable"],
+    readWrite: "boolean",
+    fullControl: "boolean",
+    cloudPlatform: "boolean",
+    otherScopes: "number",
+  },
+  async run(context) {
+    if (context.target === "emulator") return { outcome: "not-measurable", facts: {} };
+    const facts = await context.probe.tokenFacts();
+    if (facts === null) return { outcome: "error", facts: { code: "STORAGE_CREDENTIAL_UNAVAILABLE" } };
+    const { expiresInSeconds, scopes } = facts;
+    if (scopes === null) return { outcome: "observed", facts: { expiresInSeconds, scopes: "not-measurable" } };
+    return {
+      outcome: "observed",
+      facts: {
+        expiresInSeconds,
+        scopes: "answered",
+        readWrite: scopes.includes("devstorage.read_write"),
+        fullControl: scopes.includes("devstorage.full_control"),
+        cloudPlatform: scopes.includes("cloud-platform"),
+        otherScopes: scopes.filter((word) => word === "other").length,
+      },
+    };
+  },
+};
+
+/** The resolver's file, read by TK3 alone. */
+export const RESOLVER_FILE = "/etc/resolv.conf";
+
+/**
+ * What TK3 records of the resolver's file, by resolv.conf(5): how many names
+ * its last `search` or `domain` line names, the last `ndots` option (1 when
+ * none, capped at 15), and whether a name with two dots, as
+ * `metadata.google.internal`, is tried with those names first (`ndots` above
+ * 2 and a name to try). Counts and booleans, never a name. `null`: no file.
+ */
+export function resolverFacts(text: string | null) {
+  if (text === null) return { file: false };
+  let searchDomains = 0;
+  let ndots = 1;
+  for (const line of text.split("\n")) {
+    // A keyword in the first column; a comment begins `#` or `;` there.
+    const [keyword, ...rest] = line.split(/[ \t]+/);
+    const values = rest.filter((value) => value !== "");
+    if (keyword === "search") searchDomains = values.length;
+    if (keyword === "domain") searchDomains = Math.min(values.length, 1);
+    if (keyword !== "options") continue;
+    for (const value of values) {
+      const n = /^ndots:([0-9]{1,6})$/.exec(value)?.[1];
+      if (n !== undefined) ndots = Math.min(Number(n), 15);
+    }
+  }
+  return { file: true, ndots, searchDomains, searchFirst: ndots > 2 && searchDomains > 0 };
+}
+
+/** TK3 (observed): the resolver's search, read from its file, no request sent; a file not read is `file: false`. */
+export const TK3: FirstDeploymentCheck = {
+  id: "TK3",
+  facts: { file: "boolean", ndots: "number", searchDomains: "number", searchFirst: "boolean" },
+  async run() {
+    const text = await readFile(RESOLVER_FILE, "utf8").catch(() => null);
+    return { outcome: "observed", facts: resolverFacts(text) };
+  },
+};
+
+/**
+ * TK4 (B-8): a `401` once a token has ended, and a transfer that outlives
+ * its token. Proving either needs a wait as long as a token's life, so it is
+ * never run, on any target.
+ */
+export const TK4: FirstDeploymentCheck = {
+  id: "TK4",
+  facts: {},
+  async run() {
+    return { outcome: "not-run", facts: {} };
+  },
+};
+
 /**
  * CL1: each session the run's probe holds is sent one cancel, and each start
  * whose `Location` the session rule refused is counted as not cancelled
@@ -773,5 +893,9 @@ export const FIRST_DEPLOYMENT_CHECKS: readonly FirstDeploymentCheck[] = [
   SR2,
   SR3,
   SR4,
+  TK1,
+  TK2,
+  TK3,
+  TK4,
   CL1,
 ];

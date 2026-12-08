@@ -3,7 +3,13 @@ import { Readable } from "node:stream";
 import { Gaxios, type GaxiosOptions, type GaxiosResponse } from "gaxios";
 import { isCanonicalStorageKey } from "@app/domain";
 import { AppError, GOOGLE_CLOUD_STORAGE_ORIGIN, isCloudStorageBucketName } from "@app/shared";
-import { METADATA_SERVER_ORIGIN, metadataAccessToken } from "../access-token";
+import {
+  METADATA_SERVER_ORIGIN,
+  metadataAccessToken,
+  metadataAccountIs,
+  metadataTokenFacts,
+  type TokenFacts,
+} from "../access-token";
 import { googleCloudStorageClient } from "../client";
 import {
   GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES,
@@ -43,6 +49,10 @@ import {
  * PT-11a4 adds a test of the bucket's permissions from a fixed list and the
  * bucket's metadata read, which take no key, and an object's size question
  * and a read pinned to a generation, at a key of the run.
+ *
+ * PT-11a4b adds a new token's facts and whether the process runs as a named
+ * account, asked of the metadata server as the token is, on Google's origin
+ * alone; they take no key, and neither the token nor the email leaves them.
  */
 
 /** Every object a first-deployment run writes is under this prefix, then its run. No application key begins so. */
@@ -236,6 +246,17 @@ export interface GoogleCloudStorageProbe {
    * session rule refused, a session sent nothing. It never throws.
    */
   cancelOpenSessions(): Promise<{ readonly cancelled: number; readonly uncancelled: number }>;
+  /**
+   * A new token's lifetime and scopes (`metadataTokenFacts`), `null` when none
+   * is had; off Google's origin, `null` with nothing asked.
+   */
+  tokenFacts(): Promise<TokenFacts | null>;
+  /**
+   * Whether the account the process runs as is `name` (`metadataAccountIs`),
+   * `null` when its email is not answered; off Google's origin, `null` with
+   * nothing asked.
+   */
+  accountIs(name: string): Promise<boolean | null>;
 }
 
 export interface GoogleCloudStorageProbeOptions {
@@ -349,8 +370,8 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
   const listUrl = `${bucketUrl}/o`;
   const now = options.now ?? (() => new Date());
   const http = googleCloudStorageClient();
-  const credential =
-    origin === GOOGLE_CLOUD_STORAGE_ORIGIN ? metadataAccessToken(http, METADATA_SERVER_ORIGIN, now) : null;
+  const metadata = origin === GOOGLE_CLOUD_STORAGE_ORIGIN ? METADATA_SERVER_ORIGIN : null;
+  const credential = metadata === null ? null : metadataAccessToken(http, metadata, now);
 
   const ask = async (request: GaxiosOptions): Promise<GaxiosResponse<unknown>> => {
     const token = credential === null ? undefined : await credential.get();
@@ -663,6 +684,14 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
         }
       }
       return { cancelled, uncancelled };
+    },
+
+    async tokenFacts() {
+      return metadata === null ? null : metadataTokenFacts(http, metadata);
+    },
+
+    async accountIs(name) {
+      return metadata === null ? null : metadataAccountIs(http, metadata, name);
     },
   };
 }

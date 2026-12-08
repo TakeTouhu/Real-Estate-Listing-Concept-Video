@@ -1,14 +1,19 @@
+import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGoogleCloudStorage } from "@app/storage/google-cloud-storage";
-import { FIRST_DEPLOYMENT_CHECKS, STREAMED_BYTES } from "../../apps/ops/src/first-deployment/checks";
+import {
+  FIRST_DEPLOYMENT_CHECKS,
+  STREAMED_BYTES,
+  resolverFacts,
+} from "../../apps/ops/src/first-deployment/checks";
 import { runFirstDeploymentChecks } from "../../apps/ops/src/first-deployment/runner";
 import { createEmulatorBucket, emulatorEndpoint, emulatorObjectNames } from "./emulator";
 
 /**
- * The first-deployment checks of PT-11a2 to PT-11a4 against the
+ * The first-deployment checks of PT-11a2 to PT-11a4b against the
  * emulator: the CI column of the plan's section 4, as the CTO's decisions for
  * PT-11 amend it. The `emulator` target alone; nothing here names Google's
- * store or a token.
+ * store or a token, and the metadata server is never asked.
  */
 
 const RUN = "0123456789abcdef";
@@ -71,6 +76,8 @@ const line = (check: string, outcome: string, facts: Record<string, unknown>) =>
 
 describe("the first-deployment checks on the emulator", () => {
   it("prints the CI column, outcome by outcome, exits 0 and leaves the prefix empty", async () => {
+    // This machine's resolver, as TK3 must read it: counts alone, whatever the machine.
+    const resolver = resolverFacts(await readFile("/etc/resolv.conf", "utf8").catch(() => null));
     expect(await run()).toEqual({
       code: 0,
       lines: [
@@ -126,9 +133,15 @@ describe("the first-deployment checks on the emulator", () => {
         // `fields` is not applied: the answer names 15 keys beyond the three asked (it names no `contentEncoding`).
         line("SR3", "not-measurable", { trimmed: false, others: 15 }),
         line("SR4", "observed", { status: 206, start: 100, end: 199, size: 1000, length: 100, same: true }),
+        // No token and no metadata server: the list is answered with none, and the token's facts are not asked.
+        line("TK1", "not-measurable", { status: 200 }),
+        line("TK2", "not-measurable", {}),
+        line("TK3", "observed", resolver),
+        // A wait as long as a token's life is never run (B-8).
+        line("TK4", "not-run", {}),
         // RP2's and RP5's sessions, the two the probe holds open; answered 499 as above.
         line("CL1", "pass", { cancelled: 2, uncancelled: 0, deleted: 15, left: 0 }),
-        { summary: { pass: 9, fail: 0, observed: 6, "not-measurable": 8, "not-run": 0, error: 0 } },
+        { summary: { pass: 9, fail: 0, observed: 7, "not-measurable": 10, "not-run": 1, error: 0 } },
       ],
       err: "",
     });
@@ -142,7 +155,7 @@ describe("the first-deployment checks on the emulator", () => {
     const { code, lines } = await run();
     expect(code).toBe(0);
     expect(lines[0]).toEqual(line("CL0", "observed", { leftovers: 1 }));
-    expect(lines[22]).toEqual(line("CL1", "pass", { cancelled: 2, uncancelled: 0, deleted: 15, left: 0 }));
+    expect(lines[26]).toEqual(line("CL1", "pass", { cancelled: 2, uncancelled: 0, deleted: 15, left: 0 }));
     expect(await emulatorObjectNames(endpoint, bucket)).toEqual([EARLIER, APPLICATION_KEY].sort());
     expect(await store.getObject(EARLIER)).toEqual(Uint8Array.of(9));
   });
