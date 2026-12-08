@@ -72,6 +72,11 @@ shows the emulator checking a resumable upload's precondition at the
 completion of two uploads sent through the staging sink's client, each
 with its first part sent before either was completed. WF2 and WF3 move
 to PT-11a3b by the CTO's order at the named seam.*
+*Amended in PT-11a3b: it runs RP3, RP4, RP5, RP6 and RP6b too, after
+RP2. The emulator stores a wrong-MD5 last chunk, finishes an object on
+a status query, takes a middle chunk off the 256 KiB rule, and cancels
+nothing on a `DELETE`, so RP3 to RP6 are `not-measurable`; RP6b is
+`observed`. WF2 and WF3 move to PT-11a3c.*
 
 ## `tests/scanner/*.clamav.test.ts`
 

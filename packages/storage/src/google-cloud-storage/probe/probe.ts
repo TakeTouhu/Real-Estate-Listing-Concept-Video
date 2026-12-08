@@ -22,10 +22,14 @@ import {
  * refuses, before any request, a key outside its run's prefix
  * `g1-checks/<run>/`; the two lists, `sendChunk` and `cancelOpenSessions` take
  * no key, and the lists list `g1-checks/` and that prefix alone (PT-11a2). A
- * resumable session is a handle that names nothing; its address, taken by the adapter's own session rule, never leaves
- * the probe (PT-11a3). Its `ask` is its own, built as the adapter's
- * is: the adapter's client, and a token from the metadata server for Google's
- * origin alone; a transport's error is kept as its code alone.
+ * resumable session is a handle that names nothing; its address, taken by the
+ * adapter's own session rule, never leaves the probe (PT-11a3). Its `ask` is
+ * its own, built as the adapter's is: the adapter's client, and a token from
+ * the metadata server for Google's origin alone; a transport's error is kept as
+ * its code alone.
+ *
+ * PT-11a3b adds three steps on a session, which take no key, as `sendChunk`:
+ * a status query, a last chunk with a wrong MD5, and one session's cancel.
  */
 
 /** Every object a first-deployment run writes is under this prefix, then its run. No application key begins so. */
@@ -101,6 +105,18 @@ export interface GoogleCloudStorageProbe {
    * `201` finishes it.
    */
   sendChunk(session: ResumableSession, data: Uint8Array, last: boolean): Promise<ChunkAnswer>;
+  /**
+   * `data` sent on `session` as its last chunk, as `sendChunk` sends it, but
+   * with the MD5 of every byte kept, these and one byte more: never theirs.
+   */
+  sendLastWithWrongMd5(session: ResumableSession, data: Uint8Array): Promise<ChunkAnswer>;
+  /** A status query on `session`, an empty `PUT` asking what is kept, answered as a chunk is; it sends no byte. */
+  queryStatus(session: ResumableSession): Promise<ChunkAnswer>;
+  /**
+   * One `DELETE` to `session`, let go before it is sent, and its status. A
+   * session finished or let go before is refused before anything is sent.
+   */
+  cancel(session: ResumableSession): Promise<{ readonly status: number }>;
   /**
    * One `DELETE` to each session neither finished nor cancelled, each let go
    * before it is sent; `cancelled` counts those answered `499`, `404` or
@@ -257,6 +273,49 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
     return names;
   };
 
+  /** A cancel: a question, so the question's limit, as the adapter's. */
+  const deleteOf = (session: OpenSession) =>
+    ask({
+      method: "DELETE",
+      url: session.uri,
+      headers: { "content-length": "0" },
+      responseType: "text",
+      timeout: GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
+    });
+
+  /** A chunk's answer read: a refused step thrown, a finished session let go, and the bytes its `Range` keeps. */
+  const answerOf = (session: OpenSession, response: GaxiosResponse<unknown>): ChunkAnswer => {
+    if (refusedStep(response.status)) throw statusFailure(response.status);
+    // Finished before its `Range` is read: a finished session is never sent a cancel.
+    if (response.status === 200 || response.status === 201) session.open = false;
+    return { status: response.status, kept: keptOf(response.headers.get("range")) };
+  };
+
+  /** `sendChunk`, and with `wrong` the last chunk with a wrong MD5. */
+  const send = async (handle: ResumableSession, data: Uint8Array, last: boolean, wrong: boolean) => {
+    const session = sessionOf(handle);
+    const bytes = Buffer.from(data);
+    const end = session.offset + bytes.byteLength - 1;
+    const headers: Record<string, string> = {
+      "content-length": String(bytes.byteLength),
+      "content-range": `bytes ${session.offset}-${end}/${last ? end + 1 : "*"}`,
+    };
+    if (last) {
+      const sum = session.md5.copy().update(bytes);
+      // A wrong MD5 is of these bytes and one more.
+      if (wrong) sum.update(Uint8Array.of(0));
+      headers["x-goog-hash"] = `md5=${sum.digest("base64")}`;
+    }
+    // A chunk carries bytes: no limit, as the adapter's.
+    const response = await ask({ method: "PUT", url: session.uri, headers, data: bytes, responseType: "text" });
+    const answer: ChunkAnswer = answerOf(session, response);
+    if (!last && answer.status === 308 && answer.kept === end + 1) {
+      session.md5.update(bytes);
+      session.offset = end + 1;
+    }
+    return answer;
+  };
+
   return {
     async reasonOf412(key, data) {
       const name = own(key);
@@ -310,25 +369,32 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
     },
 
     async sendChunk(handle, data, last) {
+      return send(handle, data, last, false);
+    },
+
+    async sendLastWithWrongMd5(handle, data) {
+      return send(handle, data, true, true);
+    },
+
+    async queryStatus(handle) {
       const session = sessionOf(handle);
-      const bytes = Buffer.from(data);
-      const end = session.offset + bytes.byteLength - 1;
-      const headers: Record<string, string> = {
-        "content-length": String(bytes.byteLength),
-        "content-range": `bytes ${session.offset}-${end}/${last ? end + 1 : "*"}`,
-      };
-      if (last) headers["x-goog-hash"] = `md5=${session.md5.copy().update(bytes).digest("base64")}`;
-      // A chunk carries bytes: no limit, as the adapter's.
-      const response = await ask({ method: "PUT", url: session.uri, headers, data: bytes, responseType: "text" });
+      const response = await ask({
+        method: "PUT",
+        url: session.uri,
+        headers: { "content-length": "0", "content-range": "bytes */*" },
+        responseType: "text",
+        timeout: GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
+      });
+      return answerOf(session, response);
+    },
+
+    async cancel(handle) {
+      const session = sessionOf(handle);
+      if (!session.open) throw new AppError("INTERNAL_ERROR", "Not a session open at the store");
+      session.open = false;
+      const response = await deleteOf(session);
       if (refusedStep(response.status)) throw statusFailure(response.status);
-      // Finished before its `Range` is read: a finished session is never sent a cancel.
-      if (response.status === 200 || response.status === 201) session.open = false;
-      const kept = keptOf(response.headers.get("range"));
-      if (!last && response.status === 308 && kept === end + 1) {
-        session.md5.update(bytes);
-        session.offset = end + 1;
-      }
-      return { status: response.status, kept };
+      return { status: response.status };
     },
 
     async cancelOpenSessions() {
@@ -339,13 +405,7 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
         if (!session.open) continue;
         session.open = false;
         try {
-          const response = await ask({
-            method: "DELETE",
-            url: session.uri,
-            headers: { "content-length": "0" },
-            responseType: "text",
-            timeout: GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
-          });
+          const response = await deleteOf(session);
           if ([499, 404, 410].includes(response.status)) cancelled += 1;
           else uncancelled += 1;
         } catch {

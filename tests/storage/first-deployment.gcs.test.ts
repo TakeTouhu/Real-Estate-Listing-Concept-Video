@@ -5,10 +5,10 @@ import { runFirstDeploymentChecks } from "../../apps/ops/src/first-deployment/ru
 import { createEmulatorBucket, emulatorEndpoint, emulatorObjectNames } from "./emulator";
 
 /**
- * The first-deployment checks of PT-11a2 and PT-11a3 against the emulator:
- * the CI column of the plan's section 4, as the CTO's decisions for PT-11
- * amend it. The `emulator` target alone; nothing here names Google's store or
- * a token.
+ * The first-deployment checks of PT-11a2, PT-11a3 and PT-11a3b against the
+ * emulator: the CI column of the plan's section 4, as the CTO's decisions for
+ * PT-11 amend it. The `emulator` target alone; nothing here names Google's
+ * store or a token.
  */
 
 const RUN = "0123456789abcdef";
@@ -96,9 +96,17 @@ describe("the first-deployment checks on the emulator", () => {
           uncancelled: 0,
         }),
         line("RP2", "observed", { start: 200, location: true }),
-        // RP2's session, the one the probe holds; answered 499 as above.
-        line("CL1", "pass", { cancelled: 1, uncancelled: 0, deleted: 6, left: 0 }),
-        { summary: { pass: 7, fail: 0, observed: 3, "not-measurable": 0, "not-run": 0, error: 0 } },
+        // The emulator ignores the hash (ADR-0160): a last chunk with a wrong MD5 is stored.
+        line("RP3", "not-measurable", { location: true, last: 200, stored: true }),
+        // A status query finishes the object, its `Range` naming one byte more than the 262,144 kept.
+        line("RP4", "not-measurable", { location: true, status: 200, range: true, kept: 262145, stored: true }),
+        line("RP5", "not-measurable", { location: true, status: 308, kept: 1000 }),
+        // A cancel is answered 499 and cancels nothing (ADR-0161): the later last chunk stores.
+        line("RP6", "not-measurable", { location: true, cancel: 499, later: 200, stored: true }),
+        line("RP6b", "observed", { location: true, written: "CREATED", last: 412, cancel: 499 }),
+        // RP2's and RP5's sessions, the two the probe holds open; answered 499 as above.
+        line("CL1", "pass", { cancelled: 2, uncancelled: 0, deleted: 10, left: 0 }),
+        { summary: { pass: 7, fail: 0, observed: 4, "not-measurable": 4, "not-run": 0, error: 0 } },
       ],
       err: "",
     });
@@ -112,7 +120,7 @@ describe("the first-deployment checks on the emulator", () => {
     const { code, lines } = await run();
     expect(code).toBe(0);
     expect(lines[0]).toEqual(line("CL0", "observed", { leftovers: 1 }));
-    expect(lines[9]).toEqual(line("CL1", "pass", { cancelled: 1, uncancelled: 0, deleted: 6, left: 0 }));
+    expect(lines[14]).toEqual(line("CL1", "pass", { cancelled: 2, uncancelled: 0, deleted: 10, left: 0 }));
     expect(await emulatorObjectNames(endpoint, bucket)).toEqual([EARLIER, APPLICATION_KEY].sort());
     expect(await store.getObject(EARLIER)).toEqual(Uint8Array.of(9));
   });

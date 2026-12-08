@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ERROR_CODES, errorCodeOf } from "./report";
+import { ERROR_CODES, errorCodeOf, type FactSchema } from "./report";
 import {
   GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES,
   type CheckContext,
@@ -23,6 +23,11 @@ import {
  * completed (RP1); one such upload completed after a create-only write stored
  * its key (RP1b); and a start against a stored key (RP2). CL1 then sends one
  * cancel to each session the run's probe holds.
+ *
+ * PT-11a3b adds, after RP2, the steps the probe sends on a session of its
+ * own: a last chunk with a wrong MD5 (RP3), a status query (RP4), a middle
+ * chunk off the 256 KiB rule (RP5), a cancel and a later chunk (RP6), and a
+ * cancel after a last chunk refused `412` (RP6b).
  */
 
 const KINDS = ["CREATED", "ALREADY_EXISTS"] as const;
@@ -344,6 +349,116 @@ export const RP2: FirstDeploymentCheck = {
   },
 };
 
+/** A session the probe opened, as its start gives it. */
+type Session = NonNullable<Awaited<ReturnType<CheckContext["probe"]["startResumable"]>>["session"]>;
+
+/** What a session's steps read: their facts, and `pass` as the check's rule reads them, `null` with no rule. */
+interface Read {
+  readonly pass: boolean | null;
+  readonly facts: Readonly<Record<string, number | boolean | string>>;
+}
+
+/**
+ * A check of PT-11a3b, on a session the probe opens at the check's key. A
+ * start that opens none is `fail` with its status and `location: false`, as
+ * RP1's line (the CTO's call of 2026-12-08). On the emulator a check whose
+ * question it cannot answer (`measurable` false, plan section 4.4's CI
+ * column) is `not-measurable`, with what it answered; the session is left to
+ * CL1's cancel when the check leaves it open.
+ */
+function onSession(
+  id: string,
+  facts: FactSchema,
+  measurable: boolean,
+  steps: (context: CheckContext, session: Session, key: string) => Promise<Read>,
+): FirstDeploymentCheck {
+  return {
+    id,
+    facts: { start: "number", location: "boolean", ...facts },
+    async run(context) {
+      const key = context.key(0);
+      const start = await context.probe.startResumable(key);
+      if (start.session === null) return { outcome: "fail", facts: { start: start.status, location: false } };
+      const read = await steps(context, start.session, key);
+      const ruled = read.pass === null ? "observed" : read.pass ? "pass" : "fail";
+      const outcome = !measurable && context.target === "emulator" ? "not-measurable" : ruled;
+      return { outcome, facts: { location: true, ...read.facts } };
+    },
+  };
+}
+
+/** The bytes a `Range` keeps, left out when there is none. */
+const keptFact = (kept: number | null): Readonly<Record<string, number>> => (kept === null ? {} : { kept });
+
+/**
+ * RP3: a last chunk with a wrong MD5. On `google` it passes when refused
+ * `400` with nothing stored; the emulator ignores the hash (ADR-0160).
+ */
+export const RP3 = onSession("RP3", { last: "number", stored: "boolean" }, false, async (context, session, key) => {
+  const last = (await context.probe.sendLastWithWrongMd5(session, part(9))).status;
+  const stored = await context.storage.exists(key);
+  return { pass: last === 400 && !stored, facts: { last, stored } };
+});
+
+/**
+ * RP4 (observed): a status query after one 256 KiB chunk: its status,
+ * whether a `Range` came (`range`), the bytes it names (`kept`), and whether
+ * the key is then stored. The emulator finishes the object (ADR-0161).
+ */
+export const RP4 = onSession(
+  "RP4",
+  { status: "number", range: "boolean", kept: "number", stored: "boolean" },
+  false,
+  async (context, session, key) => {
+    await context.probe.sendChunk(session, part(10), false);
+    const { status, kept } = await context.probe.queryStatus(session);
+    const stored = await context.storage.exists(key);
+    return { pass: null, facts: { status, range: kept !== null, ...keptFact(kept), stored } };
+  },
+);
+
+/** RP5 (observed): a first, middle chunk of 1,000 bytes, off Google's 256 KiB rule: its status and `Range`. */
+export const RP5 = onSession("RP5", { status: "number", kept: "number" }, false, async (context, session) => {
+  const { status, kept } = await context.probe.sendChunk(session, new Uint8Array(1000).fill(11), false);
+  return { pass: null, facts: { status, ...keptFact(kept) } };
+});
+
+/**
+ * RP6: one 256 KiB chunk, the session's cancel, then its last chunk. On
+ * `google` it passes when the cancel is answered `499`, the later chunk a
+ * `4xx`, and nothing is stored; the emulator cancels nothing (ADR-0161).
+ */
+export const RP6 = onSession(
+  "RP6",
+  { cancel: "number", later: "number", stored: "boolean" },
+  false,
+  async (context, session, key) => {
+    await context.probe.sendChunk(session, part(12), false);
+    const cancel = (await context.probe.cancel(session)).status;
+    const later = (await context.probe.sendChunk(session, part(13), true)).status;
+    const stored = await context.storage.exists(key);
+    return { pass: cancel === 499 && later >= 400 && later < 500 && !stored, facts: { cancel, later, stored } };
+  },
+);
+
+/**
+ * RP6b (observed, F19): one 256 KiB chunk, a create-only write of the key,
+ * then the last chunk; when that is refused `412`, the session's cancel and
+ * its status. A step not reached is left out.
+ */
+export const RP6b = onSession(
+  "RP6b",
+  { written: KINDS, last: "number", cancel: "number" },
+  true,
+  async (context, session, key): Promise<Read> => {
+    await context.probe.sendChunk(session, part(14), false);
+    const written = (await context.storage.putObjectIfAbsent(key, Uint8Array.of(15))).kind;
+    const last = (await context.probe.sendChunk(session, part(16), true)).status;
+    if (last !== 412) return { pass: null, facts: { written, last } };
+    return { pass: null, facts: { written, last, cancel: (await context.probe.cancel(session)).status } };
+  },
+);
+
 /**
  * CL1: each session the run's probe holds is sent one cancel, and each start
  * whose `Location` the session rule refused is counted as not cancelled
@@ -378,5 +493,10 @@ export const FIRST_DEPLOYMENT_CHECKS: readonly FirstDeploymentCheck[] = [
   RP1,
   RP1b,
   RP2,
+  RP3,
+  RP4,
+  RP5,
+  RP6,
+  RP6b,
   CL1,
 ];

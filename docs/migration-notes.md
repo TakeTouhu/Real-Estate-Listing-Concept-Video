@@ -5513,3 +5513,69 @@ container changes.
 migration: the checks, the probe's steps, the shared session rule (the
 adapter's own again), their tests, the guard's entries and this PR's
 documents leave. Nothing applied needs undoing.
+
+## PT-11a3b — Resumable steps and racing writes on the emulator
+
+**Not applicable: no migration.** No database code, stored value or
+route changes; **still 12 checks**. No "Safe with the previous build"
+line is due, since no migration is added. The package interfaces that
+change are in `docs/api-changes-pt-11a3b.md`. No ADR: the CTO's
+decisions give PT-11a3's row none, and the choices below apply
+ADR-0160, ADR-0161, ADR-0225's frame, calls C-3, C-5 and C-16, and the
+CTO's calls of 2026-12-08 on PT-11a3. The choices the plan left open
+are in `TODO.md`, "Open in PT-11a3b", each with the CTO's call of
+2026-12-08.
+
+**Split at the named seam.** The CTO's amendment of 2026-12-08 moves
+RP3 to RP6b, WF2 and WF3 here, under the ~800 rule. RP3 to RP6b, with
+the probe's three steps, came to about 650 changed lines with their
+documents. WF2 and WF3 as PT-11a3 first had them are the 192 lines of
+code its commit `ddcf65c6` removed; with their documents, about 230
+more, an estimate, not a build, passing 800. They move to
+**PT-11a3c**, this PR's named seam, so its title's racing writes are
+not in it.
+
+**The checks** (`apps/ops/src/first-deployment/checks.ts`), after RP2
+and before CL1, each on a session the probe opens at its own key:
+
+| Check | What it does | On `google` | On `emulator` |
+|---|---|---|---|
+| RP3 | last chunk with a wrong MD5 | `pass`: `400`, nothing stored | `not-measurable` |
+| RP4 | 256 KiB chunk, then a status query | `observed`: status, `Range`, stored | `not-measurable` |
+| RP5 | first chunk of 1,000 bytes | `observed`: status, `Range` | `not-measurable` |
+| RP6 | 256 KiB chunk, cancel, last chunk | `pass`: `499`, a `4xx`, nothing stored | `not-measurable` |
+| RP6b | 256 KiB chunk, create-only write, last chunk, cancel after a `412` | `observed` | `observed` |
+
+A start that opens no session is `fail` with its status and
+`location: false`. On the emulator each line still carries what it
+answered; plan section 4.4's CI column reads RP3 to RP6 as not
+measurable. RP6b records the `DELETE` after a last chunk refused `412`
+(F19).
+
+**No new number.** The status query and the cancel are given
+`GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS`, as the adapter's questions
+are; a chunk carries bytes and is given none (C-16). The parts are the
+adapter's 256 KiB constant; RP5's 1,000 bytes are the size the
+PT-11a3 lab script measured.
+
+**What was run.** `first-deployment.gcs.test.ts` ran on the build
+machine against `fake-gcs-server` 1.56.1, the version CI's `storage`
+job pins, built with Go 1.26.11 from the machine's Go module cache
+with downloads turned off, on `127.0.0.1:4443` with the memory
+backend: both tests passed. It saw a wrong-MD5 last chunk `200` and
+stored; a status query after 262,144 bytes `200`, finishing the
+object, with `Range: bytes=0-262144`, one byte more; a 1,000-byte
+chunk `308` with `bytes=0-999`; a cancel `499`, then a last chunk
+`200`, stored; and after a last chunk refused `412`, a cancel `499`.
+CL1 cancels RP2's and RP5's sessions and deletes ten objects. CI's
+`storage` job runs it in `pnpm run test:gcs` with no workflow change.
+Mutations (`pt11/lab/PT-11a3b/`, outside the repository): 36, each
+applied alone with the unit and emulator tests run; 35 caught, and the
+36th, RP3 passing whatever is stored, after a unit case was added.
+
+**What changes at deploy.** Nothing. No image, setting or deployed
+container changes.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the five checks, the probe's three steps, their tests and
+this PR's documents leave. Nothing applied needs undoing.

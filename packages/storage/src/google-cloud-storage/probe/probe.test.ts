@@ -326,6 +326,75 @@ describe("the probe's resumable steps (PT-11a3)", () => {
     expect(seen).toHaveLength(2);
   });
 
+  it("asks a session's status with no byte and the question's limit, a finish letting it go (PT-11a3b)", async () => {
+    const replies: Reply[] = [[200], [308, { range: `bytes=0-${QUANTUM - 1}` }], [308], [200, { range: "bytes=0-9" }]];
+    const { probe, seen } = await sessions([...replies, [503]]);
+    const session = (await probe.startResumable(KEY)).session as ResumableSession;
+    const request = vi.spyOn(Gaxios.prototype, "request");
+    expect(await probe.queryStatus(session)).toEqual({ status: 308, kept: QUANTUM });
+    expect(await probe.queryStatus(session)).toEqual({ status: 308, kept: null });
+    expect(await probe.queryStatus(session)).toEqual({ status: 200, kept: 10 });
+    await expect(probe.queryStatus(session)).rejects.toMatchObject({ code: "STORAGE_UNAVAILABLE" });
+    expect(seen.slice(1)).toEqual(Array.from({ length: 4 }, () => `PUT ${AT} bytes */* undefined 0`));
+    expect(request.mock.calls.map(([options]) => options?.timeout)).toEqual(
+      Array.from({ length: 4 }, () => GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS),
+    );
+    // Finished at the store: no cancel is sent.
+    expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
+    expect(seen).toHaveLength(5);
+  });
+
+  it("sends a wrong MD5, of the bytes and one more, on a last chunk from the bytes kept (PT-11a3b)", async () => {
+    const [first, last] = [new Uint8Array(QUANTUM).fill(1), Uint8Array.of(2, 2, 2)];
+    const kept: Reply = [308, { range: `bytes=0-${QUANTUM - 1}` }];
+    const { probe, seen } = await sessions([[200], kept, kept, [400], [499]]);
+    const session = (await probe.startResumable(KEY)).session as ResumableSession;
+    await probe.sendChunk(session, first, false);
+    // A status query moves nothing on.
+    await probe.queryStatus(session);
+    expect(await probe.sendLastWithWrongMd5(session, last)).toEqual({ status: 400, kept: null });
+    const wrong = md5(first, last, Uint8Array.of(0));
+    expect(wrong).not.toBe(md5(first, last));
+    expect(seen[3]).toBe(`PUT ${AT} bytes ${QUANTUM}-${QUANTUM + 2}/${QUANTUM + 3} md5=${wrong} 3`);
+    // Refused, not finished: the run's cancel still reaches it.
+    expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 1, uncancelled: 0 });
+  });
+
+  it("cancels one open session once, and refuses one let go or finished before sending (PT-11a3b)", async () => {
+    const { probe, seen } = await sessions([[200], [200], [499], [503], [200], [200]]);
+    const [a, b] = [await probe.startResumable(KEY), await probe.startResumable(KEY)].map(
+      (start) => start.session as ResumableSession,
+    );
+    const request = vi.spyOn(Gaxios.prototype, "request");
+    expect(await probe.cancel(a as ResumableSession)).toEqual({ status: 499 });
+    await expect(probe.cancel(a as ResumableSession)).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
+    await expect(probe.cancel(b as ResumableSession)).rejects.toMatchObject({ code: "STORAGE_UNAVAILABLE" });
+    expect(request.mock.calls.map(([options]) => [options?.method, options?.timeout])).toEqual(
+      Array.from({ length: 2 }, () => ["DELETE", GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS]),
+    );
+    // Each let go before its cancel was sent: the run's cancel sends neither another.
+    expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
+    const finished = (await probe.startResumable(KEY)).session as ResumableSession;
+    await probe.sendChunk(finished, Uint8Array.of(1), true);
+    await expect(probe.cancel(finished)).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
+    const stranger = Object.freeze(Object.create(null) as ResumableSession);
+    const wrong = (session: ResumableSession) => probe.sendLastWithWrongMd5(session, Uint8Array.of(1));
+    for (const step of [probe.cancel, probe.queryStatus, wrong]) {
+      await expect(step(stranger)).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
+    }
+    expect(seen.filter((line) => line.startsWith("DELETE"))).toHaveLength(2);
+    expect(seen).toHaveLength(6);
+  });
+
+  it("lets a session go before its cancel is sent: one lost in transit is not sent again (PT-11a3b)", async () => {
+    const { probe, seen } = await sessions([[200], "HANG_UP"]);
+    const session = (await probe.startResumable(KEY)).session as ResumableSession;
+    const failure: unknown = await probe.cancel(session).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ name: "GoogleCloudStorageError", code: "ECONNRESET" });
+    expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
+    expect(seen).toEqual([`${START} undefined undefined 0`, `DELETE ${AT} undefined undefined 0`]);
+  });
+
   it("refuses a key outside the run before anything is sent", async () => {
     const { probe, seen } = await sessions([]);
     await expect(probe.startResumable(`g1-checks/fedcba9876543210/RP1/0`)).rejects.toMatchObject({

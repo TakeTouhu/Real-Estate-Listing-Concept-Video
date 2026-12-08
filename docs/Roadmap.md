@@ -2371,6 +2371,16 @@ by the probe. On the emulator RP1 and RP1b pass, and
 `first-deployment.gcs.test.ts` asserts each line in CI's `storage`
 job. RP3 to RP6b are PT-11a3b's, and WF2 and WF3 move to PT-11a3b by
 the CTO's order at the named seam; still 12 checks.*
+*Amended in PT-11a3b — the resumable steps on the emulator (no ADR,
+no migration; `docs/api-changes-pt-11a3b.md`): after RP2, on sessions
+the probe opens, RP3 sends a last chunk with a wrong MD5, RP4 a status
+query, RP5 a 1,000-byte middle chunk, RP6 a cancel and a later chunk,
+and RP6b a cancel after a last chunk refused `412`. The probe gains
+`sendLastWithWrongMd5`, `queryStatus` and `cancel`. On the emulator RP3
+to RP6 are `not-measurable` and RP6b `observed`, as
+`first-deployment.gcs.test.ts` asserts; CI's `storage` job runs it.
+Their rules are G1's. WF2 and WF3 move to PT-11a3c at this PR's named seam;
+still 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
