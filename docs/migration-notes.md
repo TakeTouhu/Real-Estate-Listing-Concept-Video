@@ -5906,3 +5906,63 @@ CI row gains an italic amendment; `docs/gap-analysis.md` is Phase 0's.
 in CI alone. **Rolling back** is a revert, allowed because this PR
 adds no migration: the two steps, the setting, the table, the tests
 and this PR's documents leave.
+
+## PT-11b2 — production-mode talks to its database over TLS
+
+**Not applicable: no migration.** No database code, stored value or
+route changes, so no "Safe with the previous build" line is due. CI
+still runs 13 checks; `production-mode` gains a server, a network and
+two steps, listed in `docs/api-changes-pt-11b2.md`. No ADR: the
+decisions give this milestone none (ADR-0226 holds what Prisma
+verifies). The choices it leaves open are in `TODO.md`, "Open in
+PT-11b2".
+
+**What was run.** On the build machine (Docker 29.9.2), with the
+job's pinned PostgreSQL, emulator, Mailpit and Node.js images pulled
+by digest through `mirror.gcr.io`: the web, migration and ops images'
+own stages, built on what their build stages make, made on the host
+(the web app by `pnpm --filter @app/web build`, the ops bundle by the
+Dockerfile's own esbuild command, the Prisma folders copied as the
+Dockerfiles copy them), with the host's CA bundle copied in for the
+`ca-certificates` install, as the build stages and `apt-get` cannot
+run behind the machine's TLS-re-signing proxy. Then these steps,
+extracted from `ci.yml` and run with `bash -e`, each exit 0: the
+settings, the stand-ins, the migrations, the bucket, the web app
+behind the front, the server's log, the provisioning role, the two
+new steps and the database outage. The ops image ran three times by
+the spec's own argument list in place of the browser. Not run there:
+the browser, our clamd, the check image, the sign-in limit, the
+error and report steps and the whole log report; CI's run is the
+first whole run, on GitHub's runner.
+
+**Measured.** Prisma 5.22.0 with the three parameters connects by
+`db.rd11.test` (migrations applied, readiness 200, the ops role's
+three runs). A plain connection is refused, "no encryption". The web
+app's backends read `rd11|2|t` before the outage and `rd11|1|t` after
+it; readiness recovered on its second try, and its warnings stayed
+P1001. Against the unrelated authority's server the migrations exit 1
+with `certificate verify failed ... (unable to get local issuer
+certificate)`, the ops command 3 with P1011 and the web app 503 with
+P1011 logged. The server logs each TLS connection as `SSL enabled
+(protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)`.
+
+**Mutations** (`pt11/lab/PT-11b2/`, outside the repository): 47, each
+caught. Thirty-six change the workflow, the SQL file or the ops helper
+and must fail `container-images.test.ts`. Ten change a step and must
+fail it against the stand-ins: the SQL raising, a row or a log line
+read the other way, a plain check asking for TLS, the own read or a
+refused run sent to the other server, another code expected. One
+starts the other server with the job's own leaf: the step fails, as a
+client that verified nothing would be let in.
+
+**Size.** Code and tests, the files outside Markdown, are 473 changed
+lines, under the ~500; with the documents the PR is 664. The named
+seam, the unrelated authority's runs moving to PT-11b2b, was not
+needed.
+
+**Gap analysis.** `docs/production-readiness-part2-gap-analysis.md`'s
+CI row gains an italic amendment; `docs/gap-analysis.md` is Phase 0's.
+
+**What changes at deploy.** Nothing: the servers, leaves and
+addresses are CI's alone. **Rolling back** is a revert, allowed
+because this PR adds no migration.

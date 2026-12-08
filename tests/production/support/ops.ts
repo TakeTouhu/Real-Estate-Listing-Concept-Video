@@ -14,9 +14,13 @@ import type { ProductionRun } from "./run";
 /** The one argument list before the image: confined, on the internal network alone. */
 const CONFINED = "run --rm --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges".split(" ");
 
-/** Docker's arguments for one run of the ops image with the command's own `options`. */
+/**
+ * Docker's arguments for one run of the ops image with the command's own `options`, and this run's authority by the
+ * one name the ops role's address gives Prisma as `sslcert` (PT-11b2).
+ */
 export function opsArguments(run: ProductionRun, options: readonly string[]): string[] {
-  return [...CONFINED, "--env-file", join(run.folder, "ops.env"), "vtavision-ops:ci", ...options];
+  const authority = ["-v", `${join(run.folder, "ca.pem")}:/run/rd11/ca.pem:ro`];
+  return [...CONFINED, "--env-file", join(run.folder, "ops.env"), ...authority, "vtavision-ops:ci", ...options];
 }
 
 export interface OpsRun {

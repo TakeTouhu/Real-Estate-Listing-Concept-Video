@@ -2436,6 +2436,16 @@ either stream; the stand-in was asked for the token and the email,
 and was sent no credential. A
 test holds `FIRST_DEPLOYMENT_CHECK_TARGET` to the places C-7 allows.
 CI's run is the step's first whole run. Still 13 checks.*
+*Amended in PT-11b2 — `production-mode` talks to its database over TLS
+(no ADR, no migration; `docs/api-changes-pt-11b2.md`): the database
+takes TLS alone over TCP by a leaf naming `db.rd11.test`, its key its
+user's alone, the image's socket line kept; the web app, the migration
+image and the ops role connect with `sslmode=require`,
+`sslaccept=strict` and `sslcert` naming this run's authority, mounted
+read-only. A plain connection is refused; `pg_stat_ssl` and the
+server's log show each role's connections encrypted; against a server
+of an unrelated authority by the same name each image is refused with
+P1011; the database outage still recovers, over TLS. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

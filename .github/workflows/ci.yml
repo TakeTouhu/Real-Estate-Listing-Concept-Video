@@ -1535,8 +1535,11 @@ jobs:
           --tag vtavision-checks:ci .
 
       - name: Make this run's authority, leaves and settings
-        # Files only this user reads, each value masked too. The authority's key is deleted once it has signed the
-        # three leaves; each leaf is readable by the one stand-in that mounts it.
+        # Files only this user reads, each value masked too. Each authority's key is deleted once it has signed its
+        # leaves; each leaf is readable by the one stand-in that mounts it, a database's key by its server's user alone
+        # (C-11). The other authority is unrelated: its one leaf names the database too, so a client that verifies is
+        # refused by whom it trusts alone (S7). Each server's file keeps the image's socket line and takes TLS alone
+        # over TCP. The web app, migrations and ops role give Prisma the three parameters, this authority by one name.
         timeout-minutes: 1
         run: |
           umask 077
@@ -1544,15 +1547,26 @@ jobs:
           mkdir "$dir"
           ec="-newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes"
           openssl req -x509 $ec -keyout "$dir/ca.key" -out "$dir/ca.pem" -days 1 -subj /CN=ca.rd11.test
-          for leaf in gcs:storage.googleapis.com mail:mail.rd11.test app:app.rd11.test; do
-            mkdir -m 0755 "$dir/${leaf%%:*}"
-            echo "subjectAltName=DNS:${leaf#*:}" > "$dir/ext.cnf"
-            openssl req $ec -keyout "$dir/${leaf%%:*}/key.pem" -out "$dir/leaf.csr" -subj "/CN=${leaf#*:}"
-            openssl x509 -req -in "$dir/leaf.csr" -CA "$dir/ca.pem" -CAkey "$dir/ca.key" -CAcreateserial \
-              -out "$dir/${leaf%%:*}/cert.pem" -days 1 -extfile "$dir/ext.cnf"
+          openssl req -x509 $ec -keyout "$dir/other.key" -out "$dir/other.pem" -days 1 -subj /CN=other.rd11.test
+          for leaf in ca:gcs:storage.googleapis.com ca:mail:mail.rd11.test ca:app:app.rd11.test ca:db:db.rd11.test \
+            other:other-db:db.rd11.test; do
+            IFS=: read -r ca name host <<< "$leaf"
+            mkdir -m 0755 "$dir/$name"
+            echo "subjectAltName=DNS:$host" > "$dir/ext.cnf"
+            openssl req $ec -keyout "$dir/$name/key.pem" -out "$dir/leaf.csr" -subj "/CN=$host"
+            openssl x509 -req -in "$dir/leaf.csr" -CA "$dir/$ca.pem" -CAkey "$dir/$ca.key" -CAcreateserial \
+              -out "$dir/$name/cert.pem" -days 1 -extfile "$dir/ext.cnf"
           done
-          rm "$dir/ca.key" "$dir/ca.srl" "$dir/leaf.csr" "$dir/ext.cnf"
+          rm "$dir/ca.key" "$dir/ca.srl" "$dir/other.key" "$dir/other.srl" "$dir/other.pem" "$dir/leaf.csr" \
+            "$dir/ext.cnf"
           chmod 0644 "$dir/ca.pem" "$dir"/*/cert.pem "$dir"/*/key.pem
+          for name in db other-db; do
+            printf '%s\n' 'local all all trust' 'hostssl all all all scram-sha-256' > "$dir/$name/pg_hba.conf"
+            chmod 0644 "$dir/$name/pg_hba.conf"
+            chmod 0600 "$dir/$name/key.pem"
+            sudo chown 999:999 "$dir/$name/key.pem"
+          done
+          tls='sslmode=require&sslaccept=strict&sslcert=/run/rd11/ca.pem'
           for name in session health storage mfa smtp db; do openssl rand -hex 32 > "$dir/$name.secret"; done
           openssl rand -hex 16 > "$dir/metadata.secret"
           for name in "$dir"/*.secret; do echo "::add-mask::$(cat "$name")"; done
@@ -1563,7 +1577,7 @@ jobs:
             echo "HEALTHCHECK_API_TOKEN=$(cat "$dir/health.secret")"
             echo "STORAGE_SIGNING_SECRET=$(cat "$dir/storage.secret")"
             echo "MFA_SECRET_KEY=$(cat "$dir/mfa.secret")"
-            echo "DATABASE_URL=postgresql://rd11:$db@db.rd11.test:5432/rd11"
+            echo "DATABASE_URL=postgresql://rd11:$db@db.rd11.test:5432/rd11?$tls"
             echo "APP_BASE_URL=https://app.rd11.test:8443"
             echo "FORWARDED_FOR_TRUSTED_ENTRIES=1"
             echo "GOOGLE_CLOUD_STORAGE_BUCKET=$bucket"
@@ -1577,7 +1591,7 @@ jobs:
             echo "SMTP_EHLO_NAME=app.rd11.test"
             echo "EMAIL_FROM=noreply@rd11.test"
           } > "$dir/web.env"
-          echo "DATABASE_URL=postgresql://rd11:$db@db.rd11.test:5432/rd11" > "$dir/migrate.env"
+          echo "DATABASE_URL=postgresql://rd11:$db@db.rd11.test:5432/rd11?$tls" > "$dir/migrate.env"
           printf 'POSTGRES_USER=rd11\nPOSTGRES_PASSWORD=%s\nPOSTGRES_DB=rd11\n' "$db" > "$dir/pg.env"
           printf 'DATABASE_URL=postgresql://rd11:%s@127.0.0.1:5432/rd11\nBUCKET=%s\n' "$db" "$bucket" \
             > "$dir/runner.env"
@@ -1599,10 +1613,19 @@ jobs:
           dir="$RUNNER_TEMP/rd11"
           docker network create --internal --subnet 172.30.11.0/24 rd11-int
           docker network create rd11-edge
+          docker network create --internal rd11-other
           # On both networks: started on the edge one, published on loopback only, then named on the internal one.
           # The emulator's external URL is Google's origin (C-6): the links it writes into an object's record name it.
-          docker run -d --name db --network rd11-edge -p 127.0.0.1:5432:5432 --env-file "$dir/pg.env" "$PG_IMAGE"
+          # The database takes TLS alone over TCP, by its leaf and file (C-11), and logs each connection.
+          docker run -d --name db --network rd11-edge -p 127.0.0.1:5432:5432 -v "$dir/db:/run/rd11/tls:ro" \
+            --env-file "$dir/pg.env" "$PG_IMAGE" -c ssl=on -c ssl_cert_file=/run/rd11/tls/cert.pem \
+            -c ssl_key_file=/run/rd11/tls/key.pem -c hba_file=/run/rd11/tls/pg_hba.conf -c log_connections=on
           docker network connect --ip 172.30.11.12 --alias db.rd11.test rd11-int db
+          # The same server by the same name, on an internal network of its own, by the unrelated authority's leaf.
+          docker run -d --name other-db --network rd11-other --network-alias db.rd11.test \
+            -v "$dir/other-db:/run/rd11/tls:ro" --env-file "$dir/pg.env" "$PG_IMAGE" -c ssl=on \
+            -c ssl_cert_file=/run/rd11/tls/cert.pem -c ssl_key_file=/run/rd11/tls/key.pem \
+            -c hba_file=/run/rd11/tls/pg_hba.conf -c log_connections=on
           docker run -d --name gcs --network rd11-edge -p 127.0.0.1:4480:8000 -v "$dir/gcs:/run/rd11/tls:ro" \
             -e FAKE_GCS_SCHEME=both -e FAKE_GCS_PORT=443 -e FAKE_GCS_PORT_HTTP=8000 -e FAKE_GCS_BACKEND=memory \
             -e FAKE_GCS_LOG_LEVEL=warn -e FAKE_GCS_CERT_LOCATION=/run/rd11/tls/cert.pem \
@@ -1632,6 +1655,7 @@ jobs:
             return 1
           }
           ready db 30 pg_isready -h 127.0.0.1 -U rd11 -d rd11
+          ready other-db 30 pg_isready -h 127.0.0.1 -U rd11 -d rd11
           ready gcs 30 wget -q -O /dev/null http://127.0.0.1:8000/_internal/healthcheck
           ready mailpit 30 /mailpit readyz
           ready metadata 30 node -e "require('node:http').get('http://127.0.0.1/',
@@ -1653,7 +1677,8 @@ jobs:
           count="$(find packages/database/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l)"
           set +e
           docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges \
-            --env-file "$dir/migrate.env" vtavision-migrate:ci > "$dir/migrate.log" 2>&1
+            --env-file "$dir/migrate.env" -v "$dir/ca.pem:/run/rd11/ca.pem:ro" vtavision-migrate:ci \
+            > "$dir/migrate.log" 2>&1
           code=$?
           set -e
           shown migrate.log
@@ -1664,7 +1689,8 @@ jobs:
           grep -qxF 'All migrations have been successfully applied.' "$dir/migrate.log"
           set +e
           docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges \
-            --env-file "$dir/migrate.env" vtavision-migrate:ci > "$dir/migrate-again.log" 2>&1
+            --env-file "$dir/migrate.env" -v "$dir/ca.pem:/run/rd11/ca.pem:ro" vtavision-migrate:ci \
+            > "$dir/migrate-again.log" 2>&1
           code=$?
           set -e
           shown migrate-again.log
@@ -1673,7 +1699,8 @@ jobs:
           grep -qxF 'No pending migrations to apply.' "$dir/migrate-again.log"
           set +e
           docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges \
-            --env-file "$dir/migrate.env" vtavision-migrate:ci migrate status --schema /app/prisma/schema.prisma \
+            --env-file "$dir/migrate.env" -v "$dir/ca.pem:/run/rd11/ca.pem:ro" vtavision-migrate:ci \
+            migrate status --schema /app/prisma/schema.prisma \
             > "$dir/migrate-status.log" 2>&1
           code=$?
           set -e
@@ -1854,11 +1881,13 @@ jobs:
           secret="$(openssl rand -hex 32)"
           echo "::add-mask::$secret"
           echo "$secret" >> "$dir/all-values"
-          sql() { psql -X -w -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" "$@"; }
+          sql() { PGSSLMODE=verify-ca PGSSLROOTCERT="$dir/ca.pem" psql -X -w -q -v ON_ERROR_STOP=1 \
+            -d "$DATABASE_URL" "$@"; }
           printf "CREATE ROLE %s LOGIN PASSWORD '%s';\n" "$role" "$secret" | sql -f -
           sql -1 -v role="$role" -f infra/database/provision-subscription-grants.sql
           sql -1 -f infra/database/revoke-public-temporary.sql
-          echo "DATABASE_URL=postgresql://$role:$secret@db.rd11.test:5432/rd11" > "$dir/ops.env"
+          tls='sslmode=require&sslaccept=strict&sslcert=/run/rd11/ca.pem'
+          echo "DATABASE_URL=postgresql://$role:$secret@db.rd11.test:5432/rd11?$tls" > "$dir/ops.env"
           test "$(stat -c %a "$dir/ops.env")" = 600
 
       - name: Run the browser through the front
@@ -1943,6 +1972,107 @@ jobs:
           tail -n 1 "$dir/limit" | grep -v Invalid | grep -q '^303 /login?error='
           test "$(docker logs web 2>&1 | grep -c '"code":"RATE_LIMITED","action":"SIGN_IN","dimension":"client"')" -eq 1
 
+      - name: Read each role's connections over TLS
+        # pg_stat_ssl proves encryption, not verification: the next step proves that (C-11). On the server's own
+        # socket: a plain connection over TCP is refused, and every backend of the web app's is encrypted. The
+        # migration image reads its own backend's row through Prisma's CLI and fails unless it is encrypted. The ops
+        # role's backends ended with the browser's runs, so the server's log of each of its connections is counted,
+        # which carries the same facts. The limit is the migrations': an image run the same way.
+        timeout-minutes: 5
+        run: |
+          umask 077
+          dir="$RUNNER_TEMP/rd11"
+          shown() {
+            found=0; grep -qFf "$dir/all-values" "$dir/$1" || found=$?
+            if [ "$found" -ne 1 ]; then echo "$1 holds a listed value or cannot be read: withheld" >&2; return 1; fi
+            cat "$dir/$1"
+          }
+          if docker exec db psql -X -w -h 127.0.0.1 -U rd11 -d 'dbname=rd11 sslmode=disable' -c 'SELECT 1' \
+            2> "$dir/plain.err"; then exit 1; fi
+          cat "$dir/plain.err"
+          grep -qF 'no pg_hba.conf entry for host "127.0.0.1", user "rd11", database "rd11", no encryption' \
+            "$dir/plain.err"
+          rows="$(docker exec db psql -X -w -q -At -U rd11 -d rd11 -c "SELECT usename, count(*), bool_and(ssl)
+            FROM pg_stat_activity JOIN pg_stat_ssl USING (pid) WHERE client_addr IS NOT NULL GROUP BY usename")"
+          echo "$rows"
+          test "$(echo "$rows" | sed -E 's/\|[1-9][0-9]*\|/|n|/')" = 'rd11|n|t'
+          set +e
+          docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --env-file "$dir/migrate.env" -v "$dir/ca.pem:/run/rd11/ca.pem:ro" \
+            -v "$GITHUB_WORKSPACE/tests/production/own-connection-tls.sql:/run/rd11/own.sql:ro" vtavision-migrate:ci \
+            db execute --file /run/rd11/own.sql --schema /app/prisma/schema.prisma > "$dir/migrate-tls.log" 2>&1
+          code=$?
+          set -e
+          shown migrate-tls.log
+          docker rm migrate
+          test "$code" -eq 0
+          grep -qxF 'Script executed successfully.' "$dir/migrate-tls.log"
+          docker logs db > "$dir/db.log" 2>&1
+          authorized='connection authorized: user=rd11_provisioning '
+          ops="$(grep -c "$authorized" "$dir/db.log" || true)"
+          tls="$(grep -c "${authorized}database=rd11 SSL enabled (" "$dir/db.log" || true)"
+          echo "the ops role connected $ops times, $tls of them over TLS"
+          test "$ops" -ge 3
+          test "$tls" -eq "$ops"
+
+      - name: Refuse a server of an unrelated authority
+        # S7: the web app, the migrations and the ops command, each once, against the same server by the same name,
+        # user and password, whose leaf none of them trusts. Each is refused by Prisma's TLS code, P1011, before the
+        # server is asked anything: the migrations exit 1 with OpenSSL's reason, the ops command 3 with its one line,
+        # and the web app's readiness answers 503 and logs the database probe's P1011. Each mounts the authority as
+        # it did against the job's own server. The web app's wait is its first start's, 30 tries a second apart; the
+        # limit is the migrations', an image run the same way.
+        timeout-minutes: 5
+        run: |
+          umask 077
+          dir="$RUNNER_TEMP/rd11"
+          shown() {
+            found=0; grep -qFf "$dir/all-values" "$dir/$1" || found=$?
+            if [ "$found" -ne 1 ]; then echo "$1 holds a listed value or cannot be read: withheld" >&2; return 1; fi
+            cat "$dir/$1"
+          }
+          set +e
+          docker run --name migrate --network rd11-other --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --env-file "$dir/migrate.env" -v "$dir/ca.pem:/run/rd11/ca.pem:ro" vtavision-migrate:ci \
+            > "$dir/migrate-other.log" 2>&1
+          code=$?
+          set -e
+          shown migrate-other.log
+          docker rm migrate
+          test "$code" -eq 1
+          grep -q '^Error: P1011: Error opening a TLS connection: .*(unable to get local issuer certificate)$' \
+            "$dir/migrate-other.log"
+          set +e
+          docker run --name ops --network rd11-other --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --env-file "$dir/ops.env" -v "$dir/ca.pem:/run/rd11/ca.pem:ro" vtavision-ops:ci --organization org_rd11 \
+            --plan premium --starts 2026-11-01T00:00:00+09:00 --contract RD11-S7 --operator ci --reason S7 \
+            > "$dir/ops-other.out" 2> "$dir/ops-other.err"
+          code=$?
+          set -e
+          shown ops-other.out
+          shown ops-other.err
+          docker rm ops
+          test "$code" -eq 3
+          test ! -s "$dir/ops-other.out"
+          refused='Not completed (P1011): whether anything was written is not known.'
+          grep -qxF "$refused Run it again with the same arguments: a replay writes nothing." "$dir/ops-other.err"
+          docker run -d --name other-web --network rd11-other --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --env-file "$dir/web.env" -v "$dir/ca.pem:/run/rd11/ca.pem:ro" \
+            -e NODE_EXTRA_CA_CERTS=/run/rd11/ca.pem vtavision-web:ci
+          for try in $(seq 1 30); do
+            got="$(docker exec other-web node -e "fetch('http://127.0.0.1:3000/api/health/ready', { headers: {
+              authorization: 'Bearer ' + process.env.HEALTHCHECK_API_TOKEN } }).then((r) => console.log(r.status),
+              () => console.log('none'))")"
+            if [ "$got" != none ]; then break; fi
+            if [ "$try" -eq 30 ]; then echo "the web app did not answer in 30 tries" >&2; exit 1; fi
+            sleep 1
+          done
+          echo "readiness answers $got, 503 expected"
+          test "$got" = 503
+          docker logs other-web > "$dir/other-web.log" 2>&1
+          test "$(grep -c '"component":"readiness","probe":"database","code":"P1011"' "$dir/other-web.log")" -ge 1
+          docker rm -f other-web
+
       - name: Stop the database, then start it again
         # Readiness says so and recovers with the web app left running; a sign-in meanwhile is refused in the route's
         # own words and logged once (ADR-0177). A readiness that stays 503 is a finding, never a silent restart.
@@ -1965,6 +2095,11 @@ jobs:
             if [ "$try" -eq 30 ]; then echo "readiness did not recover in 30 tries" >&2; exit 1; fi
             sleep 1
           done
+          # Its connections since are encrypted too: pg_stat_ssl, read on the server's own socket (C-11).
+          rows="$(docker exec db psql -X -w -q -At -U rd11 -d rd11 -c "SELECT usename, count(*), bool_and(ssl)
+            FROM pg_stat_activity JOIN pg_stat_ssl USING (pid) WHERE client_addr IS NOT NULL GROUP BY usename")"
+          echo "$rows"
+          test "$(echo "$rows" | sed -E 's/\|[1-9][0-9]*\|/|n|/')" = 'rd11|n|t'
 
       - name: Answer one error no catch takes
         # A same-origin sign-in whose multipart body has no boundary: `request.formData()` throws a TypeError outside
@@ -2057,8 +2192,8 @@ jobs:
             fi
           fi
           docker logs clamd || true
-          docker rm -f clamd web front metadata mailpit gcs db migrate checks || true
-          docker network rm rd11-int rd11-edge || true
+          docker rm -f clamd web front metadata mailpit gcs db migrate checks other-db other-web ops || true
+          docker network rm rd11-int rd11-edge rd11-other || true
           rm -rf "$RUNNER_TEMP/rd11"
 
   infrastructure:

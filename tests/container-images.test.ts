@@ -496,13 +496,30 @@ const EMAIL = "vtv-web-run@rd11.test";
 
 /**
  * The migration image's only runs in a stand-in job, each in the foreground with its log to a file: by default twice,
- * then its status (PT-8d, ADR-0192 Decision 6). Each is spelled whole, redirect included.
+ * then its status (PT-8d, ADR-0192 Decision 6); since PT-11b2 its own connection's TLS read through Prisma's CLI, and
+ * once against the server of an unrelated authority (S7). Each is spelled whole, redirect included.
  */
 const MIGRATE_RESTS = [
   '> "$dir/migrate.log" 2>&1',
   '> "$dir/migrate-again.log" 2>&1',
   'migrate status --schema /app/prisma/schema.prisma > "$dir/migrate-status.log" 2>&1',
+  'db execute --file /run/rd11/own.sql --schema /app/prisma/schema.prisma > "$dir/migrate-tls.log" 2>&1',
+  '> "$dir/migrate-other.log" 2>&1',
 ];
+/** This run's authority, read-only, by the one name the three images' addresses give Prisma (PT-11b2). */
+const AUTHORITY = '-v "$dir/ca.pem:/run/rd11/ca.pem:ro"';
+/** The database's two servers: TLS alone over TCP, by their leaf and file, each connection logged (PT-11b2, C-11). */
+const PG_TLS = [
+  "-c ssl=on -c ssl_cert_file=/run/rd11/tls/cert.pem -c ssl_key_file=/run/rd11/tls/key.pem",
+  "-c hba_file=/run/rd11/tls/pg_hba.conf -c log_connections=on",
+].join(" ");
+/** production-mode's two steps over TLS (PT-11b2): each role's connections, then the unrelated authority's runs. */
+const TLS_STEPS = ["Read each role's connections over TLS", "Refuse a server of an unrelated authority"];
+/** The ops image's one run in a stand-in job (PT-11b2, S7): its arguments, each stream to a file of its own. */
+const OPS_REST = [
+  "--organization org_rd11 --plan premium --starts 2026-11-01T00:00:00+09:00 --contract RD11-S7 --operator ci",
+  '--reason S7 > "$dir/ops-other.out" 2> "$dir/ops-other.err"',
+].join(" ");
 
 /**
  * Each job that runs an image against stand-ins (ADR-0178, amending ADR-0175
@@ -535,7 +552,15 @@ const STAND_IN_JOBS = [
     // Our clamd's outage (PT-11b7), then the database's (RD-11b): the two containers ever stopped or started again.
     outage: ["docker stop clamd", "docker start clamd", "docker stop db", "docker start db"],
     runs: [
-      ["docker run -d --name db --network rd11-edge -p 127.0.0.1:5432:5432", '--env-file "$dir/pg.env" "$PG_IMAGE"'],
+      [
+        "docker run -d --name db --network rd11-edge -p 127.0.0.1:5432:5432 -v \"$dir/db:/run/rd11/tls:ro\"",
+        `--env-file "$dir/pg.env" "$PG_IMAGE" ${PG_TLS}`,
+      ],
+      // The same server by the same name on a network of its own, by the unrelated authority's leaf (PT-11b2, S7).
+      [
+        "docker run -d --name other-db --network rd11-other --network-alias db.rd11.test",
+        `-v "$dir/other-db:/run/rd11/tls:ro" --env-file "$dir/pg.env" "$PG_IMAGE" ${PG_TLS}`,
+      ],
       [
         "docker run -d",
         '--name gcs --network rd11-edge -p 127.0.0.1:4480:8000 -v "$dir/gcs:/run/rd11/tls:ro" -e FAKE_GCS_SCHEME=both',
@@ -556,9 +581,9 @@ const STAND_IN_JOBS = [
         '--user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges --env-file "$dir/metadata.env"',
         '-v "$GITHUB_WORKSPACE/tests/production:/srv/rd11:ro" "$NODE_IMAGE" node /srv/rd11/metadata-server.mjs',
       ],
-      ...MIGRATE_RESTS.map((rest) => [
+      ...MIGRATE_RESTS.slice(0, 3).map((rest) => [
         "docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges",
-        `--env-file "$dir/migrate.env" vtavision-migrate:ci ${rest}`,
+        `--env-file "$dir/migrate.env" ${AUTHORITY} vtavision-migrate:ci ${rest}`,
       ]),
       [
         "docker run -d --name web --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges",
@@ -584,15 +609,39 @@ const STAND_IN_JOBS = [
         '-v "$dir/ca.pem:/run/rd11/ca.pem:ro" -e NODE_EXTRA_CA_CERTS=/run/rd11/ca.pem vtavision-checks:ci',
         CHECKS_REST,
       ],
+      // The migration image reads its own connection's row of pg_stat_ssl (PT-11b2, C-11).
+      [
+        "docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges",
+        `--env-file "$dir/migrate.env" ${AUTHORITY}`,
+        '-v "$GITHUB_WORKSPACE/tests/production/own-connection-tls.sql:/run/rd11/own.sql:ro" vtavision-migrate:ci',
+        MIGRATE_RESTS[3],
+      ],
+      // Then each image once against the server of the unrelated authority, by the web app's flags (PT-11b2, S7).
+      [
+        "docker run --name migrate --network rd11-other --read-only --cap-drop ALL --security-opt no-new-privileges",
+        `--env-file "$dir/migrate.env" ${AUTHORITY} vtavision-migrate:ci`,
+        MIGRATE_RESTS[4],
+      ],
+      [
+        "docker run --name ops --network rd11-other --read-only --cap-drop ALL --security-opt no-new-privileges",
+        `--env-file "$dir/ops.env" ${AUTHORITY} vtavision-ops:ci`,
+        OPS_REST,
+      ],
+      [
+        "docker run -d --name other-web --network rd11-other --read-only --cap-drop ALL",
+        `--security-opt no-new-privileges --env-file "$dir/web.env" ${AUTHORITY}`,
+        "-e NODE_EXTRA_CA_CERTS=/run/rd11/ca.pem vtavision-web:ci",
+      ],
     ].map((words) => words.join(" ")),
     networks: [
       "create --internal --subnet 172.30.11.0/24 rd11-int",
       "create rd11-edge",
+      "create --internal rd11-other",
       "connect --ip 172.30.11.12 --alias db.rd11.test rd11-int db",
       "connect --ip 172.30.11.10 --alias storage.googleapis.com rd11-int gcs",
       "connect --ip 172.30.11.14 --alias mail.rd11.test rd11-int mailpit",
       "connect --ip 172.30.11.15 rd11-int front",
-      "rm rd11-int rd11-edge || true",
+      "rm rd11-int rd11-edge rd11-other || true",
     ].map((words) => `docker network ${words}`),
   },
 ];
@@ -970,13 +1019,17 @@ describe("the images together", () => {
       const pinned = /^"\$([A-Z]+_IMAGE)"$/.exec(ran.image)?.[1];
       const migrate = ran.image === "vtavision-migrate:ci";
       const checks = ran.image === "vtavision-checks:ci";
+      const ops = ran.image === "vtavision-ops:ci";
       const built = ran.image === "vtavision-web:ci" || ran.image === "vtavision-clamav:ci";
-      const image = built || migrate || checks || (pinned !== undefined && job.env.has(pinned));
-      // The migration and check images alone run in the foreground, each rest spelled whole; the rest detached.
+      const image = built || migrate || checks || ops || (pinned !== undefined && job.env.has(pinned));
+      // The migration, check and ops images alone run in the foreground, each rest spelled whole; the rest detached.
       const detached = command.startsWith("docker run -d ");
       const node = pinned === "NODE_IMAGE" && /^node \/srv\/rd11\/[\w-]+\.mjs$/.test(ran.rest);
-      const foreground = migrate ? MIGRATE_RESTS.includes(ran.rest) : checks && ran.rest === CHECKS_REST;
-      const rest = migrate || checks ? !detached && foreground : detached && (ran.rest === "" || node);
+      // PostgreSQL with its TLS settings alone (PT-11b2).
+      const server = pinned === "PG_IMAGE" && ran.rest === PG_TLS;
+      const spelled = migrate ? MIGRATE_RESTS.includes(ran.rest) : ran.rest === (checks ? CHECKS_REST : OPS_REST);
+      const foreground = (migrate || checks || ops) && spelled;
+      const rest = migrate || checks || ops ? !detached && foreground : detached && (ran.rest === "" || node || server);
       expect(`${command}: ${image && rest}`).toBe(`${command}: true`);
     }
     expect(runs).toEqual(stand.runs);
@@ -1467,7 +1520,7 @@ describe("production-mode's migrations", () => {
       expect.stringMatching(bucket),
     ]);
     expect(run("Stop the stand-ins")).toContain(
-      "docker rm -f clamd web front metadata mailpit gcs db migrate checks || true",
+      "docker rm -f clamd web front metadata mailpit gcs db migrate checks other-db other-web ops || true",
     );
   });
 
@@ -1476,7 +1529,8 @@ describe("production-mode's migrations", () => {
     const settings = run("Make this run's authority, leaves and settings");
     const urls = settings.filter((c) => c.startsWith('echo "DATABASE_URL='));
     const [web = "", migrate = ""] = urls;
-    expect([urls.length, migrate === `${web} > "$dir/migrate.env"`, web.endsWith('@db.rd11.test:5432/rd11"')]).toEqual([
+    const tail = web.endsWith('@db.rd11.test:5432/rd11?$tls"');
+    expect([urls.length, migrate === `${web} > "$dir/migrate.env"`, tail]).toEqual([
       2,
       true,
       true,
@@ -1485,7 +1539,7 @@ describe("production-mode's migrations", () => {
     const ran = (rest: string, log: string): string[] => [
       "set +e",
       "docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges " +
-        `--env-file "$dir/migrate.env" vtavision-migrate:ci ${rest}`,
+        `--env-file "$dir/migrate.env" ${AUTHORITY} vtavision-migrate:ci ${rest}`,
       "code=$?",
       "set -e",
       `shown ${log}`,
@@ -1512,8 +1566,9 @@ describe("production-mode's migrations", () => {
       ...ran(status, "migrate-status.log"),
     ]);
     // Nothing else reads the image's logs: no other step names one, and none asks Docker for the container's own.
-    const others = job.steps.filter((s) => s.fields.get("name") !== APPLY);
-    const reads = /migrate(?:-again|-status)?\.log|\bdocker logs\b[^|;>]*\bmigrate\b/;
+    // The two TLS steps' runs print theirs as this step does, held word for word below (PT-11b2).
+    const others = job.steps.filter((s) => ![APPLY, ...TLS_STEPS].includes(s.fields.get("name") ?? ""));
+    const reads = /migrate(?:-[a-z]+)?\.log|\bdocker logs\b[^|;>]*\bmigrate\b/;
     expect(others.flatMap((s) => commands(s.fields.get("run") ?? "")).filter((c) => reads.test(c))).toEqual([]);
   });
 });
@@ -1563,7 +1618,7 @@ describe("production-mode's provisioning", () => {
     expect(names.indexOf(ROLE)).toBeGreaterThan(names.indexOf("Apply the migrations from their image"));
     expect(names[names.indexOf(ROLE) + 1]).toBe("Run the browser through the front");
     // A line holding an address is compared as a boolean alone, so it is never printed.
-    const address = 'echo "DATABASE_URL=postgresql://$role:$secret@db.rd11.test:5432/rd11" > "$dir/ops.env"';
+    const address = 'echo "DATABASE_URL=postgresql://$role:$secret@db.rd11.test:5432/rd11?$tls" > "$dir/ops.env"';
     const lines = run(ROLE).map((c) => (c.includes("DATABASE_URL=") ? `the env file: ${c === address}` : c));
     expect([step(ROLE)?.fields.get("timeout-minutes"), ...lines]).toEqual([
       "2",
@@ -1574,15 +1629,18 @@ describe("production-mode's provisioning", () => {
       'secret="$(openssl rand -hex 32)"',
       'echo "::add-mask::$secret"',
       'echo "$secret" >> "$dir/all-values"',
-      'sql() { psql -X -w -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" "$@"; }',
+      'sql() { PGSSLMODE=verify-ca PGSSLROOTCERT="$dir/ca.pem" psql -X -w -q -v ON_ERROR_STOP=1 ' +
+        '-d "$DATABASE_URL" "$@"; }',
       `printf "CREATE ROLE %s LOGIN PASSWORD '%s';\\n" "$role" "$secret" | sql -f -`,
       `sql -1 -v role="$role" -f ${GRANTS}`,
       `sql -1 -f ${REVOKE}`,
+      "tls='sslmode=require&sslaccept=strict&sslcert=/run/rd11/ca.pem'",
       "the env file: true",
       'test "$(stat -c %a "$dir/ops.env")" = 600',
     ]);
-    // Nothing else in the job runs psql, names the grants or revoke file or writes the env file.
-    expect(all.filter((c) => /\bpsql\b|provision-subscription-grants|revoke-public|ops\.env/.test(c))).toHaveLength(5);
+    // Nothing else in the job runs psql, names the grants or revoke file or writes the env file, but the TLS reads in
+    // the server's own container and the ops role's one run against the unrelated authority (PT-11b2, pinned below).
+    expect(all.filter((c) => /\bpsql\b|provision-subscription-grants|revoke-public|ops\.env/.test(c))).toHaveLength(9);
   });
 
   it("runs the image from the spec by one pinned argument list, from the job's own folder, three times", () => {
@@ -1590,10 +1648,14 @@ describe("production-mode's provisioning", () => {
     const pinned = [
       'const CONFINED = "run --rm --network rd11-int --read-only --cap-drop ALL ' +
         '--security-opt no-new-privileges".split(" ");',
-      '  return [...CONFINED, "--env-file", join(run.folder, "ops.env"), "vtavision-ops:ci", ...options];',
+      '  return [...CONFINED, "--env-file", join(run.folder, "ops.env"), ...authority, "vtavision-ops:ci", ' +
+        "...options];",
       '    execFile("docker", opsArguments(run, options), (error, out, err) => {',
     ];
     for (const line of pinned) expect(helper.filter((l) => l === line)).toHaveLength(1);
+    // This run's authority, read-only, by the name the ops role's address gives Prisma (PT-11b2).
+    const authority = '  const authority = ["-v", `${join(run.folder, "ca.pem")}:/run/rd11/ca.pem:ro`];';
+    expect(helper.filter((l) => /\bauthority\b/.test(l) && !l.startsWith(" *"))).toEqual([authority, pinned[1]]);
     expect(helper.filter((l) => /CONFINED|opsArguments\(|execFile\(/.test(l))).toHaveLength(4);
     // Each run's output, before it is returned, is checked against every value the job and the browser listed.
     const checked = [
@@ -1649,6 +1711,7 @@ describe("production-mode's check run", () => {
   const BUILD_STEP = "Build the check image";
   const RUN_STEP = "Run the check image once, as at G1";
   const stand = STAND_IN_JOBS[0]?.runs ?? [];
+  const checksRun = stand.find((command) => command.startsWith("docker run --name checks "));
 
   it("builds the image as checks-image does, and runs it after the server's log is read, before the role", () => {
     const names = job.steps.map((s) => s.fields.get("name"));
@@ -1679,7 +1742,7 @@ describe("production-mode's check run", () => {
       `{ cat "$dir/all-values"; echo "$BUCKET"; echo ${TOKEN_PREFIX}; echo ${EMAIL}; } > "$dir/checks-values"`,
       'before="$(docker logs metadata 2>&1 | wc -l)"',
       "set +e",
-      stand.at(-1),
+      checksRun,
       "code=$?",
       "set -e",
       "docker rm checks",
@@ -1706,9 +1769,9 @@ describe("production-mode's check run", () => {
       'test "$(asked scopes)" -eq 1',
       'test "$(grep -c . "$dir/checks-metadata.log")" -eq "$(($(asked token) + 2))"',
     ]);
-    expect(stand.at(-1)).toMatch(/^docker run --name checks .* vtavision-checks:ci > "\$dir\/checks\.out" 2>/);
+    expect(checksRun).toMatch(/^docker run --name checks .* vtavision-checks:ci > "\$dir\/checks\.out" 2>/);
     expect(run("Stop the stand-ins")).toContain(
-      "docker rm -f clamd web front metadata mailpit gcs db migrate checks || true",
+      "docker rm -f clamd web front metadata mailpit gcs db migrate checks other-db other-web ops || true",
     );
   });
 
@@ -1733,6 +1796,181 @@ describe("production-mode's check run", () => {
     expect(listed).not.toContain("error");
     expect(exitCodeOf(listed)).toBe(1);
     expect(lines.at(-1)).toBe(`summary ${JSON.stringify(summaryOf(listed))}`);
+  });
+});
+
+/**
+ * production-mode talks to its database over TLS (PT-11b2, C-11, S7): the job's authority signs a leaf naming
+ * `db.rd11.test` and an unrelated authority one naming it too, each server's key its own user's alone; each server
+ * takes TLS alone over TCP and keeps the image's socket line; the web app's, migrations' and ops role's addresses carry
+ * the three parameters. pg_stat_ssl proves encryption per role, and the unrelated authority's server refuses each
+ * image, which proves verification. Every new line word for word, and every new wait or limit a copied one.
+ */
+describe("production-mode over TLS", () => {
+  const job = readJob(raw(WORKFLOW), "production-mode");
+  const step = (name: string): Step | undefined => job.steps.find((s) => s.fields.get("name") === name);
+  const run = (name: string): string[] => commands(step(name)?.fields.get("run") ?? "");
+  const limit = (name: string): string | undefined => step(name)?.fields.get("timeout-minutes");
+  const ran = (prefix: string): string => STAND_IN_JOBS[0]?.runs.find((command) => command.startsWith(prefix)) ?? "";
+  const [READ = "", OTHER = ""] = TLS_STEPS;
+  const OUTAGE = "Stop the database, then start it again";
+  const PARAMETERS = "tls='sslmode=require&sslaccept=strict&sslcert=/run/rd11/ca.pem'";
+  const SHOWN = [
+    "shown() {",
+    'found=0; grep -qFf "$dir/all-values" "$dir/$1" || found=$?',
+    'if [ "$found" -ne 1 ]; then echo "$1 holds a listed value or cannot be read: withheld" >&2; return 1; fi',
+    'cat "$dir/$1"',
+    "}",
+  ];
+  const SAME = "test \"$(echo \"$rows\" | sed -E 's/\\|[1-9][0-9]*\\|/|n|/')\" = 'rd11|n|t'";
+  const ROWS = [
+    'rows="$(docker exec db psql -X -w -q -At -U rd11 -d rd11 -c "SELECT usename, count(*), bool_and(ssl)',
+    'FROM pg_stat_activity JOIN pg_stat_ssl USING (pid) WHERE client_addr IS NOT NULL GROUP BY usename")"',
+    'echo "$rows"',
+  ];
+
+  it("signs a leaf for each server, the unrelated one by its own authority, each key its server's user's alone", () => {
+    const lines = run("Make this run's authority, leaves and settings");
+    const at = lines.findIndex((line) => line.startsWith('openssl req -x509 $ec -keyout "$dir/ca.key" '));
+    expect(lines.slice(at, at + 20)).toEqual([
+      'openssl req -x509 $ec -keyout "$dir/ca.key" -out "$dir/ca.pem" -days 1 -subj /CN=ca.rd11.test',
+      'openssl req -x509 $ec -keyout "$dir/other.key" -out "$dir/other.pem" -days 1 -subj /CN=other.rd11.test',
+      "for leaf in ca:gcs:storage.googleapis.com ca:mail:mail.rd11.test ca:app:app.rd11.test ca:db:db.rd11.test " +
+        "other:other-db:db.rd11.test; do",
+      'IFS=: read -r ca name host <<< "$leaf"',
+      'mkdir -m 0755 "$dir/$name"',
+      'echo "subjectAltName=DNS:$host" > "$dir/ext.cnf"',
+      'openssl req $ec -keyout "$dir/$name/key.pem" -out "$dir/leaf.csr" -subj "/CN=$host"',
+      'openssl x509 -req -in "$dir/leaf.csr" -CA "$dir/$ca.pem" -CAkey "$dir/$ca.key" -CAcreateserial ' +
+        '-out "$dir/$name/cert.pem" -days 1 -extfile "$dir/ext.cnf"',
+      "done",
+      'rm "$dir/ca.key" "$dir/ca.srl" "$dir/other.key" "$dir/other.srl" "$dir/other.pem" "$dir/leaf.csr" ' +
+        '"$dir/ext.cnf"',
+      'chmod 0644 "$dir/ca.pem" "$dir"/*/cert.pem "$dir"/*/key.pem',
+      "for name in db other-db; do",
+      "printf '%s\\n' 'local all all trust' 'hostssl all all all scram-sha-256' > \"$dir/$name/pg_hba.conf\"",
+      'chmod 0644 "$dir/$name/pg_hba.conf"',
+      'chmod 0600 "$dir/$name/key.pem"',
+      'sudo chown 999:999 "$dir/$name/key.pem"',
+      "done",
+      PARAMETERS,
+      "for name in session health storage mfa smtp db; do openssl rand -hex 32 > \"$dir/$name.secret\"; done",
+      'openssl rand -hex 16 > "$dir/metadata.secret"',
+    ]);
+    expect(run("Make the provisioning role").filter((line) => line === PARAMETERS)).toHaveLength(1);
+  });
+
+  it("starts both servers with TLS alone and waits on the other as on the first", () => {
+    expect(ran("docker run -d --name db ")).toContain(` "$PG_IMAGE" ${PG_TLS}`);
+    expect(ran("docker run -d --name other-db ")).toContain(` "$PG_IMAGE" ${PG_TLS}`);
+    const lines = run("Start the stand-ins");
+    const first = "ready db 30 pg_isready -h 127.0.0.1 -U rd11 -d rd11";
+    expect(lines.slice(lines.indexOf(first), lines.indexOf(first) + 2)).toEqual([
+      first,
+      first.replace("ready db ", "ready other-db "),
+    ]);
+  });
+
+  it("reads each role's connections, then refuses each image at the other server, before the outage", () => {
+    const names = job.steps.map((s) => s.fields.get("name"));
+    expect(names.slice(names.indexOf(READ) - 1, names.indexOf(READ) + 3)).toEqual([
+      "Hold the sign-in limit by the front's entry",
+      READ,
+      OTHER,
+      OUTAGE,
+    ]);
+    // No new limit: each is an image run, as the migrations' step and the check run are.
+    const migrations = limit("Apply the migrations from their image");
+    expect([limit(READ), limit(OTHER)]).toEqual([migrations, migrations]);
+    expect(run(READ)).toEqual([
+      "umask 077",
+      'dir="$RUNNER_TEMP/rd11"',
+      ...SHOWN,
+      "if docker exec db psql -X -w -h 127.0.0.1 -U rd11 -d 'dbname=rd11 sslmode=disable' -c 'SELECT 1' " +
+        '2> "$dir/plain.err"; then exit 1; fi',
+      'cat "$dir/plain.err"',
+      "grep -qF 'no pg_hba.conf entry for host \"127.0.0.1\", user \"rd11\", database \"rd11\", no encryption' " +
+        '"$dir/plain.err"',
+      ...ROWS,
+      SAME,
+      "set +e",
+      ran("docker run --name migrate --network rd11-int --read-only --cap-drop ALL --security-opt no-new-privileges " +
+        '--env-file "$dir/migrate.env" -v "$dir/ca.pem:/run/rd11/ca.pem:ro" -v '),
+      "code=$?",
+      "set -e",
+      "shown migrate-tls.log",
+      "docker rm migrate",
+      'test "$code" -eq 0',
+      "grep -qxF 'Script executed successfully.' \"$dir/migrate-tls.log\"",
+      'docker logs db > "$dir/db.log" 2>&1',
+      "authorized='connection authorized: user=rd11_provisioning '",
+      'ops="$(grep -c "$authorized" "$dir/db.log" || true)"',
+      'tls="$(grep -c "${authorized}database=rd11 SSL enabled (" "$dir/db.log" || true)"',
+      'echo "the ops role connected $ops times, $tls of them over TLS"',
+      'test "$ops" -ge 3',
+      'test "$tls" -eq "$ops"',
+    ]);
+    expect(run(OTHER)).toEqual([
+      "umask 077",
+      'dir="$RUNNER_TEMP/rd11"',
+      ...SHOWN,
+      "set +e",
+      ran("docker run --name migrate --network rd11-other "),
+      "code=$?",
+      "set -e",
+      "shown migrate-other.log",
+      "docker rm migrate",
+      'test "$code" -eq 1',
+      "grep -q '^Error: P1011: Error opening a TLS connection: .*(unable to get local issuer certificate)$' " +
+        '"$dir/migrate-other.log"',
+      "set +e",
+      ran("docker run --name ops "),
+      "code=$?",
+      "set -e",
+      "shown ops-other.out",
+      "shown ops-other.err",
+      "docker rm ops",
+      'test "$code" -eq 3',
+      'test ! -s "$dir/ops-other.out"',
+      "refused='Not completed (P1011): whether anything was written is not known.'",
+      'grep -qxF "$refused Run it again with the same arguments: a replay writes nothing." "$dir/ops-other.err"',
+      ran("docker run -d --name other-web "),
+      // The web app's first start's wait: 30 tries a second apart.
+      "for try in $(seq 1 30); do",
+      "got=\"$(docker exec other-web node -e \"fetch('http://127.0.0.1:3000/api/health/ready', { headers: {",
+      "authorization: 'Bearer ' + process.env.HEALTHCHECK_API_TOKEN } }).then((r) => console.log(r.status),",
+      "() => console.log('none'))\")\"",
+      'if [ "$got" != none ]; then break; fi',
+      'if [ "$try" -eq 30 ]; then echo "the web app did not answer in 30 tries" >&2; exit 1; fi',
+      "sleep 1",
+      "done",
+      'echo "readiness answers $got, 503 expected"',
+      'test "$got" = 503',
+      'docker logs other-web > "$dir/other-web.log" 2>&1',
+      'test "$(grep -c \'"component":"readiness","probe":"database","code":"P1011"\' "$dir/other-web.log")" -ge 1',
+      "docker rm -f other-web",
+    ]);
+    // The web app's wait is its first start's, tries and interval.
+    const first = run("Start the web app behind the front");
+    expect(first).toEqual(expect.arrayContaining(["for try in $(seq 1 30); do", "sleep 1"]));
+  });
+
+  it("still recovers from the outage, and the web app's connections since are encrypted", () => {
+    expect(run(OUTAGE).slice(-4)).toEqual([...ROWS, SAME]);
+  });
+
+  it("has the migration image fail unless its own connection is encrypted", () => {
+    const sql = raw("tests/production/own-connection-tls.sql").split("\n").filter((line) => !line.startsWith("-- "));
+    expect(sql).toEqual([
+      "DO $$",
+      "BEGIN",
+      "  IF (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()) IS NOT TRUE THEN",
+      "    RAISE EXCEPTION 'this connection is not encrypted';",
+      "  END IF;",
+      "END",
+      "$$;",
+      "",
+    ]);
   });
 });
 
