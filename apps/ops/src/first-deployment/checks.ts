@@ -28,6 +28,10 @@ import {
  * own: a last chunk with a wrong MD5 (RP3), a status query (RP4), a middle
  * chunk off the 256 KiB rule (RP5), a cancel and a later chunk (RP6), and a
  * cancel after a last chunk refused `412` (RP6b).
+ *
+ * PT-11a3c adds, after WF1, a create-only write with a wrong MD5 (WF2), and
+ * whether a lost race is answered before its body is sent (WF3), both sent by
+ * the probe. Neither opens a session.
  */
 
 const KINDS = ["CREATED", "ALREADY_EXISTS"] as const;
@@ -254,6 +258,49 @@ export const WF1: FirstDeploymentCheck = {
     };
     const pass = facts.created === 1 && facts.existing + facts.transport === 7 && kept === "winner";
     return { outcome: pass ? "pass" : "fail", facts };
+  },
+};
+
+/**
+ * WF2: a create-only write whose MD5 is not its bytes', sent by the probe as
+ * the worker's write sends its file's. On `google`, `400` with nothing stored
+ * passes, and any other answer fails (a narrow rule). The emulator ignores the
+ * hash (ADR-0160), so on `emulator` the line is `not-measurable`, with what it
+ * answered.
+ */
+export const WF2: FirstDeploymentCheck = {
+  id: "WF2",
+  facts: { status: "number", stored: "boolean" },
+  async run(context) {
+    const key = context.key(0);
+    const { status } = await context.probe.putWithWrongMd5(key);
+    const stored = await context.storage.exists(key);
+    const pass = status === 400 && !stored;
+    const outcome = context.target === "emulator" ? "not-measurable" : pass ? "pass" : "fail";
+    return { outcome, facts: { status, stored } };
+  },
+};
+
+/**
+ * WF3 (observed): a create-only write of 8 MiB, sent by the probe to a key a
+ * create-only write stored. `early` is `true` when its answer came before the
+ * request had read its whole body, `false` when after, and `unknown` when it
+ * ended with a transport code (F22), with no status. `false` does not say the
+ * store read every byte.
+ */
+export const WF3: FirstDeploymentCheck = {
+  id: "WF3",
+  facts: { status: "number", early: ["true", "false", "unknown"] },
+  async run(context) {
+    const key = context.key(0);
+    await context.storage.putObjectIfAbsent(key, Uint8Array.of(6));
+    try {
+      const { status, whole } = await context.probe.whenRefused(key);
+      return { outcome: "observed", facts: { status, early: whole ? "false" : "true" } };
+    } catch (error) {
+      if (!TRANSPORT_CODES.includes(errorCodeOf(error))) throw error;
+      return { outcome: "observed", facts: { early: "unknown" } };
+    }
   },
 };
 
@@ -490,6 +537,8 @@ export const FIRST_DEPLOYMENT_CHECKS: readonly FirstDeploymentCheck[] = [
   PT1,
   PT2,
   WF1,
+  WF2,
+  WF3,
   RP1,
   RP1b,
   RP2,

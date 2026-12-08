@@ -7,12 +7,12 @@ import {
   type GoogleCloudStorageObjectClient,
 } from "@app/storage/google-cloud-storage";
 import type { ChunkAnswer, CreateOnlyAnswer, ResumableSession } from "@app/storage/google-cloud-storage/probe";
-import { CL1, LP3, PT1, RP1, RP1b, RP3, RP4, RP5, RP6, RP6b, WF1 } from "./checks";
+import { CL1, LP3, PT1, RP1, RP1b, RP3, RP4, RP5, RP6, RP6b, WF1, WF2, WF3 } from "./checks";
 import { allowedFacts } from "./report";
 import type { CheckContext, FirstDeploymentCheck } from "./runner";
 
 /**
- * The outcome rules of PT-11a2's, PT-11a3's and PT-11a3b's checks on answers the emulator never gives,
+ * The outcome rules of PT-11a2's, PT-11a3's, PT-11a3b's and PT-11a3c's checks on answers the emulator never gives,
  * each check run on an in-memory store; `first-deployment.gcs.test.ts` holds
  * the answers it does give.
  */
@@ -120,6 +120,8 @@ function contextOf(id: string, over: Over = {}) {
         log.push("cancel sessions");
         return { cancelled: 0, uncancelled: 0 };
       },
+      putWithWrongMd5: refused,
+      whenRefused: refused,
       startResumable: refused,
       sendChunk: refused,
       sendLastWithWrongMd5: refused,
@@ -359,6 +361,52 @@ describe("RP1 and RP1b", () => {
       outcome: "fail",
       facts: { location: true, written: "ALREADY_EXISTS", aLast: "lost", kept: "write", cancelled: 1, uncancelled: 0 },
     });
+  });
+});
+
+describe("WF2 and WF3", () => {
+  it("WF2 is not measurable on the emulator, and on Google passes a 400 that stores nothing", async () => {
+    for (const [target, status, stores, outcome] of [
+      ["emulator", 400, false, "not-measurable"],
+      ["emulator", 200, true, "not-measurable"],
+      ["google", 400, false, "pass"],
+      ["google", 200, true, "fail"],
+      ["google", 400, true, "fail"],
+      ["google", 404, false, "fail"],
+      ["google", 412, false, "fail"],
+    ] as const) {
+      const { context, stored } = contextOf("WF2", { target });
+      context.probe.putWithWrongMd5 = async (key) => {
+        if (stores) stored.set(key, Uint8Array.of(1));
+        return { status };
+      };
+      expect(await resultOf(WF2, context)).toEqual({ outcome, facts: { status, stored: stores } });
+    }
+  });
+
+  it("WF3 reads an answer before the whole body as early, and a transport ending as unknown", async () => {
+    for (const target of ["emulator", "google"] as const) {
+      for (const [answer, facts] of [
+        [{ status: 412, whole: false }, { status: 412, early: "true" }],
+        [{ status: 412, whole: true }, { status: 412, early: "false" }],
+        [{ code: "ECONNRESET" }, { early: "unknown" }],
+        [{ code: "EPIPE" }, { early: "unknown" }],
+      ] as const) {
+        const { context, stored } = contextOf("WF3", { target });
+        context.probe.whenRefused = async (key) => {
+          // The probe's write goes to the key the check stored first.
+          expect(stored.get(key)).toEqual(Uint8Array.of(6));
+          if ("code" in answer) throw Object.assign(new Error("reset"), answer);
+          return answer;
+        };
+        expect(await resultOf(WF3, context)).toEqual({ outcome: "observed", facts });
+        expect(stored.get(context.key(0))).toEqual(Uint8Array.of(6));
+      }
+    }
+    for (const failure of [new Error("other"), Object.assign(new Error("refused"), { code: "STORAGE_FORBIDDEN" })]) {
+      const refused = contextOf("WF3", { probe: { whenRefused: async () => Promise.reject(failure) } });
+      await expect(WF3.run(refused.context)).rejects.toBe(failure);
+    }
   });
 });
 

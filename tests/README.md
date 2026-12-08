@@ -77,6 +77,11 @@ RP2. The emulator stores a wrong-MD5 last chunk, finishes an object on
 a status query, takes a middle chunk off the 256 KiB rule, and cancels
 nothing on a `DELETE`, so RP3 to RP6 are `not-measurable`; RP6b is
 `observed`. WF2 and WF3 move to PT-11a3c.*
+*Amended in PT-11a3c: it runs WF2 and WF3 too, after WF1. The
+emulator stores a create-only write whose MD5 is not its bytes', so
+WF2 is `not-measurable`, and answers an 8 MiB create-only write to a
+stored key `412` after the request has read its whole body, so WF3 is
+`observed` with `early: "false"`.*
 
 ## `tests/scanner/*.clamav.test.ts`
 

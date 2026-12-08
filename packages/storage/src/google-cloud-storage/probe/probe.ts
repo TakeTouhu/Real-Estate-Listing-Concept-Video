@@ -1,10 +1,12 @@
 import { createHash, type Hash } from "node:crypto";
+import { Readable } from "node:stream";
 import { Gaxios, type GaxiosOptions, type GaxiosResponse } from "gaxios";
 import { isCanonicalStorageKey } from "@app/domain";
 import { AppError, GOOGLE_CLOUD_STORAGE_ORIGIN, isCloudStorageBucketName } from "@app/shared";
 import { METADATA_SERVER_ORIGIN, metadataAccessToken } from "../access-token";
 import { googleCloudStorageClient } from "../client";
 import {
+  GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES,
   GOOGLE_CLOUD_STORAGE_MAX_KEY_BYTES,
   GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
   GoogleCloudStorageError,
@@ -30,6 +32,11 @@ import {
  *
  * PT-11a3b adds three steps on a session, which take no key, as `sendChunk`:
  * a status query, a last chunk with a wrong MD5, and one session's cancel.
+ *
+ * PT-11a3c adds two create-only writes at a key of the run: one whose MD5 is
+ * not its bytes', sent in `x-goog-hash` as the worker's write sends its file's,
+ * and one of 8 MiB, streamed with no MD5, that says whether its whole body was
+ * read before its answer came.
  */
 
 /** Every object a first-deployment run writes is under this prefix, then its run. No application key begins so. */
@@ -82,6 +89,9 @@ export interface ChunkAnswer {
   readonly kept: number | null;
 }
 
+/** The size of the create-only write `whenRefused` sends: 8 MiB, the plan's largest object (section 3.4). */
+export const REFUSED_WRITE_BYTES = 8 * 1024 * 1024;
+
 export interface GoogleCloudStorageProbe {
   /**
    * A create-only write (`ifGenerationMatch=0`) of `data` at `key`, as the
@@ -96,6 +106,19 @@ export interface GoogleCloudStorageProbe {
   countUnderRoot(): Promise<number>;
   /** Every key a list under this run's prefix names; a name outside it is an answer that proves nothing. */
   runKeys(): Promise<readonly string[]>;
+  /**
+   * A create-only write of three bytes at `key`, sent with the MD5 of three
+   * other bytes in `x-goog-hash`, as the worker's write sends its file's
+   * (ADR-0160); its status alone.
+   */
+  putWithWrongMd5(key: string): Promise<{ readonly status: number }>;
+  /**
+   * A create-only write of `REFUSED_WRITE_BYTES` at `key`, streamed with no
+   * MD5 in 256 KiB pieces (the resumable chunk quantum): its status, and
+   * whether the request had read its whole body from its stream when the
+   * answer's headers came (`whole`).
+   */
+  whenRefused(key: string): Promise<{ readonly status: number; readonly whole: boolean }>;
   /** A resumable upload started at `key`, as the adapter starts the worker's (ADR-0161). */
   startResumable(key: string): Promise<ResumableStart>;
   /**
@@ -145,7 +168,7 @@ interface OpenSession {
   open: boolean;
 }
 
-/** An answer a step cannot go on from: refused credentials, a rate limit, or the store's failure. */
+/** An answer a step or write cannot go on from: refused credentials, a rate limit, or the store's failure. */
 function refusedStep(status: number): boolean {
   return status === 401 || status === 403 || status === 429 || status >= 500;
 }
@@ -339,6 +362,50 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
         throw new GoogleCloudStorageError("STORAGE_UNEXPECTED_ANSWER");
       }
       return names;
+    },
+
+    async putWithWrongMd5(key) {
+      const name = own(key);
+      const wrong = createHash("md5").update(Uint8Array.of(2, 2, 2)).digest("base64");
+      // A write carries bytes: no limit, as the adapter's.
+      const response = await ask({
+        method: "POST",
+        url: `${uploadUrl}?uploadType=media&name=${escape(name)}&ifGenerationMatch=0`,
+        headers: { "content-type": "application/octet-stream", "content-length": "3", "x-goog-hash": `md5=${wrong}` },
+        data: Buffer.from([1, 1, 1]),
+        responseType: "text",
+      });
+      if (refusedStep(response.status)) throw statusFailure(response.status);
+      return { status: response.status };
+    },
+
+    async whenRefused(key) {
+      const name = own(key);
+      const chunk = GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES;
+      const body = Readable.from(
+        (function* (): Generator<Buffer> {
+          for (let sent = 0; sent < REFUSED_WRITE_BYTES; sent += chunk) yield Buffer.alloc(chunk, 7);
+        })(),
+        { objectMode: false },
+      );
+      try {
+        // A stream: the answer is had at its headers, before its body is read.
+        const response = await ask({
+          method: "POST",
+          url: `${uploadUrl}?uploadType=media&name=${escape(name)}&ifGenerationMatch=0`,
+          headers: { "content-type": "application/octet-stream", "content-length": String(REFUSED_WRITE_BYTES) },
+          data: body,
+          responseType: "stream",
+        });
+        // Ended once the request has read its every byte; what the connection did with them is not seen here.
+        const whole = body.readableEnded;
+        const answer: unknown = response.data;
+        if (answer instanceof Readable) answer.destroy();
+        if (refusedStep(response.status)) throw statusFailure(response.status);
+        return { status: response.status, whole };
+      } finally {
+        body.destroy();
+      }
     },
 
     async startResumable(key) {
