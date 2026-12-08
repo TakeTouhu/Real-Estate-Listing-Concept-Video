@@ -232,6 +232,10 @@ with its own input file and state prefix (Q13).
    `database-server-ca`, takes the database server's CA certificate;
    which certificate is the CA mode's (PT-11b6), and the command that
    reads it is PT-11b8's.*
+   *Amended in PT-11b6 (ADR-0229): the mode is Google's shared CA,
+   `GOOGLE_MANAGED_CAS_CA`, so the version holds that CA's
+   certificate; the file, the command and the reading of its end date
+   at each release are PT-11b8's.*
 6. **Images.** Step 1 of a release, now that the registry exists. The
    input file takes the four digests.
 7. **The second apply, `workloads = true` in the input file.** It adds

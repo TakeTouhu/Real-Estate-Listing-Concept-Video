@@ -9,7 +9,11 @@
 # size are inputs (PT-10 Q12). The backup and maintenance values are the
 # owner's answer to PT-10 Q3 (V16 to V22, infra/approved-values.json); no
 # time-limit flag is written. pgaudit is on and records nothing until a
-# person sets it on the break-glass role at G1 (C-24, V29c; ADR-0217).
+# person sets it on the break-glass role at G1 (C-24, V29c; ADR-0217). The
+# server CA mode is Google's shared CA, written so no default can choose it:
+# its server certificate names the instance's DNS name (inferred), which
+# Prisma's strict mode checks (ADR-0226, ADR-0229; P15). No CA pool: that is
+# the customer's own CA mode's.
 resource "google_sql_database_instance" "main" {
   name                = "vtv-postgres"
   database_version    = "POSTGRES_16"
@@ -27,6 +31,7 @@ resource "google_sql_database_instance" "main" {
       ipv4_enabled    = false
       private_network = google_compute_network.this.id
       ssl_mode        = "ENCRYPTED_ONLY"
+      server_ca_mode  = "GOOGLE_MANAGED_CAS_CA"
     }
     backup_configuration {
       enabled                        = true

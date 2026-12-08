@@ -157,6 +157,12 @@ revokes `TEMPORARY` on the connected database from `PUBLIC`; CI's
 applies it to the production database. *Amended in PT-10a7: the
 instance now writes two flags, pgaudit on and recording nothing
 (ADR-0217), and P7 reads a flag by its name.*
+*Amended in PT-11b6 (ADR-0229): the instance writes its server CA
+mode as Google's shared CA, `GOOGLE_MANAGED_CAS_CA`, whose server
+certificate names the instance's DNS name (inferred), the owner's
+answer to Q2; unwritten, the API's default, the per-instance CA
+(inferred), would apply. P15 refuses the mode missing, another mode,
+either the written or the planned value alone, and a CA pool.*
 
 ## The logs (PT-10a7)
 
