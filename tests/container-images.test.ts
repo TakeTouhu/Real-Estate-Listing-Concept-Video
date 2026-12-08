@@ -2934,6 +2934,9 @@ describe("the first-deployment checks' switch", () => {
     // The check job's one env (PT-11a7, ADR-0230): its value, `google`, is on the next line of jobs.tf.
     expect(naming(JOB_CODE)).toEqual([`name  = "${NAME}"`]);
     expect(naming(JOB_LIST)).toEqual([`"plain": ["${NAME}", "GOOGLE_CLOUD_STORAGE_BUCKET"],`]);
+    // The plan fixture names it twice: the job's planned env, then its configuration's.
+    expect(naming(PLAN)).toEqual([`{"name": "${NAME}", "value": "google", "value_source": []},`,
+      `"name": {"constant_value": "${NAME}"},`]);
     // Each line of the workflow that names it, by its job and step: checks-image's environment check and refusals
     // (ADR-0227), and production-mode's one run (PT-11a6).
     const lines = raw(WORKFLOW).split(/\r?\n/);

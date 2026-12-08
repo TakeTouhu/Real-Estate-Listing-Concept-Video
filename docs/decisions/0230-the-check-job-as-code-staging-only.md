@@ -14,7 +14,9 @@ Builds on: ADR-0054 Decision 7 (no scheduler, timer or paid call),
 ADR-0212 (inputs with no default), ADR-0214 (the policy engine),
 ADR-0219 (the web account), ADR-0220 (the jobs and their rules),
 ADR-0221 (real-plan mode), ADR-0225 (the suite and its gate),
-ADR-0227 (the check image) and ADR-0228 (the CA's volume and P3).
+ADR-0227 (the check image) and ADR-0228 (the CA's secret and its
+three readers; its volume and P3's admission of it are PT-11b5's,
+`docs/api-changes-pt-11b5.md`).
 
 ## Context
 
@@ -50,8 +52,9 @@ is the deployer's reviewed input file, as for every other input.
 
 - `count = var.workloads && var.first_deployment_checks ? 1 : 0`;
 - one task, never two at once;
-- `deletion_protection = false`, so an apply may destroy it: the input
-  turned off removes it after G1;
+- `deletion_protection = false`, so OpenTofu's own guard does not
+  stop an apply destroying it, as the input turned off after G1
+  plans; the engine as built refuses that plan (see Risks);
 - the web service's account, `vtv-web-run`, whose bucket role is what
   the checks measure (C-8);
 - one container, `checks`, running `var.checks_image` with the image's
@@ -96,7 +99,9 @@ field, so one written with no entry is refused.
 - **P3** is unchanged: the job is not among the three CA readers it
   names (ADR-0228), so any volume on it is refused (CTO, PT-11b5).
 - The C-7 name guard allows the switch's name in `jobs.tf` (once, the
-  job's one env), `jobs.json` and the policy suite's plan fixture.
+  job's one env), `jobs.json` (its one list) and the policy suite's
+  plan fixture (its two lines, the job's planned env and its
+  configuration's).
 
 ## What the real plans showed
 
@@ -116,17 +121,19 @@ policy suite's fixture holds the job as that plan writes it.
 - PT-11a8: P11's zeros for `checks_image` while the job is not
   planned (until then a real plan needs a real digest for it); P12's
   staging-only refusal under `--real`; the engine's refusal of
-  `vpc_access` on the job; and the policy suite's cases for a
-  command, a secret, another account, `deletion_protection = true`,
-  `vpc_access` and production with the input on. A CI fragment can
-  only add a resource, and P1 refuses a new Cloud Run one.
+  `vpc_access` on the job; and the policy suite's cases for
+  `vpc_access` and for production with the input on. The cases for a
+  command, a secret, another account and `deletion_protection =
+  true` are this PR's. A CI fragment can only add a resource, and P1
+  refuses a new Cloud Run one.
 - PT-11a9: G1-47 to G1-53 and the release steps that turn the input
   on, execute the job once and turn it off.
 
 ## Consequences
 
 - G1's input file names both inputs; the job exists from the apply
-  that turns the input on to the apply that turns it off.
+  that turns the input on until an apply destroys it, which the
+  engine as built refuses (see Risks).
 - A deployer executes it with no override (G1-07, PT-11a9); no code
   of ours starts it, and nothing runs it on a schedule.
 
@@ -137,3 +144,13 @@ policy suite's fixture holds the job as that plan writes it.
   1, which stops CI and the release step.
 - That a job's metadata server gives the web account's token, as the
   service's does, is inferred; G1-47 measures it.
+- The engine as built refuses the plan that removes the job. With
+  the input off and the job planned `delete` alone, P1 counts the
+  delete as a job planned with the input off, and P6 and P7 read its
+  empty `after` as a job with no account, retries or timeout; the
+  release procedure applies no plan the engine refuses. So the job
+  cannot yet be removed as the plan's step 8b says. Whether P1, P6
+  and P7 pass a delete-only change of the check job alone is the
+  CTO's, before PT-11a9 writes step 8b; the change would be
+  PT-11a8's (TODO "Open in PT-11a7"). A policy-suite case holds the
+  refusal as built.

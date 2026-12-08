@@ -2108,8 +2108,12 @@ describe("the migrate and ops jobs (PT-10a12)", () => {
         .toEqual([...plain, ...Object.keys(listed.secrets)]);
       expect(iam.accounts).toContain(listed.account);
       for (const container of Object.values(listed.secrets)) expect(secrets.containers).toContain(container);
-      // The check job runs as the web account and reads no secret (ADR-0230): that account's are the web's, P14's.
-      if (job === CHECKS) continue;
+      // The check job is given no secret (ADR-0230) and runs as the web account; that account's accessor bindings are
+      // the web's, held by the web's own checks.
+      if (job === CHECKS) {
+        expect([listed.account, Object.keys(listed.secrets)]).toEqual(["vtv-web-run", []]);
+        continue;
+      }
       expect(iam.bindings[listed.account as keyof typeof iam.bindings]["roles/secretmanager.secretAccessor"])
         .toEqual(["database-server-ca", ...Object.values(listed.secrets)].map((c) =>
           `google_secret_manager_secret.this["${c}"]`));
@@ -4061,9 +4065,10 @@ describe("the database's private name (PT-11b6b)", () => {
 /**
  * The check job (PT-11a7, ADR-0230; C-8, S9): planned only with `workloads` and `first_deployment_checks` both on, as
  * the web account, with its image's own entrypoint, jobs.json's two plain names and no secret, volume or
- * `vpc_access`, one task, removable by an apply, and the owner's V44 and V45; OpenTofu's own validation refuses the
- * input on outside staging. The good plan holds the job as the pinned OpenTofu planned it offline. P11's zeros, P12's
- * staging rule under `--real`, the engine's refusal of `vpc_access` and the rest of its refused shapes are PT-11a8's.
+ * `vpc_access`, one task, no OpenTofu guard against a destroy, and the owner's V44 and V45; OpenTofu's own validation
+ * refuses the input on outside staging. The good plan holds the job as the pinned OpenTofu planned it offline. P11's
+ * zeros, P12's staging rule under `--real`, the engine's refusal of `vpc_access` and the rest of its refused shapes are
+ * PT-11a8's. The plan destroying the job is refused as built, which is open (ADR-0230 Risks).
  */
 describe("the check job (PT-11a7)", () => {
   const listed = jobList[CHECKS];
@@ -4098,6 +4103,24 @@ describe("the check job (PT-11a7)", () => {
     switchOff(real);
     unplanned(real);
     expect(printedReal(real)).toEqual([]);
+  });
+
+  it("says in P1's text that the job needs both inputs and has no OpenTofu guard against a destroy", () => {
+    expect(RULES.P1).toContain("and the check job only with first_deployment_checks on too");
+    expect(RULES.P1).toContain("OpenTofu's guard against a destroy on each but the check job");
+  });
+
+  // Open (ADR-0230 Risks, TODO "Open in PT-11a7"): the real plan of step 8b, the input off and the job planned for
+  // destruction alone, is refused as built, by P1's count and by P6 and P7 on the destroyed job's empty values.
+  it("refuses, as built, the real plan that destroys the job with the input off", () => {
+    const real = realPlan();
+    switchOff(real);
+    const job = real.resource_changes.find((c) => c.address === `${CHECKS}[0]`);
+    if (job !== undefined) job.change = { actions: ["delete"], after: null as unknown as Record<string, unknown> };
+    expect(printedReal(real)).toEqual([`P1 ${CHECKS}: 1 planned with ${ON} off, not none`,
+      `P6 ${CHECKS}[0]: a Cloud Run resource without service_account`,
+      `P7 ${CHECKS}[0]: template.template.max_retries, not planned as listed`,
+      `P7 ${CHECKS}[0]: template.template.timeout, not planned as listed`]);
   });
 
   it.each<[string, (plan: Plan) => void, string[]]>([
@@ -4166,14 +4189,20 @@ describe("the check job (PT-11a7)", () => {
     expect(printed(bad(change))).toEqual(refusals);
   });
 
-  // Held word for word (S9): the input's validation, and the job, with no vpc_access, secret, volume or command.
-  it("holds the input's validation in variables.tf and the job in jobs.tf word for word", () => {
+  // Held word for word (S9): the inputs' validations, and the job, with no vpc_access, secret, volume or command.
+  it("holds the inputs' validations in variables.tf and the job in jobs.tf word for word", () => {
     const code = (file: string): string => readFileSync(join(REPO, "infra/tofu", file), "utf8");
     expect(code("variables.tf")).toContain([`variable "${ON}" {`,
       '  description = "Whether the first-deployment check job is planned: on for G1 alone, in staging alone ' +
       '(ADR-0230)."', "  type        = bool", "  nullable    = false", "  validation {",
       `    condition     = !var.${ON} || var.environment == "staging"`,
       `    error_message = "${ON} may be true only when environment is staging."`, "  }", "}", ""].join("\n"));
+    expect(code("variables.tf")).toContain(['variable "checks_image" {',
+      '  description = "The check image (apps/ops/checks.Dockerfile), by digest: the check job\'s."',
+      "  type        = string", "  nullable    = false", "  validation {",
+      '    condition     = can(regex("^[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}$", var.checks_image))',
+      '    error_message = "checks_image must name an image by its sha256 digest alone, with no tag."', "  }", "}",
+      ""].join("\n"));
     const jobs = code("jobs.tf");
     expect(jobs.slice(jobs.indexOf('resource "google_cloud_run_v2_job" "checks" {'))).toBe([
       'resource "google_cloud_run_v2_job" "checks" {', `  count               = var.workloads && var.${ON} ? 1 : 0`,

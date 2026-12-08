@@ -6196,15 +6196,15 @@ because this PR adds no migration and nothing is applied.
 ## PT-11a7 — The check job as code
 
 **Not applicable: no migration.** No schema, stored value, route or
-application code changes, so no "Safe with the previous build" line
-is due. ADR-0230 records the decisions. `infra/tofu/jobs.tf` declares
+application code changes, so no "Safe with the previous build" line is
+due. ADR-0230 records the decisions. `infra/tofu/jobs.tf` declares
 `vtv-checks-job`, planned only with `workloads` and the new input
 `first_deployment_checks` both on, as the web account, from the new
 input `checks_image`, with the switch and the bucket's name alone, no
-`vpc_access`, secret or volume, one task, removable by an apply, and
-the owner's Q3 answer: no retry (V44) and 300 s (V45). The input's
-own `validation` refuses it outside staging. The engine's P1, the
-jobs' shape and P14 read the job from `jobs.json`. The choices it
+`vpc_access`, secret or volume, one task, `deletion_protection =
+false`, and the owner's Q3 answer: no retry (V44) and 300 s (V45). The
+input's own `validation` refuses it outside staging. The engine's P1,
+the jobs' shape and P14 read the job from `jobs.json`. The choices it
 left open are in `TODO.md`, "Open in PT-11a7".
 
 **What was run.** `pnpm run typecheck`, `lint` and `test`, and
@@ -6239,8 +6239,10 @@ is Phase 0's.
 **What changes at deploy.** Nothing is applied before G1. The input
 file of every apply must name both inputs: OpenTofu refuses a plan
 without them. With the input off no job exists; turned on in staging
-for G1, the next apply creates the job and no apply runs it; turned
-off, the next apply destroys it. Until PT-11a8, a real plan needs a
-real digest for `checks_image` even with the input off. **Rolling
-back** is a revert, allowed because this PR adds no migration and
-nothing is applied.
+for G1, the next apply creates the job and no apply runs it. Turned
+off, the next plan destroys it, but the engine as built refuses that
+plan, and no refused plan is applied, so the job cannot yet be
+removed: open, ADR-0230 Risks and TODO "Open in PT-11a7". Until
+PT-11a8, a real plan needs a real digest for `checks_image` even with
+the input off. **Rolling back** is a revert, allowed because this PR
+adds no migration and nothing is applied.

@@ -5562,9 +5562,10 @@ into on 2026-11-17.
       C-7 names "the one env of `vtv-checks-job`"; the name is also
       in `jobs.json`, which lists the env for P14, and in the policy
       suite's plan fixture, which plans it. The guard holds `jobs.tf`
-      to one line naming it and `jobs.json` to its one list; the
-      fixture is allowed by name. The policy suite never spells the
-      name; it reads it from `jobs.json`. The CTO decides.
+      to one line naming it, `jobs.json` to its one list and the
+      fixture to its two lines, the job's planned env and its
+      configuration's. The policy suite never spells the name; it
+      reads it from `jobs.json`. The CTO decides.
 - [ ] **Names the design left open.** The job is in `jobs.tf` (C-7
       names that file), its container is `checks`, the bucket's name
       is written as the web container's, and the inputs' descriptions
@@ -5590,6 +5591,18 @@ into on 2026-11-17.
       fixture since PT-11b4. No rule reads that binding's `for_each`,
       so nothing passes because of it; it is left as it is here, not
       this milestone's. The CTO decides.
+- [ ] **The engine refuses the plan that removes the job.** The plan
+      of the plan's step 8b, the input off and the job planned
+      `delete` alone, is refused under `--real`: P1 counts the delete
+      as a job planned with the input off, and P6 and P7 read its
+      empty planned values as a job with no account, retries or
+      timeout. The release procedure applies no plan the engine
+      refuses, so the job cannot yet be removed as step 8b says;
+      `deletion_protection = false` only keeps OpenTofu's own guard
+      from stopping it. A policy-suite case holds the refusal as
+      built. Whether P1, P6 and P7 pass a delete-only change of the
+      check job alone (that change PT-11a8's) is the CTO's, before
+      PT-11a9 writes step 8b (ADR-0230, Risks). The CTO decides.
 
 ## Open in RD-8 — what the work limits leave open
 

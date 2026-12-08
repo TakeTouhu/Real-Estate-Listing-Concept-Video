@@ -314,10 +314,11 @@ them, and any volume on another Cloud Run resource, is refused.*
 `first_deployment_checks` both on; that input's `validation` refuses
 it outside staging. It runs `var.checks_image` as the web account,
 with the switch and the bucket's name alone, no `vpc_access`, secret
-or volume, one task, removable by an apply (`deletion_protection =
-false`), retries and timeout the owner's V44 and V45. `jobs.json`
-lists it with its two plain names; P1 counts it from both inputs and
-holds the other jobs protected, and P14 reads its names.*
+or volume, one task, `deletion_protection = false` (the engine still
+refuses the plan destroying it, ADR-0230 Risks), retries and timeout
+the owner's V44 and V45. `jobs.json` lists it with its two plain
+names; P1 counts it from both inputs and holds the other jobs
+protected, and P14 reads its names.*
 
 ## The release procedure and G1 (PT-10a13)
 

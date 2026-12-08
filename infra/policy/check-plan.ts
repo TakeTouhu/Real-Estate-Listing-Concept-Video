@@ -30,7 +30,7 @@
  * Since PT-11b6b P1 admits the database's private DNS zone and record, the twelfth API, Cloud DNS, enabled; P15 holds
  * the two, P13 reads them as global with no place, and P7 their record's TTL as the owner's. Since PT-11a7 jobs.json
  * lists the check job, planned only with `first_deployment_checks` on too, so P1, P3, P6, P11 and P14 read it; P1
- * holds it removable by an apply, the other two not, and P7 the owner's V44 and V45 (ADR-0230).
+ * holds its OpenTofu guard against a destroy off, the other two's on, and P7 the owner's V44 and V45 (ADR-0230).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -52,7 +52,8 @@ import webEnv from "./web-env.json" with { type: "json" };
 export const RULES = {
   P1: "No scheduler, trigger or other provider, and nothing OpenTofu itself runs (ADR-0054 Decision 7); " +
     "exactly the one service and the migrate and ops jobs with workloads on, none off, and the check job only with " +
-    "first_deployment_checks on too; each job one task at a time, and an apply's destroy refused but on the check job",
+    "first_deployment_checks on too; each job one task at a time, and OpenTofu's guard against a destroy on each " +
+    "but the check job",
   P2: "No secret value or key anywhere: containers alone, the ten listed; secret names only by reference",
   P3: "Each image's own entrypoint: no command or args on the web image (ADR-0175 Decision 5) or a job's " +
     "one container, so the ops job's arguments are given for each run (ADR-0206 Decision 4); no sandbox, and no " +
@@ -210,7 +211,8 @@ function p1(plan: unknown): Refusal[] {
     if (count !== (workloads && (!gated || checks) ? 1 : 0)) refuse(address, `${count} planned with ${why}`);
   }
   // Each job keeps the name the record's filter names (ADR-0217) and runs one task at a time; the migrate and ops
-  // jobs are never destroyed, and the check job may be, removed after G1 (ADR-0230).
+  // jobs keep OpenTofu's guard against a destroy and the check job does not (ADR-0230). A plan destroying it is
+  // still refused, here and by P6 and P7; that is open (ADR-0230 Risks, TODO "Open in PT-11a7").
   for (const change of planned.filter((c) => JOBS.has(base(text(c.address))) && isObject(object(c.change).after))) {
     const [address, values] = [text(change.address), after(change)];
     if (values.name !== jobOf(base(address)).name) refuse(address, "name, not jobs.json's");
@@ -1557,7 +1559,7 @@ const jobOf = (address: string): { name?: unknown; account?: unknown; container?
   plain?: unknown; secrets?: unknown } => object(JOBS.get(address));
 /**
  * The first-deployment check job (PT-11a7, ADR-0230), planned only with the input `first_deployment_checks` on as
- * well, and removable by an apply: turning the input off after G1 destroys it.
+ * well, with no OpenTofu guard against a destroy; the engine still refuses the plan destroying it (ADR-0230 Risks).
  */
 const [CHECKS, CHECKS_ON] = [`${JOB}.checks`, "first_deployment_checks"] as const;
 /** What each job must plan: one task, never two at once, and OpenTofu's guard against a destroy, but the check job. */
