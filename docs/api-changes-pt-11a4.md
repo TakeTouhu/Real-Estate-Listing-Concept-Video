@@ -61,8 +61,8 @@ Package interfaces:
   `statusFailure` and `sessionUri` were.
 - `apps/ops/src/first-deployment/runner.ts` re-exports
   `BUCKET_PERMISSIONS` for the checks, as it re-exports the chunk
-  quantum, so `runner.ts` stays the one file of the folder that names
-  the probe's subpath.
+  quantum, so `runner.ts` stays the one production file of the folder
+  that names the probe's subpath (`checks.test.ts` imports it too).
 - `apps/ops/src/first-deployment/checks.ts`: `LP1`, `LP2`, `SR1`,
   `SR2`, `SR3`, `SR4`, `WEB_OBJECT_PERMISSIONS` (the four of
   `infra/policy/iam.json`'s `vtvWebObjects`) and `STREAMED_BYTES`

@@ -5656,7 +5656,7 @@ decisions give PT-11a4's row none, and this PR takes no new decision;
 it applies ADR-0156, ADR-0157, ADR-0225's frame, calls C-3, C-5 and
 C-16, F3, F4, F5 and S16, and the CTO's calls of 2026-12-08. ADR-0227
 stays free. The choices the plan left open are in `TODO.md`, "Open in
-PT-11a4", each ending "The CTO decides".
+PT-11a4", each ticked with the CTO's call of 2026-12-08.
 
 **The named seam was used.** SR1 to SR4, LP1 and LP2 with their probe
 functions, tests and the emulator test came to 833 changed lines
