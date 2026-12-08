@@ -5318,9 +5318,9 @@ into on 2026-11-17.
       nothing; Cloud Run refuses `/dev`, `/proc` and `/sys` (inferred:
       Google's Cloud Run secrets page, not checked here). CI's
       stand-in path `/run/rd11/ca.pem` stays CI's. The CTO decides.
-      *CTO call, 2026-12-08: as built. `/database-server-ca/server-
-      ca.pem` is the fixed path PT-11b8's step 5 writes into each
-      address; CI keeps its own stand-in path.*
+      *CTO call, 2026-12-08: as built.
+      `/database-server-ca/server-ca.pem` is the fixed path PT-11b8's
+      step 5 writes into each address; CI keeps its own stand-in path.*
 - [x] **Mode 292, octal 0444, for the volume and the item.** Both are
       written, so no provider default sets the mode. 0444 lets every
       user read the file and none write or run it; the images run as
@@ -5374,9 +5374,7 @@ into on 2026-11-17.
       a CI change and its own decision. The CTO decides.
       *CTO call, 2026-12-08: as built. The policy suite's written and
       planned cases stand in for F18's fragments, as PT-10a12's did; no
-      CI change for a new fragment form. PT-11a8 plans its job cases the
-      same way unless its design finds a fragment the one rule alone
-      refuses.*
+      CI change for a new fragment form. PT-11a8 meets the same limit.*
 - [x] **No OpenTofu ran on the build machine.** The fixture's volumes
       and mounts are written by hand as the offline plan writes the
       other blocks; CI's `infrastructure` job, with `tofu fmt` and
