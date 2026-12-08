@@ -54,6 +54,7 @@ a copy of the root outside the repository
 (`docs/api-changes-pt-10a1.md`): the preflight refuses a `.terraform`
 folder or a state file inside it. *Amended in PT-10b2 (ADR-0223):
 eleven APIs, `monitoring.googleapis.com` added.*
+*Amended in PT-11b6b: twelve, `dns.googleapis.com` added.*
 
 ## The policy engine (PT-10a2)
 
@@ -163,6 +164,13 @@ certificate names the instance's DNS name (inferred), the owner's
 answer to Q2; unwritten, the API's default, the per-instance CA
 (inferred), would apply. P15 refuses the mode missing, another mode,
 either the written or the planned value alone, and a CA pool.*
+*Amended in PT-11b6b: `tofu/dns.tf` declares the database's private
+name, one private Cloud DNS zone seen from the one network alone,
+named from the instance's `dns_names` entry ending `sql-psa.goog.`,
+and one `A` record in it holding the instance's private IP, both with
+no count. P15 refuses another zone or record, a public or unnamed
+zone, another network, forwarding, peering, another type, address or
+name, and a routing policy; P7 refuses a TTL, the owner's, unlisted.*
 
 ## The logs (PT-10a7)
 

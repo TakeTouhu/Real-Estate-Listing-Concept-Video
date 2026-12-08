@@ -27,6 +27,8 @@
  * database server's CA, P6 holds its readers to the three workload accounts, and P8 lets the ops account read it
  * (ADR-0228). Since PT-11b5 P3 admits one volume, that CA read-only by a version's number, mounted at one directory
  * on the web container and each job's one container, and refuses any other volume or mount on them (ADR-0228).
+ * Since PT-11b6b P1 admits the database's private DNS zone and record, the twelfth API, Cloud DNS, enabled; P15 holds
+ * the two, P13 reads them as global with no place, and P7 their record's TTL as the owner's.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -68,11 +70,14 @@ export const RULES = {
   P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values; " +
     "with --real, a plan of real inputs holding none of the fixture's fake values or shapes",
   P13: "Every location referencing var.region alone and planned in that region; global only the listed types, " +
-    "the alert policy, log-based metric and notification channel among them, kept by Cloud Monitoring with no place",
+    "the alert policy, log-based metric and notification channel among them, kept by Cloud Monitoring with no place, " +
+    "and the database's private DNS zone and record, kept by Cloud DNS with no place",
   P14: "The web container's and each job's environment exactly web-env.json's and jobs.json's names; each secret " +
     "from its own container, by number",
   P15: "Exactly one Cloud SQL instance and database: PostgreSQL 16 Enterprise, private, never deleted, in the " +
-    "region, its server CA mode Google's shared CA, GOOGLE_MANAGED_CAS_CA, written and planned, with no CA pool",
+    "region, its server CA mode Google's shared CA, GOOGLE_MANAGED_CAS_CA, written and planned, with no CA pool; " +
+    "its private name: exactly one private DNS zone, seen from the one network alone, named from the instance, " +
+    "and in it exactly one A record holding the instance's private IP alone, with no routing policy",
   P16: "Exactly the listed log buckets, two of them records, sinks, exclusions and view: in the region, unlocked, " +
     "no token URL kept",
   P17: "Monitoring as listed: with workloads on, one email channel per alert_recipients entry, from that input " +
@@ -725,7 +730,8 @@ const NOT_ON_INSTANCE = [
  * has no authorized network, written or planned; its private network is written as the one network's and it waits for
  * the peering; it and its backups are planned in the region; nothing in `NOT_ON_INSTANCE` is written or planned set;
  * no database flag in `NO_FLAG` is written or planned; and since PT-11b6 (ADR-0229) its server CA mode is written once
- * as the constant `SERVER_CA_MODE` alone, and planned so by `INSTANCE_VALUES`.
+ * as the constant `SERVER_CA_MODE` alone, and planned so by `INSTANCE_VALUES`. Since PT-11b6b it also holds the
+ * database's private name (`privateName`).
  */
 function p15(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -783,7 +789,88 @@ function p15(plan: unknown): Refusal[] {
       refuse(address, `${flag}, a database time limit`);
     }
   }
+  privateName(plan, refuse);
   return found;
+}
+
+/**
+ * The database's private name (PT-11b6b, ADR-0229's shared CA): one private Cloud DNS zone and one A record in it,
+ * each at its own address and always planned, like the instance. Google names a private services access instance
+ * with a name ending in `sql-psa.goog.` and says to resolve it in a private zone of the VPC network
+ * (`configure-ssl-instance`, read 2026-12-08).
+ */
+const [ZONE, RECORD] = ["google_dns_managed_zone", "google_dns_record_set"];
+const [ZONE_AT, RECORD_AT] = [`${ZONE}.database`, `${RECORD}.database`];
+const PSA_NAME = /^[a-z0-9.-]+\.sql-psa\.goog\.$/;
+/** Ways in or out the zone may not hold, written or planned set: forwarding, peering and a GKE cluster's view. */
+const NOT_ON_ZONE = ["forwarding_config", "peering_config", "private_visibility_config.gke_clusters"];
+/** Blocks Google computes, refused when written: a plan with state may hold them as Google reports them. */
+const NOT_WRITTEN_ON_ZONE = ["dnssec_config", "cloud_logging_config"];
+/** An expression of references alone, each `from` or an attribute of it: no constant and no other resource. */
+const refersTo = (expression: unknown, from: string): boolean => {
+  const refs = list(object(expression).references).map(text);
+  return !("constant_value" in object(expression)) && refs.length > 0 &&
+    refs.every((ref) => ref === from || ref.startsWith(`${from}.`));
+};
+/** A planned name: Google's private services access form, or unknown until the instance exists. */
+const psaName = (change: Record<string, unknown>, field: string): boolean => {
+  const value = after(change)[field];
+  return typeof value === "string" ? PSA_NAME.test(value) : object(object(change.change).after_unknown)[field] === true;
+};
+
+/**
+ * P15's private name (PT-11b6b): exactly one zone and one record are planned, at `ZONE_AT` and `RECORD_AT`; the zone
+ * is written and planned private, its name written from the instance alone and planned in Google's form or unknown,
+ * seen from exactly one network, written as the one network's; nothing in `NOT_ON_ZONE` is written or planned set and
+ * nothing in `NOT_WRITTEN_ON_ZONE` is written; the record is written in that zone at its name, of type `A`, its data
+ * from the instance alone, planned as one address with no routing policy. Its TTL is P7's, the owner's.
+ */
+function privateName(plan: unknown, refuse: (address: string, problem: string) => void): void {
+  const instance = `${INSTANCE}.main`;
+  for (const [type, address] of [[ZONE, ZONE_AT], [RECORD, RECORD_AT]] as const) {
+    const planned = changes(plan).filter((c) => c.type === type && c.mode === "managed");
+    if (planned.length !== 1) refuse(type, `${planned.length} planned, not exactly one`);
+    for (const r of [...declared(plan).filter((d) => d.type === type && d.mode === "managed"), ...planned]) {
+      if (text(r.address) !== address) refuse(text(r.address), `not ${address}`);
+    }
+  }
+  const written = (address: string): Record<string, unknown> =>
+    object(declared(plan).find((r) => r.address === address)?.expressions);
+  const [zone, record] = [written(ZONE_AT), written(RECORD_AT)];
+  if (!same(zone.visibility, { constant_value: "private" })) refuse(ZONE_AT, "visibility, not written as private");
+  if (!refersTo(zone.dns_name, instance)) refuse(ZONE_AT, `dns_name, not written from ${instance} alone`);
+  const networks = at(zone, ["private_visibility_config", "networks", "network_url"]);
+  if (networks.length !== 1 || !refersTo(networks[0], NETWORK)) refuse(ZONE_AT, "networks, not the network's alone");
+  for (const path of NOT_ON_ZONE.map((field) => field.split("."))) {
+    const set = at(zone, path).length > 0 || changes(plan).some((c) => c.address === ZONE_AT && at(after(c), path)
+      .some(isSet));
+    if (set) refuse(ZONE_AT, `${path.join(".")}, written or planned`);
+  }
+  for (const field of NOT_WRITTEN_ON_ZONE.filter((f) => f in zone)) refuse(ZONE_AT, `${field}, written`);
+  if (!refersTo(record.managed_zone, ZONE_AT)) refuse(RECORD_AT, `managed_zone, not written as ${ZONE_AT}`);
+  if (!refersTo(record.name, ZONE_AT)) refuse(RECORD_AT, `name, not written as ${ZONE_AT}'s`);
+  if (!same(record.type, { constant_value: "A" })) refuse(RECORD_AT, "type, not written as A");
+  if (!refersTo(record.rrdatas, instance)) refuse(RECORD_AT, `rrdatas, not written from ${instance} alone`);
+  if ("routing_policy" in record) refuse(RECORD_AT, "routing_policy, written");
+
+  for (const change of changes(plan).filter((c) => isObject(object(c.change).after))) {
+    const [address, values] = [text(change.address), after(change)];
+    if (address === ZONE_AT) {
+      if (values.visibility !== "private") refuse(address, "visibility, not planned as private");
+      if (!psaName(change, "dns_name")) refuse(address, "dns_name, not planned as a private services access name");
+      if (at(values, ["private_visibility_config", "networks"]).flatMap(list).length > 1) {
+        refuse(address, "networks, more than one planned");
+      }
+    }
+    if (address !== RECORD_AT) continue;
+    if (values.type !== "A") refuse(address, "type, not planned as A");
+    if (!psaName(change, "name")) refuse(address, "name, not planned as a private services access name");
+    const unknown = object(object(change.change).after_unknown).rrdatas === true;
+    if (!(Array.isArray(values.rrdatas) ? values.rrdatas.length === 1 : unknown)) {
+      refuse(address, "rrdatas, not planned as one address");
+    }
+    if (isSet(values.routing_policy)) refuse(address, "routing_policy, planned");
+  }
 }
 
 /** The logging types P16 reads, each planned exactly as `logging.json` lists it by address. */
@@ -982,6 +1069,8 @@ const PLACED = ["region", "location", "zone"];
  * metric and the notification channel are global too, not by `GLOBAL`: they have no place field, so nothing here
  * gates them, and Cloud Monitoring keeps their configuration, the recipients' addresses and the alert text with it,
  * globally (ADR-0223 Decision 7, "Built in PT-10b3"); whether the owner accepts that is their Q4, before any apply.
+ * The database's private DNS zone and record (PT-11b6b) are global the same way: Cloud DNS keeps them with no place
+ * field, holding the instance's DNS name and private IP alone, and P15 holds each.
  */
 function p13(plan: unknown): Refusal[] {
   const found: Refusal[] = [];

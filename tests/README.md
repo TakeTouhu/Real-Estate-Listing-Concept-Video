@@ -430,6 +430,12 @@ alone, from an input, a second written block and a CA pool; finds the
 mode in the pinned schema; and holds the `ip_configuration` block of
 `database.tf` word for word. No fragment can change the one instance,
 so none is added.*
+*Amended in PT-11b6b: the good plan and the schema fixture hold the
+private DNS zone and record and the twelfth API, the schema read from
+the provider's source at v8.12.0 (CI's pinned schema is the check);
+a new block refuses by P15 each wrong zone or record and by P7 a TTL,
+and holds `dns.tf` word for word. Two fragments, `public-dns-zone`
+and `second-dns-record`, each name P15, twelve in all.*
 
 ## Unit tests
 

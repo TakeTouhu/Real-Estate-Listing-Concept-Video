@@ -15,6 +15,8 @@
     "google_compute_target_http_proxy",
     "google_compute_target_https_proxy",
     "google_compute_url_map",
+    "google_dns_managed_zone",
+    "google_dns_record_set",
     "google_logging_log_view",
     "google_logging_metric",
     "google_logging_project_bucket_config",

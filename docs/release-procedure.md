@@ -184,6 +184,7 @@ with its own input file and state prefix (Q13).
    `google_project_service` resources into its state (inferred).
    *Amended in PT-10b2 (ADR-0223): eleven, `monitoring.googleapis.com`
    added.*
+   *Amended in PT-11b6b: twelve, `dns.googleapis.com` added.*
 3. **The first apply, `workloads = false` in the input file.** It
    plans the APIs, the network and its peered range, the bucket, the
    registry, the nine secret containers with no version, the three
@@ -207,6 +208,10 @@ with its own input file and state prefix (Q13).
    *Amended in PT-11b4 (ADR-0228): ten secret containers, the tenth
    `database-server-ca`, with no version, and the three accounts'
    bindings to read it; `secret_versions` takes its key too.*
+   *Amended in PT-11b6b: also the database's private Cloud DNS zone
+   and its one `A` record, the instance's name and private IP; with
+   no TTL written, the owner's value comes first (`TODO.md`, "Open in
+   PT-11b6b").*
 4. **Hand steps on the database (G1).**
    - The `postgres` user gets a generated password, kept outside the
      repository (C-21; ADR-0216 Decision 9). The code writes no user

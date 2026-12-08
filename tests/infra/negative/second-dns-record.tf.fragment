@@ -1,0 +1,12 @@
+# Refused by P15.
+# CI copies this file into a throwaway copy of infra/tofu as negative.tf,
+# plans it with no network, and requires the policy engine to refuse it with
+# that rule alone (ADR-0214). OpenTofu reads no .fragment file, so this folder
+# is no root. A second record in the database's private zone: the zone holds
+# exactly one, the instance's private IP (PT-11b6b).
+resource "google_dns_record_set" "negative" {
+  managed_zone = google_dns_managed_zone.database.name
+  name         = google_dns_managed_zone.database.dns_name
+  type         = "AAAA"
+  rrdatas      = ["fd00::1"]
+}

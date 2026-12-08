@@ -2485,6 +2485,16 @@ written and planned and refuses a CA pool; the policy suite holds
 each case, as no fragment can change the instance. The private DNS
 name is PT-11b6b's, and the CA's expiry (yearly, inferred) read at
 each release PT-11b8's, with no timer. Still 13 checks.*
+*Amended in PT-11b6b — the database's private DNS name (no ADR, no
+migration; `docs/api-changes-pt-11b6b.md`): one private Cloud DNS
+zone, seen from the one network alone and named from the instance's
+`sql-psa.goog.` name, and one `A` record in it holding the instance's
+private IP, both with the instance whatever `workloads` is; Cloud DNS
+is the twelfth API. P15 holds the two, P13's text names them global,
+and P7 lists the record's TTL as the owner's, none written (TODO,
+"Open in PT-11b6b"). Two fragments, `public-dns-zone` and
+`second-dns-record`. The addresses dialling the name are PT-11b8's.
+Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

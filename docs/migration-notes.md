@@ -6147,3 +6147,43 @@ address connects until PT-11b6b's private DNS name and PT-11b8's
 addresses dialling it. The shared CA lasts about a year (inferred);
 reading its end date at each release is PT-11b8's. **Rolling back** is a revert,
 allowed because this PR adds no migration and nothing is applied.
+
+## PT-11b6b — The database's private DNS name
+
+**Not applicable: no migration.** No schema, stored value, route or
+application code changes, so no "Safe with the previous build" line
+is due. No new ADR: ADR-0229 chose the shared CA, and this milestone
+builds the private name that choice needs (Q2, answered 2026-12-07).
+`infra/tofu/dns.tf` declares one private Cloud DNS zone, seen from the
+one network alone and named from the instance's `sql-psa.goog.` DNS
+name, and one `A` record in it holding the instance's private IP;
+`apis.tf` enables `dns.googleapis.com`, the twelfth API. P15 holds the
+two, P13's text names them global, and P7 lists the record's `ttl` as
+the owner's, none written. The open choices are in `TODO.md`, "Open
+in PT-11b6b".
+
+**What was run.** `pnpm run typecheck`, `lint` and `test` on the
+build machine, and the policy and preflight suites in `tests/infra/`.
+OpenTofu is not on the build machine, so `tofu fmt`, `validate` and
+the offline plan did not run, and the two types' schema was read from
+the provider's source at its tag v8.12.0, not cut from an offline
+schema; CI's `infrastructure` job is their first plan, and P7 refuses
+any difference from the pinned schema either way. No database code or
+page changes, so neither `test:db` nor an end-to-end spec was run.
+
+**Mutations** (`pt11/lab/PT-11b6b/`, outside the repository): 25 on
+the engine's new lines, each applied alone against the new block. 23
+were caught at once. One, refusing an empty written expression that
+held a constant beside its references, was caught once a case of a
+name written as such a choice was added. One, the written network
+count read as "more than one" in place of "not one", is equivalent:
+no network written leaves no reference, which is refused already.
+
+**What changes at deploy.** Nothing is applied before G1. From G1's
+first apply the zone and the record are created with the instance,
+`workloads` on or off, once Cloud DNS is on (bootstrap step 2). With
+no TTL written, whether Cloud DNS takes the record is not known
+(inferred); the owner gives the value before G1. No address dials the
+name before PT-11b8 writes the addresses' form. The zone costs a
+small monthly sum (inferred). **Rolling back** is a revert, allowed
+because this PR adds no migration and nothing is applied.

@@ -1,0 +1,10 @@
+# Refused by P15.
+# CI copies this file into a throwaway copy of infra/tofu as negative.tf,
+# plans it with no network, and requires the policy engine to refuse it with
+# that rule alone (ADR-0214). OpenTofu reads no .fragment file, so this folder
+# is no root. A second Cloud DNS zone, public by the provider's default: the
+# code plans exactly one zone, private to the one network (PT-11b6b).
+resource "google_dns_managed_zone" "negative" {
+  name     = "vtv-negative"
+  dns_name = "negative.example.com."
+}

@@ -3209,6 +3209,289 @@
             }
           }
         },
+        "google_dns_managed_zone": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "creation_time": {"type": "string", "computed": true},
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "description": {"type": "string", "optional": true}, "dns_name": {"type": "string", "required": true},
+              "effective_labels": {"type": ["map", "string"], "computed": true},
+              "force_destroy": {"type": "bool", "optional": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "labels": {"type": ["map", "string"], "optional": true},
+              "managed_zone_id": {"type": "number", "computed": true}, "name": {"type": "string", "required": true},
+              "name_servers": {"type": ["list", "string"], "computed": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "terraform_labels": {"type": ["map", "string"], "computed": true},
+              "visibility": {"type": "string", "optional": true}
+            },
+            "block_types": {
+              "cloud_logging_config": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {"enable_logging": {"type": "bool", "required": true}}
+                }
+              },
+              "dnssec_config": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "kind": {"type": "string", "optional": true},
+                    "non_existence": {"type": "string", "optional": true, "computed": true},
+                    "state": {"type": "string", "optional": true}
+                  },
+                  "block_types": {
+                    "default_key_specs": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "algorithm": {"type": "string", "optional": true},
+                          "key_length": {"type": "number", "optional": true},
+                          "key_type": {"type": "string", "optional": true},
+                          "kind": {"type": "string", "optional": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "forwarding_config": {
+                "nesting_mode": "list",
+                "block": {
+                  "block_types": {
+                    "outbound_endpoints": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {"name": {"type": "string", "required": true}}
+                      }
+                    },
+                    "target_name_servers": {
+                      "nesting_mode": "set",
+                      "block": {
+                        "attributes": {
+                          "domain_name": {"type": "string", "optional": true},
+                          "forwarding_path": {"type": "string", "optional": true},
+                          "ipv4_address": {"type": "string", "optional": true},
+                          "ipv6_address": {"type": "string", "optional": true}
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "peering_config": {
+                "nesting_mode": "list",
+                "block": {
+                  "block_types": {
+                    "target_network": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {"network_url": {"type": "string", "required": true}}
+                      }
+                    }
+                  }
+                }
+              },
+              "private_visibility_config": {
+                "nesting_mode": "list",
+                "block": {
+                  "block_types": {
+                    "gke_clusters": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "gke_cluster_name": {"type": "string", "required": true}
+                        }
+                      }
+                    },
+                    "networks": {
+                      "nesting_mode": "set",
+                      "block": {
+                        "attributes": {"network_url": {"type": "string", "required": true}}
+                      }
+                    }
+                  }
+                }
+              },
+              "timeouts": {
+                "nesting_mode": "single",
+                "block": {
+                  "attributes": {
+                    "create": {"type": "string", "optional": true}, "delete": {"type": "string", "optional": true},
+                    "update": {"type": "string", "optional": true}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "google_dns_record_set": {
+          "version": 0,
+          "block": {
+            "attributes": {
+              "deletion_policy": {"type": "string", "optional": true, "computed": true},
+              "id": {"type": "string", "optional": true, "computed": true},
+              "managed_zone": {"type": "string", "required": true}, "name": {"type": "string", "required": true},
+              "project": {"type": "string", "optional": true, "computed": true},
+              "rrdatas": {"type": ["list", "string"], "optional": true}, "ttl": {"type": "number", "optional": true},
+              "type": {"type": "string", "required": true}
+            },
+            "block_types": {
+              "routing_policy": {
+                "nesting_mode": "list",
+                "block": {
+                  "attributes": {
+                    "enable_geo_fencing": {"type": "bool", "optional": true},
+                    "health_check": {"type": "string", "optional": true}
+                  },
+                  "block_types": {
+                    "geo": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "location": {"type": "string", "required": true},
+                          "rrdatas": {"type": ["list", "string"], "optional": true}
+                        },
+                        "block_types": {
+                          "health_checked_targets": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "external_endpoints": {"type": ["list", "string"], "optional": true}
+                              },
+                              "block_types": {
+                                "internal_load_balancers": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "ip_address": {"type": "string", "required": true},
+                                      "ip_protocol": {"type": "string", "required": true},
+                                      "load_balancer_type": {"type": "string", "optional": true},
+                                      "network_url": {"type": "string", "required": true},
+                                      "port": {"type": "string", "required": true},
+                                      "project": {"type": "string", "required": true},
+                                      "region": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "primary_backup": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "enable_geo_fencing_for_backups": {"type": "bool", "optional": true},
+                          "trickle_ratio": {"type": "number", "optional": true}
+                        },
+                        "block_types": {
+                          "backup_geo": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "location": {"type": "string", "required": true},
+                                "rrdatas": {"type": ["list", "string"], "optional": true}
+                              },
+                              "block_types": {
+                                "health_checked_targets": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "external_endpoints": {"type": ["list", "string"], "optional": true}
+                                    },
+                                    "block_types": {
+                                      "internal_load_balancers": {
+                                        "nesting_mode": "list",
+                                        "block": {
+                                          "attributes": {
+                                            "ip_address": {"type": "string", "required": true},
+                                            "ip_protocol": {"type": "string", "required": true},
+                                            "load_balancer_type": {"type": "string", "optional": true},
+                                            "network_url": {"type": "string", "required": true},
+                                            "port": {"type": "string", "required": true},
+                                            "project": {"type": "string", "required": true},
+                                            "region": {"type": "string", "optional": true}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "primary": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "external_endpoints": {"type": ["list", "string"], "optional": true}
+                              },
+                              "block_types": {
+                                "internal_load_balancers": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "ip_address": {"type": "string", "required": true},
+                                      "ip_protocol": {"type": "string", "required": true},
+                                      "load_balancer_type": {"type": "string", "optional": true},
+                                      "network_url": {"type": "string", "required": true},
+                                      "port": {"type": "string", "required": true},
+                                      "project": {"type": "string", "required": true},
+                                      "region": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "wrr": {
+                      "nesting_mode": "list",
+                      "block": {
+                        "attributes": {
+                          "rrdatas": {"type": ["list", "string"], "optional": true},
+                          "weight": {"type": "number", "required": true}
+                        },
+                        "block_types": {
+                          "health_checked_targets": {
+                            "nesting_mode": "list",
+                            "block": {
+                              "attributes": {
+                                "external_endpoints": {"type": ["list", "string"], "optional": true}
+                              },
+                              "block_types": {
+                                "internal_load_balancers": {
+                                  "nesting_mode": "list",
+                                  "block": {
+                                    "attributes": {
+                                      "ip_address": {"type": "string", "required": true},
+                                      "ip_protocol": {"type": "string", "required": true},
+                                      "load_balancer_type": {"type": "string", "optional": true},
+                                      "network_url": {"type": "string", "required": true},
+                                      "port": {"type": "string", "required": true},
+                                      "project": {"type": "string", "required": true},
+                                      "region": {"type": "string", "optional": true}
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "google_logging_log_view": {
           "version": 0,
           "block": {

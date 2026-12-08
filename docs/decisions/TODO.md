@@ -5443,6 +5443,65 @@ into on 2026-11-17.
       *CTO call, 2026-12-08: as built. Merge waits on CI's
       `infrastructure` job green, the first plan of the mode.*
 
+## Open in PT-11b6b — what the database's private name leaves open
+
+- [ ] **The record's TTL is the owner's, and none is written.** In
+      provider 8.12.0's source `ttl` is optional, with no default and
+      not computed, so the code writes none and it is planned null.
+      P7 lists it as a time field with no entry, so any TTL written or
+      planned is refused until the owner gives a value and it enters
+      `approved-values.json`. No owner-approved value applies, and
+      Google's server CA page names none. Whether Cloud DNS takes a
+      record with no TTL at apply is not known (inferred); if it
+      refuses, G1's first apply stops at the record, before any
+      address dials the name. The owner decides (the value, before
+      G1).
+- [ ] **The two types' schema was read from the provider's source.**
+      OpenTofu is not on the build machine, so `schema-good.json` and
+      `schema-fields.json` hold the zone and the record as read from
+      `resource_dns_managed_zone.go`, `resource_dns_record_set.go`
+      and `DeletionPolicySchemaEntry` at the provider's tag v8.12.0,
+      not cut from an offline schema. CI's `infrastructure` job reads
+      the pinned provider's own schema, and P7 refuses any field
+      missing either way, so a wrong list fails CI, never passes; a
+      difference is corrected to CI's list in this PR before merge.
+      The CTO decides.
+- [ ] **The zone's name is chosen by Google's suffix.** `dns_name` is
+      the one entry of the instance's `dns_names` ending
+      `.sql-psa.goog.`, Google's documented form for private services
+      access (`configure-ssl-instance`, read 2026-12-08); the
+      singular `dns_name` and the entries' `connection_type` and
+      `dns_scope` values are not read (not checked here). None or two
+      such entries fail the apply in `one()`. The zone holds that one
+      name alone, so it shadows no other `sql-psa.goog.` name in the
+      network; whether Google wants a wider zone is not known
+      (inferred). G1-54 reads the instance's names. The CTO decides.
+- [ ] **Both always exist, with no count.** The instance has no count
+      (`database.tf`), so the zone and the record are planned with
+      `workloads` on and off and come with G1's first apply, Cloud DNS
+      enabled at bootstrap step 2. The CTO decides.
+- [ ] **P15 holds them; no new rule.** The name exists only for the
+      database, so P15 holds both in `privateName` and its text names
+      them. P13 reads them as global by its text alone: its code
+      gates Compute types, and Cloud DNS keeps the zone, the name and
+      the private IP with no place, no customer data among them. The
+      CTO decides.
+- [ ] **What P15 reads of the zone.** DNSSEC and logging are refused
+      when written only: Google computes both, and a plan with state
+      may report them. `deletion_policy` and `force_destroy` stay at
+      the provider's defaults (`DELETE`, `false`; not-time), so an
+      apply may remove the zone or the record; a later apply makes
+      them again (inferred). Whether either should be `PREVENT` is
+      open. The CTO decides.
+- [ ] **Two fragments, and the iterator's reference.** `public-dns-zone`
+      and `second-dns-record` each add a resource P15 alone refuses;
+      the policy suite plays each. The written `dns_name` is read
+      from its references, which the for expression's iterator does
+      not join (inferred); if CI's plan lists one, P15 refuses the
+      good plan and the rule or the code is corrected in this PR. No
+      OpenTofu ran, so merge waits on CI's `infrastructure` job green.
+      The CTO decides.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

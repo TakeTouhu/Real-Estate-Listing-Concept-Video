@@ -148,6 +148,8 @@
     "path_matcher.route_rules.route_action.timeout.nanos",
     "path_matcher.route_rules.route_action.timeout.seconds"
   ],
+  "google_dns_managed_zone": [],
+  "google_dns_record_set": ["ttl"],
   "google_logging_log_view": [],
   "google_logging_metric": [],
   "google_logging_project_bucket_config": ["locked", "retention_days"],

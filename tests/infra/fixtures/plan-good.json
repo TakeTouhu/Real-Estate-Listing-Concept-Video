@@ -57,6 +57,13 @@
       }
     },
     {
+      "address": "google_project_service.this[\"dns.googleapis.com\"]", "mode": "managed",
+      "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"], "after": {"service": "dns.googleapis.com", "disable_on_destroy": false}
+      }
+    },
+    {
       "address": "google_project_service.this[\"iam.googleapis.com\"]", "mode": "managed",
       "type": "google_project_service", "name": "this", "provider_name": "registry.opentofu.org/hashicorp/google",
       "change": {
@@ -732,6 +739,39 @@
           "role": "projects/offline-google-ci/roles/vtvWebObjects", "timeouts": null
         },
         "after_unknown": {"condition": [], "etag": true, "id": true}
+      }
+    },
+    {
+      "address": "google_dns_managed_zone.database", "mode": "managed", "type": "google_dns_managed_zone",
+      "name": "database", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "deletion_policy": "DELETE", "description": "Managed by Terraform",
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "force_destroy": false, "forwarding_config": [],
+          "labels": null, "name": "vtv-database", "peering_config": [],
+          "private_visibility_config": [{"gke_clusters": [], "networks": [{}]}], "project": "offline-google-ci",
+          "timeouts": null, "visibility": "private"
+        },
+        "after_unknown": {
+          "cloud_logging_config": true, "creation_time": true, "dns_name": true, "dnssec_config": true,
+          "effective_labels": {}, "forwarding_config": [], "id": true, "managed_zone_id": true, "name_servers": true,
+          "peering_config": [],
+          "private_visibility_config": [{"gke_clusters": [], "networks": [{"network_url": true}]}],
+          "terraform_labels": true
+        }
+      }
+    },
+    {
+      "address": "google_dns_record_set.database", "mode": "managed", "type": "google_dns_record_set",
+      "name": "database", "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "deletion_policy": "DELETE", "managed_zone": "vtv-database", "project": "offline-google-ci",
+          "routing_policy": [], "rrdatas": [null], "ttl": null, "type": "A"
+        },
+        "after_unknown": {"id": true, "name": true, "routing_policy": [], "rrdatas": [true]}
       }
     },
     {
@@ -1913,6 +1953,38 @@
                 "google_project_iam_custom_role.web_objects"
               ]
             }
+          }
+        },
+        {
+          "address": "google_dns_managed_zone.database", "mode": "managed", "type": "google_dns_managed_zone",
+          "name": "database", "provider_config_key": "google",
+          "expressions": {
+            "dns_name": {
+              "references": ["google_sql_database_instance.main.dns_names", "google_sql_database_instance.main"]
+            },
+            "name": {"constant_value": "vtv-database"},
+            "private_visibility_config": [
+              {
+                "networks": [
+                  {"network_url": {"references": ["google_compute_network.this.id", "google_compute_network.this"]}}
+                ]
+              }
+            ],
+            "visibility": {"constant_value": "private"}
+          }
+        },
+        {
+          "address": "google_dns_record_set.database", "mode": "managed", "type": "google_dns_record_set",
+          "name": "database", "provider_config_key": "google",
+          "expressions": {
+            "managed_zone": {
+              "references": ["google_dns_managed_zone.database.name", "google_dns_managed_zone.database"]
+            },
+            "name": {"references": ["google_dns_managed_zone.database.dns_name", "google_dns_managed_zone.database"]},
+            "rrdatas": {
+              "references": ["google_sql_database_instance.main.private_ip_address", "google_sql_database_instance.main"]
+            },
+            "type": {"constant_value": "A"}
           }
         },
         {
