@@ -6144,6 +6144,6 @@ instance is created with the shared CA, which cannot be moved back to
 the per-instance CA (inferred). Its server certificate names the
 instance's DNS name, not its private IP (inferred), so no strict
 address connects until PT-11b6b's private DNS name and PT-11b8's
-addresses dialling it. The shared CA lasts about a year; reading its
-end date at each release is PT-11b8's. **Rolling back** is a revert,
+addresses dialling it. The shared CA lasts about a year (inferred);
+reading its end date at each release is PT-11b8's. **Rolling back** is a revert,
 allowed because this PR adds no migration and nothing is applied.

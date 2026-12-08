@@ -34,7 +34,7 @@ provider's schema (Google 8.12.0, `infra/policy/schema-fields.json`,
 `tests/infra/fixtures/schema-good.json`) lists it under
 `settings.ip_configuration` as an optional, computed string, so left
 unwritten the API's default chooses it (the per-instance CA, per the
-research). The schema names no allowed values; the research lists
+research; inferred). The schema names no allowed values; the research lists
 three: `GOOGLE_MANAGED_INTERNAL_CA`, `GOOGLE_MANAGED_CAS_CA` and
 `CUSTOMER_MANAGED_CAS_CA`, the last with `server_ca_pool`.
 
@@ -52,8 +52,8 @@ this instance, and Prisma's strict mode checks it (ADR-0226).
 `server_ca_pool` stays unwritten: it names the customer's own CA
 Service pool, read only by `CUSTOMER_MANAGED_CAS_CA`.
 `custom_subject_alternative_names` and
-`server_certificate_rotation_mode` stay unwritten too ("Open in
-PT-11b6").
+`server_certificate_rotation_mode` stay unwritten too, as the CTO's
+call of 2026-12-08 keeps them ("Open in PT-11b6").
 
 ## Decision 2 — P15 requires it, written and planned
 

@@ -2483,8 +2483,8 @@ answered Q2 on 2026-12-07, so the instance writes `server_ca_mode =
 instance's DNS name (inferred), not left to a default. P15 requires it
 written and planned and refuses a CA pool; the policy suite holds
 each case, as no fragment can change the instance. The private DNS
-name is PT-11b6b's, and the CA's yearly expiry read at each release
-PT-11b8's, with no timer. Still 13 checks.*
+name is PT-11b6b's, and the CA's expiry (yearly, inferred) read at
+each release PT-11b8's, with no timer. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
