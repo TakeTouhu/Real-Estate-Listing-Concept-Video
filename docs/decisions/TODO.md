@@ -4479,10 +4479,13 @@ into on 2026-11-17.
       *Amended in PT-11a3: the list holds ten, RP1, RP1b and RP2
       before CL1; besides the unit tests, only the emulator test runs
       them, in CI's `storage` job.*
+      *Amended in PT-11a3b: fifteen, RP3, RP4, RP5, RP6 and RP6b
+      after RP2; still only the unit tests and the emulator test run
+      them.*
 
 ## Open in PT-11a3 — what the first part of the resumable checks leaves open
 
-- [ ] **RP3 to RP6b are PT-11a3b's.** The PR passed 800 changed lines,
+- [x] **RP3 to RP6b are PT-11a3b's.** The PR passed 800 changed lines,
       so it stops at the named seam; WF2 and WF3 move to PT-11a3b by
       the CTO's order at the named seam. The probe's status query,
       single cancel and wrong-MD5 last chunk go with RP3 to RP6b. A
@@ -4497,6 +4500,11 @@ into on 2026-11-17.
       a `DELETE` after a last chunk refused `412`, `499`. The probe's
       `sendChunk` is in this PR, tested on a stand-in; no check of this
       PR sends it, and RP3 to RP6b will.
+      *Done in PT-11a3b: RP3 to RP6b and the probe's status query,
+      single cancel and wrong-MD5 last chunk are built, and
+      `first-deployment.gcs.test.ts` saw the answers above. WF2 and WF3
+      move on to PT-11a3c, PT-11a3b's named seam ("Open in
+      PT-11a3b").*
 - [x] **This PR is still past the 800 lines after the split.** With
       RP3 to RP6b, WF2 and WF3 moved out it was 1,060 changed lines, no
       lock file. The CTO accepts the size or names a further cut.
@@ -4568,6 +4576,61 @@ into on 2026-11-17.
       *CTO call, 2026-12-08: as built; an unexpected cancel answer
       fails CL1. Stricter than plan section 4.7, it can only fail,
       never pass, a run.*
+      *Amended in PT-11a3b: on the emulator the probe holds two
+      sessions at CL1, RP2's and RP5's, each answered `499`; RP6 and
+      RP6b let theirs go with their own cancel.*
+
+## Open in PT-11a3b — what the resumable steps leave open
+
+- [ ] **WF2 and WF3 are PT-11a3c's.** RP3 to RP6b, with the probe's
+      three steps, came to about 650 changed lines with their
+      documents. WF2 and WF3 as PT-11a3 first had them are the 192
+      lines of code PT-11a3's commit `ddcf65c6` removed; with their
+      documents, about 230 more, an estimate, not a build, passing the
+      ~800 rule. They move to PT-11a3c at this PR's named seam. The CTO
+      decides whether PT-11a3c follows as split.
+- [ ] **RP3 and RP6 pass on narrow answers.** RP3 passes only when the
+      wrong-MD5 last chunk is answered `400` and the key is not
+      stored, as plan section 4.3 reads WF2's wrong MD5; plan section
+      4.4 says "refused". RP6 passes only when the cancel is answered
+      `499`, the later last chunk `400` to `499`, and the key is not
+      stored. Any other answer fails, or is an `error` line for the
+      four statuses below; neither passes, and G1 reads it by hand.
+      The CTO decides whether another refusal, such as a `404` to RP3,
+      passes.
+- [ ] **On the emulator RP3 to RP6 are `not-measurable` and RP6b
+      `observed`.** Plan section 4.4's CI column reads RP3 to RP6 as
+      not measurable, so their lines say so, with what the emulator
+      answered, and no rule is applied. RP6b, added by F19, has no CI
+      reading; its line is `observed` on both targets, the emulator's
+      `499` being its own answer, which cancels nothing (ADR-0161).
+      The CTO decides.
+- [ ] **RP6b takes its `412` from RP1b's order, on the probe.** One
+      256 KiB chunk, a create-only write of the key, then the last
+      chunk; only when that is answered `412` is the cancel sent and
+      `cancel` printed. RP1's two-session race through the staging
+      sink's client already sends the client's cancel after its `412`
+      (RP1's `cancelled` and `uncancelled`). The CTO decides whether
+      RP6b must use RP1's race instead.
+- [ ] **A start that opens no session fails RP3 to RP6b.** As RP1's
+      line (the CTO's call of 2026-12-08), each prints `fail` with
+      `start` and `location: false`, RP4, RP5 and RP6b included,
+      which have no rule otherwise. The CTO decides.
+- [ ] **The new steps read four statuses as failures.** `queryStatus`
+      and `cancel` throw for `401`, `403`, `429` and any `5xx`, as
+      `sendChunk` does by the CTO's call of 2026-12-08, so such an
+      answer to RP6b's cancel is an `error` line with its code, not an
+      observed status. The CTO decides.
+- [ ] **RP3's, RP4's and RP5's sessions are CL1's to cancel.** A
+      session whose last answer was neither `200` nor `201`, such as
+      RP3's refused last chunk, RP4's `308` or RP5's chunk, stays open
+      in the probe; CL1 sends it one cancel and fails on an answer
+      other than `499`, `404` or `410` (the CTO's call of 2026-12-08).
+      On the emulator RP3's and RP4's are finished, RP5's is open.
+- [ ] **RP4 prints the `Range` as RP1's chunks read it.** `kept` is
+      the bytes `bytes=0-<n>` names; the emulator's `bytes=0-262144`,
+      one byte more than the 262,144 it stored, prints `kept: 262145`.
+      `stored` is whether the key exists, not its size.
 
 ## Open in RD-8 — what the work limits leave open
 

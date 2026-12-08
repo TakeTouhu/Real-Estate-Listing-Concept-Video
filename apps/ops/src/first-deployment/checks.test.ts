@@ -6,13 +6,13 @@ import {
   GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES as QUANTUM,
   type GoogleCloudStorageObjectClient,
 } from "@app/storage/google-cloud-storage";
-import type { CreateOnlyAnswer } from "@app/storage/google-cloud-storage/probe";
-import { CL1, LP3, PT1, RP1, RP1b, WF1 } from "./checks";
+import type { ChunkAnswer, CreateOnlyAnswer, ResumableSession } from "@app/storage/google-cloud-storage/probe";
+import { CL1, LP3, PT1, RP1, RP1b, RP3, RP4, RP5, RP6, RP6b, WF1 } from "./checks";
 import { allowedFacts } from "./report";
 import type { CheckContext, FirstDeploymentCheck } from "./runner";
 
 /**
- * The outcome rules of PT-11a2's and PT-11a3's checks on answers the emulator never gives,
+ * The outcome rules of PT-11a2's, PT-11a3's and PT-11a3b's checks on answers the emulator never gives,
  * each check run on an in-memory store; `first-deployment.gcs.test.ts` holds
  * the answers it does give.
  */
@@ -21,6 +21,7 @@ const RUN_PREFIX = "g1-checks/0123456789abcdef/";
 type Put = GoogleCloudStorageObjectClient["putObjectIfAbsent"];
 
 interface Over {
+  readonly target?: CheckContext["target"];
   /** When the fake store checks an upload's precondition: at its completion, as the emulator, or at its start. */
   readonly checkedAt?: "last" | "start";
   /** Each upload's start, by its order, ends with this code: `STORAGE_UNEXPECTED_ANSWER` a refused `Location`. */
@@ -89,7 +90,7 @@ function contextOf(id: string, over: Over = {}) {
     },
   };
   const context: CheckContext = {
-    target: "emulator",
+    target: over.target ?? "emulator",
     bucket: "vtavision-unit",
     key: (n) => `${RUN_PREFIX}${id}/${n}`,
     storage: {
@@ -121,6 +122,9 @@ function contextOf(id: string, over: Over = {}) {
       },
       startResumable: refused,
       sendChunk: refused,
+      sendLastWithWrongMd5: refused,
+      queryStatus: refused,
+      cancel: refused,
       ...over.probe,
     },
   };
@@ -375,5 +379,150 @@ describe("CL1's cancels", () => {
       facts: { cancelled: 0, uncancelled: 0, deleted: 1, left: 0 },
     });
     expect(log).toEqual(["cancel sessions", "list", "list"]);
+  });
+});
+
+describe("RP3 to RP6b, on a session of the probe's", () => {
+  interface Steps {
+    /** Each chunk's status in turn; a `308` keeps the chunk whole, a `200` stores it. */
+    readonly chunks?: readonly number[];
+    readonly wrong?: number;
+    readonly query?: ChunkAnswer;
+    readonly cancel?: number;
+    /** A start answered `412`, or `200` with a `Location` the session rule refused. */
+    readonly start?: "412" | "elsewhere";
+  }
+
+  /** The check's context with a probe that answers each step from `steps` and logs it. */
+  function onSession(id: string, steps: Steps, target: CheckContext["target"] = "google") {
+    const ref: { stored?: Map<string, Uint8Array> } = {};
+    const session = Object.freeze(Object.create(null) as ResumableSession);
+    const chunks = [...(steps.chunks ?? [])];
+    const log: string[] = [];
+    let at = "";
+    const held = (handle: ResumableSession) => expect(handle).toBe(session);
+    const answer = (status: number, data: Uint8Array): ChunkAnswer => {
+      if (status === 200) ref.stored?.set(at, data);
+      return { status, kept: status === 308 ? data.byteLength : null };
+    };
+    const probe: Partial<CheckContext["probe"]> = {
+      startResumable: async (key) => {
+        log.push("start");
+        at = key;
+        if (steps.start === undefined) return { status: 200, location: true, session };
+        return { status: steps.start === "412" ? 412 : 200, location: false, session: null };
+      },
+      sendChunk: async (handle, data, last) => {
+        held(handle);
+        log.push(`${last ? "last" : "chunk"} ${data.byteLength}`);
+        return answer(chunks.shift() ?? 500, data);
+      },
+      sendLastWithWrongMd5: async (handle, data) => {
+        held(handle);
+        log.push(`wrong ${data.byteLength}`);
+        return answer(steps.wrong ?? 400, data);
+      },
+      queryStatus: async (handle) => {
+        held(handle);
+        log.push("query");
+        return steps.query ?? { status: 308, kept: QUANTUM };
+      },
+      cancel: async (handle) => {
+        held(handle);
+        log.push("cancel");
+        return { status: steps.cancel ?? 499 };
+      },
+    };
+    const built = contextOf(id, { target, probe });
+    ref.stored = built.stored;
+    return { ...built, log };
+  }
+
+  it("rule on Google's answers, and on the emulator RP3 to RP6 are not measurable and RP6b observed", async () => {
+    const rp3 = onSession("RP3", {});
+    expect(await resultOf(RP3, rp3.context)).toEqual({
+      outcome: "pass",
+      facts: { location: true, last: 400, stored: false },
+    });
+    expect(rp3.log).toEqual(["start", `wrong ${QUANTUM}`]);
+    const rp4 = onSession("RP4", { chunks: [308] });
+    expect(await resultOf(RP4, rp4.context)).toEqual({
+      outcome: "observed",
+      facts: { location: true, status: 308, range: true, kept: QUANTUM, stored: false },
+    });
+    expect(rp4.log).toEqual(["start", `chunk ${QUANTUM}`, "query"]);
+    const rp5 = onSession("RP5", { chunks: [400] });
+    expect(await resultOf(RP5, rp5.context)).toEqual({ outcome: "observed", facts: { location: true, status: 400 } });
+    expect(rp5.log).toEqual(["start", "chunk 1000"]);
+    const rp6 = onSession("RP6", { chunks: [308, 404] });
+    expect(await resultOf(RP6, rp6.context)).toEqual({
+      outcome: "pass",
+      facts: { location: true, cancel: 499, later: 404, stored: false },
+    });
+    expect(rp6.log).toEqual(["start", `chunk ${QUANTUM}`, "cancel", `last ${QUANTUM}`]);
+    const rp6b = onSession("RP6b", { chunks: [308, 412], cancel: 404 });
+    expect(await resultOf(RP6b, rp6b.context)).toEqual({
+      outcome: "observed",
+      facts: { location: true, written: "CREATED", last: 412, cancel: 404 },
+    });
+    expect(rp6b.log).toEqual(["start", `chunk ${QUANTUM}`, `last ${QUANTUM}`, "cancel"]);
+    expect(rp6b.stored.get(rp6b.context.key(0))).toEqual(Uint8Array.of(15));
+    for (const check of [RP3, RP4, RP5, RP6]) {
+      const read = await resultOf(check, onSession(check.id, { chunks: [308, 404] }, "emulator").context);
+      expect(read.outcome).toBe("not-measurable");
+    }
+    const observed = await resultOf(RP6b, onSession("RP6b", { chunks: [308, 412] }, "emulator").context);
+    expect(observed.outcome).toBe("observed");
+  });
+
+  it("fail a wrong MD5 stored or not refused 400, and a cancel that leaves the session able to store", async () => {
+    for (const [wrong, stored] of [[200, true], [403, false], [412, false]] as const) {
+      expect(await resultOf(RP3, onSession("RP3", { wrong }).context)).toEqual({
+        outcome: "fail",
+        facts: { location: true, last: wrong, stored },
+      });
+    }
+    for (const [steps, facts] of [
+      [{ chunks: [308, 200] }, { cancel: 499, later: 200, stored: true }],
+      [{ chunks: [308, 404], cancel: 404 }, { cancel: 404, later: 404, stored: false }],
+      [{ chunks: [308, 308] }, { cancel: 499, later: 308, stored: false }],
+      [{ chunks: [308, 500] }, { cancel: 499, later: 500, stored: false }],
+    ] as const) {
+      expect(await resultOf(RP6, onSession("RP6", steps).context)).toEqual({
+        outcome: "fail",
+        facts: { location: true, ...facts },
+      });
+    }
+    // Refused 400, but something is stored at the key.
+    const rp3 = onSession("RP3", {});
+    rp3.stored.set(rp3.context.key(0), Uint8Array.of(1));
+    expect(await resultOf(RP3, rp3.context)).toEqual({
+      outcome: "fail",
+      facts: { location: true, last: 400, stored: true },
+    });
+    const kept = onSession("RP6", { chunks: [308, 404] });
+    kept.stored.set(kept.context.key(0), Uint8Array.of(1));
+    expect(await resultOf(RP6, kept.context)).toMatchObject({ outcome: "fail", facts: { stored: true } });
+  });
+
+  it("fail a start that opens no session, and RP6b sends no cancel after a last chunk not refused 412", async () => {
+    for (const check of [RP3, RP4, RP5, RP6, RP6b]) {
+      for (const [start, status] of [["412", 412], ["elsewhere", 200]] as const) {
+        const { context, log } = onSession(check.id, { start }, "emulator");
+        expect(await resultOf(check, context)).toEqual({ outcome: "fail", facts: { start: status, location: false } });
+        expect(log).toEqual(["start"]);
+      }
+    }
+    const rp6b = onSession("RP6b", { chunks: [308, 200] });
+    expect(await resultOf(RP6b, rp6b.context)).toEqual({
+      outcome: "observed",
+      facts: { location: true, written: "CREATED", last: 200 },
+    });
+    expect(rp6b.log).toEqual(["start", `chunk ${QUANTUM}`, `last ${QUANTUM}`]);
+    const absent = onSession("RP4", { chunks: [308], query: { status: 200, kept: null } });
+    expect(await resultOf(RP4, absent.context)).toEqual({
+      outcome: "observed",
+      facts: { location: true, status: 200, range: false, stored: false },
+    });
   });
 });
