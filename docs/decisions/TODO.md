@@ -4956,7 +4956,7 @@ into on 2026-11-17.
       Cloud Run's (inferred). PT-11a6's run with the web's three flags
       has `--read-only`, so it needs a writable `/tmp`, such as
       `--tmpfs /tmp`, which the decisions do not name. The CTO decides.
-      *CTO call, 2026-12-08: PT-11a6's run adds `--tmpfs /tmp`.*
+      *CTO call, 2026-12-08: PT-11a6's run is to add `--tmpfs /tmp`.*
 - [x] **A set proxy would stop the bundle.** esbuild's ESM bundle
       cannot `require` a Node.js module at run time; gaxios's proxy
       agent and `debug` do, reached only through a proxy setting,
@@ -4982,7 +4982,7 @@ into on 2026-11-17.
       `container-images.test.ts` pins it and the refusal runs. PT-11a6's
       guard is to allow both or match them by another rule. The CTO
       decides.
-      *CTO call, 2026-12-08: PT-11a6's guard allows both by name.*
+      *CTO call, 2026-12-08: PT-11a6's guard is to allow both by name.*
 - [x] **The runner still exits 0 on an empty list** (PT-11a1's item).
       The entry gives it `FIRST_DEPLOYMENT_CHECKS`, twenty-seven, as
       `runner.test.ts` asserts; the runner itself refuses none. The

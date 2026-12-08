@@ -99,7 +99,7 @@ The bucket is a stand-in, `vtavision-ci`, and `CLOUD_RUN_EXECUTION`
 is `ci-run`. These runs are the refusal runs C-7's name guard
 (PT-11a6) is to allow. Decision 3's S11 step and the test's pins name
 `FIRST_DEPLOYMENT_CHECK_TARGET` too; C-7 lists neither, and PT-11a6's
-guard allows both by name (the CTO's call of 2026-12-08, "Open in
+guard is to allow both by name (the CTO's call of 2026-12-08, "Open in
 PT-11a5").
 
 ## What was run
