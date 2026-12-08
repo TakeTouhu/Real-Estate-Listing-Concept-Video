@@ -49,7 +49,9 @@ CI, the `production-mode` job:
 
 New file: `tests/production/own-connection-tls.sql`.
 `tests/production/support/ops.ts` gives the ops image the authority.
-`tests/container-images.test.ts` holds every new line word for word.
+`tests/container-images.test.ts` holds every new command word for
+word, the address lines as booleans so they are never printed; the
+new comments are not pinned.
 Not here: the production refusal of an address without the three
 parameters, the stand-in addresses of `web-image` and `ops-image`, and
 the offline form check (PT-11b3); the secret and mount on Cloud Run

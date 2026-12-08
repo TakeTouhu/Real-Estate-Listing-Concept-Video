@@ -5934,6 +5934,9 @@ the spec's own argument list in place of the browser. Not run there:
 the browser, our clamd, the check image, the sign-in limit, the
 error and report steps and the whole log report; CI's run is the
 first whole run, on GitHub's runner.
+The review's one step change, the read step printing the plain
+connection's error through `shown` in place of `cat`, was checked
+with a scratch file, not against the stand-ins again.
 
 **Measured.** Prisma 5.22.0 with the three parameters connects by
 `db.rd11.test` (migrations applied, readiness 200, the ops role's

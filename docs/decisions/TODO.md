@@ -5123,9 +5123,10 @@ into on 2026-11-17.
       measured: the mutation stops at the migrations). The ops role
       exists on the job's server alone, so its run there is read by
       P1011, not P1000. The CTO decides.
-      *CTO call, 2026-12-08: as built: the leaf alone differs, so a
-      refusal can come only from verification; readiness's 503 there is
-      not relied on.*
+      *CTO call, 2026-12-08: as built: the servers' settings differ by
+      the leaf alone, so the P1011 each run must give can come only from
+      verification; readiness's 503 there is asserted but is not the
+      proof: the database probe's P1011 line is.*
 - [x] **The ops command and the web app give P1011 alone.** Prisma
       also gives P1011 for a missing `sslcert` file (measured: "cert
       file not found"); only the migrations' line keeps OpenSSL's
