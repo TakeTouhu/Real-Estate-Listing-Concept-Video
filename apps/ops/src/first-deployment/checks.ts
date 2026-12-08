@@ -156,8 +156,10 @@ export const WEB_OBJECT_PERMISSIONS: readonly string[] = [
 /**
  * LP1 (S16): the bucket's permission test, asking every bucket-scope
  * permission of Google's list. On `google` it passes when the four are held
- * and nothing else; any other answer fails. The emulator has no IAM
- * (ADR-0156), so on `emulator` the line is `not-measurable`, with its status.
+ * and nothing else; any other status it is answered fails, and a `401`,
+ * `403`, `429` or `5xx` is the line's error, by the probe's rule. The
+ * emulator has no IAM (ADR-0156), so on `emulator` the line is
+ * `not-measurable`, with its status.
  */
 export const LP1: FirstDeploymentCheck = {
   id: "LP1",
@@ -595,10 +597,11 @@ export const STREAMED_BYTES = 6 * 1024 * 1024;
 
 /**
  * How a streamed read of `fill` bytes ended once `change` was made after its
- * first chunk: every byte old (`whole`), an error with a code after old bytes
- * alone (`cut`), any other byte (`new`), a clean end short of the size
- * (`short`), or no read (`unread`); `at`, the bytes read when the change was
- * made. A failure before the change is the line's error.
+ * first chunk: every byte old (`whole`), the read's own error after old bytes
+ * alone (`cut`, with the code it carries), any other byte (`new`), a clean end
+ * short of the size (`short`), or no read (`unread`); `at`, the bytes read
+ * when the change was made. A failure of the read before the change, or of
+ * the change itself, is the line's error.
  */
 async function streamed(context: CheckContext, key: string, fill: number, change: () => Promise<void>) {
   const opened = await context.storage.readObject(key, null);
@@ -608,7 +611,13 @@ async function streamed(context: CheckContext, key: string, fill: number, change
   let at: number | null = null;
   try {
     for (;;) {
-      const next = await reader.read();
+      let next: Awaited<ReturnType<typeof reader.read>>;
+      try {
+        next = await reader.read();
+      } catch (error) {
+        if (at === null) throw error;
+        return { read: "cut" as const, at, code: errorCodeOf(error) };
+      }
       if (next.done) break;
       if (next.value.some((byte) => byte !== fill)) return { read: "new" as const, ...(at === null ? {} : { at }) };
       received += next.value.byteLength;
@@ -617,9 +626,6 @@ async function streamed(context: CheckContext, key: string, fill: number, change
         await change();
       }
     }
-  } catch (error) {
-    if (at === null) throw error;
-    return { read: "cut" as const, at, code: errorCodeOf(error) };
   } finally {
     await reader.cancel().catch(() => undefined);
   }
@@ -628,6 +634,14 @@ async function streamed(context: CheckContext, key: string, fill: number, change
 }
 
 const STREAMED = ["whole", "cut", "new", "short", "unread"] as const;
+
+/** The words `errorCodeOf` gives an error the adapter does not name: a read cut with one of them fails. */
+const UNNAMED_CUT: readonly ErrorCode[] = ["CONFIGURATION_ERROR", "INTERNAL_ERROR", "FACTS_REFUSED", "other"];
+
+/** Whether a streamed read passes F4: every old byte, or old bytes alone then an error with the adapter's code. */
+function streamPasses(read: Awaited<ReturnType<typeof streamed>>): boolean {
+  return read.read === "whole" || (read.read === "cut" && !UNNAMED_CUT.includes(read.code));
+}
 
 /** The facts of one streamed read, by the change's name. */
 function streamFacts(name: string, read: { read: string; at?: number; code?: ErrorCode }) {
@@ -642,8 +656,10 @@ function streamFacts(name: string, read: { read: string; at?: number; code?: Err
  * SR2 (F4): `STREAMED_BYTES` written, read through the adapter, and written
  * over with as many other bytes after the first chunk; then those read, and
  * the key deleted after their first chunk. It passes when each read is every
- * old byte, or old bytes alone then an error with a code (observed); any
- * other byte, a clean end short of the size, or no read fails.
+ * old byte, or old bytes alone then an error with one of the adapter's codes
+ * (observed); any other byte, a clean end short of the size, no read, or a
+ * cut whose code is `other` or an application's fails. An overwrite or a
+ * delete that fails is the line's error, never a cut.
  */
 export const SR2: FirstDeploymentCheck = {
   id: "SR2",
@@ -661,7 +677,7 @@ export const SR2: FirstDeploymentCheck = {
     await context.storage.putObject(key, first);
     const overwrite = await streamed(context, key, 19, () => context.storage.putObject(key, second));
     const deleted = await streamed(context, key, 20, () => context.storage.deleteObject(key));
-    const pass = [overwrite.read, deleted.read].every((read) => read === "whole" || read === "cut");
+    const pass = streamPasses(overwrite) && streamPasses(deleted);
     return {
       outcome: pass ? "pass" : "fail",
       facts: { ...streamFacts("overwrite", overwrite), ...streamFacts("delete", deleted) },

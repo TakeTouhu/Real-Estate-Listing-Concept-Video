@@ -4746,10 +4746,11 @@ into on 2026-11-17.
       changed lines before any document, past the ~800 rule, so the PR
       stops at its named seam: TK1 to TK4, the token facts in
       `access-token.ts` and the metadata stand-in's email path are not
-      built. What stays is still past the ~800 rule, about 1,090
-      changed lines with its documents, and has no further named seam;
-      LP1 and LP2 apart from SR1 to SR4 would be one. The CTO decides
-      whether the size stands, and whether PT-11a4b follows as split.
+      built. What stays is still past the ~800 rule, about 1,170
+      changed lines with its documents and review fixes, and has no
+      further named seam; LP1 and LP2 apart from SR1 to SR4 would be
+      one. The CTO decides whether the size stands, and whether
+      PT-11a4b follows as split.
 - [ ] **LP1 asks 64 names, fixed from one reading of Google's page.**
       `BUCKET_PERMISSIONS` is every permission the Cloud Storage IAM
       permissions page (read 2026-12-08, a copy dated 2026-12-01) lists
@@ -4773,8 +4774,9 @@ into on 2026-11-17.
       four of `vtvWebObjects`) and `surplus`, beside `status` and
       `asked`; a surplus permission is not named on the line, and
       G1-07 still reads the policies to name it. On `google` any status
-      but `200` fails; on the emulator, which answers `404`, the line
-      is `not-measurable`. The CTO decides.
+      but `200` fails, and a `401`, `403`, `429` or `5xx` is an `error`
+      line; on the emulator, which answers `404`, the line is
+      `not-measurable`. The CTO decides.
 - [ ] **LP2 returns every status as a line.** Unlike the probe's steps,
       `bucketMetadata` throws for no status, so a `401`, `429` or `5xx`
       is a `fail` with its code (`STORAGE_FORBIDDEN`,
@@ -4784,7 +4786,7 @@ into on 2026-11-17.
       `forbidden` or `other`. The CTO decides.
 - [ ] **SR1 passes on two answers alone.** A `404` with no bytes, or a
       `200` with the old bytes in full; any other answer fails, read by
-      hand at G1, as WF1's codes (the CTO's call of 2026-12-08). The
+      hand at G1, as RP3's and RP6's (the CTO's call of 2026-12-08). The
       generation goes from `fieldsOf` to `readPinned` through the check
       as a decimal string, never printed. The CTO decides.
 - [ ] **SR2 writes 6 MiB twice, and prints where each change landed.**
@@ -4796,7 +4798,13 @@ into on 2026-11-17.
       when each change was made, are this PR's addition; neither says
       whether the store was still sending, on the emulator or on
       Google, nor does any size promise it. A read that fails before
-      its change is made is an `error` line. The CTO decides.
+      its change is made, and an overwrite or a delete that fails, is
+      an `error` line, never a cut. A cut passes with the adapter's
+      codes alone: F4 accepts "any adapter code", and a read cut with
+      `other` (a code not listed, which may be a transport code the
+      list lacks) or with `CONFIGURATION_ERROR`, `INTERNAL_ERROR` or
+      `FACTS_REFUSED` fails, as a narrow rule fails on an answer not
+      seen yet. The CTO decides.
 - [ ] **SR3 is `not-measurable` on the emulator.** It asks the
       adapter's own question, `fields=size,generation,contentEncoding`,
       and prints `trimmed` and `others`, the count of keys beyond those

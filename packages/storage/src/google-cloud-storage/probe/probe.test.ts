@@ -537,6 +537,7 @@ describe("the probe's permission test, bucket read, size question and pinned rea
       [200, JSON.stringify({ permissions: ["storage.objects.list", "storage.objects.list"] }), bad],
       [200, JSON.stringify({ permissions: "storage.objects.get" }), bad],
       [200, "not json", bad],
+      [200, "[]", bad],
       [403, JSON.stringify({ error: { message: "vtv-web-run denied" } }), "STORAGE_FORBIDDEN"],
     ] as const) {
       const failure = await failureOf((await replying([[status, body]])).probe.testPermissions());

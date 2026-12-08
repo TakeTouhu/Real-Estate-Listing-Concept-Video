@@ -5680,10 +5680,13 @@ order. The list holds twenty-three.
 LP1 prints counts (`asked`, `held`, `missing`, `surplus`), never a
 name; G1-07 still reads the policies. LP2's reason is observed. SR2
 reads through the adapter's `readObject`; it passes when each read is
-every old byte (`whole`) or old bytes alone then an error with a code
-(`cut`, the code printed), and fails on any other byte, a clean end
-short of the size, or no read. `overwriteAt` and `deleteAt` are the
-bytes the read had handed over when the change was made.
+every old byte (`whole`) or old bytes alone then the read's own error
+with one of the adapter's codes (`cut`, the code printed), and fails on
+any other byte, a clean end short of the size, no read, or a cut whose
+code is `other`, `CONFIGURATION_ERROR`, `INTERNAL_ERROR` or
+`FACTS_REFUSED`. An overwrite or a delete that fails is the line's
+`error`, never a cut. `overwriteAt` and `deleteAt` are the bytes the
+read had handed over when the change was made.
 
 **The run's writes under `g1-checks/`** (the CTO's binding call of
 2026-12-08): every byte any write of the run sends, stored or refused,
@@ -5704,10 +5707,11 @@ memory backend: both tests passed, and the whole `test:gcs` set
 passed five times in a row. It saw the permission test answered `404`
 (LP1), the bucket read `200` (LP2), a generation written over `404`
 (SR1), each of SR2's reads stream every old byte to the end after its
-change, `fields` not applied, 15 keys beyond `size` and `generation`
-(SR3), and the range `206` with `bytes 100-199/1000` and a length of
-100 (SR4); CL1 deletes fifteen objects. SR2's `overwriteAt` and
-`deleteAt` vary from run to run; the test requires each above 0 and
+change, `fields` not applied, 15 keys beyond the three asked (the
+answer names no `contentEncoding`) (SR3), and the range `206` with
+`bytes 100-199/1000` and a length of 100 (SR4); CL1 deletes fifteen
+objects. SR2's `overwriteAt` and `deleteAt` vary from run to run; the
+test requires each above 0 and
 below 6 MiB, which says the change was made before the read had every
 byte, not that the emulator had not yet sent them. A script outside
 the repository (`pt11/lab/PT-11a4/measure-emulator.mjs`) read the same
@@ -5716,8 +5720,11 @@ answers, SR2's aside. CI's `storage` job runs the test in
 Mutations (`pt11/lab/PT-11a4/`, outside the repository): 39, each
 applied alone to the working tree with the first-deployment and
 `google-cloud-storage` unit tests and the emulator tests run and the
-file restored, all 39 caught in one full run. No test was added after
-it.
+file restored, all 39 caught in one full run. Review added unit tests
+(SR2's failing overwrite and delete, SR2's cut codes, the permission
+test's array body) and seven mutations for them; the 39 (one moved to
+the fixed text) and the seven, 46, were run again the same way, all 46
+caught in one full run. No test was added after it.
 
 **Gap analysis: not applicable.** `docs/gap-analysis.md` is Phase 0's
 and no PT-11 milestone amends it; PT-11's gap analysis is the plan's,

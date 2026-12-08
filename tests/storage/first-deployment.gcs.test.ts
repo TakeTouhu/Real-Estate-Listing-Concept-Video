@@ -123,7 +123,7 @@ describe("the first-deployment checks on the emulator", () => {
           delete: "whole",
           deleteAt: firstChunk,
         }),
-        // `fields` is not applied: the answer names 15 keys beyond `size` and `generation`.
+        // `fields` is not applied: the answer names 15 keys beyond the three asked (it names no `contentEncoding`).
         line("SR3", "not-measurable", { trimmed: false, others: 15 }),
         line("SR4", "observed", { status: 206, start: 100, end: 199, size: 1000, length: 100, same: true }),
         // RP2's and RP5's sessions, the two the probe holds open; answered 499 as above.

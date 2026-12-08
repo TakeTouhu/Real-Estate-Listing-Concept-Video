@@ -301,6 +301,7 @@ function heldOf(body: unknown): BucketPermission[] {
   if (
     typeof parsed !== "object" ||
     parsed === null ||
+    Array.isArray(parsed) ||
     !Array.isArray(held) ||
     !held.every((name): name is BucketPermission => typeof name === "string" && asked.includes(name)) ||
     new Set(held).size !== held.length

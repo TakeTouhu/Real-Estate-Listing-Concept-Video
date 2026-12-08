@@ -674,8 +674,15 @@ describe("SR1 to SR4 (PT-11a4)", () => {
     }
   });
 
+  const unexpected = Object.assign(new Error("cut"), { code: "STORAGE_UNEXPECTED_ANSWER" });
+
   /** A read of the key as it is stored when asked, in chunks of `chunk` bytes, ending as `end` says. */
-  function streaming(stored: Map<string, Uint8Array>, chunk: number, end: "done" | "cut" | "short" = "done") {
+  function streaming(
+    stored: Map<string, Uint8Array>,
+    chunk: number,
+    end: "done" | "cut" | "short" = "done",
+    cut: unknown = unexpected,
+  ) {
     return async (key: string) => {
       const bytes = stored.get(key);
       if (bytes === undefined) return { kind: "ABSENT" as const };
@@ -683,7 +690,7 @@ describe("SR1 to SR4 (PT-11a4)", () => {
       const body = new ReadableStream<Uint8Array>({
         pull(controller) {
           if (at > 0 && end !== "done") {
-            if (end === "cut") controller.error(Object.assign(new Error("cut"), { code: "STORAGE_UNEXPECTED_ANSWER" }));
+            if (end === "cut") controller.error(cut);
             else controller.close();
             return;
           }
@@ -764,6 +771,43 @@ describe("SR1 to SR4 (PT-11a4)", () => {
     });
     await expect(SR2.run(context)).rejects.toBe(failure);
     expect(changed).toBe(false);
+  });
+
+  it("SR2 fails a read cut with a code the adapter does not name, and passes a transport code", async () => {
+    const chunk = STREAMED_BYTES / 4;
+    for (const [cut, code, outcome] of [
+      [new TypeError("boom"), "other", "fail"],
+      [Object.assign(new Error("internal"), { code: "INTERNAL_ERROR" }), "INTERNAL_ERROR", "fail"],
+      [Object.assign(new Error("setting"), { code: "CONFIGURATION_ERROR" }), "CONFIGURATION_ERROR", "fail"],
+      [Object.assign(new Error("facts"), { code: "FACTS_REFUSED" }), "FACTS_REFUSED", "fail"],
+      [Object.assign(new Error("reset"), { code: "ECONNRESET" }), "ECONNRESET", "pass"],
+    ] as const) {
+      const { context, stored } = contextOf("SR2");
+      context.storage.readObject = streaming(stored, chunk, "cut", cut);
+      const facts = { overwrite: "cut", overwriteAt: chunk, overwriteCode: code };
+      expect(await resultOf(SR2, context)).toEqual({
+        outcome,
+        facts: { ...facts, delete: "cut", deleteAt: chunk, deleteCode: code },
+      });
+    }
+  });
+
+  it("SR2 ends in error when its overwrite or its delete fails, never as a cut", async () => {
+    const failure = Object.assign(new Error("refused"), { code: "STORAGE_FORBIDDEN" });
+    for (const step of ["overwrite", "delete"] as const) {
+      const { context, stored } = contextOf("SR2");
+      context.storage.readObject = streaming(stored, STREAMED_BYTES / 4);
+      const put = context.storage.putObject;
+      context.storage.putObject = async (key, data) => {
+        if (step === "overwrite" && data[0] === 20) throw failure;
+        return put(key, data);
+      };
+      context.storage.deleteObject = async () => {
+        throw failure;
+      };
+      await expect(SR2.run(context)).rejects.toBe(failure);
+      expect(stored.get(context.key(0))?.[0]).toBe(step === "overwrite" ? 19 : 20);
+    }
   });
 
   it("SR3 counts the keys beyond those asked, observed on Google and not measurable on the emulator", async () => {
