@@ -5523,7 +5523,8 @@ change are in `docs/api-changes-pt-11a3b.md`. No ADR: the CTO's
 decisions give PT-11a3's row none, and the choices below apply
 ADR-0160, ADR-0161, ADR-0225's frame, calls C-3, C-5 and C-16, and the
 CTO's calls of 2026-12-08 on PT-11a3. The choices the plan left open
-are in `TODO.md`, "Open in PT-11a3b", each for the CTO.
+are in `TODO.md`, "Open in PT-11a3b", each with the CTO's call of
+2026-12-08.
 
 **Split at the named seam.** The CTO's amendment of 2026-12-08 moves
 RP3 to RP6b, WF2 and WF3 here, under the ~800 rule. RP3 to RP6b, with

@@ -4626,8 +4626,9 @@ into on 2026-11-17.
       `uncancelled`). The CTO decides whether RP6b must use RP1's race
       instead.
       *CTO call, 2026-12-08: as built; F19's wording is changed in
-      `decisions.md`. RP6b on the probe gives each step's status, and
-      RP1's cancel counts already cover the client's path.*
+      `decisions.md`. RP6b on the probe gives its write's kind and its
+      last chunk's and cancel's statuses, and RP1's cancel counts
+      already cover the client's path.*
 - [x] **A start that opens no session fails RP3 to RP6b.** As RP1's
       line (the CTO's call of 2026-12-08), each prints `fail` with
       `start` and `location: false`, RP4, RP5 and RP6b included,
@@ -5007,8 +5008,8 @@ into on 2026-11-17.
       RP4's, after one 256 KiB chunk; the 256 KiB rule RP5's; the
       `DELETE` RP6's; the `DELETE` after a `412` RP6b's. On the
       emulator each prints what the emulator answered; Google's
-      answers are read at G1. Whether
-      Google ever keeps fewer bytes of a chunk than it was sent (RP5
+      answers are read at G1. Whether Google ever keeps fewer bytes
+      of a chunk than it was sent (RP5
       only observes one chunk's `Range`) and whether an abandoned
       session's bytes are billed stay open for G1.*
 - [ ] **Keep resumable sessions' URLs out of part 2's tracing.** A
