@@ -4338,7 +4338,7 @@ into on 2026-11-17.
       *Amended in PT-11a4b: TK2 asks one more token, and its scopes,
       and TK1 the account's email, each once and never kept; each
       under the token request's own limit.*
-- [ ] **The a6 stand-in run cannot print `runtime: other`.** C-2
+- [x] **The a6 stand-in run cannot print `runtime: other`.** C-2
       reads `runtime` from the same two names that open `google`,
       so every open `google` run is `cloud-run-job`; yet the
       decisions' a6 row expects `runtime: other` from a run with
@@ -4348,6 +4348,8 @@ into on 2026-11-17.
       *Amended in PT-11a6: built as C-2 reads; every line of the
       stand-in run prints `cloud-run-job`. Only the job it runs in,
       `production-mode`, tells it from G1; the gate is unchanged.*
+      *CTO call, 2026-12-08: as built; C-2 stands, and the job, not
+      the line, tells the stand-in run from G1.*
 - [ ] **The summary has no `gate` field.** The plan's summary line
       (section 3.5) ends with `"gate":{"RP1":...}`. PT-11a1 holds no
       check and prints `{"summary":{...}}` alone; whether PT-11a3,
@@ -5003,7 +5005,7 @@ into on 2026-11-17.
 
 ## Open in PT-11a6 — what the stand-in run and the name guard leave open
 
-- [ ] **The emulator's external URL changes no answer the run
+- [x] **The emulator's external URL changes no answer the run
       reads.** C-6 names the setting. On fake-gcs-server 1.56.1 it
       names the `mediaLink` and `selfLink` of an object's record:
       unset, the server's own address (`https://0.0.0.0:443` with
@@ -5014,7 +5016,8 @@ into on 2026-11-17.
       asked whatever the setting, and the check table was identical
       with another origin set. The session rule is not loosened. The
       CTO decides.
-- [ ] **The stand-in run prints `cloud-run-job`, not `other`.**
+      *CTO call, 2026-12-08: as built; it stays set, as C-6 names it.*
+- [x] **The stand-in run prints `cloud-run-job`, not `other`.**
       Decisions' a6 line expects the run to show `runtime: other`;
       as C-2 reads, a `google` start opens only with
       `CLOUD_RUN_JOB=vtv-checks-job`, and `runtimeOf` then answers
@@ -5022,35 +5025,42 @@ into on 2026-11-17.
       line. No other result is possible without a gate change, which
       is not made here (see "The a6 stand-in run cannot print
       `runtime: other`"). The CTO decides.
-- [ ] **LP1's fail is read as F1's.** F1 names WF2, RP3, RP6 and
+      *CTO call, 2026-12-08: as built (see the item it points to).*
+- [x] **LP1's fail is read as F1's.** F1 names WF2, RP3, RP6 and
       LP2; LP1 fails too, on the emulator's missing IAM endpoint
       (ADR-0156), the same lack F1 gives for LP2. The table expects
       it as a fifth fail. The CTO decides.
-- [ ] **Two step limits, copied.** The build takes `checks-image`'s
+      *CTO call, 2026-12-08: as built; LP1 is a fifth expected fail.*
+- [x] **Two step limits, copied.** The build takes `checks-image`'s
       own build step's 15 minutes and the run the migrations' 5, an
       image run in the foreground on `rd11-int` the same way; no new
       value. The run took under 2 seconds on the build machine. The
       CTO decides.
-- [ ] **The table holds outcomes, not facts.** Each line's check,
+      *CTO call, 2026-12-08: as built.*
+- [x] **The table holds outcomes, not facts.** Each line's check,
       target, runtime and outcome is compared, then the summary; the
       facts are printed for review, since SR2's byte offsets vary
       from run to run. The CTO decides.
-- [ ] **The token's asks are counted at least once.** The build
+      *CTO call, 2026-12-08: as built.*
+- [x] **The token's asks are counted at least once.** The build
       machine's run asked it three times (views, probe and TK2), the
       email and the scopes once each; the web app may renew its own
       token in the window, so the step requires one token or more and
       every line to be one of the three paths. The CTO decides.
-- [ ] **The run comes before the browser.** It runs after the
+      *CTO call, 2026-12-08: as built.*
+- [x] **The run comes before the browser.** It runs after the
       server's log is read and before the provisioning role, in the
       web app's bucket; CL1 deletes its keys (`left: 0`) before the
       browser starts, and a run that leaves any fails the step. The
       CTO decides.
-- [ ] **The name guard reads no document.** C-7 says "anywhere"; the
+      *CTO call, 2026-12-08: as built.*
+- [x] **The name guard reads no document.** C-7 says "anywhere"; the
       guard skips Markdown, where ADRs, `TODO.md` and the change
       records name the switch and nothing can set it, and reads
       tracked and untracked files by `git grep`, not ignored ones.
       PT-11a7 adds `vtv-checks-job`'s env to its list. The CTO
       decides.
+      *CTO call, 2026-12-08: as built; PT-11a7 adds the job's env.*
 
 ## Open in RD-8 — what the work limits leave open
 
