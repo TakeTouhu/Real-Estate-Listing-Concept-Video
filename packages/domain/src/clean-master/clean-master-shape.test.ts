@@ -227,6 +227,8 @@ describe("DS-4 shape", () => {
       "context.storage.getObject(key)",
       "context.storage.getObject(key)",
       "context.storage.getObject(context.key(0)",
+      "context.storage.getObject(key)",
+      "context.storage.getObject(key)",
     ]);
     expect(runner).toContain("const views = confined((deps.connect ?? connectToStore)(gate, run), run);");
     const route = read(DOWNLOAD_ROUTE);

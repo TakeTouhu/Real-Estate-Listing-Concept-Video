@@ -67,6 +67,10 @@ runs them in the `storage` job beside the emulator's service container.
 *Amended in PT-11a2: `first-deployment.gcs.test.ts` runs the
 first-deployment checks CL0, LP3, LP4, PT1, PT2, WF1 and CL1 on the
 `emulator` target and asserts each line, outcome and facts.*
+*Amended in PT-11a3: it runs WF2, WF3, RP1, RP1b and RP2 too, before
+CL1. RP1 shows the emulator checking a resumable upload's precondition
+at the last chunk of two sessions that each had a chunk kept first;
+WF2's wrong MD5 is stored, so its line is `not-measurable`.*
 
 ## `tests/scanner/*.clamav.test.ts`
 

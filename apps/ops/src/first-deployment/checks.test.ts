@@ -3,12 +3,12 @@ import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { GoogleCloudStorageObjectClient } from "@app/storage/google-cloud-storage";
 import type { CreateOnlyAnswer } from "@app/storage/google-cloud-storage/probe";
-import { CL1, LP3, PT1, WF1 } from "./checks";
+import { CL1, LP3, PT1, RP1, RP1b, WF1, WF2, WF3 } from "./checks";
 import { allowedFacts } from "./report";
 import type { CheckContext, FirstDeploymentCheck } from "./runner";
 
 /**
- * The outcome rules of PT-11a2's checks on answers the emulator never gives,
+ * The outcome rules of PT-11a2's and PT-11a3's checks on answers the emulator never gives,
  * each check run on an in-memory store; `first-deployment.gcs.test.ts` holds
  * the answers it does give.
  */
@@ -17,6 +17,10 @@ const RUN_PREFIX = "g1-checks/0123456789abcdef/";
 type Put = GoogleCloudStorageObjectClient["putObjectIfAbsent"];
 
 interface Over {
+  readonly target?: CheckContext["target"];
+  /** When the fake store checks a session's precondition: at its last chunk, as the emulator, or at its start. */
+  readonly checkedAt?: "last" | "start";
+  readonly probe?: Partial<CheckContext["probe"]>;
   readonly put?: Put;
   readonly reason?: CreateOnlyAnswer;
   /** The probe's write stores whatever it is answered. */
@@ -33,8 +37,9 @@ function contextOf(id: string, over: Over = {}) {
     stored.set(key, data);
     return { kind: "CREATED" as const };
   };
+  const open = new Map<object, { key: string; chunks: Uint8Array[]; storedAtStart: boolean }>();
   const context: CheckContext = {
-    target: "emulator",
+    target: over.target ?? "emulator",
     bucket: "vtavision-unit",
     key: (n) => `${RUN_PREFIX}${id}/${n}`,
     storage: {
@@ -60,6 +65,26 @@ function contextOf(id: string, over: Over = {}) {
       },
       countUnderRoot: async () => stored.size,
       runKeys: async () => [...stored.keys()].filter((key) => key.startsWith(RUN_PREFIX)),
+      putWithWrongMd5: refused,
+      whenRefused: refused,
+      cancelOpenSessions: async () => ({ cancelled: 0, uncancelled: 0 }),
+      startResumable: async (key) => {
+        const session = Object.freeze({}) as never;
+        open.set(session, { key, chunks: [], storedAtStart: stored.has(key) });
+        return { status: 200, location: true, session };
+      },
+      sendChunk: async (session, data, last) => {
+        const state = open.get(session as object);
+        if (state === undefined) throw new Error("not a session");
+        state.chunks.push(data);
+        const bytes = new Uint8Array(Buffer.concat(state.chunks));
+        if (!last) return { status: 308, kept: bytes.byteLength };
+        const lost = over.checkedAt === "start" ? state.storedAtStart : stored.has(state.key);
+        if (lost) return { status: 412, kept: null };
+        stored.set(state.key, bytes);
+        return { status: 200, kept: null };
+      },
+      ...over.probe,
     },
   };
   return { context, stored };
@@ -163,6 +188,127 @@ describe("LP3 and CL1", () => {
     const cl1 = contextOf("CL1");
     cl1.stored.set(cl1.context.key(0), Uint8Array.of(1));
     const kept = { ...cl1.context, storage: { ...cl1.context.storage, deleteObject: async () => undefined } };
-    expect(await resultOf(CL1, kept)).toEqual({ outcome: "fail", facts: { deleted: 1, left: 1 } });
+    expect(await resultOf(CL1, kept)).toEqual({
+      outcome: "fail",
+      facts: { cancelled: 0, uncancelled: 0, deleted: 1, left: 1 },
+    });
+  });
+});
+
+describe("RP1 and RP1b", () => {
+  it("fail when the precondition is checked at the start alone, and A's bytes replace what was stored", async () => {
+    const rp1 = await resultOf(RP1, contextOf("RP1", { checkedAt: "start" }).context);
+    expect(rp1).toEqual({
+      outcome: "fail",
+      facts: { location: true, aFirst: 308, bFirst: 308, bLast: 200, aLast: 200, kept: "a" },
+    });
+    const rp1b = await resultOf(RP1b, contextOf("RP1b", { checkedAt: "start" }).context);
+    expect(rp1b).toEqual({
+      outcome: "fail",
+      facts: { location: true, aFirst: 308, written: "CREATED", aLast: 200, kept: "a" },
+    });
+  });
+
+  it("fail with the steps reached when a start opens no session, and when a chunk is not kept", async () => {
+    const none = { status: 200, location: false, session: null } as const;
+    const startResumable = async () => none;
+    expect(await resultOf(RP1, contextOf("RP1", { probe: { startResumable } }).context)).toEqual({
+      outcome: "fail",
+      facts: { location: false },
+    });
+    let starts = 0;
+    const second = contextOf("RP1");
+    const opens = second.context.probe.startResumable;
+    second.context.probe.startResumable = async (key) => ((starts += 1) === 2 ? none : opens(key));
+    expect(await resultOf(RP1, second.context)).toEqual({ outcome: "fail", facts: { location: false, aFirst: 308 } });
+  });
+
+  /** The fake store's answers, the `call`th chunk's status read as `status`. */
+  function answering(id: string, call: number, status: number) {
+    const { context, stored } = contextOf(id);
+    const send = context.probe.sendChunk;
+    let n = 0;
+    context.probe.sendChunk = async (session, data, last) => {
+      const answer = await send(session, data, last);
+      return (n += 1) === call ? { ...answer, status } : answer;
+    };
+    return { context, stored };
+  }
+
+  it("RP1 passes B's last answered 201, and fails any other step answered otherwise, B's bytes kept", async () => {
+    expect((await resultOf(RP1, answering("RP1", 3, 201).context)).outcome).toBe("pass");
+    // A's first chunk, B's first, B's last and A's last, in the order sent.
+    for (const [call, status] of [[1, 200], [2, 200], [3, 500], [4, 200]] as const) {
+      const result = await resultOf(RP1, answering("RP1", call, status).context);
+      expect(result).toMatchObject({ outcome: "fail", facts: { location: true, kept: "b" } });
+    }
+  });
+
+  it("fail other bytes read back, every step answered as for a pass", async () => {
+    for (const check of [RP1, RP1b]) {
+      const { context } = contextOf(check.id);
+      const other = { ...context, storage: { ...context.storage, getObject: async () => Uint8Array.of(0) } };
+      expect(await resultOf(check, other)).toMatchObject({ outcome: "fail", facts: { aLast: 412, kept: "other" } });
+    }
+  });
+
+  it("RP1b fails A's first or last answered otherwise, or a write that finds the key stored", async () => {
+    for (const [call, status] of [[1, 200], [2, 200]] as const) {
+      const result = await resultOf(RP1b, answering("RP1b", call, status).context);
+      expect(result).toMatchObject({ outcome: "fail", facts: { kept: "write" } });
+    }
+    const { context, stored } = contextOf("RP1b");
+    stored.set(context.key(0), Uint8Array.of(7, 7));
+    expect(await resultOf(RP1b, context)).toEqual({
+      outcome: "fail",
+      facts: { location: true, aFirst: 308, written: "ALREADY_EXISTS", aLast: 412, kept: "write" },
+    });
+  });
+});
+
+describe("WF2 and WF3", () => {
+  it("WF2 is not measurable on the emulator, and on Google passes a 400 that stores nothing", async () => {
+    for (const [target, status, stores, outcome] of [
+      ["emulator", 400, false, "not-measurable"],
+      ["google", 400, false, "pass"],
+      ["google", 200, true, "fail"],
+      ["google", 400, true, "fail"],
+      ["google", 403, false, "fail"],
+    ] as const) {
+      const { context, stored } = contextOf("WF2", { target });
+      context.probe.putWithWrongMd5 = async (key) => {
+        if (stores) stored.set(key, Uint8Array.of(1));
+        return { status };
+      };
+      expect(await resultOf(WF2, context)).toEqual({ outcome, facts: { status, stored: stores } });
+    }
+  });
+
+  it("WF3 reads an answer before the whole body as early, and a transport ending as unknown", async () => {
+    for (const [answer, facts] of [
+      [{ status: 412, whole: false }, { status: 412, early: "true" }],
+      [{ status: 412, whole: true }, { status: 412, early: "false" }],
+      [{ code: "ECONNRESET" }, { early: "unknown" }],
+    ] as const) {
+      const whenRefused = async () => {
+        if ("code" in answer) throw Object.assign(new Error("reset"), answer);
+        return answer;
+      };
+      const { context, stored } = contextOf("WF3", { probe: { whenRefused } });
+      expect(await resultOf(WF3, context)).toEqual({ outcome: "observed", facts });
+      expect(stored.get(context.key(0))).toEqual(Uint8Array.of(6));
+    }
+    const refused = contextOf("WF3", { probe: { whenRefused: async () => Promise.reject(new Error("other")) } });
+    await expect(WF3.run(refused.context)).rejects.toThrow("other");
+  });
+});
+
+describe("CL1's cancels", () => {
+  it("fails when a session's cancel is not answered as one", async () => {
+    const cancelOpenSessions = async () => ({ cancelled: 2, uncancelled: 1 });
+    expect(await resultOf(CL1, contextOf("CL1", { probe: { cancelOpenSessions } }).context)).toEqual({
+      outcome: "fail",
+      facts: { cancelled: 2, uncancelled: 1, deleted: 0, left: 0 },
+    });
   });
 });

@@ -2358,6 +2358,18 @@ run's own objects and lists the prefix empty.
 `first-deployment.gcs.test.ts` asserts each line on the emulator;
 besides it only `checks.test.ts` runs them, four on an in-memory
 store; still 12 checks.*
+*Amended in PT-11a3 — ADR-0161's gate on the emulator, first part (no
+ADR, no migration; `docs/api-changes-pt-11a3.md`): before CL1, WF2
+writes with a wrong MD5, WF3 observes whether a lost race is answered
+before its 8 MiB body is read, RP1 sends two resumable sessions on
+one key, each with a 256 KiB chunk kept before either ends, RP1b
+stores the key create-only while a session is open, and RP2 starts a
+session on a stored key; CL1 first cancels each session the probe
+left open. The session rule is one function of the adapter's, used
+by the probe. On the emulator RP1 and RP1b pass, WF2 is
+`not-measurable`, and `first-deployment.gcs.test.ts` asserts each
+line in CI's `storage` job. RP3 to RP6b are PT-11a3b's; still 12
+checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

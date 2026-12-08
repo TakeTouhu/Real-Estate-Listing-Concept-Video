@@ -203,6 +203,35 @@ export function transportCode(error: unknown): string {
   return "STORAGE_UNREACHABLE";
 }
 
+/**
+ * The session a resumable start answered with, once it is at the store's own
+ * origin and upload path, `uploadUrl`'s: it is sent the store's token too. A
+ * refusal names nothing of it. The one rule for the adapter and the
+ * first-deployment probe (ADR-0161 Decision 4, ADR-0225), never through the
+ * folder's `index.ts`.
+ */
+export function sessionUri(uploadUrl: string, location: string | null): string {
+  const upload = new URL(uploadUrl);
+  let url: URL | null = null;
+  try {
+    if (location !== null) url = new URL(location);
+  } catch {
+    // Node's error carries the address it was given.
+  }
+  if (
+    url === null ||
+    url.origin !== upload.origin ||
+    url.pathname !== upload.pathname ||
+    url.username !== "" ||
+    url.password !== "" ||
+    url.hash !== "" ||
+    !url.searchParams.get("upload_id")
+  ) {
+    throw new GoogleCloudStorageError("STORAGE_UNEXPECTED_ANSWER");
+  }
+  return url.href;
+}
+
 /** A path segment or query value with every character that is not unreserved escaped. Shared with the probe. */
 export function escape(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
@@ -719,33 +748,6 @@ export function createGoogleCloudStorageViews(options: GoogleCloudStorageOptions
 
   /** The worker's uploads under way, by the id the sink is given for each. */
   const uploads = new Map<string, ResumableUpload>();
-  const uploadPath = new URL(uploadUrl).pathname;
-
-  /**
-   * The session a start answered with, once it is at the store's own origin
-   * and upload path: it is sent the store's token too. A refusal names nothing
-   * of it.
-   */
-  const sessionUri = (location: string | null): string => {
-    let url: URL | null = null;
-    try {
-      if (location !== null) url = new URL(location);
-    } catch {
-      // Node's error carries the address it was given.
-    }
-    if (
-      url === null ||
-      url.origin !== origin ||
-      url.pathname !== uploadPath ||
-      url.username !== "" ||
-      url.password !== "" ||
-      url.hash !== "" ||
-      !url.searchParams.get("upload_id")
-    ) {
-      throw new GoogleCloudStorageError("STORAGE_UNEXPECTED_ANSWER");
-    }
-    return url.href;
-  };
 
   /** The upload a worker's call names, once it names this store's bucket, no owner and the key it was started for. */
   const uploadOf = (input: {
@@ -848,7 +850,7 @@ export function createGoogleCloudStorageViews(options: GoogleCloudStorageOptions
       });
       let uri: string | null = null;
       if (response.status === 200) {
-        uri = sessionUri(response.headers.get("location"));
+        uri = sessionUri(uploadUrl, response.headers.get("location"));
       } else if (response.status !== 412) {
         // An upload names no object that could be missing.
         if (response.status === 404) throw new GoogleCloudStorageError("STORAGE_BUCKET_MISSING");

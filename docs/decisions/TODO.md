@@ -4327,6 +4327,8 @@ into on 2026-11-17.
       check and prints `{"summary":{...}}` alone; whether PT-11a3,
       which adds RP1, adds the field, or it is dropped, is the
       CTO's.
+      *Amended in PT-11a3: RP1 is added, and the summary still prints
+      no `gate` field; adding or dropping it stays the CTO's.*
 - [ ] **A result may leave out a declared key.** `allowedFacts`
       checks each key a result carries; it does not require every
       key the check declares, so a `pass` can lack a fact its schema
@@ -4458,8 +4460,11 @@ into on 2026-11-17.
 - [ ] **WF1 writes its files to the system's temporary folder.** It
       makes a folder of its own there and deletes it however the race
       ends. That the check image's user can write there is PT-11a5's.
-- [ ] **CL1 cancels no session.** PT-11a2's checks open none; the
+- [x] **CL1 cancels no session.** PT-11a2's checks open none; the
       resumable checks and their cancel are PT-11a3's.
+      *Amended in PT-11a3: CL1 now cancels every session the probe
+      left open before it deletes the run's keys ("Open in
+      PT-11a3").*
 - [ ] **PT2 sees no soft delete on the emulator.** The emulator keeps
       no deleted object, so its `second: "CREATED"` says nothing of
       Google's soft delete; G1 reads it.
@@ -4469,6 +4474,69 @@ into on 2026-11-17.
       `FIRST_DEPLOYMENT_CHECKS` lists them in order, CL0 first and CL1
       last; PT-11a3 and PT-11a4 add theirs before CL1, and the entry
       that runs the list is PT-11a5's.
+      *Amended in PT-11a3: the list holds twelve, WF2, WF3, RP1, RP1b
+      and RP2 before CL1; besides the unit tests, only the emulator
+      test runs them, in CI's `storage` job.*
+
+## Open in PT-11a3 — what the first part of the resumable checks leaves open
+
+- [ ] **RP3 to RP6b are PT-11a3b's.** The PR passed 800 changed lines
+      with RP1, RP1b, RP2, WF2 and WF3, so it stops at the named seam.
+      The probe's status query, single cancel and wrong-MD5 last
+      chunk go with them. A script on the build machine, not the
+      repository's code (`pt11/lab/PT-11a3/measure-emulator.mjs`),
+      saw `fake-gcs-server` 1.56.1 answer: a status query after one
+      256 KiB chunk `200`, storing the 262,144 bytes, with `Range:
+      bytes=0-262144`, one byte more than it kept; a `DELETE` on an
+      open session `499`, after which a last chunk still stored the
+      object (`200`); a middle chunk of 1,000 bytes `308` with
+      `bytes=0-999`; a last chunk with a wrong MD5 `200`, stored; and
+      a `DELETE` after a last chunk refused `412`, `499`.
+- [ ] **RP1 and RP1b are sent by the probe, not the staging sink's
+      client.** Plan section 4.4 sends RP1 through the worker's
+      `createMultipartUpload` and `completeMultipartUpload`; F19 has
+      RP1 record the `Location` form as a boolean, and the adapter
+      refuses a `Location` before its start returns. Both checks send
+      the probe's steps, which send the adapter's requests: the same
+      start, `Content-Range` and, on the last chunk, size and MD5. The
+      worker's own path on the emulator stays the staging sink's
+      tests'. Whether G1 also needs RP1 through the adapter is the
+      CTO's.
+- [ ] **A `not-measurable` line carries what the emulator answered.**
+      WF2 sends its write on both targets; on `emulator` its outcome
+      is `not-measurable` with the emulator's answer as facts
+      (`status: 200, stored: true`). The plan's "CI: n-m" does not say
+      whether such a line carries facts; the CTO decides.
+- [ ] **A step not reached is left out of RP1's and RP1b's lines.**
+      When a start opens no session, a `412` or a `Location` the
+      session rule refuses, the line is `fail` with `location: false`
+      and the statuses of the steps already sent alone; `location`
+      does not tell the two apart (RP2 prints a start's status). The
+      CTO decides whether a line must carry every key.
+- [ ] **The probe's steps and writes read four statuses as
+      failures.** `sendChunk`, `putWithWrongMd5` and `whenRefused`
+      throw `STORAGE_FORBIDDEN`, `STORAGE_RATE_LIMITED` or
+      `STORAGE_UNAVAILABLE` for `401`, `403`, `429` and any `5xx`, so
+      the line is `error` with that code, as the plan's `error` reads
+      an unexpected `403`; every other status is returned. A `Range`
+      other than `bytes=0-<n>` is `STORAGE_UNEXPECTED_ANSWER`. WF2
+      passes on `400` alone, as the plan's row says. The CTO decides.
+- [ ] **WF3's `early: "false"` does not say the store read every
+      byte.** `early` is `true` when the answer's headers came before
+      the request had read its whole 8 MiB body from its stream,
+      `false` when after, and `unknown` on a transport code; bytes
+      read may still be in the connection's buffers. On the emulator
+      it is `false`. `whenRefused` adds to C-3's list of probe
+      functions, as `countUnderRoot` did; the CTO decides.
+- [ ] **CL1 cancels the sessions, not each check.** CL1 sends one
+      `DELETE` to each session the probe holds neither finished nor
+      cancelled, before it deletes the run's keys, and passes only
+      when each is answered `499`, `404` or `410` (ADR-0161 Decision
+      6). On the emulator they are three: RP1's and RP1b's A, refused
+      at their last chunk, and RP2's. A session open when the run
+      itself fails, outside a check, is not cancelled; Google ends it
+      a week after it started (ADR-0161). The CTO decides whether
+      each check cancels its own as well.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -4786,6 +4854,9 @@ into on 2026-11-17.
       fallback, a staging object rewritten to its key with
       `ifGenerationMatch=0`, is in ADR-0161. To be checked against a real
       bucket under the product owner's approval of that deployment.
+      *Amended in PT-11a3: RP1 is that check, in the first-deployment
+      suite; on the emulator it passes, with a chunk of each session
+      kept before either ends. Google's answer waits for G1.*
 - [ ] **Check the rest of the upload at the first deployment** (ADR-0161):
       that Google refuses a last chunk whose MD5 does not match; what it
       answers a chunk that breaks the 256 KiB rule; the form of its `308`
@@ -4796,6 +4867,9 @@ into on 2026-11-17.
       `412`; and whether an abandoned session's bytes are billed for the
       week before Google ends it, which under Cloud Storage takes the place
       of the S3 bucket's lifecycle rule (ADR-0043).
+      *Amended in PT-11a3: RP1 records, as a boolean, whether the
+      session's `Location` is one the adapter's session rule takes;
+      the rest is PT-11a3b's RP3 to RP6b.*
 - [ ] **Keep resumable sessions' URLs out of part 2's tracing.** A
       session's URL lets whoever holds it write to the bucket for a week,
       with no other credential. The adapter keeps it in memory and no error

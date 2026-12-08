@@ -5,9 +5,10 @@ import { runFirstDeploymentChecks } from "../../apps/ops/src/first-deployment/ru
 import { createEmulatorBucket, emulatorEndpoint, emulatorObjectNames } from "./emulator";
 
 /**
- * The first-deployment checks of PT-11a2 against the emulator: the CI column
- * of the plan's section 4, as the CTO's decisions for PT-11 amend it. The
- * `emulator` target alone; nothing here names Google's store or a token.
+ * The first-deployment checks of PT-11a2 and PT-11a3 against the emulator:
+ * the CI column of the plan's section 4, as the CTO's decisions for PT-11
+ * amend it. The `emulator` target alone; nothing here names Google's store or
+ * a token.
  */
 
 const RUN = "0123456789abcdef";
@@ -76,8 +77,16 @@ describe("the first-deployment checks on the emulator", () => {
         line("PT1", "pass", { first: "CREATED", second: 412, reason: "conditionNotMet", kept: "first" }),
         line("PT2", "observed", { first: "CREATED", second: "CREATED", kept: "second" }),
         line("WF1", "pass", { created: 1, existing: 7, transport: 0, other: 0, kept: "winner" }),
-        line("CL1", "pass", { deleted: 3, left: 0 }),
-        { summary: { pass: 5, fail: 0, observed: 2, "not-measurable": 0, "not-run": 0, error: 0 } },
+        // The emulator ignores the hash (ADR-0160) and reads a whole body before it answers.
+        line("WF2", "not-measurable", { status: 200, stored: true }),
+        line("WF3", "observed", { status: 412, early: "false" }),
+        // ADR-0161's gate: each session has a chunk kept before either ends.
+        line("RP1", "pass", { location: true, aFirst: 308, bFirst: 308, bLast: 200, aLast: 412, kept: "b" }),
+        line("RP1b", "pass", { location: true, aFirst: 308, written: "CREATED", aLast: 412, kept: "write" }),
+        line("RP2", "observed", { start: 200, location: true }),
+        // RP1's and RP1b's A, refused at their last chunk, and RP2's session; each answered 499.
+        line("CL1", "pass", { cancelled: 3, uncancelled: 0, deleted: 8, left: 0 }),
+        { summary: { pass: 7, fail: 0, observed: 4, "not-measurable": 1, "not-run": 0, error: 0 } },
       ],
       err: "",
     });
@@ -91,7 +100,7 @@ describe("the first-deployment checks on the emulator", () => {
     const { code, lines } = await run();
     expect(code).toBe(0);
     expect(lines[0]).toEqual(line("CL0", "observed", { leftovers: 1 }));
-    expect(lines[6]).toEqual(line("CL1", "pass", { deleted: 3, left: 0 }));
+    expect(lines[11]).toEqual(line("CL1", "pass", { cancelled: 3, uncancelled: 0, deleted: 8, left: 0 }));
     expect(await emulatorObjectNames(endpoint, bucket)).toEqual([EARLIER, APPLICATION_KEY].sort());
     expect(await store.getObject(EARLIER)).toEqual(Uint8Array.of(9));
   });

@@ -5462,3 +5462,53 @@ container changes.
 migration: the checks, their tests, the probe's two lists, the
 guards' entries and this PR's documents leave. Nothing applied needs
 undoing.
+
+## PT-11a3 — Resumable upload precondition on the emulator
+
+**Not applicable: no migration.** No database code, stored value or
+route changes; **still 12 checks**. No "Safe with the previous build"
+line is due, since no migration is added. The package interfaces that
+change are in `docs/api-changes-pt-11a3.md`. No ADR: the CTO's
+decisions give PT-11a3 none (section 2's split table), and the choices
+below apply ADR-0161, ADR-0225's frame and calls C-3, C-5 and C-16.
+The choices the plan leaves open are in `TODO.md`, "Open in PT-11a3",
+for the CTO.
+
+**Split at the named seam.** The decisions' row holds RP1 to RP6b, WF2
+and WF3. This PR came to about 950 changed lines with RP1, RP1b, RP2,
+WF2 and WF3 alone, past the 800 at which a PR splits, so RP3 to RP6b,
+with the probe's status query, single cancel and wrong-MD5 last chunk
+they need, move to PT-11a3b.
+
+**The checks** (`apps/ops/src/first-deployment/checks.ts`), in the
+order `FIRST_DEPLOYMENT_CHECKS` lists them after WF1:
+
+| Check | What it does | Outcome |
+|---|---|---|
+| WF2 | create-only write, a wrong MD5 | `google`: `pass` on `400`, nothing stored; `emulator`: `not-measurable` |
+| WF3 | create-only write of 8 MiB to a stored key | `observed`: `early`, `true`, `false` or `unknown` |
+| RP1 | sessions A and B on one key: A1, B1, B's last, A's last | `pass`: each first chunk `308`, B's last stores, A's `412`, B's bytes read |
+| RP1b | session A, a chunk kept; create-only write; A's last | `pass`: A's first `308`, the write stores, A's last `412`, its bytes read |
+| RP2 | resumable start on a stored key | `observed`: its status and `location` |
+| CL1 | cancels each open session, then deletes the run's keys | `pass` when each cancel is one and the list is then empty |
+
+**No new number.** The resumable start and each cancel are given
+`GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS`, as the adapter's are; a chunk
+and a write carry bytes and are given none (C-16). The sizes are the
+plan's: 256 KiB parts (F2), and 8 MiB for WF3, the plan's largest
+object.
+
+**What was run.** `first-deployment.gcs.test.ts` ran on the build
+machine against `fake-gcs-server` 1.56.1, the version CI's `storage`
+job pins, built with Go 1.26.11 from the machine's Go module cache
+with downloads turned off, on `127.0.0.1:4443` with the memory
+backend: both tests passed, RP1 and RP1b among them. CI's `storage`
+job runs it in `pnpm run test:gcs` with no workflow change.
+
+**What changes at deploy.** Nothing. No image, setting or deployed
+container changes.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the checks, the probe's steps, the shared session rule (the
+adapter's own again), their tests, the guard's entries and this PR's
+documents leave. Nothing applied needs undoing.
