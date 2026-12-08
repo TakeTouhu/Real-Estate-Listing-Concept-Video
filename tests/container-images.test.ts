@@ -1888,7 +1888,7 @@ describe("production-mode over TLS", () => {
       ...SHOWN,
       "if docker exec db psql -X -w -h 127.0.0.1 -U rd11 -d 'dbname=rd11 sslmode=disable' -c 'SELECT 1' " +
         '2> "$dir/plain.err"; then exit 1; fi',
-      'cat "$dir/plain.err"',
+      'shown plain.err',
       "grep -qF 'no pg_hba.conf entry for host \"127.0.0.1\", user \"rd11\", database \"rd11\", no encryption' " +
         '"$dir/plain.err"',
       ...ROWS,

@@ -5950,13 +5950,14 @@ P1011 logged. The server logs each TLS connection as `SSL enabled
 caught. Thirty-six change the workflow, the SQL file or the ops helper
 and must fail `container-images.test.ts`. Ten change a step and must
 fail it against the stand-ins: the SQL raising, a row or a log line
-read the other way, a plain check asking for TLS, the own read or a
-refused run sent to the other server, another code expected. One
+read the other way, a plain check asking for TLS, the own read sent
+to the other server or a refused run sent to the job's own server,
+another code expected. One
 starts the other server with the job's own leaf: the step fails, as a
 client that verified nothing would be let in.
 
 **Size.** Code and tests, the files outside Markdown, are 473 changed
-lines, under the ~500; with the documents the PR is 664. The named
+lines, under the ~500; with the documents the PR is 676. The named
 seam, the unrelated authority's runs moving to PT-11b2b, was not
 needed.
 

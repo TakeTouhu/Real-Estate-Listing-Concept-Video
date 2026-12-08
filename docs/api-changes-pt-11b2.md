@@ -21,9 +21,10 @@ CI, the `production-mode` job:
   runs the same way with the unrelated leaf on a new internal network,
   `rd11-other`, aliased `db.rd11.test`, from the same settings file,
   and waits as the database does, 30 tries a second apart.
-- The migration image's three runs, the ops image's runs from the
-  spec and the web app mount this run's authority read-only at
-  `/run/rd11/ca.pem`.
+- The migration image's three runs and the ops image's runs from
+  the spec now mount this run's authority read-only at
+  `/run/rd11/ca.pem`, as the web app already did; the web app's
+  address now names that file as `sslcert`.
 - **Make the provisioning role**: the ops role's address gains the
   three parameters; the runner's `psql` sets `PGSSLMODE=verify-ca` and
   this run's authority.

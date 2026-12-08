@@ -4392,7 +4392,7 @@ into on 2026-11-17.
       holds `strict` is checked by a person (S7; PT-11b2, PT-11b8).
       *Amended in PT-11b2: `production-mode`'s migration image runs
       `migrate deploy`, `migrate status` and `db execute` with
-      `strict` by `db.rd11.test`, and is refused by the unrelated
+      `strict` by `db.rd11.test`, and refuses the unrelated
       authority's server with P1011 and OpenSSL's reason. The
       person's check of the deployed address stays PT-11b8's.*
 - [ ] **Authentication is not measured.** The two TLS servers trust
@@ -5079,8 +5079,12 @@ into on 2026-11-17.
       `connection authorized` lines, three or more (the spec runs it
       three times), and requires each to say `SSL enabled (`, the
       facts `pg_stat_ssl` holds. The web app's live backends are read
-      in `pg_stat_ssl` before the outage and after it. The CTO
-      decides.
+      in `pg_stat_ssl` before the outage and after it. The read before
+      it assumes the web app's pool holds a backend then: the browser
+      steps' queries end seconds before it, and how long the pool
+      keeps an idle one is not measured. If CI's first run shows no
+      row, one readiness request before the read is the remedy. The
+      CTO decides.
 - [ ] **The migration image reads its own row by another command.**
       `db execute --file` of a mounted SQL file that raises unless
       its own row says `ssl`, by the same image, entrypoint, address
@@ -5094,14 +5098,20 @@ into on 2026-11-17.
       PT-11b1 used them. The second web app waits as the first start
       does, 30 tries a second apart. Both new steps take the
       migrations' 5 minutes, image runs the same way. On the build
-      machine each step took about 3 s. The CTO decides.
+      machine the refusal step took about 3 s; the read step's time
+      was not recorded. C-12 names b1's second server; if the CTO
+      reads it as naming this one too, the 30 tries a second apart go
+      to the owner before merge, as C-12 says. The CTO decides.
 - [ ] **The other server mirrors the database but for its leaf.** Same
       image, user, password, database and name, so a client that did
-      not verify would be let in: the migrations would apply and the
-      web app be ready, and the step fails on either (measured by
-      giving it the job's own leaf). The ops role exists on the job's
-      server alone, so its run there is read by P1011, not P1000. The
-      CTO decides.
+      not verify would be let in: the migrations would apply, and the
+      step fails there (measured by giving it the job's own leaf). The
+      web app's database probe would pass and log no P1011, which the
+      step requires; its readiness answers 503 on `rd11-other` either
+      way, as its storage probe cannot reach the emulator there (not
+      measured: the mutation stops at the migrations). The ops role
+      exists on the job's server alone, so its run there is read by
+      P1011, not P1000. The CTO decides.
 - [ ] **The ops command and the web app give P1011 alone.** Prisma
       also gives P1011 for a missing `sslcert` file (measured: "cert
       file not found"); only the migrations' line keeps OpenSSL's

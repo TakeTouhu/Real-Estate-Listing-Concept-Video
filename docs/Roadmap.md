@@ -2444,7 +2444,7 @@ image and the ops role connect with `sslmode=require`,
 `sslaccept=strict` and `sslcert` naming this run's authority, mounted
 read-only. A plain connection is refused; `pg_stat_ssl` and the
 server's log show each role's connections encrypted; against a server
-of an unrelated authority by the same name each image is refused with
+of an unrelated authority by the same name each image refuses it with
 P1011; the database outage still recovers, over TLS. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
