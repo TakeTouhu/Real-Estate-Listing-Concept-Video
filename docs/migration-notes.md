@@ -6066,8 +6066,8 @@ number from `secret_versions`, never `latest`, mode 292 (octal 0444)
 for the volume and the item, mounted on the web container and each
 job's one container at `/database-server-ca`, with no `sub_path`. P3
 admits that volume and mount on those three alone and refuses any
-other. The choices this leaves open are in `TODO.md`, "Open in
-PT-11b5".
+other. The choices it left open are in `TODO.md`, "Open in
+PT-11b5", each ticked with the CTO's call of 2026-12-08.
 
 **What was run.** `pnpm run typecheck`, `lint` and `test` on the
 build machine, and the policy and preflight suites in `tests/infra/`.
