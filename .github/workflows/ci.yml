@@ -1600,7 +1600,7 @@ jobs:
           docker network create --internal --subnet 172.30.11.0/24 rd11-int
           docker network create rd11-edge
           # On both networks: started on the edge one, published on loopback only, then named on the internal one.
-          # The emulator's external URL is Google's origin, its default written down, for the check image (C-6).
+          # The emulator's external URL is Google's origin (C-6): the links it writes into an object's record name it.
           docker run -d --name db --network rd11-edge -p 127.0.0.1:5432:5432 --env-file "$dir/pg.env" "$PG_IMAGE"
           docker network connect --ip 172.30.11.12 --alias db.rd11.test rd11-int db
           docker run -d --name gcs --network rd11-edge -p 127.0.0.1:4480:8000 -v "$dir/gcs:/run/rd11/tls:ro" \

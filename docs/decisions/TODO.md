@@ -4493,7 +4493,9 @@ into on 2026-11-17.
       root's, mode 1777, as `checks-image` asserts; a read-only run's
       is PT-11a6's ("Open in PT-11a5").*
       *Amended in PT-11a6: `production-mode`'s run has `--tmpfs /tmp`
-      beside `--read-only`, and WF1 passes there.*
+      beside `--read-only`, and WF1 passed there on the build
+      machine's run of the step; CI's run is its first on GitHub's
+      runner.*
 - [x] **CL1 cancels no session.** PT-11a2's checks open none; the
       resumable checks and their cancel are PT-11a3's.
       *Amended in PT-11a3: CL1 now sends one cancel to each session
@@ -5001,13 +5003,29 @@ into on 2026-11-17.
 
 ## Open in PT-11a6 — what the stand-in run and the name guard leave open
 
-- [ ] **The emulator's external URL changes nothing measured.** C-6
-      names the setting; on fake-gcs-server 1.56.1 its default is
-      already `https://storage.googleapis.com`, and a resumable
-      upload's `Location` follows the origin asked whatever it is set
-      to. It is written so the run keeps Google's origin if a later
-      emulator reads it; the session rule is not loosened. The CTO
-      decides.
+- [ ] **The emulator's external URL changes no answer the run
+      reads.** C-6 names the setting. On fake-gcs-server 1.56.1 it
+      names the `mediaLink` and `selfLink` of an object's record:
+      unset, the server's own address (`https://0.0.0.0:443` with
+      this job's settings), set, the origin set, so the name is read
+      (measured in review; the first measurement read the flag's help
+      wrongly as defaulting to Google's origin). No code of ours reads
+      either link; a resumable upload's `Location` follows the origin
+      asked whatever the setting, and the check table was identical
+      with another origin set. The session rule is not loosened. The
+      CTO decides.
+- [ ] **The stand-in run prints `cloud-run-job`, not `other`.**
+      Decisions' a6 line expects the run to show `runtime: other`;
+      as C-2 reads, a `google` start opens only with
+      `CLOUD_RUN_JOB=vtv-checks-job`, and `runtimeOf` then answers
+      `cloud-run-job`, so the table and its test hold that on every
+      line. No other result is possible without a gate change, which
+      is not made here (see "The a6 stand-in run cannot print
+      `runtime: other`"). The CTO decides.
+- [ ] **LP1's fail is read as F1's.** F1 names WF2, RP3, RP6 and
+      LP2; LP1 fails too, on the emulator's missing IAM endpoint
+      (ADR-0156), the same lack F1 gives for LP2. The table expects
+      it as a fifth fail. The CTO decides.
 - [ ] **Two step limits, copied.** The build takes `checks-image`'s
       own build step's 15 minutes and the run the migrations' 5, an
       image run in the foreground on `rd11-int` the same way; no new

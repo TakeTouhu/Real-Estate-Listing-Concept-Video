@@ -11,9 +11,11 @@ CI, the `production-mode` job:
 - **Build the check image**: as `checks-image` builds it, under that
   step's 15 minutes.
 - The emulator gains `FAKE_GCS_EXTERNAL_URL=https://storage.googleapis.com`,
-  Google's origin (C-6). Measured on fake-gcs-server 1.56.1: it is the
-  flag's own default, and an upload's `Location` follows the origin
-  asked, so no answer of the web app or the browser changes.
+  Google's origin (C-6). Measured on fake-gcs-server 1.56.1: it names
+  the `mediaLink` and `selfLink` of an object's record (unset, the
+  server's own address), which no code of ours reads, and an upload's
+  `Location` follows the origin asked, so no answer of the web app or
+  the browser should change; CI's run is the first to show it.
 - **Run the check image once, as at G1**, after the server's log is
   read and before the provisioning role, under the migrations' 5
   minutes: on `rd11-int` alone with `--read-only --tmpfs /tmp
@@ -24,6 +26,8 @@ CI, the `production-mode` job:
   bucket, `rd11-fake-`, the stand-in's email); the exit is 1, standard
   error empty, and each line's check, target, runtime and outcome,
   then the summary, equal `tests/production/check-image-outcomes.txt`.
+  Each line's runtime is `cloud-run-job`, as C-2 reads, not the
+  `other` decisions' a6 line expects; that is the CTO's (`TODO.md`).
   The metadata stand-in's lines of the run ask the token at least
   once, the email and the scopes once each, each with Google's flavor
   and no `Authorization`, and nothing else.

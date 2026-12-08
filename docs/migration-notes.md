@@ -5869,14 +5869,18 @@ and the rest of the job were not run there. The table, the streams'
 scan and the stand-in's lines are first run in CI, on GitHub's runner.
 
 **Measured.** Every line prints `target: google` and `runtime:
-cloud-run-job`. Ten checks pass, eleven are observed, TK4 is not run,
-and five fail as F1 expects: LP1 and LP2 (no IAM), WF2 and RP3 (the
-hash ignored) and RP6 (a cancel cancels nothing); exit 1, standard
-error empty. The stand-in was asked the token three times, the email
-and the scopes once each, always with Google's flavor and never with
-`Authorization`. On fake-gcs-server 1.56.1 the external URL's default
-is already Google's origin and a resumable upload's `Location` follows
-the origin asked, set or not.
+cloud-run-job`, as C-2 reads; decisions' a6 line expects `runtime:
+other`, and that departure is the CTO's ("Open in PT-11a6"). Ten
+checks pass, eleven are observed, TK4 is not run, and five fail: F1's
+four (LP2 with no IAM, WF2 and RP3 with the hash ignored, RP6 with a
+cancel that cancels nothing) and LP1, for the same lack of IAM
+(ADR-0156); exit 1, standard error empty. The stand-in was asked the token three
+times, the email and the scopes once each, always with Google's
+flavor and never with `Authorization`. On fake-gcs-server 1.56.1 a
+resumable upload's `Location` follows the origin asked, set or not;
+the external URL names only the links in an object's record, which
+no code of ours reads (measured in review: unset, they name the
+server's own address).
 
 **Mutations** (`pt11/lab/PT-11a6/`, outside the repository): 40,
 each caught. Thirty-two change the workflow, the table, the stand-in
@@ -5889,8 +5893,8 @@ stand-ins: a disagreeing table, a listed word, no authority, no
 execution name, no `/tmp`, and a fourth path, a credential or a second
 email ask sent to the stand-in.
 
-**Size.** Code and tests, the files outside Markdown, are 275 changed
-lines, under the ~500; with the documents the PR is about 430. The
+**Size.** Code and tests, the files outside Markdown, are 281 changed
+lines, under the ~500; with the documents the PR is about 470. The
 named seam, the name guard moving to PT-11a6b, was not needed.
 
 **Gap analysis.** `docs/production-readiness-part2-gap-analysis.md`'s

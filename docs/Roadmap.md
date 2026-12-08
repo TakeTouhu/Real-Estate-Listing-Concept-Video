@@ -2430,9 +2430,10 @@ check image and runs it once on `rd11-int` as at G1, target `google`
 with the check job's names as stand-ins, the web app's three flags and
 `--tmpfs /tmp`, over TLS to the emulator named as Google's store and
 with the metadata stand-in's token. It asserts the exact table
-(`tests/production/check-image-outcomes.txt`), its five fails
-expected, and exit 1 (F1); no listed value on either stream; the
-stand-in asked for the token and the email and sent no credential. A
+(`tests/production/check-image-outcomes.txt`), F1's four fails and
+LP1's (the same lack of IAM) expected, and exit 1; no listed value on
+either stream; the stand-in was asked for the token and the email,
+and was sent no credential. A
 test holds `FIRST_DEPLOYMENT_CHECK_TARGET` to the places C-7 allows.
 CI's run is the step's first whole run. Still 13 checks.*
 

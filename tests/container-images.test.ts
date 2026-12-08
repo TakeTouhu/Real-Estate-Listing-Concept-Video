@@ -487,10 +487,6 @@ const BASE_NPM = /^ {6}location: "(\/usr\/local\/lib\/node_modules\/(?:[\w@+-][\
 /** The one condition the production-mode job keeps the browser's report on (RD-11b). */
 const BROWSER_FAILED = "failure() && steps.browser.outcome == 'failure'";
 
-/**
- * The migration image's only runs in a stand-in job, each in the foreground with its log to a file: by default twice,
- * then its status (PT-8d, ADR-0192 Decision 6). Each is spelled whole, redirect included.
- */
 /** The check image's one run in a stand-in job (PT-11a6): in the foreground, each stream to a file of its own. */
 const CHECKS_REST = '> "$dir/checks.out" 2> "$dir/checks.err"';
 /** Its expected table (F1), and two values neither stream may hold: the token's prefix and the stand-in's email. */
@@ -498,6 +494,10 @@ const TABLE = "tests/production/check-image-outcomes.txt";
 const TOKEN_PREFIX = "rd11-fake-";
 const EMAIL = "vtv-web-run@rd11.test";
 
+/**
+ * The migration image's only runs in a stand-in job, each in the foreground with its log to a file: by default twice,
+ * then its status (PT-8d, ADR-0192 Decision 6). Each is spelled whole, redirect included.
+ */
 const MIGRATE_RESTS = [
   '> "$dir/migrate.log" 2>&1',
   '> "$dir/migrate-again.log" 2>&1',
@@ -747,7 +747,8 @@ const GOOGLE_NAMED = [
 ];
 /**
  * A stand-in run's options that take a value, then those that take none; any other option is refused. `--tmpfs` is for
- * production-mode's clamd alone (`--tmpfs /tmp`, PT-10a9): each job's runs are held word for word in its `runs`.
+ * production-mode's clamd (PT-10a9) and its one check-image run (PT-11a6), each `--tmpfs /tmp`: each job's runs are
+ * held word for word in its `runs`.
  */
 const RUN_OPTIONS = ["--name", "--network", "-p", "-v", "-e", "--env-file", "--ip", "--network-alias", "--user"]
   .concat(["--cap-drop", "--security-opt", "--tmpfs"]);
@@ -1717,14 +1718,14 @@ describe("production-mode's check run", () => {
     expect(standIn).toContain(`access_token: \`${TOKEN_PREFIX}\${hex}\``);
   });
 
-  it("expects every check's line in the suite's order, F1's fails among them, and the summary they make", () => {
+  it("expects every check's line in the suite's order, the expected fails included, and their summary", () => {
     const [lines, end] = [raw(TABLE).split("\n").slice(0, -1), raw(TABLE).split("\n").at(-1)];
     expect(end).toBe("");
     const rows = lines.slice(0, -1).map((row) => row.split(" "));
     expect(rows.map(([id]) => id)).toEqual(FIRST_DEPLOYMENT_CHECKS.map((check) => check.id));
     expect(rows.filter((row) => row.length !== 4 || row[1] !== "google" || row[2] !== "cloud-run-job")).toEqual([]);
-    // The emulator ignores the hash (WF2, RP3), cancels nothing (RP6) and has no IAM (LP1, LP2): F1's fails, and no
-    // other; no line is an error, and a fail makes the exit 1.
+    // The emulator ignores the hash (WF2, RP3), cancels nothing (RP6) and has no IAM (LP2): F1's four fails; LP1 fails
+    // for the same lack of IAM (ADR-0156). No other fails, no line is an error, and a fail makes the exit 1.
     const outcomes = rows.map((row) => OUTCOMES.find((outcome) => outcome === row[3]) ?? "none");
     expect(rows.filter((row) => row[3] === "fail").map(([id]) => id)).toEqual(["LP1", "LP2", "WF2", "RP3", "RP6"]);
     const listed = outcomes.filter((outcome) => outcome !== "none");
@@ -2673,8 +2674,11 @@ describe("the first-deployment checks' switch", () => {
         return back < 0 ? -1 : at - back;
       };
       const job = above((line) => /^ {2}[\w-]+:$/.test(line));
-      const step = above((line) => line.startsWith("      - name: "));
-      return `${(lines[job] ?? "").trim()} ${step > job ? (lines[step] ?? "").trim() : "outside a step"}`;
+      // A step starts at its dash; one that does not start with its name reads as unnamed, never as the step above.
+      const step = above((line) => line.startsWith("      - "));
+      const start = lines[step] ?? "";
+      const name = start.startsWith("      - name: ") ? start.trim() : "an unnamed step";
+      return `${(lines[job] ?? "").trim()} ${step > job ? name : "outside a step"}`;
     });
     expect(placed).toEqual([
       "checks-image: - name: Check the image's user, files, entrypoint and environment",

@@ -387,11 +387,12 @@ check, the six refused starts and the print step each pinned whole.*
 `checks-image` does and runs it once in the foreground, held word for
 word with its step, whose limit is the migrations'; the emulator's
 external URL is Google's origin. `check-image-outcomes.txt` is the
-run's expected table: every check in the suite's order, F1's five
-fails and the summary they make. A new block fails on
-`FIRST_DEPLOYMENT_CHECK_TARGET` in any file but the documents, the
-suite's folder, the storage test's `emulator` line, this test and the
-workflow, and there in three steps alone (C-7).*
+run's expected table: every check in the suite's order, F1's four
+fails and LP1's (the same lack of IAM), and the summary they make.
+A new block fails on `FIRST_DEPLOYMENT_CHECK_TARGET` in any file but
+the documents, the suite's folder, the storage test's `emulator`
+line, this test and the workflow, and there in three steps alone, an
+unnamed step read as such (C-7).*
 
 ## Unit tests
 
