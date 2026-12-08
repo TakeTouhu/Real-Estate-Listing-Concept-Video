@@ -319,6 +319,14 @@ the plan removing it, its delete alone with the input off, ADR-0230
 Decision 5), retries and timeout the owner's V44 and V45.
 `jobs.json` lists it with its two plain names; P1 counts it from both
 inputs and holds the other jobs protected, and P14 reads its names.*
+*Amended in PT-11a8: P1 also refuses `vpc_access` on the check job,
+written or planned (C-8, S2). With `--real`, P12 refuses
+`first_deployment_checks` on unless `environment` is `staging`, as the
+input's validation does, and admits `checks_image`'s digest of zeros
+while the job is not planned (`workloads` or the input planned off);
+the other image inputs keep ADR-0221's rule (`workloads` off alone).
+So the bootstrap's and production's input files may hold zeros for
+the check image, and step 8b's either zeros or G1's digest.*
 
 ## The release procedure and G1 (PT-10a13)
 

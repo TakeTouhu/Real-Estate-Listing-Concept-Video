@@ -6246,3 +6246,62 @@ engine passes that plan (ADR-0230 Decision 5), so step 8b's apply
 removes it. Until PT-11a8, a real plan needs a real digest for
 `checks_image` even with the input off. **Rolling back** is a revert,
 allowed because this PR adds no migration and nothing is applied.
+
+## PT-11a8 — The check job's engine rules
+
+**Not applicable: no migration.** No schema, stored value, route,
+application code or OpenTofu code changes, so no "Safe with the
+previous build" line is due. No new ADR: ADR-0230 is merged, and its
+"Not here" names these rules as this milestone's;
+`docs/api-changes-pt-11a8.md` records them. P1 refuses `vpc_access` on
+the check job, written or planned. Under `--real`, P12 refuses
+`first_deployment_checks` on unless `environment` is `staging`, with
+`workloads` on or off, and admits `checks_image`'s digest of zeros
+while the job is not planned, `workloads` or the input planned off;
+every other image input keeps ADR-0221 Decision 4's rule. The choices
+it left open are in `TODO.md`, "Open in PT-11a8".
+
+**What was run.** `pnpm run typecheck`, `lint` and `test`, and
+OpenTofu offline, as for PT-11a7: OpenTofu 1.13.11 and the Google
+provider 8.12.0, each checked by SHA-256 against CI's pin, the
+release's list and the lock file's hash, under a user namespace with
+no network and no credential. `tofu fmt -check` and `validate` pass.
+On placeholder inputs that are no one's (the policy suite's real-plan
+swap), the engine under `--real` passes staging with the input on, the
+input off with the check image's zeros in staging and in production,
+`workloads` off with every image's zeros, and the plan removing the
+job, made from a hand-written state holding the job alone, with zeros
+or a digest; it refuses the input on with zeros by P12, and
+production with the input on, whose plans OpenTofu's validation marks
+errored, by P12 (`workloads` on or off; on, P1 too, as the errored plan
+holds no job). The base engine passed that errored plan with
+`workloads` off. A lab copy of `jobs.tf` giving the job `vpc_access`
+was refused by P1 alone, written and planned, in both modes. CI's two
+plans pass and the twelve fragments are each refused by their one rule.
+No database code or page changes, so neither `test:db` nor an
+end-to-end spec was run.
+
+**Mutations** (`pt11/lab/PT-11a8/`, outside the repository): 23 on
+the engine's new lines, each applied alone with the policy suite run
+whole, on the blobs the commit holds. 22 were caught at once; one
+named an anchor twice and was not applied, and caught when rerun with
+a unique one.
+
+**No negative fragment.** A fragment is a new file in a copy of the
+root and can only declare a new resource; a second job with
+`vpc_access` meets P1, P6, P7 and P11 together, and production with
+the input on is refused by OpenTofu before the engine runs. The cases
+are the policy suite's.
+
+**Gap analysis.** `docs/production-readiness-part2-gap-analysis.md`'s
+infrastructure row gains an italic amendment; `docs/gap-analysis.md`
+is Phase 0's.
+
+**What changes at deploy.** Nothing is applied before G1. A real plan
+with the check job not planned, the bootstrap's and production's, may
+now hold the check image's digest of zeros; step 8b's may hold zeros
+or G1's digest; a real plan with the input on outside staging is
+refused by the engine as by OpenTofu; a check job given `vpc_access`
+is refused. PT-11a9 writes which input file holds what. **Rolling
+back** is a revert, allowed because this PR adds no migration and
+nothing is applied.

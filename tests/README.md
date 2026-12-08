@@ -447,6 +447,16 @@ the input off, and refuses that delete with the input on or not a
 bool, by another provider or as a data source, and a replacement; the
 ops job's delete is read as before. The earlier
 blocks count a third job. No fragment is added.*
+*Amended in PT-11a8: a block after it refuses `vpc_access` on the
+check job by P1, written, planned or both, in both modes, and passes
+the migrate and ops jobs' own; under `--real` it refuses by P12 the
+input on in production or with `environment` not `staging`, the
+job planned or `workloads` off, and passes it off; and it passes
+`checks_image`'s zeros with the input off (no job, or the job
+removed), with `workloads` off, and in production with the input off,
+and refuses them with the job planned or the input not a bool, as it
+does another image's zeros and the fixture's own value. No fragment
+is added: a fragment can only add a resource.*
 
 ## Unit tests
 

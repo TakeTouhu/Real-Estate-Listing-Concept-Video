@@ -4068,7 +4068,8 @@ describe("the database's private name (PT-11b6b)", () => {
  * `vpc_access`, one task, no OpenTofu guard against a destroy, and the owner's V44 and V45; OpenTofu's own validation
  * refuses the input on outside staging. The good plan holds the job as the pinned OpenTofu planned it offline. P11's
  * zeros, P12's staging rule under `--real`, the engine's refusal of `vpc_access` and the rest of its refused shapes are
- * PT-11a8's. The real plan removing the job, its delete alone with the input off, passes (ADR-0230 Decision 5).
+ * PT-11a8's (the next block). The real plan removing the job, its delete alone with the input off, passes (ADR-0230
+ * Decision 5).
  */
 describe("the check job (PT-11a7)", () => {
   const listed = jobList[CHECKS];
@@ -4281,5 +4282,116 @@ describe("the check job (PT-11a7)", () => {
       '          value = "google"', "        }", "        env {", `          name  = "${BUCKET_NAME}"`,
       "          value = google_storage_bucket.content.name", "        }", "      }", "    }", "  }", "}", ""]
       .join("\n"));
+  });
+});
+
+/**
+ * The check job's engine rules (PT-11a8; ADR-0230 "Not here"; C-8, S2, S9; plan P11 and P12). P1 refuses
+ * `vpc_access` on the check job, written or planned, the migrate and ops jobs keeping theirs. With `--real`, P12
+ * refuses `first_deployment_checks` on outside staging, as OpenTofu's own validation does, `workloads` on or off;
+ * and it admits `checks_image`'s digest of zeros while the job is not planned, `workloads` or that input planned off,
+ * every other image input's rule unchanged. A CI fragment can only add a resource, and P1 refuses a new Cloud Run
+ * one, so each case is the policy suite's (as PT-10a12's, PT-11b5's, PT-11b6's and PT-11a7's).
+ */
+describe("the check job's engine rules (PT-11a8)", () => {
+  const ON = "first_deployment_checks";
+  const [VPC, STAGING_ONLY] = ["vpc_access, a path to the database's network", "on, with environment not staging"];
+  const outside = [`P12 var.${ON}: ${STAGING_ONLY}`];
+  const set = (name: string, value: unknown) => (p: Plan): void => void (p.variables[name] = { value });
+  const unplanned = (p: Plan): void => void (p.resource_changes = p.resource_changes.filter((c) =>
+    c.address !== `${CHECKS}[0]`));
+  const workloadsOff = (p: Plan): void => (set("workloads", false)(p),
+    void (p.resource_changes = p.resource_changes.filter((c) => !COUNTED.has(c.address.split("[")[0] ?? ""))));
+  /** The job's delete alone, nothing planned after it, as step 8b's apply plans it (ADR-0230 Decision 5). */
+  const removed = (p: Plan): void => {
+    const change = p.resource_changes.find((c) => c.address === `${CHECKS}[0]`);
+    const nothing = null as unknown as Record<string, unknown>;
+    if (change !== undefined) change.change = { actions: ["delete"], after: nothing };
+  };
+  /** An image input's real path, its digest turned to zeros, as the bootstrap's input file holds an unbuilt image. */
+  const zeros = (name: string) => (p: Plan): void =>
+    set(name, String(p.variables[name]?.value).replace(/@sha256:[0-9a-f]{64}$/, IMAGE_ID))(p);
+  const real = (...changes: ((p: Plan) => void)[]): string[] => {
+    const plan = realPlan();
+    for (const change of changes) change(plan);
+    return printedReal(plan);
+  };
+  /** The images whose input P9 does not compare with the planned sidecar's, each zeros below. */
+  const IMAGED = ["checks_image", "migrate_image", "ops_image", "web_image"];
+  const vpc = (p: Plan, part: Part, job: string = OPS): unknown => jobTemplate(p, job, part).vpc_access;
+
+  it("says so in P1's and P12's texts", () => {
+    expect(RULES.P1).toContain("; no vpc_access on the check job, written or planned");
+    expect(RULES.P12).toContain("but checks_image's digest of zeros while the check job is not planned, and " +
+      "first_deployment_checks on in staging alone");
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["written and planned, as the other jobs have it", (p) => PARTS.forEach((part) =>
+      void (jobTemplate(p, CHECKS, part).vpc_access = vpc(p, part))),
+    [`P1 ${CHECKS}: ${VPC}`, `P1 ${CHECKS}[0]: ${VPC}`]],
+    ["written alone", (p) => void (jobTemplate(p, CHECKS, "configuration").vpc_access = vpc(p, "configuration")),
+      [`P1 ${CHECKS}: ${VPC}`]],
+    ["planned alone", (p) => void (jobTemplate(p, CHECKS, "plan").vpc_access = vpc(p, "plan")),
+      [`P1 ${CHECKS}[0]: ${VPC}`]],
+    ["planned as an egress setting alone", (p) => void (jobTemplate(p, CHECKS, "plan").vpc_access =
+      [{ egress: "ALL_TRAFFIC", network_interfaces: [] }]), [`P1 ${CHECKS}[0]: ${VPC}`]],
+  ])("P1 refuses vpc_access on the check job %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+    const plan = realPlan();
+    change(plan);
+    expect(printedReal(plan)).toEqual(refusals);
+  });
+
+  it("passes the migrate and ops jobs' vpc_access, and the check job's planned empty", () => {
+    for (const [job, part] of [MIGRATE, OPS].flatMap((j) => PARTS.map((p): [string, Part] => [j, p]))) {
+      expect((vpc(GOOD, part, job) as Block[]).length).toBe(1);
+    }
+    expect(jobTemplate(GOOD, CHECKS, "plan").vpc_access).toEqual([]);
+    expect(printed(GOOD)).toEqual([]);
+  });
+
+  it.each<[string, ((p: Plan) => void)[], string[]]>([
+    ["staging, the job planned", [], []],
+    ["production, the job planned", [set("environment", "production")], outside],
+    ["production, workloads off", [set("environment", "production"), workloadsOff], outside],
+    ["production, the input off and no job", [set("environment", "production"), set(ON, false), unplanned], []],
+    ["production, the input as a string", [set("environment", "production"), set(ON, "true")],
+      [`P1 var.${ON}: not planned true or false`, `P12 var.${ON}: not planned as the kind of value its input takes`]],
+    ["an environment not written as staging", [set("environment", "Staging")], outside],
+    ["no environment planned", [(p) => delete p.variables.environment],
+      ["P12 var.environment: not planned as the kind of value its input takes", ...outside]],
+  ])("under --real, P12 reads the input on in %s", (_, changes, refusals) => {
+    expect(real(...changes)).toEqual(refusals);
+  });
+
+  it("leaves CI's mode to the fixture's equality, staging and the input on", () => {
+    expect([inputs.environment, inputs[ON]]).toEqual(["staging", true]);
+    expect(printed(bad(set("environment", "production")))).toEqual(
+      ["P12 var.environment: not the fixture's fixed fake value"]);
+  });
+
+  it.each<[string, ((p: Plan) => void)[], string[]]>([
+    ["the input off, no job planned", [set(ON, false), unplanned], []],
+    ["the input off, the job removed (step 8b)", [set(ON, false), removed], []],
+    ["workloads off, the input on", [workloadsOff], []],
+    ["production, the input off, no job planned", [set("environment", "production"), set(ON, false), unplanned], []],
+    ["the job planned", [], fakeIn("checks_image")],
+    ["the input planned as a string", [set(ON, "false"), unplanned], [`P1 var.${ON}: not planned true or false`,
+      ...fakeIn("checks_image"), `P12 var.${ON}: not planned as the kind of value its input takes`]],
+    ["the input not planned", [(p) => delete p.variables[ON], unplanned], [`P1 var.${ON}: not planned true or false`,
+      ...fakeIn("checks_image"), `P12 var.${ON}: not planned as the kind of value its input takes`]],
+  ])("under --real, P12 reads checks_image's digest of zeros with %s", (_, changes, refusals) => {
+    expect(real(zeros("checks_image"), ...changes)).toEqual(refusals);
+  });
+
+  it.each<[string, ((p: Plan) => void)[], string[]]>([
+    ["another image's zeros, the input off", [zeros("web_image"), set(ON, false), unplanned], fakeIn("web_image")],
+    ["the jobs' and the web's zeros, the input off", [...IMAGED.map(zeros), set(ON, false), unplanned],
+      fakeIn(...IMAGED.filter((name) => name !== "checks_image"))],
+    ["the fixture's own checks_image, the input off", [set("checks_image", inputs.checks_image), set(ON, false),
+      unplanned], fakeIn("checks_image")],
+  ])("under --real, P12 still refuses %s", (_, changes, refusals) => {
+    expect(real(...changes)).toEqual(refusals);
   });
 });

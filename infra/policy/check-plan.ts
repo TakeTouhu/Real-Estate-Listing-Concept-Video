@@ -31,7 +31,9 @@
  * the two, P13 reads them as global with no place, and P7 their record's TTL as the owner's. Since PT-11a7 jobs.json
  * lists the check job, planned only with `first_deployment_checks` on too, so P1, P3, P6, P11 and P14 read it; P1
  * holds its OpenTofu guard against a destroy off, the other two's on, and P7 the owner's V44 and V45; and no rule
- * reads its delete alone with that input planned off, the apply removing it after G1 (ADR-0230).
+ * reads its delete alone with that input planned off, the apply removing it after G1 (ADR-0230). Since PT-11a8 P1
+ * refuses `vpc_access` on the check job, written or planned; with --real P12 refuses that input on outside staging,
+ * and admits `checks_image`'s digest of zeros while the job is not planned, every other image input's rule unchanged.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -54,7 +56,8 @@ export const RULES = {
   P1: "No scheduler, trigger or other provider, and nothing OpenTofu itself runs (ADR-0054 Decision 7); " +
     "exactly the one service and the migrate and ops jobs with workloads on, none off, and the check job only with " +
     "first_deployment_checks on too; each job one task at a time, and OpenTofu's guard against a destroy on each " +
-    "but the check job, whose delete alone with that input off is none planned",
+    "but the check job, whose delete alone with that input off is none planned; no vpc_access on the check job, " +
+    "written or planned",
   P2: "No secret value or key anywhere: containers alone, the ten listed; secret names only by reference",
   P3: "Each image's own entrypoint: no command or args on the web image (ADR-0175 Decision 5) or a job's " +
     "one container, so the ops job's arguments are given for each run (ADR-0206 Decision 4); no sandbox, and no " +
@@ -73,7 +76,8 @@ export const RULES = {
   P10: "KEEP_ALIVE_TIMEOUT whole milliseconds above 0, on the web container alone (C-11)",
   P11: "Every container's image its own input alone, planned by digest in the project's own registry; no worker image",
   P12: "Exactly the listed inputs, none with a default, and CI's fixture holding their fixed fake values; " +
-    "with --real, a plan of real inputs holding none of the fixture's fake values or shapes",
+    "with --real, a plan of real inputs holding none of the fixture's fake values or shapes, but checks_image's " +
+    "digest of zeros while the check job is not planned, and first_deployment_checks on in staging alone",
   P13: "Every location referencing var.region alone and planned in that region; global only the listed types, " +
     "the alert policy, log-based metric and notification channel among them, kept by Cloud Monitoring with no place, " +
     "and the database's private DNS zone and record, kept by Cloud DNS with no place",
@@ -224,6 +228,13 @@ function p1(plan: unknown): Refusal[] {
     for (const [path, value] of jobShape(base(address))) {
       const set = at(values, path.split("."));
       if (set.length === 0 || !set.every((v) => v === value)) refuse(address, `${path}, not planned as ${value}`);
+    }
+  }
+  // The check job has no path to the database's network (C-8, S2; PT-11a8): no `vpc_access`, written or planned.
+  for (const resource of [...declared(plan), ...planned].filter((r) => base(text(r.address)) === CHECKS)) {
+    const node = "expressions" in resource ? resource.expressions : after(resource);
+    if (at(node, ["template", "template", "vpc_access"]).some(isSet)) {
+      refuse(text(resource.address), "vpc_access, a path to the database's network");
     }
   }
   return found;
@@ -1005,11 +1016,16 @@ const FAKE_DIGEST = /sha256:([0-9a-f])\1{63}(?![0-9a-f])/i;
 const FAKE_SHAPE = new Map([["project_id", /google/i], ["region", /^zz-/i]]);
 /**
  * Whether an input's value holds a fake value or shape of the fixture's. A digest of one digit repeated is refused only
- * where `workloads` is on: off, no container is planned and the image inputs stand unused (CTO, ADR-0221 Decision 4).
+ * where its container is planned (`planned`): off, the image input stands unused (CTO, ADR-0221 Decision 4).
  */
-const fake = (name: string, value: unknown, workloads: boolean): boolean => strings(value).some((s) =>
+const fake = (name: string, value: unknown, planned: boolean): boolean => strings(value).some((s) =>
   FAKE_TEXT.some((t) => s.includes(t)) || s.split(/[@/:\s]+/).some((part) => FAKE_HOST.test(part)) ||
-  (workloads && FAKE_DIGEST.test(s)) || FAKE_SHAPE.get(name)?.test(s) === true);
+  (planned && FAKE_DIGEST.test(s)) || FAKE_SHAPE.get(name)?.test(s) === true);
+/**
+ * The check job's image input, whose digest of zeros is admitted while the job is not planned, with `workloads` or
+ * `first_deployment_checks` planned off (PT-11a8, plan P11), and the one environment that input may be on in (S9).
+ */
+const [CHECKS_IMAGE, STAGING] = ["checks_image", "staging"] as const;
 /** A value's JSON kind, so a real input is planned as the fixture's type: a list, a map, a string, a number. */
 const kind = (value: unknown): string => (value === null ? "null" : Array.isArray(value) ? "list" : typeof value);
 
@@ -1028,6 +1044,9 @@ function p12(plan: unknown, mode: Mode): Refusal[] {
   const variables = own(rootModule(plan).variables);
   const given = own(object(plan).variables);
   const workloads = object(given.get(BOTH_WAYS)).value !== false;
+  // Unplanned only when planned off: any other value of the input is refused by P1 and below (PT-11a8).
+  const checks = workloads && object(given.get(CHECKS_ON)).value !== false;
+  const staging = object(given.get("environment")).value === STAGING;
   for (const name of [...new Set([...variables.keys(), ...fixed.keys()])].sort()) {
     if (!fixed.has(name)) refuse(name, "an input not on inputs.json");
     else if (!variables.has(name)) refuse(name, "an input on inputs.json, not declared");
@@ -1041,7 +1060,11 @@ function p12(plan: unknown, mode: Mode): Refusal[] {
         if (kind(value) !== kind(fixture)) refuse(name, "not planned as the kind of value its input takes");
         else if (isObject(fixture) && !same(Object.keys(object(value)).sort(), Object.keys(fixture).sort())) {
           refuse(name, "a map whose keys are not the fixture's");
-        } else if (fake(name, value, workloads)) refuse(name, "a fake value or shape of CI's fixture");
+        } else if (fake(name, value, name === CHECKS_IMAGE ? checks : workloads)) {
+          refuse(name, "a fake value or shape of CI's fixture");
+        }
+        // OpenTofu's own validation refuses the same (ADR-0230 Decision 2); held here too (C-8, S9; PT-11a8).
+        if (name === CHECKS_ON && value === true && !staging) refuse(name, "on, with environment not staging");
       } else if (!off && JSON.stringify(value) !== JSON.stringify(fixture)) {
         refuse(name, "not the fixture's fixed fake value");
       }

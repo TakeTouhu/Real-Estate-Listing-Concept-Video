@@ -2509,6 +2509,16 @@ from `jobs.json`. The pinned
 OpenTofu planned it offline, with no network. P11's zeros, P12 under
 `--real` and the job's other refused shapes are PT-11a8's. Still 13
 checks.*
+*Amended in PT-11a8 — the check job's engine rules (no ADR, no
+migration; `docs/api-changes-pt-11a8.md`): P1 refuses `vpc_access` on
+the check job, written or planned. Under `--real`, P12 refuses
+`first_deployment_checks` on outside staging, `workloads` on or off,
+as the input's own validation does, and admits `checks_image`'s digest
+of zeros while the job is not planned, `workloads` or that input
+planned off; every other image input's rule is ADR-0221's, unchanged.
+Its cases are the policy suite's: no fragment can add them. The pinned
+OpenTofu planned staging and production offline, the input on and
+off, and the job's removal. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
