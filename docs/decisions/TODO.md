@@ -4902,8 +4902,8 @@ into on 2026-11-17.
 - [x] **The code came to 579 lines, past the ~500.** Files outside
       Markdown are 579 changed lines (595 with `tests/README.md`), the
       stand-in's test 93; no seam was used: TK3 and TK4 apart save
-      about 120. With the documents the PR is about 795, under 800.
-      The CTO decides.
+      about 120. With the documents the PR was about 795, under 800,
+      before the CTO's calls. The CTO decides.
       *CTO call, 2026-12-08: the size stands; PT-11a5 keeps the rule.*
 
 ## Open in RD-8 — what the work limits leave open

@@ -5797,7 +5797,8 @@ answering any method was missed; a `POST` row now catches it.
 lines (595 with `tests/README.md`), past the ~500 the CTO set; the
 stand-in's test is 93 of them. No seam was used: TK3 and TK4 apart
 would save about 120 lines and leave TK1 and TK2 without their
-neighbours. With the documents the PR is about 795, under 800.
+neighbours. With the documents the PR was 795, under 800, before
+the CTO's calls of 2026-12-08 were recorded, which took it just past.
 
 **Gap analysis: not applicable.** `docs/gap-analysis.md` is Phase 0's
 and no PT-11 milestone amends it.
