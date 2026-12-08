@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { serverEnvSchema } from "@app/shared";
 import { checkPlan, fieldList, LISTS, type Lists, RULES, TIME_LIKE } from "../../infra/policy/check-plan";
 import iam from "../../infra/policy/iam.json";
+import inputs from "../../infra/policy/inputs.json";
 import jobList from "../../infra/policy/jobs.json";
 import notTime from "../../infra/policy/not-time.json";
 import secrets from "../../infra/policy/secrets.json";
@@ -26,7 +27,8 @@ import webEnvList from "../../infra/policy/web-env.json";
  * since PT-10a6 the Cloud SQL instance and its database; since PT-10a7 the log buckets, sinks, exclusions and view, the
  * audit configs and the instance's two pgaudit flags; since PT-10a10 the web service; since PT-10a11 the load
  * balancer; since PT-10a12 the migrate and ops jobs, and the images in the fake project's registry path; since
- * PT-10a12b the runner role, the runners' two bindings and the ops job's own record bucket and sink.
+ * PT-10a12b the runner role, the runners' two bindings and the ops job's own record bucket and sink; since PT-11b4 the
+ * tenth secret container, the database server's CA, and its three readers.
  */
 const REPO = join(__dirname, "..", "..");
 const ENGINE = "infra/policy/check-plan.ts";
@@ -88,7 +90,7 @@ const own = (target: object, key: string, value: unknown): void =>
 const printed = (plan: unknown, schema = SCHEMA, lists = LISTS): string[] =>
   checkPlan(plan, schema, lists).map((r) => `${r.rule} ${r.address}: ${r.problem}`);
 const notListed = (type: string): string => `P1 ${type}.x: ${type}, not on resource-types.json`;
-/** Each of the nine secret containers' planned address (PT-10a5). */
+/** Each of the ten secret containers' planned address (PT-10a5; the tenth since PT-11b4). */
 const SECRETS = secrets.containers.map((id) => `google_secret_manager_secret.this["${id}"]`);
 const replicasOutside = SECRETS.map((s) =>
   `P13 ${s}: replication.user_managed.replicas.location, planned outside the region`);
@@ -769,7 +771,7 @@ describe("P2, no secret value", () => {
       ['P2 google_secret_manager_secret.this["wavespeed-api-key"]: a secret container named for a provider']],
     ["a container named for a provider, in capitals", tenth("Stripe_Webhook"),
       ['P2 google_secret_manager_secret.this["Stripe_Webhook"]: a secret container named for a provider']],
-    ["a tenth container", tenth("api-token"),
+    ["an eleventh container", tenth("api-token"),
       ['P2 google_secret_manager_secret.this["api-token"]: a secret container not on secrets.json']],
     ["a listed container in another project", (p) => {
       const smtp = container(p, "smtp-user");
@@ -876,7 +878,8 @@ describe("P6, least privilege", () => {
   const notAccount = `${X}: a member not a workload account on iam.json`;
   /** What P8 prints of the same bindings (PT-10a12b): a person on a secret, or the ops account beyond its own. */
   const onSecret = "P8 google_secret_manager_secret_iam_member.x: a person bound on a secret, so the credential";
-  const beyond = "P8 google_secret_manager_secret_iam_member.x: the ops account bound beyond reading database-url-ops";
+  const beyond = "P8 google_secret_manager_secret_iam_member.x: the ops account bound beyond reading " +
+    "database-url-ops and database-server-ca";
   const notDeprived = "P6 google_project_default_service_accounts: the default accounts not deprivileged once, " +
     "restoring nothing";
   /** The two audit configs of PT-10a7 (ADR-0217 Decision 3), each by its service. */
@@ -1045,9 +1048,9 @@ describe("P6, least privilege", () => {
         "run.jobs.runWithOverrides", "run.operations.get"], vtvWebObjects: ["storage.objects.create",
         "storage.objects.delete", "storage.objects.get", "storage.objects.list"] },
       bindings: {
-        "vtv-migrate-job": accessor(["database-url-migrate"]),
-        "vtv-ops-job": accessor(["database-url-ops"]),
-        "vtv-web-run": { ...accessor(webSecrets), vtvWebObjects: ["google_storage_bucket.content"] },
+        "vtv-migrate-job": accessor(["database-server-ca", "database-url-migrate"]),
+        "vtv-ops-job": accessor(["database-server-ca", "database-url-ops"]),
+        "vtv-web-run": { ...accessor(["database-server-ca", ...webSecrets]), vtvWebObjects: [BUCKET] },
       },
       // C-16's provisional set on the ops job alone, and the ops view alone (PT-10a12b, ADR-0220).
       runners: {
@@ -1573,9 +1576,9 @@ describe("the negative fragments", () => {
   const fragments = readdirSync(folder);
 
   it("are fragments alone, each naming the one rule that must refuse it", () => {
-    expect(fragments).toEqual(expect.arrayContaining(["channel-literal.tf.fragment", "database-url.tf.fragment",
-      "log-match.tf.fragment", "second-database.tf.fragment", "second-entrance.tf.fragment", "timeouts.tf.fragment",
-      "token-urls-kept.tf.fragment", "trigger.tf.fragment", "uptime-check.tf.fragment"]));
+    expect(fragments).toEqual(expect.arrayContaining(["ca-fourth-reader.tf.fragment", "channel-literal.tf.fragment",
+      "database-url.tf.fragment", "log-match.tf.fragment", "second-database.tf.fragment", "second-entrance.tf.fragment",
+      "timeouts.tf.fragment", "token-urls-kept.tf.fragment", "trigger.tf.fragment", "uptime-check.tf.fragment"]));
     for (const name of fragments) {
       expect(name).toMatch(/^[a-z][a-z-]*\.tf\.fragment$/);
       const [first = ""] = readFileSync(join(folder, name), "utf8").split("\n");
@@ -1875,8 +1878,9 @@ describe("the web service and its sidecar (PT-10a10)", () => {
     expect(WEB_ENV_NAMES.filter((n) => !schema.has(n))).toEqual([]);
     expect(Object.keys(webEnvList.secrets).sort()).toEqual([...secrets.env].sort());
     const granted = iam.bindings["vtv-web-run"]["roles/secretmanager.secretAccessor"];
-    expect(Object.values(webEnvList.secrets).map((c) => `google_secret_manager_secret.this["${c}"]`).sort())
-      .toEqual([...granted].sort());
+    // Each secret the web app reads by name, and the database server's CA, its file (ADR-0228).
+    expect([...Object.values(webEnvList.secrets), "database-server-ca"].map((c) =>
+      `google_secret_manager_secret.this["${c}"]`).sort()).toEqual([...granted].sort());
     const startup = readFileSync(join(REPO, "apps/web/src/lib/startup.ts"), "utf8");
     const needed = /const PRODUCTION_SETTINGS = \[([^\]]*)\]/.exec(startup)?.[1]?.match(/"[A-Z_]+"/g) ?? [];
     expect(needed.length).toBe(4);
@@ -2092,7 +2096,8 @@ describe("the migrate and ops jobs (PT-10a12)", () => {
       expect(iam.accounts).toContain(listed.account);
       for (const container of Object.values(listed.secrets)) expect(secrets.containers).toContain(container);
       expect(iam.bindings[listed.account as keyof typeof iam.bindings]["roles/secretmanager.secretAccessor"])
-        .toEqual(Object.values(listed.secrets).map((c) => `google_secret_manager_secret.this["${c}"]`));
+        .toEqual(["database-server-ca", ...Object.values(listed.secrets)].map((c) =>
+          `google_secret_manager_secret.this["${c}"]`));
     }
     // Each record's filter names its job, by the name jobs.json holds: vtv-records the migrate job's alone, and the
     // ops job's own record the ops job's alone (ADR-0217 Decision 2; ADR-0220, "Built in PT-10a12b").
@@ -2384,7 +2389,7 @@ describe("the ops job's runners (PT-10a12b)", () => {
       member: `serviceAccount:${WEB_ACCOUNT.replace("vtv-web-run", "vtv-ops-job")}` }),
     [`P6 ${secretX}: roles/secretmanager.secretAccessor for vtv-ops-job on ` +
       'google_secret_manager_secret.this["database-url-migrate"], not on iam.json',
-    P8(secretX, "the ops account bound beyond reading database-url-ops")]],
+    P8(secretX, "the ops account bound beyond reading database-url-ops and database-server-ca")]],
     ["6, no scheduler or trigger", "a scheduler starting the ops job", bindAt("google_cloud_scheduler_job",
       { region: "zz-offline1", http_target: [{ uri: "https://run.googleapis.com/v2/vtv-ops-job:run" }] }),
     ["P1 google_cloud_scheduler_job.x: google_cloud_scheduler_job, a scheduler, trigger or event type"]],
@@ -2424,7 +2429,8 @@ describe("the ops job's runners (PT-10a12b)", () => {
     ["5, the database grants", "the ops account's own binding shared with a second member", (p) => {
       const values = plannedAt(p, "google_secret_manager_secret_iam_member.ops");
       values.members = [values.member, "serviceAccount:" + WEB_ACCOUNT];
-    }, [P8("google_secret_manager_secret_iam_member.ops", "the ops account bound beyond reading database-url-ops")]],
+    }, [P8("google_secret_manager_secret_iam_member.ops",
+      "the ops account bound beyond reading database-url-ops and database-server-ca")]],
   ])("P8, line %s: refuses %s", (_, __, change, refusals) => {
     expect(printed(bad(change))).toEqual(refusals);
   });
@@ -3440,5 +3446,115 @@ describe("the alert policies (PT-10b5)", () => {
       "not one threshold condition"));
     expect(listed.filter((line) => line.startsWith("P7 "))).toEqual(VALUES.slice(0, 4).map(([path]) =>
       `P7 ${ONE}: ${path}, not planned as listed`));
+  });
+});
+
+/**
+ * The database server's CA (PT-11b4, ADR-0228): the tenth secret container, with no version in the code, read by the
+ * three workload accounts alone, each by the accessor role, and its version's number a key of `secret_versions`.
+ */
+describe("the database server's CA (PT-11b4)", () => {
+  const CA = "database-server-ca";
+  const CA_REF = `google_secret_manager_secret.this["${CA}"]`;
+  const READER = (key: string): string => `google_secret_manager_secret_iam_member.database_server_ca["${key}"]`;
+  const X = "P6 google_secret_manager_secret_iam_member.x";
+  const member = (account: string): string => `serviceAccount:${WEB_ACCOUNT.replace("vtv-web-run", account)}`;
+  /** A copy of one reader's binding as `.x`, with `change` made to its planned values. */
+  const reader = (key: string, change: Record<string, unknown>) => (p: Plan): void => {
+    const copy = structuredClone(p.resource_changes.find((c) => c.address === READER(key)));
+    if (copy !== undefined) p.resource_changes.push({ ...copy, address: "google_secret_manager_secret_iam_member.x",
+      change: { ...copy.change, after: { ...copy.change.after, ...change } } });
+  };
+  const listedFor = (account: string): string =>
+    `P6 iam.json: roles/secretmanager.secretAccessor for ${account} on ${CA_REF}, not planned`;
+
+  it("passes the good plan: ten containers, three readers, and the version's key", () => {
+    expect(printed(GOOD)).toEqual([]);
+    expect(secrets.containers).toHaveLength(10);
+    expect(GOOD.resource_changes.filter((c) => c.type === "google_secret_manager_secret_version")).toEqual([]);
+    const readers = GOOD.resource_changes.filter((c) => c.change.after.secret_id === CA && c.address !== CA_REF);
+    expect(readers.map((c) => [c.address, c.change.after.role, c.change.after.member])).toEqual(
+      [["migrate", "vtv-migrate-job"], ["ops", "vtv-ops-job"], ["web", "vtv-web-run"]].map(([key = "", account = ""]) =>
+        [READER(key), "roles/secretmanager.secretAccessor", member(account)]));
+    expect(Object.keys(inputs.secret_versions)).toEqual(secrets.containers);
+    expect(Object.keys(GOOD.variables.secret_versions?.value ?? {})).toEqual(secrets.containers);
+    const tfvars = readFileSync(join(REPO, "infra/tofu/ci-fixture.tfvars"), "utf8");
+    const versions = /^secret_versions = \{\n((?: {2}[a-z-]+ += "1"\n)+)\}$/m.exec(tfvars)?.[1] ?? "";
+    expect(versions.split("\n").filter(Boolean).map((line) => line.trim().split(" ")[0])).toEqual(secrets.containers);
+    for (const granted of Object.values(iam.bindings)) {
+      expect(granted["roles/secretmanager.secretAccessor"]).toContain(CA_REF);
+    }
+  });
+
+  it("names the CA in the rules P2, P6 and P8", () => {
+    expect(RULES.P2).toContain("the ten listed");
+    expect(RULES.P6).toContain("the database server's CA read by each workload account, by the accessor alone");
+    expect(RULES.P8).toContain("the ops account its own and the database server's CA");
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a version of it written in code", (p) => add(p, "google_secret_manager_secret_version",
+      { secret: { references: [`${CA_REF}.id`, CA_REF, "google_secret_manager_secret.this"] },
+        secret_data: { constant_value: "negative" } }, { secret: CA, secret_data: "negative" }),
+    [notListed("google_secret_manager_secret_version"), "P2 google_secret_manager_secret_version.x: " +
+      "google_secret_manager_secret_version, which holds a value or a key",
+    "P2 google_secret_manager_secret_version.x: secret_data, a value"]],
+    ["a fourth account reading it", reader("web", { member: member("vtv-negative") }),
+      [`${X}: a member not a workload account on iam.json`]],
+    ["a person reading it", reader("web", { member: "user:runner@example.com" }),
+      [`${X}: a member not a workload account on iam.json`,
+        "P8 google_secret_manager_secret_iam_member.x: a person bound on a secret, so the credential"]],
+    ["the web account adding versions to it", reader("web", { role: "roles/secretmanager.secretVersionAdder" }),
+      [`${X}: roles/secretmanager.secretVersionAdder for vtv-web-run on ${CA_REF}, not on iam.json`,
+        `${X}: roles/secretmanager.secretVersionAdder on ${CA}, not the accessor role`]],
+    ["the ops account administering it", reader("ops", { role: "roles/secretmanager.admin" }),
+      [`${X}: roles/secretmanager.admin, a role no account may hold`,
+        `${X}: roles/secretmanager.admin for vtv-ops-job on ${CA_REF}, not on iam.json`,
+        `${X}: roles/secretmanager.admin on ${CA}, not the accessor role`,
+        "P8 google_secret_manager_secret_iam_member.x: the ops account bound beyond reading database-url-ops and " +
+          CA]],
+    ["a reader by a wider role alone", (p) => Object.assign(p.resource_changes.find((c) => c.address ===
+      READER("ops"))?.change.after ?? {}, { role: "roles/secretmanager.viewer" }),
+    [`P6 ${READER("ops")}: roles/secretmanager.viewer for vtv-ops-job on ${CA_REF}, not on iam.json`,
+      `P6 ${READER("ops")}: roles/secretmanager.viewer on ${CA}, not the accessor role`, listedFor("vtv-ops-job"),
+      `P6 ${CA_REF}: vtv-ops-job, not reading ${CA}`, `P8 ${READER("ops")}: the ops account bound beyond reading ` +
+        `database-url-ops and ${CA}`]],
+    ["a reader missing", (p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== READER("ops"))),
+      [listedFor("vtv-ops-job"), `P6 ${CA_REF}: vtv-ops-job, not reading ${CA}`]],
+    ["every reader missing", (p) => (p.resource_changes = p.resource_changes.filter((c) =>
+      !c.address.startsWith("google_secret_manager_secret_iam_member.database_server_ca"))),
+    [...["vtv-migrate-job", "vtv-ops-job", "vtv-web-run"].map(listedFor),
+      ...["vtv-migrate-job", "vtv-ops-job", "vtv-web-run"].map((a) => `P6 ${CA_REF}: ${a}, not reading ${CA}`)]],
+    ["a reader under a condition", (p) => Object.assign(p.resource_changes.find((c) => c.address === READER("web"))
+      ?.change.after ?? {}, { condition: [{ expression: "request.time < timestamp(\"2027-01-01\")", title: "x" }] }),
+    [`P6 ${READER("web")}: a binding with a condition`]],
+    ["its container not planned", (p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== CA_REF)),
+      [`P2 google_secret_manager_secret: ${CA}, on secrets.json but not planned`,
+        ...["migrate", "ops", "web"].map((key) => `P6 ${READER(key)}: a binding on no planned bucket or secret`),
+        ...["vtv-migrate-job", "vtv-ops-job", "vtv-web-run"].map(listedFor)]],
+    ["its version's key missing", (p) => delete (p.variables.secret_versions?.value as Record<string, string>)[CA],
+      ["P12 var.secret_versions: not the fixture's fixed fake value"]],
+  ])("refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  // Held word for word: the readers are the three accounts by name, with no count, condition or other role.
+  it("holds the readers' block in iam.tf and the container in secrets.tf word for word", () => {
+    const code = (file: string): string => readFileSync(join(REPO, "infra/tofu", file), "utf8");
+    expect(code("iam.tf")).toContain(['resource "google_secret_manager_secret_iam_member" "database_server_ca" {',
+      "  for_each = {", "    migrate = google_service_account.migrate.member",
+      "    ops     = google_service_account.ops.member", "    web     = google_service_account.web.member", "  }", "",
+      `  secret_id = google_secret_manager_secret.this["${CA}"].secret_id`,
+      '  role      = "roles/secretmanager.secretAccessor"', "  member    = each.value", "}", ""].join("\n"));
+    expect(code("iam.tf").match(/database-server-ca/g)).toHaveLength(1);
+    expect(code("secrets.tf")).toContain(`  for_each = toset([\n    "${CA}",\n    "database-url-migrate",\n`);
+    expect(code("secrets.tf")).not.toMatch(/secret_version|secret_data/);
+  });
+
+  it("refuses a real plan whose versions name no CA, and passes one that does", () => {
+    const plan = realPlan();
+    expect(printedReal(plan)).toEqual([]);
+    delete (plan.variables.secret_versions?.value as Record<string, string>)[CA];
+    expect(printedReal(plan)).toEqual(["P12 var.secret_versions: a map whose keys are not the fixture's"]);
   });
 });

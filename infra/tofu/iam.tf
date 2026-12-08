@@ -1,8 +1,9 @@
 # One account per workload, no key and no project-level role (ADR-0215,
 # "Built in PT-10a5"; P6). Each reads only what it needs: the web service the
 # bucket's objects through a custom role and its seven secrets, each job its
-# one database secret. Nobody may read the bucket's settings or policy, sign
-# as an account or act as one. infra/policy/iam.json holds this set exactly.
+# one database secret, and all three the database server's CA (ADR-0228).
+# Nobody may read the bucket's settings or policy, sign as an account or act
+# as one. infra/policy/iam.json holds this set exactly.
 resource "google_service_account" "web" {
   account_id   = "vtv-web-run"
   display_name = "Web service"
@@ -59,6 +60,21 @@ resource "google_secret_manager_secret_iam_member" "ops" {
   secret_id = google_secret_manager_secret.this["database-url-ops"].secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = google_service_account.ops.member
+}
+
+# The database server's CA certificate (ADR-0228, PT-11b4; P6): public, not a
+# credential, so each of the three accounts reads it to verify the server it
+# connects to. How it reaches a container is PT-11b5's.
+resource "google_secret_manager_secret_iam_member" "database_server_ca" {
+  for_each = {
+    migrate = google_service_account.migrate.member
+    ops     = google_service_account.ops.member
+    web     = google_service_account.web.member
+  }
+
+  secret_id = google_secret_manager_secret.this["database-server-ca"].secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = each.value
 }
 
 # Enabling Compute Engine makes a default account holding Editor. This takes

@@ -123,6 +123,14 @@ banned environment names live in `policy/secrets.json` too. A root
 file calls no function that reads the operator's machine, renders a
 template or is new at each apply, such as `file()` or `timestamp()`:
 the preflight refuses it.
+*Amended in PT-11b4 (ADR-0228): ten containers, the tenth
+`database-server-ca`, to hold the database server's CA certificate,
+public but delivered as a secret, with no version in the code. Each of
+the three accounts reads it by the secret accessor role alone, in
+`iam.tf`'s `database_server_ca`; P6 refuses a reader missing or a
+wider role on it, and P8 lets the ops account read it beside its own.
+Its version's number is a key of `secret_versions`. The volume that
+mounts it is PT-11b5's.*
 
 ## Cloud SQL and the `TEMPORARY` revoke (PT-10a6)
 

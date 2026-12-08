@@ -3520,6 +3520,10 @@ into on 2026-11-17.
       `mfa-secret-key` locks every MFA user out (ADR-0065). A guard
       like the bucket's `PREVENT` needs its own decision (ADR-0215,
       "Not decided here").
+      *Amended in PT-11b4 (ADR-0228): the tenth container,
+      `database-server-ca`, takes the same default; once PT-11b5
+      mounts it, a destroyed version leaves no container able to
+      start until a version is added again.*
 - [x] **Bind each secret name to its container (C-10, PT-10a10).**
       P2 checks that an environment name taken from a secret is one of
       the seven of `secrets.json`, not that its `secret_key_ref` names
@@ -5248,6 +5252,60 @@ into on 2026-11-17.
       *CTO call, 2026-12-08: as built: local setup section 9 keeps its
       form with the amendment; a development database over TLS is the
       local run's to set up, and no other form is added.*
+
+## Open in PT-11b4 — what the CA's secret and readers leave open
+
+- [x] **P8 line 5 admits the CA.** The decisions name P2, P6 and P12;
+      P8 refused the ops account anything but reading its own secret
+      (ADR-0220, "Built in PT-10a12b"). The ops account must read the
+      CA to verify its server, so P8 now admits reading
+      `database-server-ca` too, by the accessor role as the one
+      member, and refuses anything else as before (ADR-0228
+      Decision 5). The CTO decides.
+      *CTO call, 2026-12-08: as built: the ops command dials the
+      database and must verify it; reading a public certificate by the
+      accessor role alone is the narrowest grant that does, and ADR-0228
+      Decision 5 records it.*
+- [x] **One resource for the three readers.** The readers are
+      `google_secret_manager_secret_iam_member.database_server_ca`,
+      keyed `migrate`, `ops` and `web`, so the existing bindings keep
+      their addresses and the web's for-each keeps its seven; adding
+      the CA to the web's set and two single bindings would be the
+      other way. The CTO decides.
+      *CTO call, 2026-12-08: as built: existing addresses stay put, so
+      no binding is destroyed and made again at apply.*
+- [x] **P6 makes every account of `iam.json` read the CA.** A later
+      account, such as PT-14b's worker account, is then refused until
+      it reads the CA too, whether or not it connects to the
+      database. Narrowing the rule to the accounts that run a
+      database client is that milestone's. The CTO decides.
+      *CTO call, 2026-12-08: as built: today `iam.json` holds exactly
+      the three accounts; the milestone that adds a fourth narrows the
+      rule to database clients if that account is not one.*
+- [x] **The CA's name is a constant of the engine.** `SERVER_CA` in
+      `check-plan.ts` names `database-server-ca`; `secrets.json`
+      keeps its list alone. A test holds the name in `secrets.json`,
+      `iam.json`, `inputs.json`, the fixture file and the code. The
+      CTO decides.
+      *CTO call, 2026-12-08: as built: one name, held in every list by a
+      test, is enough until a second such secret exists.*
+- [x] **P12 requires the version's key before anything reads it.**
+      With `--real` a map without `database-server-ca` is refused,
+      though no resource reads the number before PT-11b5; the first
+      apply's input file must already give the key a number in its
+      validated form, as for the other nine, and the real number
+      follows step 5, so step 5's order is PT-11b8's to write. The CTO
+      decides.
+      *CTO call, 2026-12-08: as built: the key's place in the validated
+      form costs nothing before PT-11b5, and PT-11b8 writes step 5's
+      order.*
+- [x] **No OpenTofu ran on the build machine.** The fixture's
+      container and readers are written by hand as the offline plan
+      writes the other bindings, and the fragment `ca-fourth-reader`
+      is first planned in CI, which must refuse it by P6 alone. Merge
+      waits on a green `infrastructure` job. The CTO decides.
+      *CTO call, 2026-12-08: as built: CI's `infrastructure` job is the
+      first plan, and merge waits on it green.*
 
 ## Open in RD-8 — what the work limits leave open
 

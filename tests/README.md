@@ -403,6 +403,14 @@ settings alone and the ops image's one foreground run, and
 naming its three TLS parameters, and `ops-image`'s refused run of an
 address without them, are held, the address lines as booleans or
 word for word as before, never printed.*
+*Amended in PT-11b4 (ADR-0228): the policy suite's good plan holds the
+tenth secret container, `database-server-ca`, and its three readers,
+written by hand as the offline plan writes the other bindings; a new
+block refuses a version of it in code, a fourth account, a person, a
+wider role, a reader missing or under a condition, the container not
+planned and its version's key missing, and holds the readers' block
+in `iam.tf` and the container's line in `secrets.tf` word for word.
+The fragment `ca-fourth-reader` names P6, ten in all.*
 
 ## Unit tests
 
