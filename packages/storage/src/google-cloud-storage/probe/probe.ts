@@ -21,8 +21,8 @@ import {
  * with its own method and path; none takes a URL, a path or a method. Each
  * refuses, before any request, a key outside its run's prefix
  * `g1-checks/<run>/`; the two lists, `sendChunk` and `cancelOpenSessions` take
- * no key, and the lists list `g1-checks/` and that prefix alone (PT-11a2). A resumable session is a handle that names
- * nothing; its address, taken by the adapter's own session rule, never leaves
+ * no key, and the lists list `g1-checks/` and that prefix alone (PT-11a2). A
+ * resumable session is a handle that names nothing; its address, taken by the adapter's own session rule, never leaves
  * the probe (PT-11a3). Its `ask` is its own, built as the adapter's
  * is: the adapter's client, and a token from the metadata server for Google's
  * origin alone; a transport's error is kept as its code alone.

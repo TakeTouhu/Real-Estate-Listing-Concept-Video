@@ -5471,14 +5471,14 @@ line is due, since no migration is added. The package interfaces that
 change are in `docs/api-changes-pt-11a3.md`. No ADR: the CTO's
 decisions give PT-11a3 none (section 2's split table), and the choices
 below apply ADR-0161, ADR-0225's frame and calls C-3, C-5 and C-16.
-The choices the plan leaves open are in `TODO.md`, "Open in PT-11a3",
-for the CTO.
+The choices the plan left open are in `TODO.md`, "Open in PT-11a3",
+with the CTO's calls of 2026-12-08.
 
 **Split at the named seam.** The decisions' row holds RP1 to RP6b, WF2
 and WF3. Past the 800 changed lines at which a PR splits, RP3 to RP6b,
 with the probe's status query, single cancel and wrong-MD5 last chunk
 they need, move to PT-11a3b, and WF2 and WF3 move to PT-11a3b by the
-CTO's order at the named seam. The PR is now 1,060 changed lines.
+CTO's order at the named seam. The PR was 1,060 changed lines then.
 
 **The checks** (`apps/ops/src/first-deployment/checks.ts`), in the
 order `FIRST_DEPLOYMENT_CHECKS` lists them after WF1:

@@ -4498,7 +4498,7 @@ into on 2026-11-17.
       `sendChunk` is in this PR, tested on a stand-in; no check of this
       PR sends it, and RP3 to RP6b will.
 - [x] **This PR is still past the 800 lines after the split.** With
-      RP3 to RP6b, WF2 and WF3 moved out it is 1,060 changed lines, no
+      RP3 to RP6b, WF2 and WF3 moved out it was 1,060 changed lines, no
       lock file. The CTO accepts the size or names a further cut.
       *CTO call, 2026-12-08: the size is accepted for PT-11a3 alone;
       a further cut would part the session rule from its only
