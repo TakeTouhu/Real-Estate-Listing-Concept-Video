@@ -5462,7 +5462,7 @@ into on 2026-11-17.
       passes as planned null and G1-05's "next plan shows no change"
       kind of check would catch. The owner's value removes both risks.
       The owner decides.
-- [ ] **The two types' schema was read from the provider's source.**
+- [x] **The two types' schema was read from the provider's source.**
       OpenTofu is not on the build machine, so `schema-good.json` and
       `schema-fields.json` hold the zone and the record as read from
       `resource_dns_managed_zone.go`, `resource_dns_record_set.go`
@@ -5472,7 +5472,11 @@ into on 2026-11-17.
       missing either way, so a wrong list fails CI, never passes; a
       difference is corrected to CI's list in this PR before merge.
       The CTO decides.
-- [ ] **The zone's name is chosen by Google's suffix.** `dns_name` is
+      *CTO call, 2026-12-08: as built. A difference from CI's pinned
+      schema fails CI and is corrected to it in this PR; the written
+      references in `plan-good.json` are by hand too, and CI's first
+      plan confirms them the same way.*
+- [x] **The zone's name is chosen by Google's suffix.** `dns_name` is
       the one entry of the instance's `dns_names` ending
       `.sql-psa.goog.`, Google's documented form for private services
       access (`configure-ssl-instance`, read 2026-12-08); the
@@ -5482,17 +5486,25 @@ into on 2026-11-17.
       name alone, so it shadows no other `sql-psa.goog.` name in the
       network; whether Google wants a wider zone is not known
       (inferred). G1-54 reads the instance's names. The CTO decides.
-- [ ] **Both always exist, with no count.** The instance has no count
+      *CTO call, 2026-12-08: as built. Google's documented private
+      services access form is the name a strict address dials; G1-54
+      reads the instance's names, and a wider zone is not added without
+      a reason found there.*
+- [x] **Both always exist, with no count.** The instance has no count
       (`database.tf`), so the zone and the record are planned with
       `workloads` on and off and come with G1's first apply, Cloud DNS
       enabled at bootstrap step 2. The CTO decides.
-- [ ] **P15 holds them; no new rule.** The name exists only for the
+      *CTO call, 2026-12-08: as built. The zone and the record come with
+      the instance, whatever `workloads` is.*
+- [x] **P15 holds them; no new rule.** The name exists only for the
       database, so P15 holds both in `privateName` and its text names
       them. P13 reads them as global by its text alone: its code
       gates Compute types, and Cloud DNS keeps the zone, the name and
       the private IP with no place, no customer data among them. The
       CTO decides.
-- [ ] **What P15 reads of the zone.** The written references are
+      *CTO call, 2026-12-08: as built. P15 holds everything of the
+      database; no new rule id.*
+- [x] **What P15 reads of the zone.** The written references are
       pinned exactly: the zone's name from the instance's `dns_names`,
       its network the one network's `id`, and the record's zone, name
       and data the zone's `name`, its `dns_name` and the instance's
@@ -5505,7 +5517,12 @@ into on 2026-11-17.
       apply may remove the zone or the record; a later apply makes
       them again (inferred). Whether either should be `PREVENT` is
       open. The CTO decides.
-- [ ] **Two fragments, and the iterator's reference.** `public-dns-zone`
+      *CTO call, 2026-12-08: as built. Losing the zone stops name
+      resolution, but nothing in the code removes it and a plan that
+      would shows the deletion at review; `PREVENT` is not written.
+      Pinning each reference and comparing the planned address keeps the
+      record to the instance's private IP alone.*
+- [x] **Two fragments, and the iterator's reference.** `public-dns-zone`
       and `second-dns-record` each add a resource P15 alone refuses;
       the policy suite plays each. The written `dns_name` is read
       from its references, which the for expression's iterator does
@@ -5513,6 +5530,9 @@ into on 2026-11-17.
       good plan and the rule or the code is corrected in this PR. No
       OpenTofu ran, so merge waits on CI's `infrastructure` job green.
       The CTO decides.
+      *CTO call, 2026-12-08: as built. Merge waits on CI's
+      `infrastructure` job green, the first plan of both fragments and
+      of the iterator's references.*
 
 ## Open in RD-8 — what the work limits leave open
 

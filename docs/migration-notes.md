@@ -6159,8 +6159,9 @@ one network alone and named from the instance's `sql-psa.goog.` DNS
 name, and one `A` record in it holding the instance's private IP;
 `apis.tf` enables `dns.googleapis.com`, the twelfth API. P15 holds the
 two, P13's text names them global, and P7 lists the record's `ttl` as
-the owner's, none written. The open choices are in `TODO.md`, "Open
-in PT-11b6b".
+the owner's, none written. The choices it left open are in `TODO.md`,
+"Open in PT-11b6b": six ticked with the CTO's call of 2026-12-08, the
+TTL waiting on the owner.
 
 **What was run.** `pnpm run typecheck`, `lint` and `test` on the
 build machine, and the policy and preflight suites in `tests/infra/`.
