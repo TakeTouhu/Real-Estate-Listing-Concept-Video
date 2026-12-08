@@ -5638,8 +5638,16 @@ into on 2026-11-17.
       the configuration, at the address it is on. If G1 shows the
       checks need it, that goes back to the CTO by a new ADR (S2).
       The CTO decides.
-- [ ] **The zeros are P12's, not P11's.** The plan calls the rule
-      "P11 zeros", but P11 admits any digest by its form, and the
+- [ ] **A `vpc_access` block unknown at plan time is not read.** P1
+      reads the written `expressions` and the planned `after`, never
+      `after_unknown`: a `dynamic "vpc_access"` block whose `for_each`
+      is unknown at plan time would be in neither (a known `for_each`
+      is caught as planned). Nothing in the engine reads `dynamic`
+      blocks. Whether P1 also refuses one in `after_unknown`, failing
+      closed, is a later milestone's (review of PT-11a8). The CTO
+      decides.
+- [ ] **The zeros are P12's, not P11's.** The plan places the zeros
+      under P11, but P11 admits any digest by its form, and the
       refusal of a digest of one digit repeated is P12's under
       `--real` (ADR-0221 Decision 4). The check image's exception is
       built there, so its refusal prints as P12. ADR-0221 is not

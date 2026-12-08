@@ -29,7 +29,7 @@ and `TODO.md`, "Open in PT-11a8", are the record.
     before. Every other image input keeps ADR-0221 Decision 4's rule,
     zeros admitted with `workloads` off alone, and every other fake
     value or shape of the fixture stays refused in `checks_image` too.
-    This is the plan's "P11 zeros"; the refusal is P12's, where
+    The plan places these zeros under P11; the refusal is P12's, where
     ADR-0221's fake-digest rule is. ADR-0221 is not edited.
 - The removal of PT-11a7 (`removesChecks`) is unchanged: step 8b's
   plan, the job's delete alone with the input off, passes, its input
@@ -43,13 +43,14 @@ written and planned, written alone, planned alone, and as an egress
 setting alone, each refused in both modes, and the other jobs' passed;
 under `--real`, the input on in staging passed, in production refused
 with the job planned and with `workloads` off, off in production
-passed, a string refused by kind alone, `Staging` and no environment
-refused; CI's mode left to the fixture's equality; the check image's
-zeros passed with the input off (no job, or the job removed), with
-`workloads` off and in production with the input off, and refused
-with the job planned or the input a string or not planned; another
-image's zeros, the other images' zeros and the fixture's own
-`checks_image` still refused with the input off.
+passed, a string refused by P1 and by P12's kind, not by the staging
+rule, `Staging` and no environment refused; CI's mode left to the
+fixture's equality; the check image's zeros passed with the input
+off (no job, or the job removed), with `workloads` off and in
+production with the input off, and refused with the job planned or
+the input a string or not planned; another image's zeros, the other
+images' zeros and the fixture's own `checks_image` still refused with
+the input off.
 
 ## CI
 

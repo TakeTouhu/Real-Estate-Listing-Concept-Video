@@ -1016,7 +1016,8 @@ const FAKE_DIGEST = /sha256:([0-9a-f])\1{63}(?![0-9a-f])/i;
 const FAKE_SHAPE = new Map([["project_id", /google/i], ["region", /^zz-/i]]);
 /**
  * Whether an input's value holds a fake value or shape of the fixture's. A digest of one digit repeated is refused only
- * where its container is planned (`planned`): off, the image input stands unused (CTO, ADR-0221 Decision 4).
+ * where its container is planned (`planned`): off, the image input stands unused (CTO, ADR-0221 Decision 4; for
+ * `checks_image`, also with the check job's input `first_deployment_checks` off, PT-11a8).
  */
 const fake = (name: string, value: unknown, planned: boolean): boolean => strings(value).some((s) =>
   FAKE_TEXT.some((t) => s.includes(t)) || s.split(/[@/:\s]+/).some((part) => FAKE_HOST.test(part)) ||
@@ -1034,7 +1035,9 @@ const kind = (value: unknown): string => (value === null ? "null" : Array.isArra
  * PT-10a12 `workloads` may also be false, CI's second plan (ADR-0220). Since PT-10a14, in real-plan mode (ADR-0221),
  * each value is planned as the fixture's kind, a map with the fixture's keys, and holds none of its fake values or
  * shapes; `workloads` may be true or false. What each input's validation in `variables.tf` requires is OpenTofu's,
- * which plans nothing when one fails; P1, P8, P11, P13 and P14 read the inputs they use in both modes.
+ * which plans nothing when one fails; P1, P8, P11, P13 and P14 read the inputs they use in both modes. Since PT-11a8,
+ * under `--real`, P12 also refuses `first_deployment_checks` on outside staging, as that input's validation does
+ * (ADR-0230 Decision 2), and admits `checks_image`'s digest of one digit repeated while the check job is not planned.
  */
 function p12(plan: unknown, mode: Mode): Refusal[] {
   const found: Refusal[] = [];
