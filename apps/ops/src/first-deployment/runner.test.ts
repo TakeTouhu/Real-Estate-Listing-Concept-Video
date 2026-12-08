@@ -336,7 +336,11 @@ describe("the entry (ADR-0227)", () => {
       );
     });
   /** An emulator held open that ends each connection at once: an opened gate never waits on it. */
-  const server = createServer().on("connection", (socket) => socket.destroy());
+  let connections = 0;
+  const server = createServer().on("connection", (socket) => {
+    connections += 1;
+    socket.destroy();
+  });
   beforeAll(() => new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve)));
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const ending = (): Environment => {
@@ -346,6 +350,7 @@ describe("the entry (ADR-0227)", () => {
 
   it("refuses on its own arguments and environment before anything is sent", async () => {
     const env = ending();
+    const before = connections;
     for (const [argv, given, reasons] of [
       [[], {}, ["off"]],
       [["--go"], env, ["argument"]],
@@ -355,9 +360,11 @@ describe("the entry (ADR-0227)", () => {
       const refused = `${JSON.stringify({ refused: reasons })}\n`;
       expect({ status, stdout, stderr }).toEqual({ status: 2, stdout: refused, stderr: "" });
     }
+    expect(connections - before).toBe(0);
   });
 
   it("runs every listed check, in order, when the gate opens", async () => {
+    const before = connections;
     const { status, stdout, stderr } = await run([], ending());
     const ids = stdout
       .trim()
@@ -368,5 +375,6 @@ describe("the entry (ADR-0227)", () => {
       stderr: "",
       ids: [...FIRST_DEPLOYMENT_CHECKS.map((check) => check.id), "summary"],
     });
+    expect(connections - before).toBeGreaterThan(0);
   });
 });

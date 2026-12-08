@@ -4284,7 +4284,7 @@ into on 2026-11-17.
 
 ## Open in PT-11a1 — what the first-deployment suite's frame leaves open
 
-- [ ] **A run with no check exits 0.** Given an empty list, an open
+- [x] **A run with no check exits 0.** Given an empty list, an open
       gate lets `runFirstDeploymentChecks` print the summary with
       every count 0 and exit 0; a refused start still exits 2.
       PT-11a1 holds no check; the decisions' order lets PT-11a5's
@@ -4294,6 +4294,8 @@ into on 2026-11-17.
       *Amended in PT-11a5: the entry runs `FIRST_DEPLOYMENT_CHECKS`,
       twenty-seven, never an empty list; the runner still exits 0 on
       one ("Open in PT-11a5").*
+      *CTO call, 2026-12-08: the entry never passes an empty list;
+      closed with "Open in PT-11a5".*
 - [x] **No process-wide crash handler.** The run's own `try` prints
       `{"error":"<code>"}` for a failure it awaits. An uncaught
       exception or a rejection nothing awaits, such as a check's
@@ -4919,7 +4921,7 @@ into on 2026-11-17.
 
 ## Open in PT-11a5 — what the check image and its job leave open
 
-- [ ] **The bundle's other origins are printed, not refused.** S2
+- [x] **The bundle's other origins are printed, not refused.** S2
       asks that the bundle name only the storage and metadata origins.
       Of Google's domains the job requires exactly five names
       (ADR-0227 Decision 4); it prints the rest: JSON Schema ids,
@@ -4928,50 +4930,65 @@ into on 2026-11-17.
       `@app/shared`'s settings schema that the gate's import brings
       in. Pinning the printed list would
       fail the job on any new origin until reviewed. The CTO decides.
-- [ ] **Three of Google's names are no origin.** `www.googleapis.com`
+      *CTO call, 2026-12-08: as built. The token goes only to the
+      adapter's constant origin (S4), so another origin in the bundle
+      carries no credential; G1 reads the printed list.*
+- [x] **Three of Google's names are no origin.** `www.googleapis.com`
       is written only as the scopes' prefix TK2 compares;
       `googleapis.com` and `.googleapis.com` are `isGoogleApiAddress`,
       the settings' rule that refuses Google's API domain. S2's "no
       other `googleapis.com` host" is read as no other host. The CTO
       decides.
-- [ ] **No `ca-certificates` in the image.** Node.js's own roots
+      *CTO call, 2026-12-08: as built.*
+- [x] **No `ca-certificates` in the image.** Node.js's own roots
       verify `storage.googleapis.com`, and the metadata server is
       plain HTTP; the ops image keeps the package for Prisma's
       engine. The CTO decides.
-- [ ] **A stray failure exits at once.** The entry's handler prints
+      *CTO call, 2026-12-08: as built.*
+- [x] **A stray failure exits at once.** The entry's handler prints
       the crash line and exits 1 without CL1, so that run's objects
       under `g1-checks/<run>/` stay for the next CL0 to count and
       G1-53's rule to remove. The CTO decides.
-- [ ] **A read-only run needs a `/tmp` of its own.** WF1 writes under
+      *CTO call, 2026-12-08: as built; CL0 and G1-53 clear the rest.*
+- [x] **A read-only run needs a `/tmp` of its own.** WF1 writes under
       the system's temporary folder. The image's `/tmp` is root's,
       mode 1777, so user 1000 writes there on a writable root, as
       Cloud Run's (inferred). PT-11a6's run with the web's three flags
       has `--read-only`, so it needs a writable `/tmp`, such as
       `--tmpfs /tmp`, which the decisions do not name. The CTO decides.
-- [ ] **A set proxy would stop the bundle.** esbuild's ESM bundle
+      *CTO call, 2026-12-08: PT-11a6's run adds `--tmpfs /tmp`.*
+- [x] **A set proxy would stop the bundle.** esbuild's ESM bundle
       cannot `require` a Node.js module at run time; gaxios's proxy
       agent and `debug` do, reached only through a proxy setting,
       which the image refuses to bake (inferred: an emulator run of
       the bundle sent every check's requests). PT-11a6's run is the
       first on Google's path. The CTO decides.
-- [ ] **The build stage was not run on the build machine.** Its proxy
+      *CTO call, 2026-12-08: as built; PT-11a6's run is the proof.*
+- [x] **The build stage was not run on the build machine.** Its proxy
       re-signs TLS, which corepack in the stage refuses; the image's
       own stage was built from its lines with the same bundle, and
       the scanners' blob host was refused, so the build and the scan
       first run whole in CI. The CTO decides.
-- [ ] **PT-11a7's ADR number.** The decisions' section 4 has V44 and
+      *CTO call, 2026-12-08: accepted; this PR merges only on a green
+      `checks-image` run.*
+- [x] **PT-11a7's ADR number.** The decisions' section 4 has V44 and
       V45 cite ADR-0227's answer lines; ADR-0227 is this PR's, so
       PT-11a7's ADR takes the next free number and its entries cite
       that one. The CTO decides.
-- [ ] **C-7's allow-list misses two places.** `checks-image`'s S11
+      *CTO call, 2026-12-08: PT-11a7 takes the next free number at its
+      merge, and V44 and V45 cite that one.*
+- [x] **C-7's allow-list misses two places.** `checks-image`'s S11
       step names `FIRST_DEPLOYMENT_CHECK_TARGET`, and
       `container-images.test.ts` pins it and the refusal runs. PT-11a6's
       guard is to allow both or match them by another rule. The CTO
       decides.
-- [ ] **The runner still exits 0 on an empty list** (PT-11a1's item).
+      *CTO call, 2026-12-08: PT-11a6's guard allows both by name.*
+- [x] **The runner still exits 0 on an empty list** (PT-11a1's item).
       The entry gives it `FIRST_DEPLOYMENT_CHECKS`, twenty-seven, as
       `runner.test.ts` asserts; the runner itself refuses none. The
       CTO decides.
+      *CTO call, 2026-12-08: as built; the entry always passes the list,
+      and PT-11a1's item closes with this one.*
 
 ## Open in RD-8 — what the work limits leave open
 
