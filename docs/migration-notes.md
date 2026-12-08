@@ -6178,12 +6178,16 @@ held a constant beside its references, was caught once a case of a
 name written as such a choice was added. One, the written network
 count read as "more than one" in place of "not one", is equivalent:
 no network written leaves no reference, which is refused already.
+After review the written references were pinned exactly and the
+planned address compared with the instance's; six more mutations,
+including the five the review found surviving, were each caught.
 
 **What changes at deploy.** Nothing is applied before G1. From G1's
 first apply the zone and the record are created with the instance,
 `workloads` on or off, once Cloud DNS is on (bootstrap step 2). With
-no TTL written, whether Cloud DNS takes the record is not known
-(inferred); the owner gives the value before G1. No address dials the
+no TTL written, the first apply plans none, and whether Cloud DNS
+takes the record is not known (inferred); the TTL is the owner's to
+give (`TODO.md`, "Open in PT-11b6b"). No address dials the
 name before PT-11b8 writes the addresses' form. The zone costs a
 small monthly sum (inferred). **Rolling back** is a revert, allowed
 because this PR adds no migration and nothing is applied.

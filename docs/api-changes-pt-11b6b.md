@@ -46,13 +46,16 @@ Private Cloud (VPC) network". It names no zone, record type or TTL.
   exactly one zone and one record are planned, at
   `google_dns_managed_zone.database` and
   `google_dns_record_set.database`. The zone is written and planned
-  `private`; its `dns_name` written from the instance alone and
-  planned in the `sql-psa.goog.` form or unknown; it is seen from
-  exactly one network, written as the one network's; forwarding,
+  `private`; its `dns_name` written from the instance's `dns_names`
+  alone and planned in the `sql-psa.goog.` form or unknown; it is
+  seen from exactly one network, written as the one network's `id`
+  alone; forwarding,
   peering and a GKE cluster's view are refused written or planned,
-  DNSSEC and logging written. The record is written in that zone at
-  its name, type `A`, its data from the instance alone, planned as
-  one address, with no routing policy.
+  DNSSEC and logging written. The record is written as the zone's
+  `name`, at its `dns_name`, type `A`, its data the instance's
+  `private_ip_address` alone, each reference pinned exactly; it is
+  planned as one address, the instance's planned private IP once
+  both are known, with no routing policy.
 - **P13:** the rule text names the zone and record global, kept by
   Cloud DNS with no place; no code change.
 - **P7:** `schema-fields.json` holds the two types' fields;

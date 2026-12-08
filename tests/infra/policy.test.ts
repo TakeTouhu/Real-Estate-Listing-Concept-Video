@@ -2764,8 +2764,7 @@ describe("the monitoring types (PT-10b2)", () => {
     expect(code.split(`resource "${METRIC}"`).length).toBe(COUNTERS.length + 1);
   });
 
-  // Twelve APIs since PT-11b6b, Cloud DNS the twelfth; the Monitoring API stays the eleventh enabled.
-  it("enables the Monitoring API as the eleventh, and refuses a plan without it", () => {
+  it("enables the Monitoring API among the twelve, and refuses a plan without it", () => {
     const listed: unknown = JSON.parse(readFileSync(join(REPO, "infra/policy/apis.json"), "utf8"));
     expect(Array.isArray(listed) && listed.length === 12 && listed.includes("monitoring.googleapis.com")).toBe(true);
     const api = 'google_project_service.this["monitoring.googleapis.com"]';
@@ -3824,12 +3823,17 @@ describe("the database's private name (PT-11b6b)", () => {
   const p15 = (address: string, ...problems: string[]): string[] => problems.map((x) => `P15 ${address}: ${x}`);
   const NETWORK_REF = { references: ["google_compute_network.this.id", "google_compute_network.this"] };
   const NAME = "abc123.def456.zz-offline1.sql-psa.goog.";
+  const [DNS_NAME, RRDATAS] = [`dns_name, not written from ${INSTANCE}.dns_names alone`,
+    `rrdatas, not written as ${INSTANCE}.private_ip_address alone`];
+  const refs = (from: string, attribute: string) => ({ references: [`${from}.${attribute}`, from] });
 
   it("passes the good plan, enables Cloud DNS as the twelfth API and names the two types in P13 and P15", () => {
     expect(printed(GOOD)).toEqual([]);
     expect(JSON.parse(readFileSync(join(REPO, "infra/policy/apis.json"), "utf8"))).toContain("dns.googleapis.com");
     expect(RULES.P13).toContain("private DNS zone and record, kept by Cloud DNS with no place");
-    expect(RULES.P15).toContain("exactly one private DNS zone");
+    expect(RULES.P15).toContain("its private name: exactly one private DNS zone, seen from the one network alone, " +
+      "named from the instance, and in it exactly one A record holding the instance's private IP alone, with no " +
+      "routing policy");
     expect(printed(bad((p) => (p.resource_changes = p.resource_changes.filter((c) =>
       c.address !== 'google_project_service.this["dns.googleapis.com"]')))))
       .toEqual(["P1 google_project_service: the API dns.googleapis.com, on apis.json but not enabled"]);
@@ -3840,8 +3844,10 @@ describe("the database's private name (PT-11b6b)", () => {
       part(p, ZONE, "plan").dns_name = NAME;
       part(p, RECORD, "plan").name = NAME;
       part(p, RECORD, "plan").rrdatas = ["10.9.0.3"];
+      part(p, INSTANCE, "plan").private_ip_address = "10.9.0.3";
       Object.assign(unknown(p, ZONE), { dns_name: false });
       Object.assign(unknown(p, RECORD), { name: false, rrdatas: [false] });
+      Object.assign(unknown(p, INSTANCE), { private_ip_address: false });
     }))).toEqual([]);
   });
 
@@ -3849,10 +3855,10 @@ describe("the database's private name (PT-11b6b)", () => {
     // A missing resource is also refused for each thing it no longer writes.
     ["the zone missing", drop(ZONE), [...p15("google_dns_managed_zone", "0 planned, not exactly one"),
       ...p15(ZONE, "visibility, not written as private",
-        "dns_name, not written from google_sql_database_instance.main alone", "networks, not the network's alone")]],
+        `dns_name, not written from ${INSTANCE}.dns_names alone`, "networks, not the network's alone")]],
     ["the record missing", drop(RECORD), [...p15("google_dns_record_set", "0 planned, not exactly one"),
-      ...p15(RECORD, `managed_zone, not written as ${ZONE}`, `name, not written as ${ZONE}'s`,
-        "type, not written as A", "rrdatas, not written from google_sql_database_instance.main alone")]],
+      ...p15(RECORD, `managed_zone, not written as ${ZONE}.name`, `name, not written as ${ZONE}.dns_name`,
+        "type, not written as A", `rrdatas, not written as ${INSTANCE}.private_ip_address alone`)]],
     ["a second, public zone, as public-dns-zone's fragment", (p) => add(p, "google_dns_managed_zone", {
       name: { constant_value: "vtv-public" },
       dns_name: { constant_value: "example.com." } }, { name: "vtv-public", dns_name: "example.com.",
@@ -3874,14 +3880,14 @@ describe("the database's private name (PT-11b6b)", () => {
     }, p15(ZONE, "visibility, not written as private", "visibility, not planned as private")],
     ["the zone's name a constant", (p) => {
       part(p, ZONE, "configuration").dns_name = { constant_value: NAME };
-    }, p15(ZONE, "dns_name, not written from google_sql_database_instance.main alone")],
+    }, p15(ZONE, DNS_NAME)],
     ["the zone's name a choice holding a constant", (p) => {
       const chosen = { constant_value: NAME, references: [INSTANCE] };
       part(p, ZONE, "configuration").dns_name = chosen;
-    }, p15(ZONE, "dns_name, not written from google_sql_database_instance.main alone")],
+    }, p15(ZONE, DNS_NAME)],
     ["the zone's name from an input", (p) => {
       part(p, ZONE, "configuration").dns_name = { references: ["var.domain"] };
-    }, p15(ZONE, "dns_name, not written from google_sql_database_instance.main alone")],
+    }, p15(ZONE, DNS_NAME)],
     ["the zone's name planned public", (p) => {
       part(p, ZONE, "plan").dns_name = "db.example.com.";
       Object.assign(unknown(p, ZONE), { dns_name: false });
@@ -3919,19 +3925,19 @@ describe("the database's private name (PT-11b6b)", () => {
     p15(ZONE, "dnssec_config, written", "cloud_logging_config, written")],
     ["the record in another zone", (p) => {
       part(p, RECORD, "configuration").managed_zone = { constant_value: "vtv-other" };
-    }, p15(RECORD, `managed_zone, not written as ${ZONE}`)],
+    }, p15(RECORD, `managed_zone, not written as ${ZONE}.name`)],
     ["the record at another name", (p) => {
       part(p, RECORD, "configuration").name = { constant_value: "db.example.com." };
       part(p, RECORD, "plan").name = "db.example.com.";
       Object.assign(unknown(p, RECORD), { name: false });
-    }, p15(RECORD, `name, not written as ${ZONE}'s`, "name, not planned as a private services access name")],
+    }, p15(RECORD, `name, not written as ${ZONE}.dns_name`, "name, not planned as a private services access name")],
     ["the record a CNAME", (p) => {
       part(p, RECORD, "configuration").type = { constant_value: "CNAME" };
       part(p, RECORD, "plan").type = "CNAME";
     }, p15(RECORD, "type, not written as A", "type, not planned as A")],
     ["the record's address a constant", (p) => {
       part(p, RECORD, "configuration").rrdatas = { constant_value: ["10.9.0.3"] };
-    }, p15(RECORD, "rrdatas, not written from google_sql_database_instance.main alone")],
+    }, p15(RECORD, RRDATAS)],
     ["the record planned with two addresses", (p) => {
       part(p, RECORD, "plan").rrdatas = ["10.9.0.3", "10.9.0.4"];
       Object.assign(unknown(p, RECORD), { rrdatas: [false, false] });
@@ -3940,6 +3946,49 @@ describe("the database's private name (PT-11b6b)", () => {
       delete part(p, RECORD, "plan").rrdatas;
       delete unknown(p, RECORD).rrdatas;
     }, p15(RECORD, "rrdatas, not planned as one address")],
+    ["a second zone declared at another address, planning nothing", (p) => {
+      p.configuration.root_module.resources.push({ address: "google_dns_managed_zone.other", mode: "managed",
+        type: "google_dns_managed_zone", provider_config_key: "google", expressions: {} });
+    }, p15("google_dns_managed_zone.other", `not ${ZONE}`)],
+    ["the zone's name from the instance's connection name", (p) => {
+      part(p, ZONE, "configuration").dns_name = refs(INSTANCE, "connection_name");
+    }, p15(ZONE, DNS_NAME)],
+    ["the zone's name from the instance's Private Service Connect name", (p) => {
+      part(p, ZONE, "configuration").dns_name = refs(INSTANCE, "dns_name");
+    }, p15(ZONE, DNS_NAME)],
+    ["the zone's name from another instance", (p) => {
+      part(p, ZONE, "configuration").dns_name = refs(`${INSTANCE}2`, "dns_names");
+    }, p15(ZONE, DNS_NAME)],
+    ["the zone's name planned in Google's form, then another domain", (p) => {
+      part(p, ZONE, "plan").dns_name = `${NAME}example.com.`;
+      Object.assign(unknown(p, ZONE), { dns_name: false });
+    }, p15(ZONE, "dns_name, not planned as a private services access name")],
+    ["the zone's name planned null, not unknown", (p) => {
+      part(p, ZONE, "plan").dns_name = null;
+      delete unknown(p, ZONE).dns_name;
+    }, p15(ZONE, "dns_name, not planned as a private services access name")],
+    ["the zone seen from the network's name", (p) => {
+      part(p, ZONE, "configuration").private_visibility_config = [{ networks: [{ network_url:
+        refs("google_compute_network.this", "name") }] }];
+    }, p15(ZONE, "networks, not the network's alone")],
+    ["the record in the zone's name field read as its DNS name", (p) => {
+      part(p, RECORD, "configuration").managed_zone = refs(ZONE, "dns_name");
+    }, p15(RECORD, `managed_zone, not written as ${ZONE}.name`)],
+    ["the record at the zone's resource name", (p) => {
+      part(p, RECORD, "configuration").name = refs(ZONE, "name");
+    }, p15(RECORD, `name, not written as ${ZONE}.dns_name`)],
+    ["the record's address the instance's public one", (p) => {
+      part(p, RECORD, "configuration").rrdatas = refs(INSTANCE, "public_ip_address");
+    }, p15(RECORD, RRDATAS)],
+    ["the record's address another instance's", (p) => {
+      part(p, RECORD, "configuration").rrdatas = refs(`${INSTANCE}2`, "private_ip_address");
+    }, p15(RECORD, RRDATAS)],
+    ["the record planned with an address not the instance's", (p) => {
+      part(p, RECORD, "plan").rrdatas = ["10.9.0.4"];
+      part(p, INSTANCE, "plan").private_ip_address = "10.9.0.3";
+      Object.assign(unknown(p, RECORD), { rrdatas: [false] });
+      Object.assign(unknown(p, INSTANCE), { private_ip_address: false });
+    }, p15(RECORD, "rrdatas, not planned as the instance's private IP")],
     ["a routing policy in place of the address", (p) => {
       part(p, RECORD, "configuration").routing_policy = [{ wrr: [{ weight: { constant_value: 1 } }] }];
       part(p, RECORD, "plan").routing_policy = [{ wrr: [{ weight: 1, rrdatas: ["10.9.0.4"] }] }];

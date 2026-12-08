@@ -5451,11 +5451,17 @@ into on 2026-11-17.
       P7 lists it as a time field with no entry, so any TTL written or
       planned is refused until the owner gives a value and it enters
       `approved-values.json`. No owner-approved value applies, and
-      Google's server CA page names none. Whether Cloud DNS takes a
-      record with no TTL at apply is not known (inferred); if it
-      refuses, G1's first apply stops at the record, before any
-      address dials the name. The owner decides (the value, before
-      G1).
+      Google's server CA page names none; Cloud DNS's own record-set
+      reference was not read here, so whether it requires a TTL or
+      sets a default is not known, and G1 or the owner's answer
+      settles it. The first apply plans none. If Cloud DNS refuses a
+      record with no TTL, that apply stops at the record, before any
+      address dials the name. If it stores a default, the provider's
+      read sets `ttl` from it (`ttl` is optional, not computed), so
+      every later plan shows an in-place change back to none, which P7
+      passes as planned null and G1-05's "next plan shows no change"
+      kind of check would catch. The owner's value removes both risks.
+      The owner decides.
 - [ ] **The two types' schema was read from the provider's source.**
       OpenTofu is not on the build machine, so `schema-good.json` and
       `schema-fields.json` hold the zone and the record as read from
@@ -5486,7 +5492,13 @@ into on 2026-11-17.
       gates Compute types, and Cloud DNS keeps the zone, the name and
       the private IP with no place, no customer data among them. The
       CTO decides.
-- [ ] **What P15 reads of the zone.** DNSSEC and logging are refused
+- [ ] **What P15 reads of the zone.** The written references are
+      pinned exactly: the zone's name from the instance's `dns_names`,
+      its network the one network's `id`, and the record's zone, name
+      and data the zone's `name`, its `dns_name` and the instance's
+      `private_ip_address`; the planned record's address is compared
+      with the instance's planned private IP once both are known.
+      DNSSEC and logging are refused
       when written only: Google computes both, and a plan with state
       may report them. `deletion_policy` and `force_destroy` stay at
       the provider's defaults (`DELETE`, `false`; not-time), so an

@@ -1982,7 +1982,9 @@
             },
             "name": {"references": ["google_dns_managed_zone.database.dns_name", "google_dns_managed_zone.database"]},
             "rrdatas": {
-              "references": ["google_sql_database_instance.main.private_ip_address", "google_sql_database_instance.main"]
+              "references": [
+                "google_sql_database_instance.main.private_ip_address", "google_sql_database_instance.main"
+              ]
             },
             "type": {"constant_value": "A"}
           }

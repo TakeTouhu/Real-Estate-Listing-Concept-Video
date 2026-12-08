@@ -806,11 +806,10 @@ const PSA_NAME = /^[a-z0-9.-]+\.sql-psa\.goog\.$/;
 const NOT_ON_ZONE = ["forwarding_config", "peering_config", "private_visibility_config.gke_clusters"];
 /** Blocks Google computes, refused when written: a plan with state may hold them as Google reports them. */
 const NOT_WRITTEN_ON_ZONE = ["dnssec_config", "cloud_logging_config"];
-/** An expression of references alone, each `from` or an attribute of it: no constant and no other resource. */
-const refersTo = (expression: unknown, from: string): boolean => {
+/** An expression of `from`'s `attribute` alone: no constant, and exactly that attribute and `from` referenced. */
+const writtenAs = (expression: unknown, from: string, attribute: string): boolean => {
   const refs = list(object(expression).references).map(text);
-  return !("constant_value" in object(expression)) && refs.length > 0 &&
-    refs.every((ref) => ref === from || ref.startsWith(`${from}.`));
+  return !("constant_value" in object(expression)) && same([...refs].sort(), [from, `${from}.${attribute}`]);
 };
 /** A planned name: Google's private services access form, or unknown until the instance exists. */
 const psaName = (change: Record<string, unknown>, field: string): boolean => {
@@ -819,11 +818,12 @@ const psaName = (change: Record<string, unknown>, field: string): boolean => {
 };
 
 /**
- * P15's private name (PT-11b6b): exactly one zone and one record are planned, at `ZONE_AT` and `RECORD_AT`; the zone
- * is written and planned private, its name written from the instance alone and planned in Google's form or unknown,
- * seen from exactly one network, written as the one network's; nothing in `NOT_ON_ZONE` is written or planned set and
- * nothing in `NOT_WRITTEN_ON_ZONE` is written; the record is written in that zone at its name, of type `A`, its data
- * from the instance alone, planned as one address with no routing policy. Its TTL is P7's, the owner's.
+ * P15's private name (PT-11b6b): exactly one zone and one record are declared and planned, at `ZONE_AT` and
+ * `RECORD_AT`; the zone is written and planned private, its name written from the instance's `dns_names` alone and
+ * planned in Google's form or unknown, seen from exactly one network, written as the one network's `id`; nothing in
+ * `NOT_ON_ZONE` is written or planned set and nothing in `NOT_WRITTEN_ON_ZONE` is written; the record is written as
+ * the zone's `name` and at its `dns_name`, of type `A`, its data the instance's `private_ip_address` alone, planned as
+ * one address, the instance's once both are known, with no routing policy. Its TTL is P7's, the owner's.
  */
 function privateName(plan: unknown, refuse: (address: string, problem: string) => void): void {
   const instance = `${INSTANCE}.main`;
@@ -838,20 +838,29 @@ function privateName(plan: unknown, refuse: (address: string, problem: string) =
     object(declared(plan).find((r) => r.address === address)?.expressions);
   const [zone, record] = [written(ZONE_AT), written(RECORD_AT)];
   if (!same(zone.visibility, { constant_value: "private" })) refuse(ZONE_AT, "visibility, not written as private");
-  if (!refersTo(zone.dns_name, instance)) refuse(ZONE_AT, `dns_name, not written from ${instance} alone`);
+  if (!writtenAs(zone.dns_name, instance, "dns_names")) {
+    refuse(ZONE_AT, `dns_name, not written from ${instance}.dns_names alone`);
+  }
   const networks = at(zone, ["private_visibility_config", "networks", "network_url"]);
-  if (networks.length !== 1 || !refersTo(networks[0], NETWORK)) refuse(ZONE_AT, "networks, not the network's alone");
+  if (networks.length !== 1 || !writtenAs(networks[0], NETWORK, "id")) {
+    refuse(ZONE_AT, "networks, not the network's alone");
+  }
   for (const path of NOT_ON_ZONE.map((field) => field.split("."))) {
     const set = at(zone, path).length > 0 || changes(plan).some((c) => c.address === ZONE_AT && at(after(c), path)
       .some(isSet));
     if (set) refuse(ZONE_AT, `${path.join(".")}, written or planned`);
   }
   for (const field of NOT_WRITTEN_ON_ZONE.filter((f) => f in zone)) refuse(ZONE_AT, `${field}, written`);
-  if (!refersTo(record.managed_zone, ZONE_AT)) refuse(RECORD_AT, `managed_zone, not written as ${ZONE_AT}`);
-  if (!refersTo(record.name, ZONE_AT)) refuse(RECORD_AT, `name, not written as ${ZONE_AT}'s`);
+  if (!writtenAs(record.managed_zone, ZONE_AT, "name")) {
+    refuse(RECORD_AT, `managed_zone, not written as ${ZONE_AT}.name`);
+  }
+  if (!writtenAs(record.name, ZONE_AT, "dns_name")) refuse(RECORD_AT, `name, not written as ${ZONE_AT}.dns_name`);
   if (!same(record.type, { constant_value: "A" })) refuse(RECORD_AT, "type, not written as A");
-  if (!refersTo(record.rrdatas, instance)) refuse(RECORD_AT, `rrdatas, not written from ${instance} alone`);
+  if (!writtenAs(record.rrdatas, instance, "private_ip_address")) {
+    refuse(RECORD_AT, `rrdatas, not written as ${instance}.private_ip_address alone`);
+  }
   if ("routing_policy" in record) refuse(RECORD_AT, "routing_policy, written");
+  const ip = after(changes(plan).find((c) => c.address === instance) ?? {}).private_ip_address;
 
   for (const change of changes(plan).filter((c) => isObject(object(c.change).after))) {
     const [address, values] = [text(change.address), after(change)];
@@ -868,6 +877,10 @@ function privateName(plan: unknown, refuse: (address: string, problem: string) =
     const unknown = object(object(change.change).after_unknown).rrdatas === true;
     if (!(Array.isArray(values.rrdatas) ? values.rrdatas.length === 1 : unknown)) {
       refuse(address, "rrdatas, not planned as one address");
+    }
+    const [planned] = list(values.rrdatas);
+    if (typeof planned === "string" && typeof ip === "string" && planned !== ip) {
+      refuse(address, "rrdatas, not planned as the instance's private IP");
     }
     if (isSet(values.routing_policy)) refuse(address, "routing_policy, planned");
   }
