@@ -4482,6 +4482,8 @@ into on 2026-11-17.
       *Amended in PT-11a3b: fifteen, RP3, RP4, RP5, RP6 and RP6b
       after RP2; still only the unit tests and the emulator test run
       them.*
+      *Amended in PT-11a3c: seventeen, WF2 and WF3 after WF1; still
+      only the unit tests and the emulator test run them.*
 
 ## Open in PT-11a3 — what the first part of the resumable checks leaves open
 
@@ -4594,6 +4596,9 @@ into on 2026-11-17.
       decides whether PT-11a3c follows as split.
       *CTO call, 2026-12-08: yes; PT-11a3c follows next, under the
       ~800 rule.*
+      *Amended in PT-11a3c: built, WF2 and WF3 with the probe's
+      `putWithWrongMd5` and `whenRefused`, under the ~800 rule, so
+      PT-11a3c's named seam, WF3, was not used ("Open in PT-11a3c").*
 - [x] **RP3 and RP6 pass on narrow answers.** RP3 passes only when the
       wrong-MD5 last chunk is answered `400` and the key is not
       stored, as plan section 4.3 reads WF2's wrong MD5; plan section
@@ -4670,6 +4675,42 @@ into on 2026-11-17.
       RP4 prints it.
       *CTO call, 2026-12-08: as built; RP4 is `observed`, and a first
       chunk not kept whole shows in its `kept`, read at G1.*
+
+## Open in PT-11a3c — what the racing writes leave open
+
+- [ ] **`whenRefused` adds to C-3's list, and WF3 sends 8 MiB.** C-3
+      names `putWithWrongMd5(key)` among the probe's functions, not
+      `whenRefused`; WF3 needs it, as CL0 and CL1 needed
+      `countUnderRoot` and `runKeys`. Its `REFUSED_WRITE_BYTES`, 8 MiB,
+      is this PR's choice, the size of the plan's largest object
+      (section 3.4); the plan gives WF3 none. The CTO decides both.
+- [ ] **WF3's `early` reads the request's stream, not the store.**
+      `early: "false"` says the request had read its whole body from
+      its stream when the answer's headers came; bytes read may still
+      be in the connection's buffers, so it does not say the store read
+      every byte. `"true"` says the answer came first. On the emulator
+      it is `"false"`. The CTO decides whether this answers plan
+      section 4.3's question for G1.
+- [ ] **WF3 has no rule, yet can end in `error`.** A transport ending
+      by one of `report.ts`'s eight `E` codes is `early: "unknown"`
+      with no status (F22), as WF1 counts them; any other code, and
+      `401`, `403`, `429` or a `5xx` (the probe's rule for its steps),
+      make the line `error` with its code, so the run exits 1. Every
+      other status is printed as `observed`. The CTO decides whether
+      WF3 prints such an ending as `observed` instead.
+- [ ] **WF3 does not print its first write's kind.** It writes one byte
+      create-only, then sends its 8 MiB; it does not read whether that
+      first write stored, so one the view reads as already stored, as
+      it reads any `412`, leaves the line as it is. The CTO decides
+      whether WF3 prints it.
+- [ ] **WF2 fails every answer but `400` with nothing stored.** Plan
+      section 4.3 gives `400` as pass and a stored write as fail; a
+      `404` or a `412` with nothing stored is not named. WF2 prints
+      `fail` for it, by the CTO's call of 2026-12-08 on RP3 (a narrow
+      rule fails, never passes, on an answer not seen yet), and `401`,
+      `403`, `429` or a `5xx` is an `error` line. On the emulator the
+      line is `not-measurable` with what it answered, as RP3's. The
+      CTO decides whether that call covers WF2.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -5030,6 +5071,12 @@ into on 2026-11-17.
       any `412` as an object already stored, and the caller's read-back
       fails as retryable where nothing is. To be checked under the product
       owner's approval of that deployment.
+      *Amended in PT-11a3c: WF2 sends the probe's create-only write
+      with a wrong MD5 and WF3 an 8 MiB create-only write to a stored
+      key, recording whether its answer came before the request had
+      read its whole body. On the emulator WF2 is stored and
+      `not-measurable`, and WF3 is answered `412` after the whole
+      body (`early: "false"`); Google's answers are read at G1.*
 
 ## Open in RD-3b — what the Google Cloud Storage adapter's streamed read leaves open
 

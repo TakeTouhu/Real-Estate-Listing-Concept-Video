@@ -5579,3 +5579,64 @@ container changes.
 **Rolling back** is a revert, allowed because this PR adds no
 migration: the five checks, the probe's three steps, their tests and
 this PR's documents leave. Nothing applied needs undoing.
+
+## PT-11a3c — Racing writes WF2 and WF3 on the emulator
+
+**Not applicable: no migration.** No database code, stored value or
+route changes; **still 12 checks**. No "Safe with the previous build"
+line is due, since no migration is added. The package interfaces that
+change are in `docs/api-changes-pt-11a3c.md`. No ADR: the CTO's
+decisions give PT-11a3's row none, and this PR takes no new decision;
+it applies ADR-0160, ADR-0225's frame, calls C-3, C-5 and C-16, F22,
+and the CTO's calls of 2026-12-08 on PT-11a3 and PT-11a3b. ADR-0227
+stays free. The choices the plan left open are in `TODO.md`, "Open in
+PT-11a3c".
+
+**What it restores.** WF2 and WF3 as PT-11a3's first build had them,
+removed by its commit `ddcf65c6` at the CTO's split and moved here by
+PT-11a3b's named seam: the two checks, the probe's `putWithWrongMd5`,
+`whenRefused` and `REFUSED_WRITE_BYTES`, and their tests, adapted to
+the probe PT-11a3b left. WF3 was the named seam of this PR and was not
+needed: the PR stays under the ~800 rule.
+
+**The checks** (`apps/ops/src/first-deployment/checks.ts`), after WF1
+and before RP1, plan section 4.3's order:
+
+| Check | What it does | On `google` | On `emulator` |
+|---|---|---|---|
+| WF2 | create-only write, three bytes, a wrong MD5 | `pass`: `400`, nothing stored | `not-measurable` |
+| WF3 | create-only write of 8 MiB to a stored key | `observed`: `early` | `observed` |
+
+WF2's rule is narrow: any answer but `400` with nothing stored fails.
+On the emulator its line still carries what it answered, as RP3's
+does. WF3's `early` is `true` when its answer came before the request
+had read its whole body, `false` when after, and `unknown`, with no
+status, when it ended with one of `report.ts`'s eight transport codes
+(F22). Neither opens a session; CL1 deletes their keys with the rest.
+
+**No new number.** Both writes carry bytes and are given no limit, as
+the adapter's are (C-16). WF3's 8 MiB is the size of the plan's
+largest object, sent in the adapter's 256 KiB pieces.
+
+**What was run.** `first-deployment.gcs.test.ts` ran on the build
+machine against `fake-gcs-server` 1.56.1, the version CI's `storage`
+job pins, built with Go 1.26.11 from the machine's Go module cache
+with downloads turned off, on `127.0.0.1:4443` with the memory
+backend: both tests passed. It saw WF2's write answered `200` and its
+key stored, and WF3's answered `412` after the request had read its
+whole body (`early: "false"`); CL1 deletes twelve objects. A script
+outside the repository (`pt11/lab/PT-11a3c/measure-emulator.mjs`)
+read that WF2's key then held its three bytes, and that WF3's key
+still held the one byte written first. CI's `storage` job runs the
+test in `pnpm run test:gcs` with no workflow change.
+Mutations (`pt11/lab/PT-11a3c/`, outside the repository): 26, each
+applied alone to the working tree with the first-deployment and
+`google-cloud-storage` unit tests and the emulator tests run, and the
+file restored; all 26 caught in one full run.
+
+**What changes at deploy.** Nothing. No image, setting or deployed
+container changes.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the two checks, the probe's two writes, their tests and
+this PR's documents leave. Nothing applied needs undoing.

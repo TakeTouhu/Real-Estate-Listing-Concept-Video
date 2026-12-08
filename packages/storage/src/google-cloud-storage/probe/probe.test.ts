@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
+import { Readable } from "node:stream";
 import { inspect } from "node:util";
 import { Gaxios, type GaxiosOptions, type GaxiosResponse } from "gaxios";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ import {
   GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
 } from "../google-cloud-storage";
 import { createGoogleCloudStorageProbe, isFirstDeploymentKey, type ResumableSession } from "./index";
+import { REFUSED_WRITE_BYTES } from "./probe";
 
 /**
  * The first-deployment probe against a stand-in store on this machine, and
@@ -393,6 +395,74 @@ describe("the probe's resumable steps (PT-11a3)", () => {
     expect(failure).toMatchObject({ name: "GoogleCloudStorageError", code: "ECONNRESET" });
     expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
     expect(seen).toEqual([`${START} undefined undefined 0`, `DELETE ${AT} undefined undefined 0`]);
+  });
+
+  it("writes three bytes with another three's MD5 and no limit, naming four statuses' codes (PT-11a3c)", async () => {
+    const request = vi.spyOn(Gaxios.prototype, "request");
+    const { probe, seen } = await sessions([[400], [401], [403], [429], [503], [200]]);
+    expect(await probe.putWithWrongMd5(KEY)).toEqual({ status: 400 });
+    for (const code of ["STORAGE_FORBIDDEN", "STORAGE_FORBIDDEN", "STORAGE_RATE_LIMITED", "STORAGE_UNAVAILABLE"]) {
+      await expect(probe.putWithWrongMd5(KEY)).rejects.toMatchObject({ code });
+    }
+    expect(await probe.putWithWrongMd5(KEY)).toEqual({ status: 200 });
+    const query = `uploadType=media&name=${encodeURIComponent(KEY)}&ifGenerationMatch=0`;
+    expect(seen[0]).toBe(`POST ${UPLOAD}?${query} undefined md5=${md5(Uint8Array.of(2, 2, 2))} 3`);
+    expect(seen).toHaveLength(6);
+    // A write carries bytes and has no limit, as the adapter's.
+    expect(request.mock.calls.map(([options]) => options?.timeout)).toEqual(Array.from({ length: 6 }, () => undefined));
+    // A write opens no session.
+    expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
+    expect(seen).toHaveLength(6);
+  });
+
+  it("says whether a refused write's whole body was read before its answer came (PT-11a3c)", async () => {
+    // The plan's largest object (section 3.4), sent in the adapter's 256 KiB pieces.
+    expect([REFUSED_WRITE_BYTES, REFUSED_WRITE_BYTES % QUANTUM]).toEqual([8 * 1024 * 1024, 0]);
+    for (const [reads, status] of [[false, 412], [true, 412], [true, 200], [true, 429], [false, 403]] as const) {
+      const sent: GaxiosOptions[] = [];
+      vi.spyOn(Gaxios.prototype, "request").mockImplementation(async (options?: GaxiosOptions) => {
+        if (options !== undefined) sent.push(options);
+        const body = options?.data as Readable;
+        let read = 0;
+        if (reads) for await (const chunk of body) read += (chunk as Buffer).byteLength;
+        expect([read, new Headers(options?.headers).get("content-length")]).toEqual([
+          reads ? REFUSED_WRITE_BYTES : 0,
+          String(REFUSED_WRITE_BYTES),
+        ]);
+        return { status, statusText: "", headers: new Headers(), data: Readable.from([]), config: {} } as never;
+      });
+      const probe = createGoogleCloudStorageProbe({ bucket: BUCKET, endpoint: "http://127.0.0.1:9", run: RUN });
+      const answer = probe.whenRefused(KEY);
+      if (status === 429) await expect(answer).rejects.toMatchObject({ code: "STORAGE_RATE_LIMITED" });
+      else if (status === 403) await expect(answer).rejects.toMatchObject({ code: "STORAGE_FORBIDDEN" });
+      else expect(await answer).toEqual({ status, whole: reads });
+      const query = `uploadType=media&name=${encodeURIComponent(KEY)}&ifGenerationMatch=0`;
+      expect(sent.map(({ method, url, timeout }) => [method, url, timeout])).toEqual([
+        ["POST", `http://127.0.0.1:9${UPLOAD}?${query}`, undefined],
+      ]);
+      // The body is let go however the write ended.
+      expect((sent[0]?.data as Readable).destroyed).toBe(true);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("keeps a transport's ending of the 8 MiB write as its code alone (PT-11a3c)", async () => {
+    const { probe, seen } = await sessions(["HANG_UP"]);
+    const failure: unknown = await probe.whenRefused(KEY).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ name: "GoogleCloudStorageError", code: "ECONNRESET" });
+    expect(seen).toEqual([
+      `POST ${UPLOAD}?uploadType=media&name=${encodeURIComponent(KEY)}&ifGenerationMatch=0 undefined undefined ${
+        REFUSED_WRITE_BYTES
+      }`,
+    ]);
+  });
+
+  it("refuses a key outside the run before either write sends anything (PT-11a3c)", async () => {
+    const { probe, seen } = await sessions([]);
+    for (const step of [probe.putWithWrongMd5, probe.whenRefused]) {
+      await expect(step(`g1-checks/fedcba9876543210/WF2/0`)).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
+    }
+    expect(seen).toHaveLength(0);
   });
 
   it("refuses a key outside the run before anything is sent", async () => {
