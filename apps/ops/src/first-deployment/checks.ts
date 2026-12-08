@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ERROR_CODES, errorCodeOf, type FactSchema } from "./report";
+import { ERROR_CODES, errorCodeOf, type ErrorCode, type FactSchema } from "./report";
 import {
+  BUCKET_PERMISSIONS,
   GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES,
   type CheckContext,
   type CheckResult,
@@ -32,6 +33,12 @@ import {
  * PT-11a3c adds, after WF1, a create-only write with a wrong MD5 (WF2), and
  * whether a lost race is answered before its body is sent (WF3), both sent by
  * the probe. Neither opens a session.
+ *
+ * PT-11a4 adds, after CL0, the bucket's permissions tested from Google's list
+ * (LP1) and a bucket read the web's account must be refused (LP2); and, after
+ * RP6b, the streamed reads: a read pinned to a generation written over
+ * (SR1), an overwrite and a delete while the adapter's read streams (SR2),
+ * whether `fields` trims the size question (SR3), and a range's answer (SR4).
  */
 
 const KINDS = ["CREATED", "ALREADY_EXISTS"] as const;
@@ -135,6 +142,60 @@ export const CL0: FirstDeploymentCheck = {
   facts: { leftovers: "number" },
   async run(context) {
     return { outcome: "observed", facts: { leftovers: await context.probe.countUnderRoot() } };
+  },
+};
+
+/** The four permissions `vtv-web-run` holds on the bucket: `vtvWebObjects` in `infra/policy/iam.json`. */
+export const WEB_OBJECT_PERMISSIONS: readonly string[] = [
+  "storage.objects.create",
+  "storage.objects.delete",
+  "storage.objects.get",
+  "storage.objects.list",
+];
+
+/**
+ * LP1 (S16): the bucket's permission test, asking every bucket-scope
+ * permission of Google's list. On `google` it passes when the four are held
+ * and nothing else; any other status it is answered fails, and a `401`,
+ * `403`, `429` or `5xx` is the line's error, by the probe's rule. The
+ * emulator has no IAM (ADR-0156), so on `emulator` the line is
+ * `not-measurable`, with its status.
+ */
+export const LP1: FirstDeploymentCheck = {
+  id: "LP1",
+  facts: { status: "number", asked: "number", held: "number", missing: "number", surplus: "number" },
+  async run(context) {
+    const { status, held } = await context.probe.testPermissions();
+    const asked = BUCKET_PERMISSIONS.length;
+    const measurable = context.target !== "emulator";
+    if (held === null) return { outcome: measurable ? "fail" : "not-measurable", facts: { status, asked } };
+    const named: readonly string[] = held;
+    const missing = WEB_OBJECT_PERMISSIONS.filter((name) => !named.includes(name)).length;
+    const surplus = held.filter((name) => !WEB_OBJECT_PERMISSIONS.includes(name)).length;
+    const pass = status === 200 && missing === 0 && surplus === 0;
+    const outcome = measurable ? (pass ? "pass" : "fail") : "not-measurable";
+    return { outcome, facts: { status, asked, held: held.length, missing, surplus } };
+  },
+};
+
+/**
+ * LP2 (F5): the bucket's metadata read, which needs a permission the web's
+ * account must not hold. On `google` it passes on `403` read as
+ * `STORAGE_FORBIDDEN`; its reason is observed. On `emulator`, with no IAM,
+ * the line is `not-measurable`.
+ */
+export const LP2: FirstDeploymentCheck = {
+  id: "LP2",
+  facts: {
+    status: "number",
+    code: [...ERROR_CODES, "none"],
+    reason: ["insufficientPermissions", "forbidden", "other", "none"],
+  },
+  async run(context) {
+    const { status, code, reason } = await context.probe.bucketMetadata();
+    const pass = status === 403 && code === "STORAGE_FORBIDDEN";
+    const outcome = context.target === "emulator" ? "not-measurable" : pass ? "pass" : "fail";
+    return { outcome, facts: { status, code: code ?? "none", reason: reason ?? "none" } };
   },
 };
 
@@ -507,6 +568,165 @@ export const RP6b = onSession(
 );
 
 /**
+ * SR1 (F3): a key written, its generation asked, the key written again, then
+ * that generation read by the probe. It passes on `404` with no bytes, or the
+ * old bytes in full; anything else, the new bytes included, fails.
+ */
+export const SR1: FirstDeploymentCheck = {
+  id: "SR1",
+  facts: { status: "number", read: ["old", "new", "other", "absent"] },
+  async run(context) {
+    const key = context.key(0);
+    const [old, fresh] = [Uint8Array.of(17, 17, 17), Uint8Array.of(18, 18, 18)];
+    await context.storage.putObject(key, old);
+    const { generation } = await context.probe.fieldsOf(key);
+    await context.storage.putObject(key, fresh);
+    const { status, data } = await context.probe.readPinned(key, generation, null);
+    const read = keptOf(data, [["old", old], ["new", fresh]] as const);
+    const pass = (status === 404 && read === "absent") || (status === 200 && read === "old");
+    return { outcome: pass ? "pass" : "fail", facts: { status, read } };
+  },
+};
+
+/**
+ * SR2's object: 6 MiB, the most two of them leave under the owner's Q1 bound
+ * of 24 MiB beside the run's other writes, WF3's 8 MiB counted as if stored
+ * (the CTO's call of 2026-12-08; TODO "Open in PT-11a4").
+ */
+export const STREAMED_BYTES = 6 * 1024 * 1024;
+
+/**
+ * How a streamed read of `fill` bytes ended once `change` was made after its
+ * first chunk: every byte old (`whole`), the read's own error after old bytes
+ * alone (`cut`, with the code it carries), any other byte (`new`), a clean end
+ * short of the size (`short`), or no read (`unread`); `at`, the bytes read
+ * when the change was made. A failure of the read before the change, or of
+ * the change itself, is the line's error.
+ */
+async function streamed(context: CheckContext, key: string, fill: number, change: () => Promise<void>) {
+  const opened = await context.storage.readObject(key, null);
+  if (opened.kind !== "READ") return { read: "unread" as const };
+  const reader = opened.body.getReader();
+  let received = 0;
+  let at: number | null = null;
+  try {
+    for (;;) {
+      let next: Awaited<ReturnType<typeof reader.read>>;
+      try {
+        next = await reader.read();
+      } catch (error) {
+        if (at === null) throw error;
+        return { read: "cut" as const, at, code: errorCodeOf(error) };
+      }
+      if (next.done) break;
+      if (next.value.some((byte) => byte !== fill)) return { read: "new" as const, ...(at === null ? {} : { at }) };
+      received += next.value.byteLength;
+      if (at === null) {
+        at = received;
+        await change();
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  const read = received === STREAMED_BYTES ? ("whole" as const) : ("short" as const);
+  return { read, ...(at === null ? {} : { at }) };
+}
+
+const STREAMED = ["whole", "cut", "new", "short", "unread"] as const;
+
+/** The words `errorCodeOf` gives an error the adapter does not name: a read cut with one of them fails. */
+const UNNAMED_CUT: readonly ErrorCode[] = ["CONFIGURATION_ERROR", "INTERNAL_ERROR", "FACTS_REFUSED", "other"];
+
+/** Whether a streamed read passes F4: every old byte, or old bytes alone then an error with the adapter's code. */
+function streamPasses(read: Awaited<ReturnType<typeof streamed>>): boolean {
+  return read.read === "whole" || (read.read === "cut" && !UNNAMED_CUT.includes(read.code));
+}
+
+/** The facts of one streamed read, by the change's name. */
+function streamFacts(name: string, read: { read: string; at?: number; code?: ErrorCode }) {
+  return {
+    [name]: read.read,
+    ...(read.at === undefined ? {} : { [`${name}At`]: read.at }),
+    ...(read.code === undefined ? {} : { [`${name}Code`]: read.code }),
+  };
+}
+
+/**
+ * SR2 (F4): `STREAMED_BYTES` written, read through the adapter, and written
+ * over with as many other bytes after the first chunk; then those read, and
+ * the key deleted after their first chunk. It passes when each read is every
+ * old byte, or old bytes alone then an error with one of the adapter's codes
+ * (observed); any other byte, a clean end short of the size, no read, or a
+ * cut whose code is `other` or an application's fails. An overwrite or a
+ * delete that fails is the line's error, never a cut.
+ */
+export const SR2: FirstDeploymentCheck = {
+  id: "SR2",
+  facts: {
+    overwrite: STREAMED,
+    overwriteAt: "number",
+    overwriteCode: ERROR_CODES,
+    delete: STREAMED,
+    deleteAt: "number",
+    deleteCode: ERROR_CODES,
+  },
+  async run(context) {
+    const key = context.key(0);
+    const [first, second] = [new Uint8Array(STREAMED_BYTES).fill(19), new Uint8Array(STREAMED_BYTES).fill(20)];
+    await context.storage.putObject(key, first);
+    const overwrite = await streamed(context, key, 19, () => context.storage.putObject(key, second));
+    const deleted = await streamed(context, key, 20, () => context.storage.deleteObject(key));
+    const pass = streamPasses(overwrite) && streamPasses(deleted);
+    return {
+      outcome: pass ? "pass" : "fail",
+      facts: { ...streamFacts("overwrite", overwrite), ...streamFacts("delete", deleted) },
+    };
+  },
+};
+
+/**
+ * SR3 (observed): whether `fields` trims the size question's answer, by how
+ * many keys it names beyond the three asked; never their names. The plan's
+ * CI column reads it as not measurable on the emulator.
+ */
+export const SR3: FirstDeploymentCheck = {
+  id: "SR3",
+  facts: { trimmed: "boolean", others: "number" },
+  async run(context) {
+    const key = context.key(0);
+    await context.storage.putObject(key, Uint8Array.of(21));
+    const { others } = await context.probe.fieldsOf(key);
+    return {
+      outcome: context.target === "emulator" ? "not-measurable" : "observed",
+      facts: { trimmed: others === 0, others },
+    };
+  },
+};
+
+/**
+ * SR4 (observed): bytes 100 to 199 of a 1,000-byte object, read pinned to its
+ * generation: the status, the numbers its `Content-Range` and
+ * `Content-Length` name (left out when none), and whether the bytes are
+ * those asked (`same`).
+ */
+export const SR4: FirstDeploymentCheck = {
+  id: "SR4",
+  facts: { status: "number", start: "number", end: "number", size: "number", length: "number", same: "boolean" },
+  async run(context) {
+    const key = context.key(0);
+    const object = Uint8Array.from({ length: 1000 }, (_, n) => n % 251);
+    await context.storage.putObject(key, object);
+    const { generation } = await context.probe.fieldsOf(key);
+    const { status, data, range, length } = await context.probe.readPinned(key, generation, { start: 100, end: 199 });
+    return {
+      outcome: "observed",
+      facts: { status, ...range, ...(length === null ? {} : { length }), same: same(data, object.slice(100, 200)) },
+    };
+  },
+};
+
+/**
  * CL1: each session the run's probe holds is sent one cancel, and each start
  * whose `Location` the session rule refused is counted as not cancelled
  * (`uncancelled`); then every object listed under this run's prefix is
@@ -532,6 +752,8 @@ export const CL1: FirstDeploymentCheck = {
 /** The checks in the order a run sends them: CL0 first, CL1 last. */
 export const FIRST_DEPLOYMENT_CHECKS: readonly FirstDeploymentCheck[] = [
   CL0,
+  LP1,
+  LP2,
   LP3,
   LP4,
   PT1,
@@ -547,5 +769,9 @@ export const FIRST_DEPLOYMENT_CHECKS: readonly FirstDeploymentCheck[] = [
   RP5,
   RP6,
   RP6b,
+  SR1,
+  SR2,
+  SR3,
+  SR4,
   CL1,
 ];

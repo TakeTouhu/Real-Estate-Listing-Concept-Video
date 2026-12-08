@@ -4336,6 +4336,9 @@ into on 2026-11-17.
       key is for its PR, PT-11a2 to PT-11a4, or the CTO.
       *Amended in PT-11a2: each of its seven checks returns every key
       it declares on each outcome it returns; nothing requires it.*
+      *Amended in PT-11a4: LP1 leaves out its counts when the test is
+      not answered `200`, SR2 a step's `At` and `Code` when not reached,
+      and SR4 a header it cannot read ("Open in PT-11a4").*
 
 ## Open in PT-11b1 — what the TLS measurement leaves open
 
@@ -4484,6 +4487,9 @@ into on 2026-11-17.
       them.*
       *Amended in PT-11a3c: seventeen, WF2 and WF3 after WF1; still
       only the unit tests and the emulator test run them.*
+      *Amended in PT-11a4: twenty-three, LP1 and LP2 after CL0, SR1 to
+      SR4 after RP6b; still only the unit tests and the emulator test
+      run them.*
 
 ## Open in PT-11a3 — what the first part of the resumable checks leaves open
 
@@ -4732,6 +4738,97 @@ into on 2026-11-17.
       `403`, `429` or a `5xx` is an `error` line. On the emulator the
       line is `not-measurable` with what it answered, by plan section
       4.3's CI column, as RP3's.
+
+## Open in PT-11a4 — what the streamed reads and least privilege leave open
+
+- [x] **TK1 to TK4 and the stand-in are PT-11a4b's.** SR1 to SR4, LP1
+      and LP2, with their probe functions and tests, came to 833
+      changed lines before any document, past the ~800 rule, so the PR
+      stops at its named seam: TK1 to TK4, the token facts in
+      `access-token.ts` and the metadata stand-in's email path are not
+      built. What stays is still past the ~800 rule, about 1,170
+      changed lines with its documents and review fixes, and has no
+      further named seam; LP1 and LP2 apart from SR1 to SR4 would be
+      one. The CTO decides whether the size stands, and whether
+      PT-11a4b follows as split.
+      *CTO call, 2026-12-08: the size stands for PT-11a4 alone: it was
+      cut at its named seam, and its review and 46 mutations are done
+      on this unit. PT-11a4b follows next; from it on the builder stops
+      its code near 500 lines, leaving room for documents.*
+- [x] **LP1 asks 64 names, fixed from one reading of Google's page.**
+      `BUCKET_PERMISSIONS` is every permission the Cloud Storage IAM
+      permissions page (read 2026-12-08, a copy dated 2026-12-01) lists
+      in its bucket, object, folder, managed folder, Rapid Cache,
+      object enrichments, long-running operations and multipart upload
+      tables, but `storage.buckets.create` and `storage.buckets.list`,
+      which it describes as a project's; its HMAC key and Storage
+      Intelligence tables, a project's, folder's or organization's, are
+      not asked. The page states no level for the object enrichments
+      (`storage.featureConfigs.*`) and long-running operations
+      (`storage.bucketOperations.*`) tables; both are asked. The roles
+      page, read the same day (a copy dated 2026-12-06), also names
+      `storage.managedFolders.update` and
+      `storage.buckets.viewSecurityIntelligenceDetails`, which the
+      permissions page does not; neither is asked. If Google refuses a
+      name as not a bucket's, its answer is not `200` and LP1 fails
+      with that status (`error` for `401`, `403`, `429` or a `5xx`);
+      the list changes only by a reviewed PR, and nothing reads
+      Google's page again. The CTO decides.
+      *CTO call, 2026-12-08: as built.*
+- [x] **LP1 prints counts, never a name.** `held`, `missing` (of the
+      four of `vtvWebObjects`) and `surplus`, beside `status` and
+      `asked`; a surplus permission is not named on the line, and
+      G1-07 still reads the policies to name it. On `google` any status
+      but `200` fails, and a `401`, `403`, `429` or `5xx` is an `error`
+      line; on the emulator, which answers `404`, the line is
+      `not-measurable`. The CTO decides.
+      *CTO call, 2026-12-08: as built.*
+- [x] **LP2 returns every status as a line.** Unlike the probe's steps,
+      `bucketMetadata` throws for no status, so a `401`, `429` or `5xx`
+      is a `fail` with its code (`STORAGE_FORBIDDEN`,
+      `STORAGE_RATE_LIMITED`, `STORAGE_UNAVAILABLE`), not an `error`; a
+      `401` fails though the adapter reads it as `STORAGE_FORBIDDEN`,
+      since F5's pass is a `403`. Its reason is `insufficientPermissions`,
+      `forbidden` or `other`. The CTO decides.
+      *CTO call, 2026-12-08: as built.*
+- [x] **SR1 passes on two answers alone.** A `404` with no bytes, or a
+      `200` with the old bytes in full; any other answer fails, read by
+      hand at G1, as RP3's and RP6's (the CTO's call of 2026-12-08). The
+      generation goes from `fieldsOf` to `readPinned` through the check
+      as a decimal string, never printed. The CTO decides.
+      *CTO call, 2026-12-08: as built.*
+- [x] **SR2 writes 6 MiB twice, and prints where each change landed.**
+      The plan's 8 MiB, three times (old, overwrite, a second old),
+      would pass Q1's 24 MiB with WF3's 8 MiB counted, so the object is
+      6 MiB and the second read is of the overwrite's bytes: the run's
+      writes total 24,119,401 bytes (`docs/migration-notes.md`).
+      `overwriteAt` and `deleteAt`, the bytes the read had handed over
+      when each change was made, are this PR's addition; neither says
+      whether the store was still sending, on the emulator or on
+      Google, nor does any size promise it. A read that fails before
+      its change is made, and an overwrite or a delete that fails, is
+      an `error` line, never a cut. A cut passes with the adapter's
+      codes alone: F4 accepts "any adapter code", and a read cut with
+      `other` (a code not listed, which may be a transport code the
+      list lacks) or with `CONFIGURATION_ERROR`, `INTERNAL_ERROR` or
+      `FACTS_REFUSED` fails, as a narrow rule fails on an answer not
+      seen yet. The CTO decides.
+      *CTO call, 2026-12-08: as built.*
+- [x] **SR3 is `not-measurable` on the emulator.** It asks the
+      adapter's own question, `fields=size,generation,contentEncoding`,
+      and prints `trimmed` and `others`, the count of keys beyond those
+      three; the emulator does not apply `fields` (15 more keys), and
+      plan section 4.5's CI column reads SR3 as not measurable. On
+      `google` it is `observed`. The CTO decides.
+      *CTO call, 2026-12-08: as built.*
+- [x] **SR4 reads through the probe, with a range C-3 does not name.**
+      `readPinned` takes a range beside C-3's `(key, generation)`, so
+      SR4 prints the status, the `Content-Range` numbers (`start`,
+      `end`, `size`), the `Content-Length` (`length`) and whether the
+      bytes are those asked (`same`), where the adapter's `readObject`
+      would end in `STORAGE_UNEXPECTED_ANSWER` on an answer it refuses.
+      A header in another form is left out. The CTO decides.
+      *CTO call, 2026-12-08: as built.*
 
 ## Open in RD-8 — what the work limits leave open
 
