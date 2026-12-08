@@ -32,11 +32,11 @@ Package interfaces:
     `Location` the session rule refused, which is sent nothing; it
     never throws.
 
-  Each refuses a key outside the run's prefix, and `sendChunk` a
-  session it did not open, before anything is sent. No check of this
-  PR sends `sendChunk`; RP3 to RP6b (PT-11a3b) will. The subpath also
-  exports the types `ChunkAnswer`, `ResumableSession` and
-  `ResumableStart`.
+  `startResumable` refuses a key outside the run's prefix, and
+  `sendChunk` a session it did not open, before anything is sent. No
+  check of this PR sends `sendChunk`; RP3 to RP6b (PT-11a3b) will. The
+  subpath also exports the types `ChunkAnswer`, `ResumableSession`
+  and `ResumableStart`.
 - `apps/ops/src/first-deployment/checks.ts`: `RP1`, `RP1b` and `RP2`;
   RP1 and RP1b send the staging sink's client's calls, which the run
   already gives each check; `CL1` gains the facts `cancelled` and

@@ -5501,8 +5501,10 @@ job pins, built with Go 1.26.11 from the machine's Go module cache
 with downloads turned off, on `127.0.0.1:4443` with the memory
 backend: both tests passed, RP1 and RP1b among them. After review,
 with RP1 and RP1b on the staging sink's client, it was run again the
-same way and both passed. CI's `storage` job runs it in
-`pnpm run test:gcs` with no workflow change.
+same way and both passed. After WF2 and WF3 moved to PT-11a3b, it
+was run again the same way and both passed, CL1 deleting six
+objects. CI's `storage` job runs it in `pnpm run test:gcs` with no
+workflow change.
 
 **What changes at deploy.** Nothing. No image, setting or deployed
 container changes.

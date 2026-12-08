@@ -205,7 +205,7 @@ describe("the probe on Google's origin (ADR-0158)", () => {
   });
 });
 
-describe("the probe's resumable steps and writes (PT-11a3)", () => {
+describe("the probe's resumable steps (PT-11a3)", () => {
   const SESSION_ID = "probe-session-marker";
   const md5 = (...parts: Uint8Array[]) => parts.reduce((h, p) => h.update(p), createHash("md5")).digest("base64");
   type Reply = readonly [number, Record<string, string>?];
