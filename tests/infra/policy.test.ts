@@ -3851,6 +3851,13 @@ describe("the database's private name (PT-11b6b)", () => {
     }))).toEqual([]);
   });
 
+  it("passes the record's address when OpenTofu plans it as a list whose one element is unknown", () => {
+    expect(printed(bad((p) => {
+      part(p, RECORD, "plan").rrdatas = [null];
+      Object.assign(unknown(p, RECORD), { rrdatas: [true] });
+    }))).toEqual([]);
+  });
+
   it.each<[string, (plan: Plan) => void, string[]]>([
     // A missing resource is also refused for each thing it no longer writes.
     ["the zone missing", drop(ZONE), [...p15("google_dns_managed_zone", "0 planned, not exactly one"),

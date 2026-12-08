@@ -751,14 +751,14 @@
           "effective_labels": {"goog-terraform-provisioned": "true"}, "force_destroy": false, "forwarding_config": [],
           "labels": null, "name": "vtv-database", "peering_config": [],
           "private_visibility_config": [{"gke_clusters": [], "networks": [{}]}], "project": "offline-google-ci",
-          "timeouts": null, "visibility": "private"
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null, "visibility": "private"
         },
         "after_unknown": {
           "cloud_logging_config": true, "creation_time": true, "dns_name": true, "dnssec_config": true,
           "effective_labels": {}, "forwarding_config": [], "id": true, "managed_zone_id": true, "name_servers": true,
           "peering_config": [],
           "private_visibility_config": [{"gke_clusters": [], "networks": [{"network_url": true}]}],
-          "terraform_labels": true
+          "terraform_labels": {}
         }
       }
     },
@@ -769,9 +769,9 @@
         "actions": ["create"],
         "after": {
           "deletion_policy": "DELETE", "managed_zone": "vtv-database", "project": "offline-google-ci",
-          "routing_policy": [], "rrdatas": [null], "ttl": null, "type": "A"
+          "routing_policy": [], "ttl": null, "type": "A"
         },
-        "after_unknown": {"id": true, "name": true, "routing_policy": [], "rrdatas": [true]}
+        "after_unknown": {"id": true, "name": true, "routing_policy": [], "rrdatas": true}
       }
     },
     {
