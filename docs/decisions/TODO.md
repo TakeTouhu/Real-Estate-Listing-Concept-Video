@@ -5592,8 +5592,9 @@ into on 2026-11-17.
       plan that exits 1 stops CI and the release step before the engine
       runs, and PT-11a8's P12 refuses production with the input on under
       `--real`.*
-      *Amended in PT-11a8: built; the offline errored plans of production
-      with the input on, `workloads` on or off, are refused by P12.*
+      *Amended in PT-11a8: built; the offline errored plans of
+      production with the input on, `workloads` on or off, are refused
+      by P12.*
 - [x] **A real plan with the input off still needs a real check
       image.** Until PT-11a8 admits zeros for `checks_image` while the
       job is not planned, P12 under `--real` refuses the fixture's

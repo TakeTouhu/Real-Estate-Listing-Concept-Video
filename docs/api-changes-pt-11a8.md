@@ -33,7 +33,8 @@ and `TODO.md`, "Open in PT-11a8", are the record.
     ADR-0221's fake-digest rule is. ADR-0221 is not edited.
 - The removal of PT-11a7 (`removesChecks`) is unchanged: step 8b's
   plan, the job's delete alone with the input off, passes, its input
-  file holding G1's digest or zeros.
+  file holding G1's digest or zeros (the CTO's call: zeros; PT-11a9
+  writes it).
 
 ## Tests
 

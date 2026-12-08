@@ -326,7 +326,8 @@ input's validation does, and admits `checks_image`'s digest of zeros
 while the job is not planned (`workloads` or the input planned off);
 the other image inputs keep ADR-0221's rule (`workloads` off alone).
 So the bootstrap's and production's input files may hold zeros for
-the check image, and step 8b's either zeros or G1's digest.*
+the check image, and step 8b's either zeros or G1's digest (the
+CTO's call: zeros; PT-11a9 writes it).*
 
 ## The release procedure and G1 (PT-10a13)
 

@@ -6259,7 +6259,8 @@ the check job, written or planned. Under `--real`, P12 refuses
 `workloads` on or off, and admits `checks_image`'s digest of zeros
 while the job is not planned, `workloads` or the input planned off;
 every other image input keeps ADR-0221 Decision 4's rule. The choices
-it left open are in `TODO.md`, "Open in PT-11a8".
+it left open are in `TODO.md`, "Open in PT-11a8", each ticked with the
+CTO's call of 2026-12-08; step 8b's input file holds zeros.
 
 **What was run.** `pnpm run typecheck`, `lint` and `test`, and
 OpenTofu offline, as for PT-11a7: OpenTofu 1.13.11 and the Google
