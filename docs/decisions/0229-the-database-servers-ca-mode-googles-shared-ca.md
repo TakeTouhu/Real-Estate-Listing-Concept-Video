@@ -68,8 +68,8 @@ P15 now also refuses, at the instance's address:
   case or as another mode is refused;
 - `settings.ip_configuration.server_ca_pool, written or planned`,
   added to what the instance may not hold. The brief said only to
-  leave the pool unwritten; this refusal is beyond it and waits on
-  the CTO's call ("Open in PT-11b6").
+  leave the pool unwritten; this refusal is beyond it, and the CTO's
+  call of 2026-12-08 keeps it ("Open in PT-11b6").
 
 The rule's text names the mode. No other rule changes.
 
@@ -130,8 +130,9 @@ P15's count, not the mode. The mutations are summarised in
   so the version a deployer adds to `database-server-ca` (ADR-0228)
   is that CA's certificate; which file and command is PT-11b8's.
 - A strict address to the private IP is still refused: the name is
-  what the certificate holds. G1 needs PT-11b6b's name and PT-11b8's
-  addresses before any container can connect.
+  what the certificate holds (inferred, Decision 1). G1 needs
+  PT-11b6b's name and PT-11b8's addresses before any container can
+  connect.
 
 ## Risks
 

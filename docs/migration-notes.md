@@ -6111,7 +6111,8 @@ is due. ADR-0229 records the decision. The instance in
 Q2 after PT-11b1 measured that Prisma's strict mode refuses a
 certificate naming no host (ADR-0226). P15 requires the mode written
 once as that constant and planned so, and refuses a CA pool. The
-choices it leaves open are in `TODO.md`, "Open in PT-11b6".
+choices it left open are in `TODO.md`, "Open in PT-11b6", each
+ticked with the CTO's call of 2026-12-08.
 
 **What was run.** `pnpm run typecheck`, `lint` and `test` on the
 build machine, and the policy and preflight suites in `tests/infra/`.

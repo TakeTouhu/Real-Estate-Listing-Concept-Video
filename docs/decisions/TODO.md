@@ -5390,7 +5390,7 @@ into on 2026-11-17.
 
 ## Open in PT-11b6 — what the server CA mode leaves open
 
-- [ ] **The mode's values are not in the pinned schema.** Provider
+- [x] **The mode's values are not in the pinned schema.** Provider
       8.12.0's schema gives `server_ca_mode` as an optional, computed
       string and names no allowed values; `GOOGLE_MANAGED_CAS_CA`,
       `GOOGLE_MANAGED_INTERNAL_CA` and `CUSTOMER_MANAGED_CAS_CA` come
@@ -5398,7 +5398,11 @@ into on 2026-11-17.
       not checked here). Whether the provider checks the value before
       the API does is not known; CI's `infrastructure` job is the
       first plan of it. The CTO decides.
-- [ ] **P15 refuses a CA pool.** The brief said to leave
+      *CTO call, 2026-12-08: as built. The three values are Google's as
+      the research read them; CI's first plan, with `validate`, shows
+      whether the provider takes the value, and a refusal there is fixed
+      in this PR before merge.*
+- [x] **P15 refuses a CA pool.** The brief said to leave
       `server_ca_pool` unset, as it serves the customer's own CA mode
       alone. It is unwritten, and P15 also refuses it written or
       planned set, beside Private Service Connect, so a pool cannot
@@ -5406,7 +5410,12 @@ into on 2026-11-17.
       set, so a plan of the instance once it exists may show the pool
       as `""` and be refused: one of the values G1-09 measures. The
       CTO decides.
-- [ ] **Custom names and certificate rotation stay unwritten.**
+      *CTO call, 2026-12-08: as built. A pool belongs only to the
+      customer's own CA mode, so refusing it keeps the instance on the
+      shared CA alone; if G1-09's plan of the existing instance shows it
+      stored as `""`, that reading decides then, as for P15's other
+      stored values.*
+- [x] **Custom names and certificate rotation stay unwritten.**
       `custom_subject_alternative_names` (the research lists custom
       names for the customer's own CA) and
       `server_certificate_rotation_mode` (optional, not computed, so
@@ -5414,16 +5423,25 @@ into on 2026-11-17.
       written and P15 does not read them. Whether a rotation mode
       should be written beside PT-11b8's yearly reading is open. The
       CTO decides.
-- [ ] **No negative fragment.** A fragment is a new file in a copy of
+      *CTO call, 2026-12-08: as built. Neither is written: custom names
+      serve the customer's own CA alone, and the CA's yearly renewal is
+      the deployer's reading at each release (PT-11b8, the owner's
+      answer to Q2), with no rotation setting or timer added here.*
+- [x] **No negative fragment.** A fragment is a new file in a copy of
       the root, so it can only add a resource; it cannot change the
       one instance's mode, and a second instance would test P15's
       count, not the mode. The mode's cases are the policy suite's,
       written and planned, as PT-10a12's and PT-11b5's were. The CTO
       decides.
-- [ ] **No OpenTofu ran on the build machine.** The fixture's mode is
+      *CTO call, 2026-12-08: as built. The policy suite's written and
+      planned cases stand in for a fragment, as PT-10a12's and PT-11b5's
+      did.*
+- [x] **No OpenTofu ran on the build machine.** The fixture's mode is
       written by hand as the offline plan writes the other values;
       CI's `infrastructure` job, with `tofu fmt` and `validate`, is
       its first plan. Merge waits on it green. The CTO decides.
+      *CTO call, 2026-12-08: as built. Merge waits on CI's
+      `infrastructure` job green, the first plan of the mode.*
 
 ## Open in RD-8 — what the work limits leave open
 
