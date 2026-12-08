@@ -2502,9 +2502,10 @@ Still 13 checks.*
 by its own `validation`; it runs the new input `checks_image` with its
 own entrypoint, as the web account, with the switch and the bucket's
 name alone, no `vpc_access`, secret or volume, one task,
-`deletion_protection = false` (the plan destroying it is still refused
-by the engine, ADR-0230 Risks), and the owner's Q3 answer, V44 and
-V45. P1, the jobs' shape and P14 read it from `jobs.json`. The pinned
+`deletion_protection = false` (the engine passes the plan removing it,
+its delete alone with the input off, ADR-0230 Decision 5), and the
+owner's Q3 answer, V44 and V45. P1, the jobs' shape and P14 read it
+from `jobs.json`. The pinned
 OpenTofu planned it offline, with no network. P11's zeros, P12 under
 `--real` and the job's other refused shapes are PT-11a8's. Still 13
 checks.*

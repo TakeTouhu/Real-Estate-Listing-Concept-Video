@@ -4068,7 +4068,7 @@ describe("the database's private name (PT-11b6b)", () => {
  * `vpc_access`, one task, no OpenTofu guard against a destroy, and the owner's V44 and V45; OpenTofu's own validation
  * refuses the input on outside staging. The good plan holds the job as the pinned OpenTofu planned it offline. P11's
  * zeros, P12's staging rule under `--real`, the engine's refusal of `vpc_access` and the rest of its refused shapes are
- * PT-11a8's. The plan destroying the job is refused as built, which is open (ADR-0230 Risks).
+ * PT-11a8's. The real plan removing the job, its delete alone with the input off, passes (ADR-0230 Decision 5).
  */
 describe("the check job (PT-11a7)", () => {
   const listed = jobList[CHECKS];
@@ -4107,20 +4107,77 @@ describe("the check job (PT-11a7)", () => {
 
   it("says in P1's text that the job needs both inputs and has no OpenTofu guard against a destroy", () => {
     expect(RULES.P1).toContain("and the check job only with first_deployment_checks on too");
-    expect(RULES.P1).toContain("OpenTofu's guard against a destroy on each but the check job");
+    expect(RULES.P1).toContain("OpenTofu's guard against a destroy on each but the check job, whose delete alone " +
+      "with that input off is none planned");
   });
 
-  // Open (ADR-0230 Risks, TODO "Open in PT-11a7"): the real plan of step 8b, the input off and the job planned for
-  // destruction alone, is refused as built, by P1's count and by P6 and P7 on the destroyed job's empty values.
-  it("refuses, as built, the real plan that destroys the job with the input off", () => {
+  /** The job at `job` planned for its delete alone, as an apply removing it plans it, with nothing planned after. */
+  const removing = (job: string) => (p: Plan): void => {
+    const change = p.resource_changes.find((c) => c.address === `${job}[0]`);
+    const nothing = null as unknown as Record<string, unknown>;
+    if (change !== undefined) change.change = { actions: ["delete"], after: nothing };
+  };
+  /** The check job planned for `actions`, its planned values kept, as a replacement plans it. */
+  const replacing = (...actions: string[]) => (p: Plan): void => {
+    const change = p.resource_changes.find((c) => c.address === `${CHECKS}[0]`);
+    if (change !== undefined) change.change = { ...change.change, actions };
+  };
+  const OTHER = "registry.opentofu.org/example/google";
+  /** What P6 and P7 say of a job planned with nothing after. */
+  const emptied = (job: string): string[] => [`P6 ${job}[0]: a Cloud Run resource without service_account`,
+    ...["max_retries", "timeout"].map((field) => `P7 ${job}[0]: template.template.${field}, not planned as listed`)];
+
+  // Step 8b (ADR-0230 Decision 5): the input turned off after G1 plans the job's delete alone, which no rule reads as
+  // a planned job; P12 reads the input off as it does with no job planned, refused in CI's fixture alone.
+  it("passes the real plan of step 8b, which removes the job with the input off", () => {
     const real = realPlan();
     switchOff(real);
-    const job = real.resource_changes.find((c) => c.address === `${CHECKS}[0]`);
-    if (job !== undefined) job.change = { actions: ["delete"], after: null as unknown as Record<string, unknown> };
-    expect(printedReal(real)).toEqual([`P1 ${CHECKS}: 1 planned with ${ON} off, not none`,
-      `P6 ${CHECKS}[0]: a Cloud Run resource without service_account`,
-      `P7 ${CHECKS}[0]: template.template.max_retries, not planned as listed`,
-      `P7 ${CHECKS}[0]: template.template.timeout, not planned as listed`]);
+    removing(CHECKS)(real);
+    expect(printedReal(real)).toEqual([]);
+    expect(printed(bad((p) => (switchOff(p), removing(CHECKS)(p))))).toEqual([notFixture]);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["the job's delete with the input on", removing(CHECKS), emptied(CHECKS)],
+    ["the job's delete with the input planned as a string", (p) => {
+      p.variables[ON] = { value: "false" };
+      removing(CHECKS)(p);
+    }, [`P1 var.${ON}: not planned true or false`, ...emptied(CHECKS),
+      `P12 var.${ON}: not planned as the kind of value its input takes`]],
+    ["the job's delete by another provider with the input off", (p) => {
+      switchOff(p);
+      removing(CHECKS)(p);
+      const change = p.resource_changes.find((c) => c.address === `${CHECKS}[0]`);
+      if (change !== undefined) change.provider_name = OTHER;
+    }, [`P1 ${CHECKS}[0]: the provider ${OTHER}, not registry.opentofu.org/hashicorp/google`,
+      `P1 ${CHECKS}: 1 planned with ${ON} off, not none`, ...emptied(CHECKS)]],
+    ["the job's delete as a data source with the input off", (p) => {
+      switchOff(p);
+      removing(CHECKS)(p);
+      const change = p.resource_changes.find((c) => c.address === `${CHECKS}[0]`);
+      if (change !== undefined) change.mode = "data";
+    }, [`P1 ${CHECKS}[0]: data.${CHECKS.split(".")[0] ?? ""}, not on resource-types.json`, ...emptied(CHECKS)]],
+    ["the job's replacement with the input off", (p) => (switchOff(p), replacing("delete", "create")(p)),
+      [`P1 ${CHECKS}: 1 planned with ${ON} off, not none`]],
+    ["the job's replacement, created first, with the input off",
+      (p) => (switchOff(p), replacing("create", "delete")(p)),
+      [`P1 ${CHECKS}: 1 planned with ${ON} off, not none`]],
+  ])("refuses under --real %s", (_, change, refusals) => {
+    const real = realPlan();
+    change(real);
+    expect(printedReal(real)).toEqual(refusals);
+  });
+
+  it("reads the ops job's delete alone as before, with the input on, or off and the check job removed", () => {
+    for (const off of [false, true]) {
+      const real = realPlan();
+      if (off) {
+        switchOff(real);
+        removing(CHECKS)(real);
+      }
+      removing(OPS)(real);
+      expect(printedReal(real)).toEqual(emptied(OPS));
+    }
   });
 
   it.each<[string, (plan: Plan) => void, string[]]>([

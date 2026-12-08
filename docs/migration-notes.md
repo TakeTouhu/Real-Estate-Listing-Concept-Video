@@ -6224,7 +6224,8 @@ end-to-end spec was run.
 **Mutations** (`pt11/lab/PT-11a7/`, outside the repository): 18 on
 the engine's new lines, `jobs.json`, `jobs.tf`, `variables.tf`, the
 owner's list and the C-7 guard's files, each applied alone against
-its suite. Each is caught.
+its suite, and 11 more on the lines that pass the job's removal.
+Each is caught.
 
 **No negative fragment.** A fragment is a new file in a copy of the
 root, so it can only declare a new resource, and P1 refuses a new
@@ -6240,9 +6241,8 @@ is Phase 0's.
 file of every apply must name both inputs: OpenTofu refuses a plan
 without them. With the input off no job exists; turned on in staging
 for G1, the next apply creates the job and no apply runs it. Turned
-off, the next plan destroys it, but the engine as built refuses that
-plan, and no refused plan is applied, so the job cannot yet be
-removed: open, ADR-0230 Risks and TODO "Open in PT-11a7". Until
-PT-11a8, a real plan needs a real digest for `checks_image` even with
-the input off. **Rolling back** is a revert, allowed because this PR
-adds no migration and nothing is applied.
+off, the next plan destroys it, the job's delete alone, and the
+engine passes that plan (ADR-0230 Decision 5), so step 8b's apply
+removes it. Until PT-11a8, a real plan needs a real digest for
+`checks_image` even with the input off. **Rolling back** is a revert,
+allowed because this PR adds no migration and nothing is applied.

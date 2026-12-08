@@ -54,7 +54,7 @@ is the deployer's reviewed input file, as for every other input.
 - one task, never two at once;
 - `deletion_protection = false`, so OpenTofu's own guard does not
   stop an apply destroying it, as the input turned off after G1
-  plans; the engine as built refuses that plan (see Risks);
+  plans; the engine passes that plan (Decision 5);
 - the web service's account, `vtv-web-run`, whose bucket role is what
   the checks measure (C-8);
 - one container, `checks`, running `var.checks_image` with the image's
@@ -91,6 +91,14 @@ field, so one written with no entry is refused.
 - **P1:** the check job is planned only with `workloads` and
   `first_deployment_checks` both on, and none otherwise; the input
   not planned as true or false is refused. Its text says so.
+- **The job's removal:** with `first_deployment_checks` planned
+  `false`, the check job's change by our provider that is a `delete`
+  alone is read by no rule as planned, one helper, `removesChecks`,
+  taking it from the planned changes every rule reads. So the plan of
+  step 8b, the input turned off after G1, passes. The same delete
+  with the input on, a replacement of the job, and every other
+  resource's delete, the migrate and ops jobs' included, are read as
+  before: P1 counts them, and P6 and P7 refuse a job's empty values.
 - **The jobs' shape:** one task and parallelism one on every job;
   `deletion_protection` planned `false` on the check job alone and
   `true` on the others.
@@ -132,8 +140,8 @@ policy suite's fixture holds the job as that plan writes it.
 ## Consequences
 
 - G1's input file names both inputs; the job exists from the apply
-  that turns the input on until an apply destroys it, which the
-  engine as built refuses (see Risks).
+  that turns the input on until the apply that turns it off destroys
+  it, a plan the engine passes (Decision 5).
 - A deployer executes it with no override (G1-07, PT-11a9); no code
   of ours starts it, and nothing runs it on a schedule.
 
@@ -144,13 +152,9 @@ policy suite's fixture holds the job as that plan writes it.
   1, which stops CI and the release step.
 - That a job's metadata server gives the web account's token, as the
   service's does, is inferred; G1-47 measures it.
-- The engine as built refuses the plan that removes the job. With
-  the input off and the job planned `delete` alone, P1 counts the
-  delete as a job planned with the input off, and P6 and P7 read its
-  empty `after` as a job with no account, retries or timeout; the
-  release procedure applies no plan the engine refuses. So the job
-  cannot yet be removed as the plan's step 8b says. Whether P1, P6
-  and P7 pass a delete-only change of the check job alone is the
-  CTO's, before PT-11a9 writes step 8b; the change would be
-  PT-11a8's (TODO "Open in PT-11a7"). A policy-suite case holds the
-  refusal as built.
+- The plan that removes the job is passed by the engine, not by
+  OpenTofu's guard: with the input planned off, the job's delete
+  alone is read as no job planned, so step 8b's plan passes. Its
+  bound is that helper's: the input on, a replacement, or a delete of
+  any other resource is read as before, each held by a policy-suite
+  case.

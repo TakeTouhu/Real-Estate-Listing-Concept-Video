@@ -36,9 +36,13 @@ Q3 answer (V44, V45).
   planned as true or false is refused. Each job plans one task and
   parallelism one; `deletion_protection` is planned `false` on the
   check job alone and `true` on the others, so OpenTofu's own guard
-  does not stop an apply destroying it. The plan destroying it, the
-  input off and the job planned `delete` alone, is still refused by
-  P1, P6 and P7: open, ADR-0230 Risks and TODO "Open in PT-11a7".
+  does not stop an apply destroying it.
+- **The job's removal:** with `first_deployment_checks` planned off,
+  the check job's change that is a `delete` alone is read by no rule
+  as planned (one helper, `removesChecks`), so step 8b's plan
+  passes. The same delete with the input on, a replacement of the
+  job, and every other resource's delete, the migrate and ops jobs'
+  included, are read as before.
 - **P14** reads a job's plain names from `jobs.json`.
 - **P3, P6, P11** read the job from `jobs.json` with no code change;
   P3 refuses any volume on it, as it is not a CA reader.
@@ -55,9 +59,12 @@ Q3 answer (V44, V45).
   another name; P3 a command, arguments and the CA's volume; P6
   another account; P7 other retries or timeout and retries unwritten;
   P11 another image input; P2 and P14 a secret, the bucket missing and
-  the switch from a secret. The rule text of P1 is held, the
-  destroying plan's refusal as built is held, and the two inputs'
-  validations and the job are held word for word. The earlier blocks
+  the switch from a secret. The rule text of P1 is held; under
+  `--real` the plan removing the job with the input off passes; the
+  same delete with the input on or not a bool, by another provider
+  or as a data source, and a replacement are refused; and the ops
+  job's delete is read as before. The two inputs' validations and
+  the job are held word for word. The earlier blocks
   count a third job.
 - `tests/container-images.test.ts`: the C-7 name guard allows the
   switch in `jobs.tf` (the job's one env, one line), `jobs.json` and

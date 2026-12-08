@@ -441,8 +441,11 @@ its two inputs as the pinned OpenTofu planned the fixture offline; a
 new block refuses the job by P1 (input off, missing, not a bool,
 protected, two tasks, another name), P3 (a command, arguments, a
 volume), P6, P7 (V44, V45), P11 and P14, and holds the input's
-validation, `checks_image`'s and the job word for word, and the plan
-destroying the job is refused as built (ADR-0230 Risks). The earlier
+validation, `checks_image`'s and the job word for word. Under
+`--real` it passes the plan removing the job, its delete alone with
+the input off, and refuses that delete with the input on or not a
+bool, by another provider or as a data source, and a replacement; the
+ops job's delete is read as before. The earlier
 blocks count a third job. No fragment is added.*
 
 ## Unit tests

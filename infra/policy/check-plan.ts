@@ -30,7 +30,8 @@
  * Since PT-11b6b P1 admits the database's private DNS zone and record, the twelfth API, Cloud DNS, enabled; P15 holds
  * the two, P13 reads them as global with no place, and P7 their record's TTL as the owner's. Since PT-11a7 jobs.json
  * lists the check job, planned only with `first_deployment_checks` on too, so P1, P3, P6, P11 and P14 read it; P1
- * holds its OpenTofu guard against a destroy off, the other two's on, and P7 the owner's V44 and V45 (ADR-0230).
+ * holds its OpenTofu guard against a destroy off, the other two's on, and P7 the owner's V44 and V45; and no rule
+ * reads its delete alone with that input planned off, the apply removing it after G1 (ADR-0230).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -53,7 +54,7 @@ export const RULES = {
   P1: "No scheduler, trigger or other provider, and nothing OpenTofu itself runs (ADR-0054 Decision 7); " +
     "exactly the one service and the migrate and ops jobs with workloads on, none off, and the check job only with " +
     "first_deployment_checks on too; each job one task at a time, and OpenTofu's guard against a destroy on each " +
-    "but the check job",
+    "but the check job, whose delete alone with that input off is none planned",
   P2: "No secret value or key anywhere: containers alone, the ten listed; secret names only by reference",
   P3: "Each image's own entrypoint: no command or args on the web image (ADR-0175 Decision 5) or a job's " +
     "one container, so the ops job's arguments are given for each run (ADR-0206 Decision 4); no sandbox, and no " +
@@ -131,8 +132,12 @@ const configuration = (plan: unknown): Record<string, unknown> => object(object(
 const rootModule = (plan: unknown): Record<string, unknown> => object(configuration(plan).root_module);
 /** The resources and data sources the code declares, each once. */
 const declared = (plan: unknown): Record<string, unknown>[] => list(rootModule(plan).resources).map(object);
-/** Each planned instance, with its values after the change. */
-const changes = (plan: unknown): Record<string, unknown>[] => list(object(plan).resource_changes).map(object);
+/**
+ * Each planned instance, with its values after the change; since PT-11a7 not the check job's delete alone with
+ * `first_deployment_checks` planned off, which no rule reads as planned (ADR-0230 Decision 5).
+ */
+const changes = (plan: unknown): Record<string, unknown>[] =>
+  list(object(plan).resource_changes).map(object).filter((c) => !removesChecks(plan, c));
 const after = (change: Record<string, unknown>): Record<string, unknown> => object(object(change.change).after);
 
 /** P1: the type allowlist, the provider, modules, provisioners, the fields that trigger work and the APIs. */
@@ -211,8 +216,8 @@ function p1(plan: unknown): Refusal[] {
     if (count !== (workloads && (!gated || checks) ? 1 : 0)) refuse(address, `${count} planned with ${why}`);
   }
   // Each job keeps the name the record's filter names (ADR-0217) and runs one task at a time; the migrate and ops
-  // jobs keep OpenTofu's guard against a destroy and the check job does not (ADR-0230). A plan destroying it is
-  // still refused, here and by P6 and P7; that is open (ADR-0230 Risks, TODO "Open in PT-11a7").
+  // jobs keep OpenTofu's guard against a destroy and the check job does not, the input turned off removing it
+  // (ADR-0230).
   for (const change of planned.filter((c) => JOBS.has(base(text(c.address))) && isObject(object(c.change).after))) {
     const [address, values] = [text(change.address), after(change)];
     if (values.name !== jobOf(base(address)).name) refuse(address, "name, not jobs.json's");
@@ -1559,9 +1564,19 @@ const jobOf = (address: string): { name?: unknown; account?: unknown; container?
   plain?: unknown; secrets?: unknown } => object(JOBS.get(address));
 /**
  * The first-deployment check job (PT-11a7, ADR-0230), planned only with the input `first_deployment_checks` on as
- * well, with no OpenTofu guard against a destroy; the engine still refuses the plan destroying it (ADR-0230 Risks).
+ * well, with no OpenTofu guard against a destroy: the input turned off after G1 removes it.
  */
 const [CHECKS, CHECKS_ON] = [`${JOB}.checks`, "first_deployment_checks"] as const;
+/**
+ * That removal: the check job's change, by our provider, a delete alone, with the input planned off (ADR-0230 Decision
+ * 5). With the input on, a replacement or any other resource's delete, a change is read as before.
+ */
+const removesChecks = (plan: unknown, change: Record<string, unknown>): boolean => {
+  const actions = list(object(change.change).actions);
+  return object(object(object(plan).variables)[CHECKS_ON]).value === false && change.mode === "managed" &&
+    change.type === JOB && change.provider_name === PROVIDER && base(text(change.address)) === CHECKS &&
+    actions.length === 1 && actions[0] === "delete";
+};
 /** What each job must plan: one task, never two at once, and OpenTofu's guard against a destroy, but the check job. */
 const jobShape = (address: string): readonly (readonly [string, unknown])[] =>
   [["template.task_count", 1], ["template.parallelism", 1], ["deletion_protection", address !== CHECKS]];
