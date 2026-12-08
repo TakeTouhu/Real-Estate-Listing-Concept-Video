@@ -30,9 +30,10 @@ const REQUIRED: Partial<Record<DatabaseTlsKey, { readonly holds: (value: string)
 /**
  * Why a database address does not verify its server, one line each, or none (C-10, ADR-0226). It must hold
  * `sslmode=require`, `sslaccept=strict` and `sslcert` naming an absolute path, and each of the five TLS keys at most
- * once, spelt in lower case and unencoded: Prisma reads the last of a repeated key (F9a to F9e, F9i) and ignores a
- * capitalised one (F9f, F9g), so any other reading could check a value Prisma does not use. A value is read decoded,
- * as Prisma reads `%2F` in `sslcert` (F6). A line names a key of the list above, never the address or a part of it.
+ * once, spelt in lower case and unencoded: Prisma reads the last of a repeated `sslmode`, `sslaccept` or `sslcert`
+ * (F9a to F9e, F9i) and ignores `SSLMODE` and `SSLACCEPT` (F9f, F9g), so any other reading could check a value
+ * Prisma does not use; the other keys and spellings are not measured. A value is read decoded, as Prisma reads `%2F`
+ * in `sslcert` (F6). A line names a key of the list above, never the address or a part of it.
  */
 export function databaseTlsProblems(address: string): string[] {
   let query: string;
@@ -57,10 +58,10 @@ export function databaseTlsProblems(address: string): string[] {
     const given = values.get(key) ?? [];
     const required = REQUIRED[key];
     if (variants.has(key)) {
-      problems.push(`DATABASE_URL must spell ${key} in lower case and unencoded: another spelling is not read alike`);
+      problems.push(`DATABASE_URL must spell ${key} in lower case and unencoded`);
     }
     if (given.length > 1) {
-      problems.push(`DATABASE_URL must hold ${key} once: Prisma reads the last of a repeated key`);
+      problems.push(`DATABASE_URL must hold ${key} once: a repeated key may not be read as this rule reads it`);
     } else if (required !== undefined && !required.holds(given[0] ?? "")) {
       problems.push(required.why);
     }

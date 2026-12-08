@@ -5177,7 +5177,17 @@ into on 2026-11-17.
       1; any argument exits 2 with a fixed line and checks nothing, so
       an address typed as one is not read; empty input or more than
       one line is refused, since the URL parser drops a line break
-      inside an address. The CTO decides.
+      inside an address. That holds for the script: `pnpm run` (and
+      `pnpm exec`) repeat any argument in their banner or failure
+      line, so the address goes on standard input alone, from a pipe;
+      PT-11b8's release step names that, or runs the script with
+      `apps/ops/node_modules/.bin/tsx` directly. The CTO decides.
+- [ ] **The form check reads a terminal too.** It reads standard
+      input whether or not it is a terminal, so an address typed or
+      pasted there is shown on the screen and kept in the scrollback.
+      S7 pictures a piped secret. Refusing a terminal (exit 2, a fixed
+      line) or leaving it to PT-11b8's step to name a pipe from the
+      secret's source is open. The CTO decides.
 - [ ] **Values are compared exactly.** `sslmode` must be `require`
       and `sslaccept` `strict`, in lower case: `STRICT`, which Prisma
       reads as strict (F9h), is refused, and `REQUIRE` is not
@@ -5201,6 +5211,19 @@ into on 2026-11-17.
       file is refused before any dial ("cert file not found",
       measured locally). The web image runs no refused start of its
       own; `checkWebStart`'s test holds it. The CTO decides.
+- [ ] **The two other ops commands have no start check.**
+      `export-unit-purchases` and `cancel-unit-purchase` open the
+      database through Prisma with neither this rule nor the
+      trust-widening one; C-10 names only the ops command, and
+      ADR-0210 gives them no production image. When either gets a
+      production image or job, it applies `databaseTlsProblems` as
+      `provision-subscription` does. The CTO decides.
+- [ ] **A local run of the ops image needs a database over TLS.** The
+      image sets `NODE_ENV=production`, so local setup section 9's
+      run against a development database exits 4 unless that
+      database serves TLS, its CA file is mounted read-only and the
+      address names it with the three parameters. Whether a local run
+      keeps that form or gets another is open. The CTO decides.
 
 ## Open in RD-8 — what the work limits leave open
 

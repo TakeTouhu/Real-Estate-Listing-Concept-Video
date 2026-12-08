@@ -13,9 +13,9 @@ const ACCEPT =
 const CERT =
   "DATABASE_URL must hold sslcert naming an absolute path in production: the authority the server's " +
   "certificate is checked against";
-const once = (key: string) => `DATABASE_URL must hold ${key} once: Prisma reads the last of a repeated key`;
-const spelt = (key: string) =>
-  `DATABASE_URL must spell ${key} in lower case and unencoded: another spelling is not read alike`;
+const once = (key: string) =>
+  `DATABASE_URL must hold ${key} once: a repeated key may not be read as this rule reads it`;
+const spelt = (key: string) => `DATABASE_URL must spell ${key} in lower case and unencoded`;
 
 /** The rule's lines for an address with this query; none may hold any part of the address. */
 function refused(query: string): string[] {

@@ -651,7 +651,7 @@ describe("refusing to start in a misconfigured job (ADR-0205 Decisions 2 and 4)"
     holdsNothingOf(lines);
     expect(lines.join("\n")).not.toContain("ca.pem");
     expect(startProblems({ NODE_ENV: "production", DATABASE_URL: `${ADDRESS}&sslmode=disable` })).toEqual([
-      `Not started: DATABASE_URL must hold sslmode once: Prisma reads the last of a repeated key. ${END}`,
+      `Not started: DATABASE_URL must hold sslmode once: a repeated key may not be read as this rule reads it. ${END}`,
     ]);
     for (const NODE_ENV of ["development", "test", undefined]) {
       expect(startProblems({ NODE_ENV, DATABASE_URL: plain })).toEqual([]);

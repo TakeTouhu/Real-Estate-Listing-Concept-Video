@@ -23,6 +23,8 @@ describe("checkDatabaseAddress (C-10, S7)", () => {
       `${VERIFIED}\n${VERIFIED}\n`,
       `${VERIFIED.slice(0, 20)}\n${VERIFIED.slice(20)}`,
       `${VERIFIED}\n\n`,
+      `${VERIFIED}\r`,
+      `${VERIFIED.slice(0, 20)}\r${VERIFIED.slice(20)}`,
     ]) {
       expect(checkDatabaseAddress(input)).toBe("refused");
     }
@@ -49,11 +51,11 @@ describe("the form-check command", () => {
     expect(command(`${ADDRESS}\n`)).toEqual({ status: 1, out: "refused\n", err: "" });
   });
 
-  it("exits 2 on any argument, reading nothing and echoing nothing", () => {
+  it("exits 2 on any argument, the script reading nothing and echoing nothing", () => {
     expect(command(`${VERIFIED}\n`, [VERIFIED])).toEqual({ status: 2, out: "", err: `${ARGUMENT_REFUSAL}\n` });
   });
 
-  it("opens no connection: it reaches the rule alone, whose package depends on zod alone", () => {
+  it("opens no connection: it imports only the rule's package, which depends on zod alone", () => {
     for (const file of [BIN, join(OPS, "src", "check-database-address.ts")]) {
       const imports = [...readFileSync(file, "utf8").matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
       expect(imports.every((name) => ["node:stream/consumers", "../check-database-address", "@app/shared"].includes(

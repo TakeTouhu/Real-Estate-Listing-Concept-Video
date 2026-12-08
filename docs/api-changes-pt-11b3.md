@@ -4,7 +4,7 @@ A production start refuses a database address that does not verify
 the server. Production readiness, part 2. **No HTTP API change**: no
 route, request, response, stored value, audit entry, application
 permission or migration changes. **A production start's behaviour
-changes**, and one package export and one operator script are added.
+changes**, and two package exports and one operator script are added.
 The repository keeps no OpenAPI file; this summary is the change
 record.
 
@@ -16,7 +16,9 @@ absolute path, each of the five TLS keys (`sslmode`, `sslaccept`,
 `sslcert`, `sslidentity`, `sslpassword`) at most once and spelt in
 lower case, unencoded. A value is read decoded, so `sslcert` may be
 spelt with `%2F` (F6). Each failed condition is one line naming the
-key and why; no line holds the address or any part of it.
+key and why, or, for a value that is not an address at all, the one
+line `DATABASE_URL must be an address`; no line holds the address or
+any part of it.
 
 - **Web app:** the environment schema adds the lines under
   `DATABASE_URL`; the start check prints them and exits 1, as for
@@ -36,7 +38,9 @@ key and why; no line holds the address or any part of it.
   check (S7). It reads one address on standard input, applies the
   same rule and prints `ok` (exit 0) or `refused` (exit 1) alone; any
   argument exits 2 with a fixed line and checks nothing. It opens no
-  connection and is not in the ops image.
+  connection and is not in the ops image. The script echoes no
+  argument, but `pnpm run` repeats one in its banner and its failure
+  line, so the address goes on standard input alone.
 
 ## CI
 
