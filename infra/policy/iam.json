@@ -10,13 +10,20 @@
   },
   "bindings": {
     "vtv-migrate-job": {
-      "roles/secretmanager.secretAccessor": ["google_secret_manager_secret.this[\"database-url-migrate\"]"]
+      "roles/secretmanager.secretAccessor": [
+        "google_secret_manager_secret.this[\"database-server-ca\"]",
+        "google_secret_manager_secret.this[\"database-url-migrate\"]"
+      ]
     },
     "vtv-ops-job": {
-      "roles/secretmanager.secretAccessor": ["google_secret_manager_secret.this[\"database-url-ops\"]"]
+      "roles/secretmanager.secretAccessor": [
+        "google_secret_manager_secret.this[\"database-server-ca\"]",
+        "google_secret_manager_secret.this[\"database-url-ops\"]"
+      ]
     },
     "vtv-web-run": {
       "roles/secretmanager.secretAccessor": [
+        "google_secret_manager_secret.this[\"database-server-ca\"]",
         "google_secret_manager_secret.this[\"database-url-web\"]",
         "google_secret_manager_secret.this[\"healthcheck-api-token\"]",
         "google_secret_manager_secret.this[\"mfa-secret-key\"]",

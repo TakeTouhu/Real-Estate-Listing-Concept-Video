@@ -13,6 +13,7 @@
   "project_id": "offline-google-ci",
   "region": "zz-offline1",
   "secret_versions": {
+    "database-server-ca": "1",
     "database-url-migrate": "1",
     "database-url-ops": "1",
     "database-url-web": "1",

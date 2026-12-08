@@ -23,7 +23,9 @@
  * recipients' hosts alone (ADR-0223, "Built in PT-10b3"). Since PT-10b4 P17 also holds the six counters of the upload
  * path's log lines, project-scoped, each filter as listed (ADR-0223, "Built in PT-10b4"). Since PT-10b5 P17 also
  * holds the alert policies `monitoring.json` lists, none before PT-10b7, and reads their runbooks' headings in
- * `docs/operator-procedures.md` (ADR-0223, "Built in PT-10b5").
+ * `docs/operator-procedures.md` (ADR-0223, "Built in PT-10b5"). Since PT-11b4 P2 holds ten containers, the tenth the
+ * database server's CA, P6 holds its readers to the three workload accounts, and P8 lets the ops account read it
+ * (ADR-0228).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -45,17 +47,18 @@ import webEnv from "./web-env.json" with { type: "json" };
 export const RULES = {
   P1: "No scheduler, trigger or other provider, and nothing OpenTofu itself runs (ADR-0054 Decision 7); " +
     "exactly the one service and the two jobs with workloads on, none off, each job one task at a time",
-  P2: "No secret value or key anywhere: containers alone, the nine listed; secret names only by reference",
+  P2: "No secret value or key anywhere: containers alone, the ten listed; secret names only by reference",
   P3: "Each image's own entrypoint: no command or args on the web image (ADR-0175 Decision 5) or a job's " +
     "one container, so the ops job's arguments are given for each run (ADR-0206 Decision 4); no sandbox or volume",
   P4: "Web traffic only through the one global load balancer: HTTPS, port 80 redirecting, no CDN, bucket or run.app",
   P5: "Exactly one bucket: private, in the region, never destroyed by an apply; no public member anywhere",
   P6: "Exactly the listed accounts, custom roles and bindings; no key, and no project role but a runner's one view; " +
-    "default accounts deprivileged",
+    "default accounts deprivileged; the database server's CA read by each workload account, by the accessor alone",
   P7: "Every time, retry, backup, retention and lifecycle value, and every alert threshold and severity, " +
     "the owner's, as listed; no OpenTofu timeouts",
   P8: "The ops run model (ADR-0206 Decision 4): one or two people run the ops job alone, by a role of run. " +
-    "permissions with no update, delete or policy, and read its view alone; none on a secret; the ops account its own",
+    "permissions with no update, delete or policy, and read its view alone; none on a secret; the ops account its " +
+    "own and the database server's CA",
   P9: "Our ClamAV image: exactly the listed clamd.conf and image settings, on loopback, with no signature download; " +
     "the web service's sidecar from it, with no port, setting or command, the web app scanning on 127.0.0.1:3310",
   P10: "KEEP_ALIVE_TIMEOUT whole milliseconds above 0, on the web container alone (C-11)",
@@ -298,11 +301,11 @@ function environment(node: unknown): Record<string, unknown>[] {
 
 /**
  * P2 (PT-10a5, C-9): no type or field that holds a secret's value or a key; no input marked sensitive; the secret
- * containers are exactly the nine of `secrets.json`, in the project, none named for a provider; a container's secret
- * name comes only from a secret, and a plain value never has a secret's or a banned name; no provider's setting in
- * either form; and no planned or written string, and no file under `infra` or `tests/infra` but the two skipped
- * paths, holds a leak, and no entry there is a link. It prints a file's path, an address or an environment name,
- * never what matched.
+ * containers are exactly the ten of `secrets.json` (the tenth since PT-11b4, ADR-0228), in the project, none named
+ * for a provider; a container's secret name comes only from a secret, and a plain value never has a secret's or a
+ * banned name; no provider's setting in either form; and no planned or written string, and no file under `infra` or
+ * `tests/infra` but the two skipped paths, holds a leak, and no entry there is a link. It prints a file's path, an
+ * address or an environment name, never what matched.
  */
 function p2(plan: unknown, lists: Lists): Refusal[] {
   const found: Refusal[] = [];
@@ -363,6 +366,10 @@ const ACCOUNT =
 /** Roles and permissions no account may hold, whatever iam.json says (plan section 10, P6). */
 const NEVER_ROLE = /^roles\/(?:owner|editor|viewer|iam\.serviceAccount(?:User|TokenCreator))$|admin/i;
 const NEVER_PERMISSION = /^storage\.buckets\.|\.setIamPolicy$|^iam\.serviceAccounts\./;
+/** The container holding the database server's CA certificate, public, read by each workload account (ADR-0228). */
+const SERVER_CA = "database-server-ca";
+/** The one role on it, for each workload account (P6). */
+const ACCESSOR = "roles/secretmanager.secretAccessor";
 /** A role as it may be printed: a predefined role or a custom role's id, never a project's id. */
 const shown = (role: string): string => (/^(?:roles\/)?[A-Za-z0-9_.]+$/.test(role) ? role : "a role");
 /**
@@ -388,7 +395,10 @@ const lineOf = (address: string): { role: string; on: string } =>
  * binds each person of `var.ops_runners` once, with workloads on and none off, by its listed role to its one
  * resource: the runner role on the ops job with no condition, so no expiry (ADR-0207 Q1), and the log view accessor
  * on the project with one condition, naming the ops view's resource alone, Google's way of granting one view
- * (inferred; ADR-0220 "Built in PT-10a12b"). Any other project-level binding is refused.
+ * (inferred; ADR-0220 "Built in PT-10a12b"). Any other project-level binding is refused. Since PT-11b4 the database
+ * server's CA container is read by exactly the accounts of `iam.json`, each by the secret accessor role alone, so
+ * every workload can verify the server (ADR-0228); a reader missing or a binding wider is refused even when
+ * `iam.json` lists it.
  */
 function p6(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -467,6 +477,8 @@ function p6(plan: unknown): Refusal[] {
     [...own(granted)].flatMap(([role, on]) => list(on).map((target) => `${role} for ${account} on ${text(target)}`)),
   );
   const bound = new Set<string>();
+  const caAddress = targets.get(`secret ${SERVER_CA}`);
+  const readers = new Set<string>();
   for (const change of changes(plan).filter((c) => c.mode === "managed" && BINDINGS.has(text(c.type)))) {
     const [address, values] = [text(change.address), after(change)];
     const [, id = "", owner = ""] = ACCOUNT.exec(text(values.member)) ?? [];
@@ -483,9 +495,15 @@ function p6(plan: unknown): Refusal[] {
       const binding = `${shown(role)} for ${id} on ${target}`;
       if (!listed.includes(binding)) refuse(address, `${binding}, not on iam.json`);
       bound.add(binding);
+      if (target !== caAddress) continue;
+      if (role === ACCESSOR) readers.add(id);
+      else refuse(address, `${shown(role)} on ${SERVER_CA}, wider than reading`);
     }
   }
   for (const binding of listed.filter((b) => !bound.has(b))) refuse("iam.json", `${binding}, not planned`);
+  if (caAddress !== undefined) {
+    for (const id of iam.accounts.filter((a) => !readers.has(a))) refuse(caAddress, `${id}, not reading ${SERVER_CA}`);
+  }
 
   const variables = object(object(plan).variables);
   const [runners, region] = [list(object(variables.ops_runners).value).map(text), text(object(variables.region).value)];
@@ -589,7 +607,8 @@ const NOT_RUNNING = /update|delete|setIamPolicy/i;
  * one written from `var.ops_runners`, is bound only at iam.json's runner addresses, and there by the runner role on
  * the ops job, never a predefined role or another job; nothing binds one on the migrate job, an account, the bucket
  * or the project but the view. A public member is P5's. (4) None is on a secret, so no runner receives the
- * credential through IAM. (5) The ops account is bound to read its own secret alone. Lines 6 and 7 are P1's and P7's
+ * credential through IAM. (5) The ops account is bound to read its own secret alone, and since PT-11b4 the database
+ * server's CA, a public certificate P6 gives every workload account (ADR-0228). Lines 6 and 7 are P1's and P7's
  * (V12, V13). It prints no member. A member written through a local derived from `var.ops_runners` is read only
  * when planned: with `workloads` on, P6 and P8 refuse its planned member; CI plans both states.
  */
@@ -645,9 +664,9 @@ function p8(plan: unknown): Refusal[] {
     }
     if (!written && members.includes(opsAccount)) {
       const secret = text(values.secret_id).replace(`projects/${project}/secrets/`, "");
-      const itsOwn = type === "google_secret_manager_secret_iam_member" && secret === opsSecret &&
-        values.role === "roles/secretmanager.secretAccessor" && members.length === 1;
-      if (!itsOwn) refuse(address, `the ops account bound beyond reading ${opsSecret}`);
+      const itsOwn = type === "google_secret_manager_secret_iam_member" && [opsSecret, SERVER_CA].includes(secret) &&
+        values.role === ACCESSOR && members.length === 1;
+      if (!itsOwn) refuse(address, `the ops account bound beyond reading ${opsSecret} and ${SERVER_CA}`);
     }
   }
   return found;

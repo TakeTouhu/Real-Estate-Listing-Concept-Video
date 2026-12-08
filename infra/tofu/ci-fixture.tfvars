@@ -24,6 +24,7 @@ clamav_image          = "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images
 migrate_image         = "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/migrate@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 ops_image             = "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/ops@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 secret_versions = {
+  database-server-ca     = "1"
   database-url-migrate   = "1"
   database-url-ops       = "1"
   database-url-web       = "1"

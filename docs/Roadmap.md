@@ -2456,6 +2456,16 @@ spelt another way, naming the condition and never the address (C-10).
 standard input and prints `ok` or `refused`. `web-image`'s and
 `ops-image`'s stand-in addresses hold the three parameters; `ops-image`
 refuses one without them. Still 13 checks.*
+*Amended in PT-11b4 — the database CA's secret container and its
+readers (ADR-0228, no migration; `docs/api-changes-pt-11b4.md`):
+`infra/tofu/` plans a tenth secret container, `database-server-ca`,
+with no version, and each of the web, migrate and ops accounts reads
+it by the secret accessor role alone. P2 lists ten containers; P6
+refuses a reader missing or any wider role on it; P8 lets the ops
+account read it beside its own secret; `secret_versions` takes its
+version's number as a new key, which P12 requires. The volume and
+mount are PT-11b5's, the CA mode PT-11b6's. CI's offline plan is the
+first of them. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

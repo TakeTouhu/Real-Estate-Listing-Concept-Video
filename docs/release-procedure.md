@@ -204,6 +204,9 @@ with its own input file and state prefix (Q13).
    digest of zeros; CI's strings themselves hold the fixture's project
    and region and are refused. The file that turns `workloads` on
    names the pushed images' digests.*
+   *Amended in PT-11b4 (ADR-0228): ten secret containers, the tenth
+   `database-server-ca`, with no version, and the three accounts'
+   bindings to read it; `secret_versions` takes its key too.*
 4. **Hand steps on the database (G1).**
    - The `postgres` user gets a generated password, kept outside the
      repository (C-21; ADR-0216 Decision 9). The code writes no user
@@ -225,6 +228,9 @@ with its own input file and state prefix (Q13).
    state (ADR-0215 Decision 9). The input file's `secret_versions`
    takes each version's number; the code reads a number, never
    `latest` (ADR-0219 Decision 3).
+   *Amended in PT-11b4 (ADR-0228): a tenth container,
+   `database-server-ca`, takes the database server's CA certificate;
+   which certificate, and the command that reads it, are PT-11b8's.*
 6. **Images.** Step 1 of a release, now that the registry exists. The
    input file takes the four digests.
 7. **The second apply, `workloads = true` in the input file.** It adds
