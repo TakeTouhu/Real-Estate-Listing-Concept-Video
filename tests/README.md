@@ -393,6 +393,12 @@ A new block fails on `FIRST_DEPLOYMENT_CHECK_TARGET` in any file but
 the documents, the suite's folder, the storage test's `emulator`
 line, this test and the workflow, and there in three steps alone, an
 unnamed step read as such (C-7).*
+*Amended in PT-11b2: `production-mode`'s two servers' TLS settings,
+leaves, key mode and owner and their file are held word for word, and
+the two new steps, each with the migrations' limit, and the outage
+step's last read. The stand-in rule admits PostgreSQL with those
+settings alone and the ops image's one foreground run, and
+`own-connection-tls.sql`, which the migration image runs, is pinned.*
 
 ## Unit tests
 
