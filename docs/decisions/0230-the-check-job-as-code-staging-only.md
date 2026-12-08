@@ -93,12 +93,14 @@ field, so one written with no entry is refused.
   not planned as true or false is refused. Its text says so.
 - **The job's removal:** with `first_deployment_checks` planned
   `false`, the check job's change by our provider that is a `delete`
-  alone is read by no rule as planned, one helper, `removesChecks`,
+  alone, with nothing planned after it, is read by no rule as planned,
+  one helper, `removesChecks`,
   taking it from the planned changes every rule reads. So the plan of
   step 8b, the input turned off after G1, passes. The same delete
   with the input on, a replacement of the job, and every other
   resource's delete, the migrate and ops jobs' included, are read as
-  before: P1 counts them, and P6 and P7 refuse a job's empty values.
+  before: P1 counts the service and the jobs among them, and P6 and
+  P7 refuse a job's empty values.
 - **The jobs' shape:** one task and parallelism one on every job;
   `deletion_protection` planned `false` on the check job alone and
   `true` on the others.

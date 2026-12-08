@@ -4157,6 +4157,10 @@ describe("the check job (PT-11a7)", () => {
       const change = p.resource_changes.find((c) => c.address === `${CHECKS}[0]`);
       if (change !== undefined) change.mode = "data";
     }, [`P1 ${CHECKS}[0]: data.${CHECKS.split(".")[0] ?? ""}, not on resource-types.json`, ...emptied(CHECKS)]],
+    ["the job's delete with values planned after it and the input off", (p) => (switchOff(p), replacing("delete")(p)),
+      [`P1 ${CHECKS}: 1 planned with ${ON} off, not none`]],
+    ["the job's update with the input off", (p) => (switchOff(p), replacing("update")(p)),
+      [`P1 ${CHECKS}: 1 planned with ${ON} off, not none`]],
     ["the job's replacement with the input off", (p) => (switchOff(p), replacing("delete", "create")(p)),
       [`P1 ${CHECKS}: 1 planned with ${ON} off, not none`]],
     ["the job's replacement, created first, with the input off",

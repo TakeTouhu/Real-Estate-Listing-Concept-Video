@@ -1568,14 +1568,15 @@ const jobOf = (address: string): { name?: unknown; account?: unknown; container?
  */
 const [CHECKS, CHECKS_ON] = [`${JOB}.checks`, "first_deployment_checks"] as const;
 /**
- * That removal: the check job's change, by our provider, a delete alone, with the input planned off (ADR-0230 Decision
- * 5). With the input on, a replacement or any other resource's delete, a change is read as before.
+ * That removal: the check job's change, by our provider, a delete alone with nothing planned after, with the input
+ * planned off (ADR-0230 Decision 5). With the input on, a replacement or any other resource's delete, a change is
+ * read as before.
  */
 const removesChecks = (plan: unknown, change: Record<string, unknown>): boolean => {
   const actions = list(object(change.change).actions);
   return object(object(object(plan).variables)[CHECKS_ON]).value === false && change.mode === "managed" &&
     change.type === JOB && change.provider_name === PROVIDER && base(text(change.address)) === CHECKS &&
-    actions.length === 1 && actions[0] === "delete";
+    actions.length === 1 && actions[0] === "delete" && object(change.change).after === null;
 };
 /** What each job must plan: one task, never two at once, and OpenTofu's guard against a destroy, but the check job. */
 const jobShape = (address: string): readonly (readonly [string, unknown])[] =>

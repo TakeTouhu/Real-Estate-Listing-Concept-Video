@@ -5579,8 +5579,8 @@ into on 2026-11-17.
       is written as the web container's, and the inputs' descriptions
       and the validation's message are as built. The CTO decides.
       *CTO call, 2026-12-08: as built.*
-- [x] **OpenTofu writes an errored plan file.** With `environment =
-      "production"` and the input on, the plan exits 1 with the
+- [x] **OpenTofu writes an errored plan file.** With
+      `environment = "production"` and the input on, the plan exits 1 with the
       validation's message, yet `-out` still writes a plan that
       `tofu show -json` reads with `errored: true` and no check job.
       Applying an errored plan is refused (inferred, not run here); a
@@ -5609,8 +5609,8 @@ into on 2026-11-17.
       *CTO call, 2026-12-08: as built: no rule reads that binding's
       `for_each`; the fixture is corrected to the real plan when a rule
       does.*
-- [x] **The engine refused the plan that removes the job.** The plan of
-      the plan's step 8b, the input off and the job planned `delete`
+- [x] **The engine refused the plan that removes the job.** The
+      design's step 8b plan, the input off and the job planned `delete`
       alone, was refused under `--real` by the engine this PR first
       wrote: P1 counted the delete as a job planned with the input off,
       and P6 and P7 read its empty planned values as a job with no
