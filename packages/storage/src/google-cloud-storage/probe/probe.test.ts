@@ -10,7 +10,7 @@ import {
   GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
 } from "../google-cloud-storage";
 import { createGoogleCloudStorageProbe, isFirstDeploymentKey, type ResumableSession } from "./index";
-import { REFUSED_WRITE_BYTES } from "./probe";
+import { BUCKET_PERMISSIONS, REFUSED_WRITE_BYTES } from "./probe";
 
 /**
  * The first-deployment probe against a stand-in store on this machine, and
@@ -482,6 +482,154 @@ describe("the probe's resumable steps (PT-11a3)", () => {
     await expect(probe.startResumable(`g1-checks/fedcba9876543210/RP1/0`)).rejects.toMatchObject({
       code: "INTERNAL_ERROR",
     });
+    expect(seen).toHaveLength(0);
+  });
+});
+
+describe("the probe's permission test, bucket read, size question and pinned read (PT-11a4)", () => {
+  type Reply = readonly [number, string, Record<string, string>?];
+
+  /** A stand-in answering each request in turn, recording its method, target, `range`, and an identity encoding. */
+  async function replying(replies: readonly Reply[]) {
+    const seen: string[] = [];
+    let n = 0;
+    const server = createServer((request, response) => {
+      request.resume();
+      const { method = "", url = "", headers } = request;
+      seen.push(`${method} ${url} ${headers.range} ${headers["accept-encoding"] === "identity"}`);
+      const [status, body, extra] = replies[n++] ?? [500, ""];
+      response.writeHead(status, { "content-type": "application/json", ...extra });
+      response.end(body);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    closers.push(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    return { probe: createGoogleCloudStorageProbe({ bucket: BUCKET, endpoint, run: RUN }), seen };
+  }
+  const OBJECT = `/storage/v1/b/${BUCKET}/o/${encodeURIComponent(KEY)}`;
+  const failureOf = (answer: Promise<unknown>) => answer.catch((error: unknown) => error);
+
+  it("asks every listed permission and nothing else, and reads only listed ones as held", async () => {
+    // Google's bucket-scope list, read 2026-12-08: 64 names, each once, the web account's four among them.
+    expect(new Set(BUCKET_PERMISSIONS).size).toBe(64);
+    expect(BUCKET_PERMISSIONS.every((name) => /^storage\.[a-zA-Z]+\.[a-zA-Z]+$/.test(name))).toBe(true);
+    const held = ["storage.objects.get", "storage.buckets.get"];
+    const request = vi.spyOn(Gaxios.prototype, "request");
+    const { probe, seen } = await replying([[200, JSON.stringify({ kind: "k", permissions: held })], [200, "{}"]]);
+    expect(await probe.testPermissions()).toEqual({ status: 200, held });
+    expect(await probe.testPermissions()).toEqual({ status: 200, held: [] });
+    const asked = BUCKET_PERMISSIONS.map((name) => `permissions=${name}`).join("&");
+    expect(seen[0]).toBe(`GET /storage/v1/b/${BUCKET}/iam/testPermissions?${asked} undefined false`);
+    expect(request.mock.calls.map(([options]) => options?.timeout)).toEqual([
+      GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
+      GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
+    ]);
+  });
+
+  it("returns a status it cannot read held from, and refuses an answer that proves nothing", async () => {
+    expect(await (await replying([[404, "Not found"]])).probe.testPermissions()).toEqual({ status: 404, held: null });
+    const bad = "STORAGE_UNEXPECTED_ANSWER";
+    for (const [status, body, code] of [
+      [200, JSON.stringify({ permissions: ["storage.objects.getAll"] }), bad],
+      [200, JSON.stringify({ permissions: ["storage.objects.list", "storage.objects.list"] }), bad],
+      [200, JSON.stringify({ permissions: "storage.objects.get" }), bad],
+      [200, "not json", bad],
+      [403, JSON.stringify({ error: { message: "vtv-web-run denied" } }), "STORAGE_FORBIDDEN"],
+    ] as const) {
+      const failure = await failureOf((await replying([[status, body]])).probe.testPermissions());
+      expect(failure).toMatchObject({ code });
+      expect(inspect(failure, { depth: 8 })).not.toMatch(/vtv-web-run|vtavision-unit/);
+    }
+  });
+
+  it("reads a bucket read's status, its code and a refusal's reason as a listed word alone", async () => {
+    const refusal = (reason: string) => JSON.stringify({ error: { code: 403, errors: [{ reason, message: BUCKET }] } });
+    const request = vi.spyOn(Gaxios.prototype, "request");
+    const { probe, seen } = await replying([
+      [403, refusal("insufficientPermissions")],
+      [403, refusal("forbidden")],
+      [403, refusal(`vtv-web-run@${BUCKET}`)],
+      [404, "Not found"],
+      [200, JSON.stringify({ name: BUCKET })],
+    ]);
+    const answers = [];
+    for (let n = 0; n < 5; n += 1) answers.push(await probe.bucketMetadata());
+    expect(answers).toEqual([
+      { status: 403, code: "STORAGE_FORBIDDEN", reason: "insufficientPermissions" },
+      { status: 403, code: "STORAGE_FORBIDDEN", reason: "forbidden" },
+      { status: 403, code: "STORAGE_FORBIDDEN", reason: "other" },
+      { status: 404, code: "STORAGE_REFUSED", reason: "other" },
+      { status: 200, code: null, reason: null },
+    ]);
+    expect(new Set(seen)).toEqual(new Set([`GET /storage/v1/b/${BUCKET} undefined false`]));
+    expect(new Set(request.mock.calls.map(([options]) => options?.timeout))).toEqual(
+      new Set([GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS]),
+    );
+  });
+
+  it("asks the adapter's size question, counting the keys it names beyond the three asked", async () => {
+    const request = vi.spyOn(Gaxios.prototype, "request");
+    const { probe, seen } = await replying([
+      [200, JSON.stringify({ size: "3", generation: "17" })],
+      [200, JSON.stringify({ size: "3", generation: "17", contentEncoding: "identity", name: KEY, bucket: BUCKET })],
+    ]);
+    expect(await probe.fieldsOf(KEY)).toEqual({ size: 3, generation: "17", others: 0 });
+    expect(await probe.fieldsOf(KEY)).toEqual({ size: 3, generation: "17", others: 2 });
+    expect(seen[0]).toBe(`GET ${OBJECT}?fields=size,generation,contentEncoding undefined false`);
+    expect(request.mock.calls[0]?.[0]?.timeout).toBe(GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS);
+    for (const [status, body, code] of [
+      [404, "Not found", "STORAGE_REFUSED"],
+      [403, "{}", "STORAGE_FORBIDDEN"],
+      [200, JSON.stringify({ size: "3", generation: "0" }), "STORAGE_UNEXPECTED_ANSWER"],
+      [200, "[]", "STORAGE_UNEXPECTED_ANSWER"],
+    ] as const) {
+      expect(await failureOf((await replying([[status, body]])).probe.fieldsOf(KEY))).toMatchObject({ code });
+    }
+  });
+
+  it("reads a generation, whole or a range, with no limit, and the numbers its headers name", async () => {
+    const request = vi.spyOn(Gaxios.prototype, "request");
+    const { probe, seen } = await replying([
+      [206, "abc", { "content-range": "bytes 100-102/1000", "content-length": "3" }],
+      [200, "abc", { "content-range": "bytes */1000", "content-length": "3" }],
+      [404, "Not found"],
+    ]);
+    const bytes = new Uint8Array(Buffer.from("abc"));
+    expect(await probe.readPinned(KEY, "17", { start: 100, end: 102 })).toEqual({
+      status: 206,
+      data: bytes,
+      range: { start: 100, end: 102, size: 1000 },
+      length: 3,
+    });
+    expect(await probe.readPinned(KEY, "17", null)).toEqual({ status: 200, data: bytes, range: null, length: 3 });
+    expect(await probe.readPinned(KEY, "17", null)).toEqual({ status: 404, data: null, range: null, length: null });
+    expect(seen).toEqual([
+      `GET ${OBJECT}?alt=media&generation=17 bytes=100-102 true`,
+      `GET ${OBJECT}?alt=media&generation=17 undefined true`,
+      `GET ${OBJECT}?alt=media&generation=17 undefined true`,
+    ]);
+    expect(request.mock.calls.map(([options]) => options?.timeout)).toEqual([undefined, undefined, undefined]);
+    const refused = await replying([[403, "{}"]]);
+    expect(await failureOf(refused.probe.readPinned(KEY, "17", null))).toMatchObject({ code: "STORAGE_FORBIDDEN" });
+  });
+
+  it("refuses another run's key, a generation that is not one, or a range of no counts, before sending", async () => {
+    const { probe, seen } = await replying([]);
+    const other = "g1-checks/fedcba9876543210/SR1/0";
+    for (const step of [
+      () => probe.fieldsOf(other),
+      () => probe.readPinned(other, "17", null),
+      () => probe.readPinned(KEY, "0", null),
+      () => probe.readPinned(KEY, "17&alt=json", null),
+      () => probe.readPinned(KEY, "17", { start: 5, end: 4 }),
+      () => probe.readPinned(KEY, "17", { start: -1, end: 4 }),
+      () => probe.readPinned(KEY, "17", { start: 0, end: 1.5 }),
+    ]) {
+      await expect(step()).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
+    }
     expect(seen).toHaveLength(0);
   });
 });

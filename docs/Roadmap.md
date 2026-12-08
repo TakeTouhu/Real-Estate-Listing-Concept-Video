@@ -2390,6 +2390,19 @@ the emulator WF2 is `not-measurable` and WF3 `observed`, as
 `first-deployment.gcs.test.ts` asserts; CI's `storage` job runs it.
 WF2's rule is G1's. The list holds seventeen; CI still runs 12
 checks.*
+*Amended in PT-11a4 — streamed reads and least privilege on the
+emulator (no ADR, no migration; `docs/api-changes-pt-11a4.md`): after
+CL0, LP1 tests the bucket's permissions from Google's list of 64 and
+LP2 reads the bucket's metadata; after RP6b, SR1 reads a generation
+written over, SR2 writes over and then deletes an object while the
+adapter's read streams it, SR3 counts the keys the size question names,
+and SR4 reads a range. The probe gains `testPermissions`,
+`bucketMetadata`, `fieldsOf` and `readPinned`. On the emulator LP1, LP2
+and SR3 are `not-measurable`, SR1 and SR2 pass and SR4 is `observed`,
+as `first-deployment.gcs.test.ts` asserts; CI's `storage` job runs it.
+LP1's and LP2's rules are G1's. TK1 to TK4 move to PT-11a4b at this
+PR's named seam. The list holds twenty-three; CI still runs 12
+checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

@@ -5633,7 +5633,7 @@ read that WF2's key then held its three bytes, and that WF3's key
 still held the one byte written first. CI's `storage` job runs the
 test in `pnpm run test:gcs` with no workflow change.
 Mutations (`pt11/lab/PT-11a3c/`, outside the repository): 26 on the
-build, all caught in one full run; after review added three tests,
+build, all caught in one full run; after review added three assertions,
 the 26 and three more, 29, each applied alone to the working tree
 with the first-deployment and `google-cloud-storage` unit tests and
 the emulator tests run and the file restored, all 29 caught in one
@@ -5644,4 +5644,88 @@ container changes.
 
 **Rolling back** is a revert, allowed because this PR adds no
 migration: the two checks, the probe's two writes, their tests and
+this PR's documents leave. Nothing applied needs undoing.
+
+## PT-11a4 — Streamed reads and least privilege on the emulator
+
+**Not applicable: no migration.** No database code, stored value or
+route changes; **CI still runs 12 checks**. No "Safe with the previous
+build" line is due, since no migration is added. The package interfaces
+that change are in `docs/api-changes-pt-11a4.md`. No ADR: the CTO's
+decisions give PT-11a4's row none, and this PR takes no new decision;
+it applies ADR-0156, ADR-0157, ADR-0225's frame, calls C-3, C-5 and
+C-16, F3, F4, F5 and S16, and the CTO's calls of 2026-12-08. ADR-0227
+stays free. The choices the plan left open are in `TODO.md`, "Open in
+PT-11a4", each ending "The CTO decides".
+
+**The named seam was used.** SR1 to SR4, LP1 and LP2 with their probe
+functions, tests and the emulator test came to 833 changed lines
+before any document, past the ~800 rule, so the PR stops at its named
+seam: TK1 to TK4, the token facts in `access-token.ts` and the
+metadata stand-in's email path move to **PT-11a4b**, unbuilt.
+
+**The checks** (`apps/ops/src/first-deployment/checks.ts`): LP1 and LP2
+after CL0, SR1 to SR4 after RP6b and before CL1, plan section 4's
+order. The list holds twenty-three.
+
+| Check | What it does | On `google` | On `emulator` |
+|---|---|---|---|
+| LP1 | permission test, 64 names | `pass`: the four held alone | `not-measurable` |
+| LP2 | bucket metadata read | `pass`: `403`, `STORAGE_FORBIDDEN` | `not-measurable` |
+| SR1 | read pinned to a generation written over | `pass`: `404`, or old bytes | `pass` |
+| SR2 | overwrite, then delete, mid-read | `pass`: old bytes, or cut | `pass` |
+| SR3 | keys the size question names | `observed` | `not-measurable` |
+| SR4 | bytes 100 to 199, pinned | `observed` | `observed` |
+
+LP1 prints counts (`asked`, `held`, `missing`, `surplus`), never a
+name; G1-07 still reads the policies. LP2's reason is observed. SR2
+reads through the adapter's `readObject`; it passes when each read is
+every old byte (`whole`) or old bytes alone then an error with a code
+(`cut`, the code printed), and fails on any other byte, a clean end
+short of the size, or no read. `overwriteAt` and `deleteAt` are the
+bytes the read had handed over when the change was made.
+
+**The run's writes under `g1-checks/`** (the CTO's binding call of
+2026-12-08): every byte any write of the run sends, stored or refused,
+with WF3's 8 MiB counted as if stored, is 23 MiB and 2,153 bytes
+(24,119,401 bytes), under Q1's 24 MiB (25,165,824) by 1,046,423 bytes.
+It is 8 MiB (WF3), twelve 256 KiB chunks, 3 MiB (RP1 four, RP1b two,
+RP3 one, RP4 one, RP6 two, RP6b two), 12 MiB (SR2's two 6 MiB
+objects), and 2,153 bytes of small writes (PT1 6, PT2 4, WF1 128, WF2
+3, WF3's first write 1, RP1b 2, RP2 1, RP5 1,000, RP6b 1, SR1 6, SR3 1,
+SR4 1,000). It is counted by hand from `checks.ts`, not measured.
+SR2's second read is of the bytes its overwrite stored, so SR2 writes
+two objects, not three; three 6 MiB objects would pass the bound.
+
+**What was run.** `first-deployment.gcs.test.ts` ran on the build
+machine against `fake-gcs-server` 1.56.1, the version CI's `storage`
+job pins (PT-11a3's build, Go 1.26.11), on `127.0.0.1:4443` with the
+memory backend: both tests passed, and the whole `test:gcs` set
+passed five times in a row. It saw the permission test answered `404`
+(LP1), the bucket read `200` (LP2), a generation written over `404`
+(SR1), each of SR2's reads stream every old byte to the end after its
+change, `fields` not applied, 15 keys beyond `size` and `generation`
+(SR3), and the range `206` with `bytes 100-199/1000` and a length of
+100 (SR4); CL1 deletes fifteen objects. SR2's `overwriteAt` and
+`deleteAt` vary from run to run; the test requires each above 0 and
+below 6 MiB, which says the change was made before the read had every
+byte, not that the emulator had not yet sent them. A script outside
+the repository (`pt11/lab/PT-11a4/measure-emulator.mjs`) read the same
+answers, SR2's aside. CI's `storage` job runs the test in
+`pnpm run test:gcs` with no workflow change.
+Mutations (`pt11/lab/PT-11a4/`, outside the repository): 39, each
+applied alone to the working tree with the first-deployment and
+`google-cloud-storage` unit tests and the emulator tests run and the
+file restored, all 39 caught in one full run. No test was added after
+it.
+
+**Gap analysis: not applicable.** `docs/gap-analysis.md` is Phase 0's
+and no PT-11 milestone amends it; PT-11's gap analysis is the plan's,
+outside the repository.
+
+**What changes at deploy.** Nothing. No image, setting or deployed
+container changes.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the six checks, the probe's four functions, their tests and
 this PR's documents leave. Nothing applied needs undoing.

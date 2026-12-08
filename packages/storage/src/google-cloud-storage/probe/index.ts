@@ -4,16 +4,21 @@
  * neither `@app/storage` nor `@app/storage/google-cloud-storage` exports it.
  */
 export {
+  BUCKET_PERMISSIONS,
   FIRST_DEPLOYMENT_KEY_ROOT,
   createGoogleCloudStorageProbe,
   isFirstDeploymentKey,
 } from "./probe";
 export type {
+  BucketPermission,
   ChunkAnswer,
   CreateOnlyAnswer,
   GoogleCloudStorageProbe,
   GoogleCloudStorageProbeOptions,
+  ObjectFields,
+  PinnedRead,
   PreconditionReason,
+  RefusalReason,
   ResumableSession,
   ResumableStart,
 } from "./probe";

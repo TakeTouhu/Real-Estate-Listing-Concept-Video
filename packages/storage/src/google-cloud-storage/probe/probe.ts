@@ -9,11 +9,13 @@ import {
   GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES,
   GOOGLE_CLOUD_STORAGE_MAX_KEY_BYTES,
   GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
+  GENERATION,
   GoogleCloudStorageError,
   escape,
   originOf,
   sessionUri,
   statusFailure,
+  storedObjectOf,
   transportCode,
 } from "../google-cloud-storage";
 
@@ -37,6 +39,10 @@ import {
  * not its bytes', sent in `x-goog-hash` as the worker's write sends its file's,
  * and one of 8 MiB, streamed with no MD5, that says whether its whole body was
  * read before its answer came.
+ *
+ * PT-11a4 adds a test of the bucket's permissions from a fixed list and the
+ * bucket's metadata read, which take no key, and an object's size question
+ * and a read pinned to a generation, at a key of the run.
  */
 
 /** Every object a first-deployment run writes is under this prefix, then its run. No application key begins so. */
@@ -59,6 +65,45 @@ export function isFirstDeploymentKey(run: string, key: string): boolean {
 
 /** The words a `412`'s reason is read as: Google's two documented reasons, or `other`. */
 export type PreconditionReason = "conditionNotMet" | "orgPolicyConstraintFailed" | "other";
+
+/** The words a refused bucket read's reason is read as (F5), or `other`. */
+export type RefusalReason = "insufficientPermissions" | "forbidden" | "other";
+
+/**
+ * Every permission Google's page of Cloud Storage IAM permissions
+ * (`storage/docs/access-control/iam-permissions`, read 2026-12-08) lists in
+ * its bucket, object, folder, managed folder, Rapid Cache, object
+ * enrichments, long-running operations and multipart upload tables, but the
+ * two it says are a project's, `storage.buckets.create` and
+ * `storage.buckets.list`. Its HMAC key and Storage Intelligence tables are a
+ * project's, folder's or organization's, so not asked (S16, PT-11a4).
+ */
+export const BUCKET_PERMISSIONS = [
+  "storage.buckets.createTagBinding", "storage.buckets.delete", "storage.buckets.deleteTagBinding",
+  "storage.buckets.enableObjectRetention", "storage.buckets.exemptFromIpFilter", "storage.buckets.get",
+  "storage.buckets.getIamPolicy", "storage.buckets.getIpFilter", "storage.buckets.getObjectInsights",
+  "storage.buckets.getObjectSecurityInsights", "storage.buckets.listEffectiveTags", "storage.buckets.listTagBindings",
+  "storage.buckets.relocate", "storage.buckets.restore", "storage.buckets.setIamPolicy", "storage.buckets.setIpFilter",
+  "storage.buckets.update", "storage.buckets.viewIntelligenceDetails", "storage.objects.create",
+  "storage.objects.createContext", "storage.objects.delete", "storage.objects.deleteContext",
+  "storage.objects.dropContexts", "storage.objects.get", "storage.objects.getIamPolicy", "storage.objects.list",
+  "storage.objects.move", "storage.objects.overrideUnlockedRetention", "storage.objects.restore",
+  "storage.objects.setIamPolicy", "storage.objects.setRetention", "storage.objects.update",
+  "storage.objects.updateContext", "storage.objects.viewFullContext", "storage.folders.create",
+  "storage.folders.delete", "storage.folders.get", "storage.folders.list", "storage.folders.rename",
+  "storage.managedFolders.create", "storage.managedFolders.delete", "storage.managedFolders.get",
+  "storage.managedFolders.getIamPolicy", "storage.managedFolders.list", "storage.managedFolders.setIamPolicy",
+  "storage.anywhereCaches.create", "storage.anywhereCaches.disable", "storage.anywhereCaches.get",
+  "storage.anywhereCaches.list", "storage.anywhereCaches.pause", "storage.anywhereCaches.resume",
+  "storage.anywhereCaches.update", "storage.featureConfigs.create", "storage.featureConfigs.delete",
+  "storage.featureConfigs.get", "storage.featureConfigs.list", "storage.featureConfigs.update",
+  "storage.bucketOperations.cancel", "storage.bucketOperations.get", "storage.bucketOperations.list",
+  "storage.multipartUploads.abort", "storage.multipartUploads.create", "storage.multipartUploads.list",
+  "storage.multipartUploads.listParts",
+] as const;
+
+/** One of `BUCKET_PERMISSIONS`. */
+export type BucketPermission = (typeof BUCKET_PERMISSIONS)[number];
 
 /** What a create-only write was answered: its status, and for a `412` its reason, else `null`. */
 export interface CreateOnlyAnswer {
@@ -87,6 +132,25 @@ export interface ResumableStart {
 export interface ChunkAnswer {
   readonly status: number;
   readonly kept: number | null;
+}
+
+/** An object's size question answered: its size, its generation, and how many keys it named beyond the three asked. */
+export interface ObjectFields {
+  readonly size: number;
+  readonly generation: string;
+  readonly others: number;
+}
+
+/**
+ * A read pinned to a generation: its status; for a `200` or `206` its bytes;
+ * and the numbers its `Content-Range` (`bytes <start>-<end>/<size>`) and
+ * `Content-Length` name, `null` when it names none in that form.
+ */
+export interface PinnedRead {
+  readonly status: number;
+  readonly data: Uint8Array | null;
+  readonly range: { readonly start: number; readonly end: number; readonly size: number } | null;
+  readonly length: number | null;
 }
 
 /** The size of the create-only write `whenRefused` sends: 8 MiB, the plan's largest object (section 3.4). */
@@ -119,6 +183,30 @@ export interface GoogleCloudStorageProbe {
    * answer's headers came (`whole`).
    */
   whenRefused(key: string): Promise<{ readonly status: number; readonly whole: boolean }>;
+  /**
+   * The bucket's IAM permission test, asking `BUCKET_PERMISSIONS`, all of
+   * them, and nothing else: its status, and on a `200` those it holds; any
+   * other name proves nothing. A question: the question's limit.
+   */
+  testPermissions(): Promise<{ readonly status: number; readonly held: readonly BucketPermission[] | null }>;
+  /**
+   * The bucket's metadata read, which `vtv-web-run` must not be let do: its
+   * status, the code the adapter reads it as (`null` for a `2xx`), and a
+   * refusal's reason as a listed word. Nothing else of the answer is kept.
+   */
+  bucketMetadata(): Promise<{
+    readonly status: number;
+    readonly code: string | null;
+    readonly reason: RefusalReason | null;
+  }>;
+  /** The size question the adapter's streamed read asks first (`fields=size,generation,contentEncoding`). */
+  fieldsOf(key: string): Promise<ObjectFields>;
+  /** A read of `key` pinned to `generation`, as the adapter's streamed read asks, with a range or for the whole. */
+  readPinned(
+    key: string,
+    generation: string,
+    range: { readonly start: number; readonly end: number } | null,
+  ): Promise<PinnedRead>;
   /** A resumable upload started at `key`, as the adapter starts the worker's (ADR-0161). */
   startResumable(key: string): Promise<ResumableStart>;
   /**
@@ -181,17 +269,45 @@ function keptOf(range: string | null): number | null {
   return Number(end) + 1;
 }
 
-/** The first error's reason in a JSON API error body, as one of the listed words. */
-function reasonOf(body: unknown): PreconditionReason {
+/** A count a header names: a plain decimal of up to 15 digits. */
+const COUNT = "(0|[1-9][0-9]{0,14})";
+
+/** The first error's reason in a JSON API error body, as one of `words`, else `other`. */
+function reasonOf<W extends string>(body: unknown, words: readonly W[]): W | "other" {
   try {
     const parsed: unknown = typeof body === "string" ? JSON.parse(body) : undefined;
     const reason: unknown = (parsed as { readonly error?: { readonly errors?: ReadonlyArray<{ reason?: unknown }> } })
       ?.error?.errors?.[0]?.reason;
-    return reason === "conditionNotMet" || reason === "orgPolicyConstraintFailed" ? reason : "other";
+    return words.find((word) => word === reason) ?? "other";
   } catch {
     // A body that is not JSON names no reason.
     return "other";
   }
+}
+
+/** The permissions a test answered it holds: each one asked, once; anything else proves nothing. */
+function heldOf(body: unknown): BucketPermission[] {
+  let parsed: unknown;
+  try {
+    parsed = typeof body === "string" ? JSON.parse(body) : undefined;
+  } catch {
+    parsed = undefined;
+  }
+  const { permissions } = (typeof parsed === "object" && parsed !== null ? parsed : {}) as {
+    readonly permissions?: unknown;
+  };
+  const held = permissions === undefined ? [] : permissions;
+  const asked: readonly string[] = BUCKET_PERMISSIONS;
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !Array.isArray(held) ||
+    !held.every((name): name is BucketPermission => typeof name === "string" && asked.includes(name)) ||
+    new Set(held).size !== held.length
+  ) {
+    throw new GoogleCloudStorageError("STORAGE_UNEXPECTED_ANSWER");
+  }
+  return held;
 }
 
 /** The names one page of a list names, and the next page's token, `null` on the last page. */
@@ -228,7 +344,8 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
   }
   const origin = originOf(options.endpoint);
   const uploadUrl = `${origin}/upload/storage/v1/b/${escape(options.bucket)}/o`;
-  const listUrl = `${origin}/storage/v1/b/${escape(options.bucket)}/o`;
+  const bucketUrl = `${origin}/storage/v1/b/${escape(options.bucket)}`;
+  const listUrl = `${bucketUrl}/o`;
   const now = options.now ?? (() => new Date());
   const http = googleCloudStorageClient();
   const credential =
@@ -349,7 +466,8 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
         data: Buffer.from(data),
         responseType: "text",
       });
-      return { status: response.status, reason: response.status === 412 ? reasonOf(response.data) : null };
+      const words = ["conditionNotMet", "orgPolicyConstraintFailed"] as const;
+      return { status: response.status, reason: response.status === 412 ? reasonOf(response.data, words) : null };
     },
 
     async countUnderRoot() {
@@ -406,6 +524,69 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
       } finally {
         body.destroy();
       }
+    },
+
+    async testPermissions() {
+      const asked = BUCKET_PERMISSIONS.map((name) => `permissions=${escape(name)}`).join("&");
+      const response = await ask({
+        url: `${bucketUrl}/iam/testPermissions?${asked}`,
+        responseType: "text",
+        timeout: GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
+      });
+      if (refusedStep(response.status)) throw statusFailure(response.status);
+      return { status: response.status, held: response.status === 200 ? heldOf(response.data) : null };
+    },
+
+    async bucketMetadata() {
+      const limit = GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS;
+      const { status, data } = await ask({ url: bucketUrl, responseType: "text", timeout: limit });
+      // A refusal's body names the account; only its reason is read, as a listed word.
+      if (status >= 200 && status < 300) return { status, code: null, reason: null };
+      const words = ["insufficientPermissions", "forbidden"] as const;
+      return { status, code: statusFailure(status).code, reason: reasonOf(data, words) };
+    },
+
+    async fieldsOf(key) {
+      const name = own(key);
+      const response = await ask({
+        url: `${listUrl}/${escape(name)}?fields=size,generation,contentEncoding`,
+        responseType: "text",
+        timeout: GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
+      });
+      if (response.status !== 200) throw statusFailure(response.status);
+      const { size, generation } = storedObjectOf(response.data);
+      // Read by `storedObjectOf` already as an object. Its keys are counted, never kept: they name the bucket.
+      const keys = Object.keys(JSON.parse(String(response.data)) as object);
+      const others = keys.filter((each) => !["size", "generation", "contentEncoding"].includes(each)).length;
+      return { size, generation, others };
+    },
+
+    async readPinned(key, generation, range) {
+      const name = own(key);
+      const counts = range === null || [range.start, range.end].every((n) => Number.isSafeInteger(n) && n >= 0);
+      if (!GENERATION.test(generation) || !counts || (range !== null && range.end < range.start)) {
+        throw new AppError("INTERNAL_ERROR", "A pinned read names a generation and a range of counts");
+      }
+      const identity = { "accept-encoding": "identity" };
+      const media: GaxiosOptions & { readonly compress: false } = {
+        url: `${listUrl}/${escape(name)}?alt=media&generation=${generation}`,
+        headers: range === null ? identity : { ...identity, range: `bytes=${range.start}-${range.end}` },
+        responseType: "arraybuffer",
+        // The bytes as they are stored, never decoded; they move an object's bytes, so no limit, as the adapter's.
+        compress: false,
+      };
+      const response = await ask(media);
+      if (refusedStep(response.status)) throw statusFailure(response.status);
+      const { status, data, headers } = response;
+      const bytes = (status === 200 || status === 206) && data instanceof ArrayBuffer ? new Uint8Array(data) : null;
+      const named = new RegExp(`^bytes ${COUNT}-${COUNT}/${COUNT}$`).exec(headers.get("content-range") ?? "");
+      const length = new RegExp(`^${COUNT}$`).exec(headers.get("content-length") ?? "");
+      return {
+        status,
+        data: bytes,
+        range: named === null ? null : { start: Number(named[1]), end: Number(named[2]), size: Number(named[3]) },
+        length: length === null ? null : Number(length[1]),
+      };
     },
 
     async startResumable(key) {

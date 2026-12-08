@@ -229,6 +229,8 @@ describe("DS-4 shape", () => {
       "context.storage.getObject(context.key(0)",
       "context.storage.getObject(key)",
       "context.storage.getObject(key)",
+      // SR2's streamed read (PT-11a4).
+      "context.storage.readObject(key, null)",
     ]);
     expect(runner).toContain("const views = confined((deps.connect ?? connectToStore)(gate, run), run);");
     const route = read(DOWNLOAD_ROUTE);

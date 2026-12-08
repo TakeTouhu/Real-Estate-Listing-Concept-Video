@@ -90,8 +90,11 @@ const TRANSPORT_CODE = /^[A-Z0-9][A-Z0-9_]{0,39}$/;
 /** An object's size, a decimal string in the JSON API. */
 const SIZE = /^(0|[1-9][0-9]*)$/;
 
-/** A generation, a decimal string never read as a number: it can pass 2^53. Never `0`, which pins nothing. */
-const GENERATION = /^[1-9][0-9]*$/;
+/**
+ * A generation, a decimal string never read as a number: it can pass 2^53. Never `0`, which pins nothing. Shared
+ * with the probe.
+ */
+export const GENERATION = /^[1-9][0-9]*$/;
 
 export interface GoogleCloudStorageOptions {
   /** The bucket, by Cloud Storage's naming rules. */
@@ -291,9 +294,9 @@ function firstListedName(body: unknown): string | null {
  * The size and generation an object's metadata names. Throws when it names
  * them otherwise than Cloud Storage does, or names an encoding: an encoded
  * object is served decoded and whole, whatever range is asked, so its size
- * counts other bytes than those served (ADR-0157).
+ * counts other bytes than those served (ADR-0157). Shared with the probe.
  */
-function storedObjectOf(body: unknown): { readonly size: number; readonly generation: string } {
+export function storedObjectOf(body: unknown): { readonly size: number; readonly generation: string } {
   let parsed: unknown;
   try {
     parsed = typeof body === "string" ? JSON.parse(body) : undefined;

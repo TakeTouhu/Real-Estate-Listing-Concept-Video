@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGoogleCloudStorage } from "@app/storage/google-cloud-storage";
-import { FIRST_DEPLOYMENT_CHECKS } from "../../apps/ops/src/first-deployment/checks";
+import { FIRST_DEPLOYMENT_CHECKS, STREAMED_BYTES } from "../../apps/ops/src/first-deployment/checks";
 import { runFirstDeploymentChecks } from "../../apps/ops/src/first-deployment/runner";
 import { createEmulatorBucket, emulatorEndpoint, emulatorObjectNames } from "./emulator";
 
 /**
- * The first-deployment checks of PT-11a2 to PT-11a3c against the
+ * The first-deployment checks of PT-11a2 to PT-11a4 against the
  * emulator: the CI column of the plan's section 4, as the CTO's decisions for
  * PT-11 amend it. The `emulator` target alone; nothing here names Google's
  * store or a token.
@@ -58,6 +58,9 @@ async function run(): Promise<{ code: number; lines: unknown[]; err: string }> {
   return { code, lines, err: err.join("") };
 }
 
+/** Some bytes and not all: the change was made after the first chunk, before the read had every byte. */
+const firstChunk = expect.toSatisfy((at: unknown) => typeof at === "number" && at > 0 && at < STREAMED_BYTES);
+
 const line = (check: string, outcome: string, facts: Record<string, unknown>) => ({
   check,
   target: "emulator",
@@ -72,6 +75,9 @@ describe("the first-deployment checks on the emulator", () => {
       code: 0,
       lines: [
         line("CL0", "observed", { leftovers: 0 }),
+        // No IAM (ADR-0156): the permission test is answered 404, and the bucket's metadata read 200.
+        line("LP1", "not-measurable", { status: 404, asked: 64 }),
+        line("LP2", "not-measurable", { status: 200, code: "none", reason: "none" }),
         line("LP3", "pass", { absent: true }),
         line("LP4", "pass", {}),
         line("PT1", "pass", { first: "CREATED", second: 412, reason: "conditionNotMet", kept: "first" }),
@@ -108,9 +114,21 @@ describe("the first-deployment checks on the emulator", () => {
         // A cancel is answered 499 and cancels nothing (ADR-0161): the later last chunk stores.
         line("RP6", "not-measurable", { location: true, cancel: 499, later: 200, stored: true }),
         line("RP6b", "observed", { location: true, written: "CREATED", last: 412, cancel: 499 }),
+        // A generation written over is answered 404 (ADR-0157).
+        line("SR1", "pass", { status: 404, read: "absent" }),
+        // The emulator streams the old bytes to the end; where the first chunk ends varies from run to run.
+        line("SR2", "pass", {
+          overwrite: "whole",
+          overwriteAt: firstChunk,
+          delete: "whole",
+          deleteAt: firstChunk,
+        }),
+        // `fields` is not applied: the answer names 15 keys beyond `size` and `generation`.
+        line("SR3", "not-measurable", { trimmed: false, others: 15 }),
+        line("SR4", "observed", { status: 206, start: 100, end: 199, size: 1000, length: 100, same: true }),
         // RP2's and RP5's sessions, the two the probe holds open; answered 499 as above.
-        line("CL1", "pass", { cancelled: 2, uncancelled: 0, deleted: 12, left: 0 }),
-        { summary: { pass: 7, fail: 0, observed: 5, "not-measurable": 5, "not-run": 0, error: 0 } },
+        line("CL1", "pass", { cancelled: 2, uncancelled: 0, deleted: 15, left: 0 }),
+        { summary: { pass: 9, fail: 0, observed: 6, "not-measurable": 8, "not-run": 0, error: 0 } },
       ],
       err: "",
     });
@@ -124,7 +142,7 @@ describe("the first-deployment checks on the emulator", () => {
     const { code, lines } = await run();
     expect(code).toBe(0);
     expect(lines[0]).toEqual(line("CL0", "observed", { leftovers: 1 }));
-    expect(lines[16]).toEqual(line("CL1", "pass", { cancelled: 2, uncancelled: 0, deleted: 12, left: 0 }));
+    expect(lines[22]).toEqual(line("CL1", "pass", { cancelled: 2, uncancelled: 0, deleted: 15, left: 0 }));
     expect(await emulatorObjectNames(endpoint, bucket)).toEqual([EARLIER, APPLICATION_KEY].sort());
     expect(await store.getObject(EARLIER)).toEqual(Uint8Array.of(9));
   });

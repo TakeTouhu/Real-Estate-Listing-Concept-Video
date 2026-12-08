@@ -7,12 +7,35 @@ import {
   type GoogleCloudStorageObjectClient,
 } from "@app/storage/google-cloud-storage";
 import type { ChunkAnswer, CreateOnlyAnswer, ResumableSession } from "@app/storage/google-cloud-storage/probe";
-import { CL1, LP3, PT1, RP1, RP1b, RP3, RP4, RP5, RP6, RP6b, WF1, WF2, WF3 } from "./checks";
+import { BUCKET_PERMISSIONS } from "@app/storage/google-cloud-storage/probe";
+import {
+  CL1,
+  LP1,
+  LP2,
+  LP3,
+  PT1,
+  RP1,
+  RP1b,
+  RP3,
+  RP4,
+  RP5,
+  RP6,
+  RP6b,
+  SR1,
+  SR2,
+  SR3,
+  SR4,
+  STREAMED_BYTES,
+  WEB_OBJECT_PERMISSIONS,
+  WF1,
+  WF2,
+  WF3,
+} from "./checks";
 import { allowedFacts } from "./report";
 import type { CheckContext, FirstDeploymentCheck } from "./runner";
 
 /**
- * The outcome rules of PT-11a2's, PT-11a3's, PT-11a3b's and PT-11a3c's checks on answers the emulator never gives,
+ * The outcome rules of PT-11a2's to PT-11a4's checks on answers the emulator never gives,
  * each check run on an in-memory store; `first-deployment.gcs.test.ts` holds
  * the answers it does give.
  */
@@ -122,6 +145,10 @@ function contextOf(id: string, over: Over = {}) {
       },
       putWithWrongMd5: refused,
       whenRefused: refused,
+      testPermissions: refused,
+      bucketMetadata: refused,
+      fieldsOf: refused,
+      readPinned: refused,
       startResumable: refused,
       sendChunk: refused,
       sendLastWithWrongMd5: refused,
@@ -572,5 +599,205 @@ describe("RP3 to RP6b, on a session of the probe's", () => {
       outcome: "observed",
       facts: { location: true, status: 200, range: false, stored: false },
     });
+  });
+});
+
+describe("LP1 and LP2 (PT-11a4)", () => {
+  it("LP1's four are `vtvWebObjects` of `infra/policy/iam.json`, each in the list it asks", () => {
+    const iam = JSON.parse(readFileSync(new URL("../../../../infra/policy/iam.json", import.meta.url), "utf8")) as {
+      readonly roles: { readonly vtvWebObjects: readonly string[] };
+    };
+    expect(WEB_OBJECT_PERMISSIONS).toEqual(iam.roles.vtvWebObjects);
+    const asked: readonly string[] = BUCKET_PERMISSIONS;
+    expect(WEB_OBJECT_PERMISSIONS.every((name) => asked.includes(name))).toBe(true);
+  });
+
+  it("LP1 passes the four held and nothing else on Google, and is not measurable on the emulator", async () => {
+    const four = [...WEB_OBJECT_PERMISSIONS] as typeof BUCKET_PERMISSIONS[number][];
+    for (const [target, status, held, outcome, counts] of [
+      ["google", 200, four, "pass", { held: 4, missing: 0, surplus: 0 }],
+      ["google", 200, [...four, "storage.objects.restore"], "fail", { held: 5, missing: 0, surplus: 1 }],
+      ["google", 200, four.slice(1), "fail", { held: 3, missing: 1, surplus: 0 }],
+      ["google", 404, null, "fail", {}],
+      ["emulator", 404, null, "not-measurable", {}],
+      ["emulator", 200, four, "not-measurable", { held: 4, missing: 0, surplus: 0 }],
+    ] as const) {
+      const probe = { testPermissions: async () => ({ status, held }) };
+      expect(await resultOf(LP1, contextOf("LP1", { target, probe }).context)).toEqual({
+        outcome,
+        facts: { status, asked: 64, ...counts },
+      });
+    }
+  });
+
+  it("LP2 passes a 403 read as STORAGE_FORBIDDEN on Google, any reason; not measurable on the emulator", async () => {
+    for (const [target, status, code, reason, outcome] of [
+      ["google", 403, "STORAGE_FORBIDDEN", "insufficientPermissions", "pass"],
+      ["google", 403, "STORAGE_FORBIDDEN", "other", "pass"],
+      ["google", 401, "STORAGE_FORBIDDEN", "other", "fail"],
+      ["google", 404, "STORAGE_REFUSED", "other", "fail"],
+      ["google", 200, null, null, "fail"],
+      ["emulator", 200, null, null, "not-measurable"],
+    ] as const) {
+      const probe = { bucketMetadata: async () => ({ status, code, reason }) };
+      expect(await resultOf(LP2, contextOf("LP2", { target, probe }).context)).toEqual({
+        outcome,
+        facts: { status, code: code ?? "none", reason: reason ?? "none" },
+      });
+    }
+  });
+});
+
+describe("SR1 to SR4 (PT-11a4)", () => {
+  it("SR1 passes a 404 or the old bytes, read pinned to the generation the first write had", async () => {
+    for (const [status, read, outcome] of [
+      [404, "absent", "pass"],
+      [200, "old", "pass"],
+      [200, "new", "fail"],
+      [200, "absent", "fail"],
+      [404, "old", "fail"],
+      [410, "absent", "fail"],
+    ] as const) {
+      const { context, stored } = contextOf("SR1");
+      const steps: string[] = [];
+      context.probe.fieldsOf = async (key) => {
+        steps.push(`fields ${stored.get(key)?.join(",")}`);
+        return { size: 3, generation: "41", others: 0 };
+      };
+      context.probe.readPinned = async (key, generation, range) => {
+        steps.push(`read ${generation} ${range} ${stored.get(key)?.join(",")}`);
+        const data = { absent: null, old: Uint8Array.of(17, 17, 17), new: Uint8Array.of(18, 18, 18) }[read];
+        return { status, data, range: null, length: null };
+      };
+      expect(await resultOf(SR1, context)).toEqual({ outcome, facts: { status, read } });
+      expect(steps).toEqual(["fields 17,17,17", "read 41 null 18,18,18"]);
+    }
+  });
+
+  /** A read of the key as it is stored when asked, in chunks of `chunk` bytes, ending as `end` says. */
+  function streaming(stored: Map<string, Uint8Array>, chunk: number, end: "done" | "cut" | "short" = "done") {
+    return async (key: string) => {
+      const bytes = stored.get(key);
+      if (bytes === undefined) return { kind: "ABSENT" as const };
+      let at = 0;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (at > 0 && end !== "done") {
+            if (end === "cut") controller.error(Object.assign(new Error("cut"), { code: "STORAGE_UNEXPECTED_ANSWER" }));
+            else controller.close();
+            return;
+          }
+          if (at >= bytes.byteLength) return void controller.close();
+          controller.enqueue(bytes.slice(at, at + chunk));
+          at += chunk;
+        },
+      });
+      return { kind: "READ" as const, size: bytes.byteLength, start: 0, length: bytes.byteLength, body };
+    };
+  }
+
+  it("SR2 passes old bytes in full or cut with a code, after the overwrite and the delete", async () => {
+    // Two such objects keep the run under Q1's 24 MiB, WF3's 8 MiB counted (`docs/migration-notes.md`).
+    expect(STREAMED_BYTES).toBe(6 * 1024 * 1024);
+    const chunk = STREAMED_BYTES / 4;
+    for (const [end, read] of [["done", "whole"], ["cut", "cut"]] as const) {
+      const { context, stored } = contextOf("SR2");
+      context.storage.readObject = streaming(stored, chunk, end);
+      const cut = "STORAGE_UNEXPECTED_ANSWER";
+      const code = end === "cut" ? { overwriteCode: cut, deleteCode: cut } : {};
+      expect(await resultOf(SR2, context)).toEqual({
+        outcome: "pass",
+        facts: { overwrite: read, overwriteAt: chunk, delete: read, deleteAt: chunk, ...code },
+      });
+      expect(stored.has(context.key(0))).toBe(false);
+    }
+  });
+
+  it("SR2 fails a new byte, a clean end short of the size, or no read", async () => {
+    const chunk = STREAMED_BYTES / 4;
+    const short = contextOf("SR2");
+    short.context.storage.readObject = streaming(short.stored, chunk, "short");
+    expect(await resultOf(SR2, short.context)).toEqual({
+      outcome: "fail",
+      facts: { overwrite: "short", overwriteAt: chunk, delete: "short", deleteAt: chunk },
+    });
+    // A read that serves what is stored when each chunk is pulled: the overwrite's bytes, then none.
+    const live = contextOf("SR2");
+    const key = live.context.key(0);
+    live.context.storage.readObject = async () => {
+      let at = 0;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          const now = live.stored.get(key);
+          if (now === undefined || at >= STREAMED_BYTES) return void controller.close();
+          controller.enqueue(now.slice(at, at + chunk));
+          at += chunk;
+        },
+      });
+      return { kind: "READ", size: STREAMED_BYTES, start: 0, length: STREAMED_BYTES, body };
+    };
+    expect(await resultOf(SR2, live.context)).toEqual({
+      outcome: "fail",
+      facts: { overwrite: "new", overwriteAt: chunk, delete: "short", deleteAt: chunk },
+    });
+    const gone = contextOf("SR2");
+    gone.context.storage.readObject = async () => ({ kind: "ABSENT" });
+    expect(await resultOf(SR2, gone.context)).toEqual({
+      outcome: "fail",
+      facts: { overwrite: "unread", delete: "unread" },
+    });
+  });
+
+  it("SR2 ends in error when the read fails before the change is made", async () => {
+    const { context } = contextOf("SR2");
+    let changed = false;
+    context.storage.putObject = async (_key, data) => {
+      if (data.byteLength === STREAMED_BYTES && data[0] === 20) changed = true;
+    };
+    const failure = Object.assign(new Error("reset"), { code: "ECONNRESET" });
+    context.storage.readObject = async () => ({
+      kind: "READ",
+      size: STREAMED_BYTES,
+      start: 0,
+      length: STREAMED_BYTES,
+      body: new ReadableStream<Uint8Array>({ pull: (controller) => controller.error(failure) }),
+    });
+    await expect(SR2.run(context)).rejects.toBe(failure);
+    expect(changed).toBe(false);
+  });
+
+  it("SR3 counts the keys beyond those asked, observed on Google and not measurable on the emulator", async () => {
+    for (const [target, others, outcome] of [
+      ["google", 0, "observed"],
+      ["google", 2, "observed"],
+      ["emulator", 15, "not-measurable"],
+    ] as const) {
+      const { context, stored } = contextOf("SR3", { target });
+      context.probe.fieldsOf = async (key) => {
+        expect(stored.get(key)).toEqual(Uint8Array.of(21));
+        return { size: 1, generation: "7", others };
+      };
+      expect(await resultOf(SR3, context)).toEqual({ outcome, facts: { trimmed: others === 0, others } });
+    }
+  });
+
+  it("SR4 reads bytes 100 to 199 pinned to the generation, and prints what the answer named", async () => {
+    const answers = [
+      { status: 206, range: { start: 100, end: 199, size: 1000 }, length: 100, slice: true },
+      { status: 200, range: null, length: null, slice: false },
+    ] as const;
+    for (const { status, range, length, slice } of answers) {
+      const { context, stored } = contextOf("SR4");
+      context.probe.fieldsOf = async () => ({ size: 1000, generation: "9", others: 0 });
+      context.probe.readPinned = async (key, generation, asked) => {
+        expect([generation, asked]).toEqual(["9", { start: 100, end: 199 }]);
+        const all = stored.get(key) ?? new Uint8Array();
+        return { status, data: slice ? all.slice(100, 200) : all, range, length };
+      };
+      expect(await resultOf(SR4, context)).toEqual({
+        outcome: "observed",
+        facts: { status, ...range, ...(length === null ? {} : { length }), same: slice },
+      });
+    }
   });
 });

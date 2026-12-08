@@ -82,6 +82,13 @@ emulator stores a create-only write whose MD5 is not its bytes', so
 WF2 is `not-measurable`, and answers an 8 MiB create-only write to a
 stored key `412` after the request has read its whole body, so WF3 is
 `observed` with `early: "false"`.*
+*Amended in PT-11a4: it runs LP1 and LP2 too, after CL0, and SR1 to
+SR4, after RP6b. The emulator answers the permission test `404` and the
+bucket's metadata read `200`, having no IAM, so LP1 and LP2 are
+`not-measurable`; it answers a read pinned to a generation written over
+`404` and streams every old byte after an overwrite or a delete, so SR1
+and SR2 pass; it does not apply `fields`, so SR3 is `not-measurable`;
+SR4 is `observed`. TK1 to TK4 move to PT-11a4b.*
 
 ## `tests/scanner/*.clamav.test.ts`
 
