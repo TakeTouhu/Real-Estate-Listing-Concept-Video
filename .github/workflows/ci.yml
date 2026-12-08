@@ -514,15 +514,17 @@ jobs:
         run: |
           # Sixteen settings a production start needs, each a stand-in: random secrets, a database on
           # port 1 of loopback, and names under .test, which no resolver answers. Kept in a file only
-          # this user can read, and never printed.
+          # this user can read, and never printed. The address holds the three TLS parameters a production
+          # start requires (C-10), its CA the image's own bundle, which exists, so Prisma still dials port 1.
           umask 077
           settings="$RUNNER_TEMP/web-image.env"
+          tls='sslmode=require&sslaccept=strict&sslcert=/etc/ssl/certs/ca-certificates.crt'
           {
             echo "SESSION_SECRET=$(openssl rand -hex 32)"
             echo "HEALTHCHECK_API_TOKEN=$(openssl rand -hex 32)"
             echo "STORAGE_SIGNING_SECRET=$(openssl rand -hex 32)"
             echo "MFA_SECRET_KEY=$(openssl rand -hex 32)"
-            echo "DATABASE_URL=postgresql://rd10:$(openssl rand -hex 32)@127.0.0.1:1/rd10"
+            echo "DATABASE_URL=postgresql://rd10:$(openssl rand -hex 32)@127.0.0.1:1/rd10?$tls"
             echo "APP_BASE_URL=https://app.rd10.test"
             echo "FORWARDED_FOR_TRUSTED_ENTRIES=1"
             echo "GOOGLE_CLOUD_STORAGE_BUCKET=rd10-stand-in"
@@ -1140,7 +1142,8 @@ jobs:
         # Each run's exit code and fixed line; no argument is echoed. The last
         # loads the client and its engine, asks for a database nothing listens
         # on and must end "Not completed (P1001)", with no stack, no engine
-        # fetch and none of its own values printed.
+        # fetch and none of its own values printed. An address without the
+        # three TLS parameters is refused, exit 4, before any client (C-10).
         timeout-minutes: 3
         run: |
           args='--organization org_ci --plan premium --starts 2026-11-01T00:00:00+09:00
@@ -1176,7 +1179,16 @@ jobs:
           ops unset vtavision-ops:ci $args
           test "$code" -eq 4
           grep -qxF "$unset_url" "$log"
-          echo 'DATABASE_URL=postgresql://pt9b@127.0.0.1:1/pt9b' > "$RUNNER_TEMP/ops.env"
+          echo 'DATABASE_URL=postgresql://pt9b@127.0.0.1:1/pt9b' > "$RUNNER_TEMP/plain.env"
+          ops plain --env-file "$RUNNER_TEMP/plain.env" vtavision-ops:ci $args
+          test "$code" -eq 4
+          grep -qF 'Not started: DATABASE_URL must hold sslmode=require in production: ' "$log"
+          if grep -qE '127\.0\.0\.1|pt9b' "$log"; then
+            echo "The run printed the address it refused." >&2
+            exit 1
+          fi
+          tls='sslmode=require&sslaccept=strict&sslcert=/etc/ssl/certs/ca-certificates.crt'
+          echo 'DATABASE_URL=postgresql://pt9b@127.0.0.1:1/pt9b?'"$tls" > "$RUNNER_TEMP/ops.env"
           ops options --env-file "$RUNNER_TEMP/ops.env" -e NODE_OPTIONS=--no-warnings vtavision-ops:ci $args
           test "$code" -eq 4
           grep -qF 'Not started: NODE_OPTIONS must not be set in production: ' "$log"

@@ -716,3 +716,16 @@ file's first lines show, then name that role in that env file. Use a
 development database only, never a real credential, and delete the
 file when done. The image is built from your tree as checked out,
 uncommitted changes included.
+
+*Amended in PT-11b3: since the image sets `NODE_ENV=production`, it
+also refuses (exit 4, one `Not started: DATABASE_URL must ...` line
+per failed condition) an address without `sslmode=require`,
+`sslaccept=strict` and `sslcert` naming an absolute path (C-10). The
+env file's line above holds none of them, so the run above stops at
+that check unless the development database serves TLS, its CA file is
+mounted read-only into the container and the address names it, as in
+`...?sslmode=require&sslaccept=strict&sslcert=/run/ca.pem` (not
+measured here). A local run keeps this form: the CTO's call of
+2026-12-08 ("Open in PT-11b3" in `docs/decisions/TODO.md`) adds no
+other, and a development database over TLS is the local run's to set
+up.*

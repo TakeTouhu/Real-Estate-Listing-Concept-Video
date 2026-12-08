@@ -101,13 +101,16 @@ describe("UP-1 shape", () => {
     // PT-11a1 added the first-deployment run (ADR-0225): it sends its requests through `@app/storage`'s adapter
     // and probe alone, and names no network module itself. PT-11a2 added its first checks, which write their
     // race's files to a folder of their own under the system's temporary folder and delete it. PT-11a5 added its
-    // entry, the check image's one command (ADR-0227), held to the same rule.
+    // entry, the check image's one command (ADR-0227), held to the same rule. PT-11b3 added the offline form check of
+    // a database address (C-10), which opens no connection and is held to it too.
     expect(files).toEqual([
       "apps/ops/src/bin/cancel-unit-purchase.ts",
+      "apps/ops/src/bin/check-database-address.ts",
       "apps/ops/src/bin/export-unit-purchases.ts",
       "apps/ops/src/bin/first-deployment-checks.ts",
       "apps/ops/src/bin/provision-subscription.ts",
       "apps/ops/src/cancel-unit-purchase.ts",
+      "apps/ops/src/check-database-address.ts",
       "apps/ops/src/export-unit-purchases.ts",
       "apps/ops/src/first-deployment/checks.ts",
       "apps/ops/src/first-deployment/gate.ts",
@@ -123,7 +126,7 @@ describe("UP-1 shape", () => {
       }
     }
     const network = /["'](?:node:)?(?:https?|http2|net|tls|dgram)["']|gaxios|undici/;
-    for (const path of files.filter((file) => file.includes("/first-deployment"))) {
+    for (const path of files.filter((file) => /\/first-deployment|check-database-address/.test(file))) {
       expect(`${path}: ${network.test(read(path))}`).toBe(`${path}: false`);
     }
   });

@@ -1,4 +1,5 @@
 export * from "./crypto";
+export * from "./database-tls";
 export * from "./deep-freeze";
 export * from "./email-address";
 export * from "./env";

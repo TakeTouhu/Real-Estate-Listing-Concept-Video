@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
+import { databaseTlsProblems } from "./database-tls";
 import { isPlainEmailAddress } from "./email-address";
 
 /**
@@ -580,6 +581,13 @@ export const serverEnvSchema = z
 
     for (const problem of trustWideningProblems(env)) {
       ctx.addIssue({ code: "custom", path: [problem.name], message: problem.message });
+    }
+
+    // A production address must verify the database server (C-10, ADR-0226); no line repeats the address.
+    if (env.NODE_ENV === "production" && env.DATABASE_URL !== undefined) {
+      for (const message of databaseTlsProblems(env.DATABASE_URL)) {
+        ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message });
+      }
     }
 
     if (env.APP_BASE_URL !== undefined) {

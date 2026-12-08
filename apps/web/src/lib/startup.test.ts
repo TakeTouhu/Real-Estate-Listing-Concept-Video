@@ -18,12 +18,16 @@ const base = {
   STORAGE_SIGNING_SECRET: "storage-signing-secret-abc",
 };
 
+/** A database address a production start takes (C-10). */
+const VERIFIED_DATABASE_URL =
+  "postgresql://user:password@db.internal:5432/app?sslmode=require&sslaccept=strict&sslcert=/run/ca.pem";
+
 const development = serverEnvSchema.parse(base);
 
 const production = serverEnvSchema.parse({
   ...base,
   NODE_ENV: "production",
-  DATABASE_URL: "postgresql://user:password@db.internal:5432/app",
+  DATABASE_URL: VERIFIED_DATABASE_URL,
   MFA_SECRET_KEY: "11".repeat(32),
   APP_BASE_URL: "https://app.example.com",
   FORWARDED_FOR_TRUSTED_ENTRIES: "2",
@@ -44,7 +48,7 @@ const SMTP = {
 const ready: ServerEnv = serverEnvSchema.parse({
   ...base,
   NODE_ENV: "production",
-  DATABASE_URL: "postgresql://user:password@db.internal:5432/app",
+  DATABASE_URL: VERIFIED_DATABASE_URL,
   MFA_SECRET_KEY: "11".repeat(32),
   APP_BASE_URL: "https://app.example.com",
   FORWARDED_FOR_TRUSTED_ENTRIES: "2",
@@ -105,7 +109,7 @@ describe("productionStartProblems", () => {
     const google = serverEnvSchema.parse({
       ...base,
       NODE_ENV: "production",
-      DATABASE_URL: "postgresql://user:password@db.internal:5432/app",
+      DATABASE_URL: VERIFIED_DATABASE_URL,
       MFA_SECRET_KEY: "11".repeat(32),
       APP_BASE_URL: "https://app.example.com",
       FORWARDED_FOR_TRUSTED_ENTRIES: "2",
@@ -122,7 +126,7 @@ describe("productionStartProblems", () => {
     const scanned = serverEnvSchema.parse({
       ...base,
       NODE_ENV: "production",
-      DATABASE_URL: "postgresql://user:password@db.internal:5432/app",
+      DATABASE_URL: VERIFIED_DATABASE_URL,
       MFA_SECRET_KEY: "11".repeat(32),
       APP_BASE_URL: "https://app.example.com",
       FORWARDED_FOR_TRUSTED_ENTRIES: "2",
@@ -261,6 +265,26 @@ describe("NODE_DEBUG (ADR-0158 Decision 6, ADR-0159)", () => {
     const { start: other, reports: otherReports } = recorded(() => serverEnvSchema.parse({ ...raw, NODE_ENV: "test" }));
     checkWebStart(other);
     expect(otherReports.join("\n")).toContain('NODE_ENV is not "production", but this is a production build');
+  });
+});
+
+describe("the database address (C-10, ADR-0226)", () => {
+  it("ends a production start whose address does not verify, with the schema's lines, naming none of it", () => {
+    const DATABASE_URL = "postgresql://marker-user:marker-secret@marker-host:5432/app?sslmode=require";
+    vi.stubEnv("NODE_ENV", "production");
+    resetServerEnvCache();
+    const { start, reports, exits } = recorded(() => loadServerEnv({ ...base, NODE_ENV: "production", DATABASE_URL }));
+    checkWebStart(start);
+    expect(exits).toEqual([1]);
+    expect(reports).toEqual([
+      "The web app cannot start in production. Invalid server environment configuration:\n" +
+        "  - DATABASE_URL: DATABASE_URL must hold sslaccept=strict in production: " +
+        "without it the server's certificate is not checked\n" +
+        "  - DATABASE_URL: DATABASE_URL must hold sslcert naming an absolute path in production: " +
+        "the authority the server's certificate is checked against",
+    ]);
+    expect(reports.join("\n")).not.toMatch(/marker|5432/);
+    resetServerEnvCache();
   });
 });
 

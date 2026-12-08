@@ -399,6 +399,10 @@ the two new steps, each with the migrations' limit, and the outage
 step's last read. The stand-in rule admits PostgreSQL with those
 settings alone and the ops image's one foreground run, and
 `own-connection-tls.sql`, which the migration image runs, is pinned.*
+*Amended in PT-11b3: `web-image`'s stand-in address and the line
+naming its three TLS parameters, and `ops-image`'s refused run of an
+address without them, are held, the address lines as booleans or
+word for word as before, never printed.*
 
 ## Unit tests
 

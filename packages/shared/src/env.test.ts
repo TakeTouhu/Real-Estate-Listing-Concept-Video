@@ -525,6 +525,21 @@ describe("serverEnvSchema", () => {
     expect(trustWideningProblems({ ...all })).toEqual([]);
   });
 
+  it("refuses in production a database address that does not verify its server, naming none of it (C-10)", () => {
+    const plain = "postgresql://rd11-marker:rd11-marker-secret@rd11-marker.test:5432/app?sslmode=prefer";
+    const result = serverEnvSchema.safeParse({ ...base, NODE_ENV: "production", DATABASE_URL: plain });
+    const issues = result.success ? [] : result.error.issues;
+    expect(issues.map((issue) => issue.path.join("."))).toEqual(["DATABASE_URL", "DATABASE_URL", "DATABASE_URL"]);
+    expect(issues.map((issue) => issue.message).join("\n")).not.toMatch(/marker|5432|prefer/);
+    const verified = `${plain.replace("prefer", "require")}&sslaccept=strict&sslcert=/run/ca.pem`;
+    expect(serverEnvSchema.safeParse({ ...base, NODE_ENV: "production", DATABASE_URL: verified }).success).toBe(true);
+    // Outside production nothing changes; an unset address is the start check's, not this rule's.
+    for (const NODE_ENV of ["development", "test"]) {
+      expect(serverEnvSchema.safeParse({ ...base, NODE_ENV, DATABASE_URL: plain }).success).toBe(true);
+    }
+    expect(serverEnvSchema.safeParse({ ...base, NODE_ENV: "production" }).success).toBe(true);
+  });
+
   it("coerces numeric poll settings", () => {
     const env = serverEnvSchema.parse({ ...base, WAVESPEED_POLL_INITIAL_MS: "500" });
     expect(env.WAVESPEED_POLL_INITIAL_MS).toBe(500);

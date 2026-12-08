@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "provision-subscription": "tsx src/bin/provision-subscription.ts",
     "export-unit-purchases": "tsx src/bin/export-unit-purchases.ts",
-    "cancel-unit-purchase": "tsx src/bin/cancel-unit-purchase.ts"
+    "cancel-unit-purchase": "tsx src/bin/cancel-unit-purchase.ts",
+    "check-database-address": "tsx src/bin/check-database-address.ts"
   },
   "dependencies": {
     "@app/database": "workspace:*",

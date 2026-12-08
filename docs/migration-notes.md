@@ -5970,3 +5970,43 @@ CI row gains an italic amendment; `docs/gap-analysis.md` is Phase 0's.
 **What changes at deploy.** Nothing: the servers, leaves and
 addresses are CI's alone. **Rolling back** is a revert, allowed
 because this PR adds no migration.
+
+## PT-11b3 — production refuses a database address that does not verify
+
+**Not applicable: no migration.** No schema, stored value or route
+changes, so no "Safe with the previous build" line is due. No ADR:
+the decisions give this milestone none (ADR-0226 holds the facts the
+rule rests on). The choices it left open are in `TODO.md`, "Open in
+PT-11b3", each ticked with the CTO's call of 2026-12-08.
+
+**What an operator's address must now hold.** In production,
+`database-url-web`, `database-url-ops` and any address a worker is
+given must hold `sslmode=require`, `sslaccept=strict` and `sslcert`
+naming the absolute path of the database's CA file, each once, the
+five TLS keys in lower case and unencoded; otherwise the web app, the
+worker and the ops command refuse to start, naming the condition and
+never the address. `database-url-migrate` is read by Prisma's CLI alone, which
+no rule of ours reaches: a person checks it with
+`check-database-address` (S7), which answers `ok` or `refused` and
+opens no connection. The CA's file reaches Cloud Run in PT-11b4 and
+PT-11b5; until then no deployed address can name it, and nothing is
+deployed before G1.
+
+**What was run.** `pnpm run typecheck`, `lint` and `test` on the
+build machine; the ops command by `tsx` with a stand-in address on
+port 1: with the three parameters and the machine's CA bundle it ends
+`Not completed (P1001)`, exit 3; without them it prints the three
+`Not started:` lines, exit 4. The images were not built or run on
+the build machine, so the `web-image` and `ops-image` steps first run
+in CI. No database
+code changes, so `test:db` was not run.
+
+**Mutations** (`pt11/lab/PT-11b3/`, outside the repository): 23 on
+the rule, the schema, the ops check and the form check, and 7 on the
+workflow's lines against `container-images.test.ts`; each was caught,
+one (a fragment read as the query) only after its test was made
+stricter.
+
+**What changes at deploy.** A production start with an address that
+does not verify is refused. **Rolling back** is a revert, allowed
+because this PR adds no migration.

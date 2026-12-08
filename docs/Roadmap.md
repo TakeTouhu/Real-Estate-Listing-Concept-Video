@@ -2446,6 +2446,16 @@ read-only. A plain connection is refused; `pg_stat_ssl` and the
 server's log show each role's connections encrypted; against a server
 of an unrelated authority by the same name each image refuses it with
 P1011; the database outage still recovers, over TLS. Still 13 checks.*
+*Amended in PT-11b3 — production refuses a database address that does
+not verify (no ADR, no migration; `docs/api-changes-pt-11b3.md`): in
+production the web app, the worker and the ops command refuse an
+address without `sslmode=require`, `sslaccept=strict` and `sslcert`
+naming an absolute path, or with any of the five TLS keys repeated or
+spelt another way, naming the condition and never the address (C-10).
+`check-database-address` applies the rule offline to an address on
+standard input and prints `ok` or `refused`. `web-image`'s and
+`ops-image`'s stand-in addresses hold the three parameters; `ops-image`
+refuses one without them. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
