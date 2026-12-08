@@ -374,6 +374,15 @@ Two fragments are added: `channel-literal` (P17) and `uptime-check`
 gives the engine two fixture policies and a list of its own, and
 refuses by P17 each check of P17.4 to P17.6. One fragment is added,
 `log-match` (P17), nine in all.*
+*Amended in PT-11a5 (ADR-0227): it lists the check image's Dockerfile
+too and holds the `checks-image` job in `IMAGE_JOBS` (one build, the
+scan last), and the check image: its final `ENTRYPOINT`, no `CMD`,
+`ENV NODE_ENV=production` alone, its one `COPY`, no package and no
+Prisma, the build stage equal to the ops image's through the offline
+install, the unminified bundle command, its ignore file of exactly the
+required lines, and the job's steps: every step bounded, every run of
+the image offline and confined, and the files check, the origins
+check, the six refused starts and the print step each pinned whole.*
 
 ## Unit tests
 

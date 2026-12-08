@@ -59,6 +59,8 @@ The checks G1 makes on the way are in `docs/g1-check-list.md`, by id
 
 - **The commit.** The release is one commit of `main` on which CI's
   12 checks passed.
+  *Amended in PT-11a5 (ADR-0227): 13 checks since PT-11a5,
+  `checks-image` the 13th; every one must pass.*
 - **The roll-back floor.** Production must not run a build older than
   the merge of PT-2d, `4c218694`. `TODO.md` ("Open in PT-1") names
   PT-1, PT-2c2, PT-3b1, PT-3b2, PT-3c, PT-9e and PT-2d as releases

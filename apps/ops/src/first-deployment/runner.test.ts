@@ -1,8 +1,18 @@
+import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { FIRST_DEPLOYMENT_CHECKS } from "./checks";
 import type { Environment } from "./gate";
-import { runFirstDeploymentChecks, type CheckResult, type Connected, type FirstDeploymentCheck } from "./runner";
+import {
+  runFirstDeploymentChecks,
+  strayFailure,
+  type CheckResult,
+  type Connected,
+  type FirstDeploymentCheck,
+} from "./runner";
 
 /**
  * The run against a stand-in store on this machine (ADR-0225). No test here
@@ -292,5 +302,79 @@ describe("a failure", () => {
       expect(await runOf([], emulator(), [...checks], connect)).toEqual({ code: 1, out: "", err: line });
     }
     expect(store.seen).toEqual([]);
+  });
+
+  it("that nothing awaits, uncaught or a stray rejection, prints the same one line and exits 1 at once", () => {
+    let err = "";
+    const exits: number[] = [];
+    const stray = strayFailure({ write: (text: string) => (err += text) }, (code) => exits.push(code));
+    stray(carrying());
+    stray(Object.assign(new Error("stray"), { code: "ECONNRESET" }));
+    expect([err, exits]).toEqual(['{"error":"other"}\n{"error":"ECONNRESET"}\n', [1, 1]]);
+  });
+});
+
+describe("the entry (ADR-0227)", () => {
+  const ops = join(__dirname, "..", "..");
+  const entry = join(ops, "src", "bin", "first-deployment-checks.ts");
+
+  it("sends both kinds of stray failure to the one crash line before the run starts", () => {
+    const text = readFileSync(entry, "utf8");
+    const at = (line: string): number => text.indexOf(line);
+    const handlers = ['process.on("uncaughtException", stray);', 'process.on("unhandledRejection", stray);'];
+    expect(handlers.map((line) => at(line) > 0 && at(line) < at("await runFirstDeploymentChecks("))).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  const run = (argv: readonly string[], env: Environment) =>
+    new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
+      const options = { cwd: ops, env: { PATH: process.env.PATH, ...env } };
+      execFile(process.execPath, ["--import", "tsx", entry, ...argv], options, (error, stdout, stderr) =>
+        resolve({ status: error === null ? 0 : typeof error.code === "number" ? error.code : null, stdout, stderr }),
+      );
+    });
+  /** An emulator held open that ends each connection at once: an opened gate never waits on it. */
+  let connections = 0;
+  const server = createServer().on("connection", (socket) => {
+    connections += 1;
+    socket.destroy();
+  });
+  beforeAll(() => new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve)));
+  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const ending = (): Environment => {
+    const { port } = server.address() as AddressInfo;
+    return { ...emulator(), GOOGLE_CLOUD_STORAGE_TEST_ENDPOINT: `http://127.0.0.1:${port}` };
+  };
+
+  it("refuses on its own arguments and environment before anything is sent", async () => {
+    const env = ending();
+    const before = connections;
+    for (const [argv, given, reasons] of [
+      [[], { GOOGLE_CLOUD_STORAGE_TEST_ENDPOINT: env.GOOGLE_CLOUD_STORAGE_TEST_ENDPOINT }, ["off"]],
+      [["--go"], env, ["argument"]],
+      [[], { ...env, GOOGLE_CLOUD_STORAGE_BUCKET: "B" }, ["bucket"]],
+    ] as const) {
+      const { status, stdout, stderr } = await run(argv, given);
+      const refused = `${JSON.stringify({ refused: reasons })}\n`;
+      expect({ status, stdout, stderr }).toEqual({ status: 2, stdout: refused, stderr: "" });
+    }
+    expect(connections - before).toBe(0);
+  });
+
+  it("runs every listed check, in order, when the gate opens", async () => {
+    const before = connections;
+    const { status, stdout, stderr } = await run([], ending());
+    const ids = stdout
+      .trim()
+      .split("\n")
+      .map((line) => (JSON.parse(line) as { check?: string }).check ?? "summary");
+    expect({ status, stderr, ids }).toEqual({
+      status: 1,
+      stderr: "",
+      ids: [...FIRST_DEPLOYMENT_CHECKS.map((check) => check.id), "summary"],
+    });
+    expect(connections - before).toBeGreaterThan(0);
   });
 });
