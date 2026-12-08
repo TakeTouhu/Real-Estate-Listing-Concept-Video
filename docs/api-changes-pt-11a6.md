@@ -27,7 +27,8 @@ CI, the `production-mode` job:
   error empty, and each line's check, target, runtime and outcome,
   then the summary, equal `tests/production/check-image-outcomes.txt`.
   Each line's runtime is `cloud-run-job`, as C-2 reads, not the
-  `other` decisions' a6 line expects; that is the CTO's (`TODO.md`).
+  `other` decisions' a6 line expects; by the CTO's call of 2026-12-08
+  C-2 stands, and the job tells the run from G1 (`TODO.md`).
   The metadata stand-in's lines of the run ask the token at least
   once, the email and the scopes once each, each with Google's flavor
   and no `Authorization`, and nothing else.

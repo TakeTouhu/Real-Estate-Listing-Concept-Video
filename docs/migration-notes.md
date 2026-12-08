@@ -5855,7 +5855,8 @@ route changes, so no "Safe with the previous build" line is due. CI
 still runs 13 checks; `production-mode` gains two steps and the
 emulator one setting, listed in `docs/api-changes-pt-11a6.md`. No ADR:
 the decisions give this milestone none, and nothing here forces one.
-The choices it leaves open are in `TODO.md`, "Open in PT-11a6".
+The choices it left open are in `TODO.md`, "Open in PT-11a6", each
+ticked with the CTO's call of 2026-12-08.
 
 **What was run.** On the build machine (Docker 29.9.2): the check
 image's own stage built on the bundle made by the Dockerfile's own
@@ -5870,7 +5871,8 @@ scan and the stand-in's lines are first run in CI, on GitHub's runner.
 
 **Measured.** Every line prints `target: google` and `runtime:
 cloud-run-job`, as C-2 reads; decisions' a6 line expects `runtime:
-other`, and that departure is the CTO's ("Open in PT-11a6"). Ten
+other`; by the CTO's call of 2026-12-08 C-2 stands, and the job, not
+the line, tells the run from G1 ("Open in PT-11a6"). Ten
 checks pass, eleven are observed, TK4 is not run, and five fail: F1's
 four (LP2 with no IAM, WF2 and RP3 with the hash ignored, RP6 with a
 cancel that cancels nothing) and LP1, for the same lack of IAM
