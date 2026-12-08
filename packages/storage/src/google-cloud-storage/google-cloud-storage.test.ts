@@ -2209,6 +2209,11 @@ describe("where it is constructed", () => {
       "packages/storage/src/google-cloud-storage/google-cloud-storage.ts",
       "packages/storage/src/google-cloud-storage/probe/probe.ts",
     ]);
+    // A token's facts and the account's name are asked by the probe alone, the token and email kept inside (PT-11a4b).
+    expect(naming(/metadataTokenFacts\(|metadataAccountIs\(/).sort()).toEqual([
+      "packages/storage/src/google-cloud-storage/access-token.ts",
+      "packages/storage/src/google-cloud-storage/probe/probe.ts",
+    ]);
     const reads = /\bprocess\s*(?:\?\.|[.[;,)}])|[=(,{:]\s*process\b|["'`](?:node:)?process["'`]/.source;
     const environment = new RegExp(`${reads}|GCE_METADATA|GOOGLE_APPLICATION_CREDENTIALS|STORAGE_EMULATOR_HOST`);
     expect(naming(environment)).not.toContainEqual(expect.stringContaining("google-cloud-storage/"));

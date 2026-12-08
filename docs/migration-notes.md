@@ -5736,3 +5736,77 @@ container changes.
 **Rolling back** is a revert, allowed because this PR adds no
 migration: the six checks, the probe's four functions, their tests and
 this PR's documents leave. Nothing applied needs undoing.
+
+## PT-11a4b — The token checks on the emulator
+
+**Not applicable: no migration.** No database code, stored value or
+route changes; **CI still runs 12 checks**. No "Safe with the previous
+build" line is due, since no migration is added. The package interfaces
+that change are in `docs/api-changes-pt-11a4b.md`. No ADR: the CTO's
+decisions give this row none; it applies ADR-0158, ADR-0225's frame,
+calls C-3, C-5 and C-16, F6, F21, S17, S18 and B-8, and the CTO's
+amendment of 2026-12-08. ADR-0227 stays free. The choices the plan
+left open are in `TODO.md`, "Open in PT-11a4b".
+
+**The checks** (`apps/ops/src/first-deployment/checks.ts`): TK1 to TK4
+after SR4 and before CL1, plan section 4's order. The list holds
+twenty-seven.
+
+| Check | What it does | On `google` | On `emulator` |
+|---|---|---|---|
+| TK1 | account by name, then a list with the token | `pass` on `200` | `not-measurable` |
+| TK2 | held token's time left, scopes | `observed` | `not-measurable` |
+| TK3 | `/etc/resolv.conf`: counts, `ndots` | `observed` | `observed` |
+| TK4 | a token that ends (B-8) | `not-run` | `not-run` |
+
+TK1 prints `account` as `vtv-web-run`, `other` or `unanswered`, never
+the email. TK2 prints `expiresInSeconds`, the seconds left on the
+token the metadata server holds and hands back (ADR-0158), its full
+lifetime only when just made, and, when the scopes path answers, three
+booleans and a count of others, else `scopes: "not-measurable"` (F6);
+no rule decides it (S17). TK3 prints
+`ndots`, `searchDomains`, `searchFirst` and `file`, never a name. The
+metadata server is asked on Google's origin alone, with the token
+request's own 3-second limit; no new limit or wait. The checks write
+nothing: the run's writes stay 24,119,401 bytes, under Q1's 24 MiB.
+
+**The stand-in.** `tests/production/metadata-server.mjs` answers the
+email path, asked with Google's flavor, with `vtv-web-run@rd11.test`;
+`production-mode` still checks only its token lines and that no
+`Authorization` came. It also logs `{"listening":true}` once it
+listens, which `metadata-server.test.ts` waits for, with no poll and
+no timer; that test runs it at a port found free on `127.0.0.1` (it
+listens on every interface, as in the job) and asks it with
+`access-token.ts`'s two functions, as the probe calls them, and a
+`POST` to the email path, answered `404`.
+
+**What was run.** `first-deployment.gcs.test.ts` ran on the build
+machine against `fake-gcs-server` 1.56.1 (PT-11a3's build), memory
+backend, `127.0.0.1:4443`: both tests and the whole `test:gcs` set
+passed. TK3's line is asserted against the machine's own file, read by
+the same function. Mutations (`pt11/lab/PT-11a4b/`, outside the
+repository): 37, each applied alone with the first-deployment,
+`google-cloud-storage` and stand-in unit tests and the emulator tests
+run and the file restored; 35 caught in the first full run. The two
+missed (a `domain` line of two names; TK3 reading another file, which
+the emulator test followed) gained a test row and a literal path, and
+all 37 were caught in a second full run. In review, the email path
+answering any method was missed; a `POST` row now catches it.
+
+**Size.** Code and tests, the files outside Markdown, are 579 changed
+lines (595 with `tests/README.md`), past the ~500 the CTO set; the
+stand-in's test is 93 of them. No seam was used: TK3 and TK4 apart
+would save about 120 lines and leave TK1 and TK2 without their
+neighbours. With the documents the PR was 795, under 800, before
+the CTO's calls of 2026-12-08 were recorded, which took it just past.
+
+**Gap analysis: not applicable.** `docs/gap-analysis.md` is Phase 0's
+and no PT-11 milestone amends it.
+
+**What changes at deploy.** Nothing. No image, setting or deployed
+container changes.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the four checks, the two token functions, the probe's two
+functions, the stand-in's email path, their tests and this PR's
+documents leave. Nothing applied needs undoing.

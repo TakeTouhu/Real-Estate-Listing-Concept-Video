@@ -10,6 +10,7 @@ import {
   GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
 } from "../google-cloud-storage";
 import { createGoogleCloudStorageProbe, isFirstDeploymentKey, type ResumableSession } from "./index";
+import { GOOGLE_CLOUD_STORAGE_CREDENTIAL_LIMIT_MS } from "../access-token";
 import { BUCKET_PERMISSIONS, REFUSED_WRITE_BYTES } from "./probe";
 
 /**
@@ -632,5 +633,88 @@ describe("the probe's permission test, bucket read, size question and pinned rea
       await expect(step()).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
     }
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe("the probe's token facts and account (PT-11a4b)", () => {
+  const METADATA = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default";
+  const EMAIL = "vtv-web-run@vtavision-unit.iam.gserviceaccount.com";
+  type Answer = readonly [number, string, boolean?];
+
+  /** Google's origin, answered by the test by path: `[status, body, flavor]`, the flavor Google's unless `false`. */
+  function onGoogle(answers: Readonly<Record<string, Answer | "cut">>) {
+    const asked: string[] = [];
+    vi.spyOn(Gaxios.prototype, "request").mockImplementation(async (options?: GaxiosOptions) => {
+      const url = String(options?.url);
+      const flavor = new Headers(options?.headers).get("metadata-flavor");
+      asked.push(`${options?.method ?? "GET"} ${url.replace(METADATA, "")} ${flavor} ${options?.timeout}`);
+      const answer = url.startsWith(METADATA) ? answers[url.slice(METADATA.length)] : undefined;
+      if (answer === "cut") throw Object.assign(new Error(`reset ${url} ${TOKEN}`), { code: "ECONNRESET" });
+      const [status, data, google] = answer ?? [404, "Not found"];
+      const headers = new Headers(google === false ? {} : { "metadata-flavor": "Google" });
+      return { status, statusText: "", headers, data, config: options } as GaxiosResponse;
+    });
+    const endpoint = "https://storage.googleapis.com";
+    return { probe: createGoogleCloudStorageProbe({ bucket: BUCKET, endpoint, run: RUN }), asked };
+  }
+  const token = (seconds: unknown) =>
+    [200, JSON.stringify({ access_token: TOKEN, token_type: "Bearer", expires_in: seconds })] as const;
+  const scopes = ["devstorage.read_write", "cloud-platform", "devstorage.read_only", "x/devstorage.full_control"];
+  const listed = scopes.map((scope) => `https://www.googleapis.com/auth/${scope}\n`).join("");
+
+  it("asks the token and its scopes as the token is asked, returning the time left and words alone", async () => {
+    const { probe, asked } = onGoogle({ "/token": token(3599), "/scopes": [200, listed] });
+    const facts = await probe.tokenFacts();
+    expect(facts).toEqual({
+      expiresInSeconds: 3599,
+      scopes: ["devstorage.read_write", "cloud-platform", "other", "other"],
+    });
+    expect(inspect(facts, { depth: 8 })).not.toMatch(/ya29|googleapis/);
+    const limit = GOOGLE_CLOUD_STORAGE_CREDENTIAL_LIMIT_MS;
+    expect(asked).toEqual([`GET /token Google ${limit}`, `GET /scopes Google ${limit}`]);
+  });
+
+  it("reads scopes not answered as none, and no token as null, keeping no transport error", async () => {
+    for (const [answers, facts] of [
+      [{ "/token": token(120) }, { expiresInSeconds: 120, scopes: null }],
+      [{ "/token": token(120), "/scopes": [200, listed, false] }, { expiresInSeconds: 120, scopes: null }],
+      [{ "/token": token(120), "/scopes": "cut" }, { expiresInSeconds: 120, scopes: null }],
+      [{ "/token": token(120), "/scopes": [200, ""] }, { expiresInSeconds: 120, scopes: [] }],
+      [{ "/token": token(0), "/scopes": [200, listed] }, null],
+      [{ "/token": [200, "not json"], "/scopes": [200, listed] }, null],
+      [{ "/token": [...token(120), false], "/scopes": [200, listed] }, null],
+      [{ "/token": "cut", "/scopes": [200, listed] }, null],
+    ] as const) {
+      const { probe, asked } = onGoogle(answers);
+      expect(await probe.tokenFacts()).toEqual(facts);
+      expect(asked).toHaveLength(facts === null ? 1 : 2);
+    }
+  });
+
+  it("says whether the email's part before its @ is the name asked, never the email", async () => {
+    for (const [answer, name, is] of [
+      [[200, EMAIL], "vtv-web-run", true],
+      [[200, ` ${EMAIL}`], "vtv-web-run", false],
+      [[200, EMAIL], "vtv-web", false],
+      [[200, "vtv-web-run"], "vtv-web-run", false],
+      [[200, "@vtv-web-run"], "", false],
+      [[200, EMAIL, false], "vtv-web-run", null],
+      [[404, "Not found"], "vtv-web-run", null],
+      ["cut", "vtv-web-run", null],
+    ] as const) {
+      const { probe, asked } = onGoogle({ "/email": answer });
+      expect(await probe.accountIs(name)).toBe(is);
+      expect(asked).toEqual([`GET /email Google ${GOOGLE_CLOUD_STORAGE_CREDENTIAL_LIMIT_MS}`]);
+    }
+  });
+
+  it("asks no metadata server off Google's origin", async () => {
+    // Nothing leaves the test, whatever the probe asks.
+    const request = vi.spyOn(Gaxios.prototype, "request").mockRejectedValue(new Error("not sent"));
+    const store = await standIn(200, "{}");
+    const probe = createGoogleCloudStorageProbe({ bucket: BUCKET, endpoint: store.origin, run: RUN });
+    expect([await probe.tokenFacts(), await probe.accountIs("vtv-web-run")]).toEqual([null, null]);
+    expect(request).not.toHaveBeenCalled();
+    expect(store.seen).toEqual([]);
   });
 });

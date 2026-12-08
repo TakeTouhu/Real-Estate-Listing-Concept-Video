@@ -22,3 +22,4 @@ export type {
   ResumableSession,
   ResumableStart,
 } from "./probe";
+export type { TokenFacts, TokenScopeWord } from "../access-token";

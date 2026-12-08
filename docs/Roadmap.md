@@ -2403,6 +2403,18 @@ as `first-deployment.gcs.test.ts` asserts; CI's `storage` job runs it.
 LP1's and LP2's rules are G1's. TK1 to TK4 move to PT-11a4b at this
 PR's named seam. The list holds twenty-three; CI still runs 12
 checks.*
+*Amended in PT-11a4b — the token checks on the emulator (no ADR, no
+migration; `docs/api-changes-pt-11a4b.md`): after SR4, TK1 sends a
+list with the token and reads whether the account is `vtv-web-run`
+(never its email), TK2 observes the seconds left on the token the
+metadata server hands back (not its full lifetime) and its scopes as
+words, TK3 counts the resolver's search names and its `ndots`, and
+TK4 is `not-run`. `access-token.ts` gains the token's facts and the
+account's name, asked by the probe on Google's origin alone; the
+metadata stand-in answers the email path. On the emulator TK1 and TK2
+are `not-measurable`, TK3 `observed` and TK4 `not-run`, as
+`first-deployment.gcs.test.ts` asserts. The list holds twenty-seven;
+CI still runs 12 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
