@@ -5315,7 +5315,8 @@ into on 2026-11-17.
       absolute path as PT-11b3's rule requires. No Dockerfile of ours
       makes that directory and the images' Debian base has none at its
       root (inferred: no image was built here), so the mount hides
-      nothing; Cloud Run refuses `/dev`, `/proc` and `/sys`. CI's
+      nothing; Cloud Run refuses `/dev`, `/proc` and `/sys` (inferred:
+      Google's Cloud Run secrets page, not checked here). CI's
       stand-in path `/run/rd11/ca.pem` stays CI's. The CTO decides.
 - [ ] **Mode 292, octal 0444, for the volume and the item.** Both are
       written, so no provider default sets the mode. 0444 lets every
@@ -5323,7 +5324,11 @@ into on 2026-11-17.
       user 1000, and Cloud Run sets no owner or group a narrower mode
       could name (inferred), so 0400 or 0440 could leave the file
       unreadable. P3 requires exactly 292: wider is refused (F18), and
-      narrower too. The certificate is public. The CTO decides.
+      narrower too. The certificate is public. 0444 is also the
+      documented default of `default_mode` for a Cloud Run secret
+      volume (inferred: the provider's and API's documentation, not
+      checked here), so writing it pins the mode and narrows nothing
+      past the platform's own default. The CTO decides.
 - [ ] **P3 requires the volume, not only admits it.** The web service
       and both jobs are refused without the CA's volume and mount, so a
       reader cannot lose it unseen. The three are named by address in

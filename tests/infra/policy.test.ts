@@ -3651,6 +3651,20 @@ describe("the database server's CA volume and mount (PT-11b5)", () => {
     expect(printed(bad(change))).toEqual(refusals);
   });
 
+  // One part alone: the written version must name the CA's own key, whatever number it plans (F18).
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["the written version another secret's key, its planned number unchanged", (p) => {
+      const [item = {}] = itemsOf(p, WEB, "configuration");
+      item.version = { references: ['var.secret_versions["database-url-web"]', "var.secret_versions"] };
+    }, [`P3 ${WEB}: ${VOLUMES}`]],
+    ["the planned version 0", (p) => {
+      const [item = {}] = itemsOf(p, OPS, "plan");
+      item.version = "0";
+    }, [`P3 ${OPS}[0]: ${VOLUMES}`]],
+  ])("P3 refuses %s (F18)", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
   it("reads no planned values of a reader being destroyed, which has none", () => {
     const plan = bad((p) => {
       const web = p.resource_changes.find((c) => c.address === WEB0);
@@ -3659,7 +3673,7 @@ describe("the database server's CA volume and mount (PT-11b5)", () => {
     expect(printed(plan).filter((r) => r.startsWith("P3"))).toEqual([]);
   });
 
-  it("refuses a volume on a Cloud Run job not on jobs.json, as before PT-11b5", () => {
+  it("refuses a volume on any other Cloud Run job, as before PT-11b5", () => {
     const plan = bad((p) => add(p, "google_cloud_run_v2_job", { template: [{ template: [{ volumes: [{
       name: { constant_value: CA } }] }] }] }, { template: [{ template: [{ volumes: [{ name: CA }] }] }] }));
     expect(printed(plan).filter((r) => r.startsWith("P3"))).toEqual(
