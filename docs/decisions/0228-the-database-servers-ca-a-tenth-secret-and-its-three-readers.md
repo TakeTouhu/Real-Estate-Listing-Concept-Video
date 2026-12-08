@@ -19,7 +19,8 @@ ADR-0221 (real-plan mode) and ADR-0226 (what Prisma verifies).
 ## Context
 
 ADR-0226 measured that Prisma 5.22.0 with `sslaccept=strict` checks
-the chain against the file `sslcert` names, and since PT-11b3 a
+the chain against the file `sslcert` names, and the name or address
+it dials against the server's certificate, and since PT-11b3 a
 production start refuses an address without that file's absolute
 path. No Cloud Run container holds the database server's CA. B-12
 delivers it by one read-only secret volume. The decisions split that
@@ -66,7 +67,7 @@ holds the CA's container itself, even if `iam.json` were changed with
 the code: every account of `iam.json` reads it, each by the secret
 accessor role alone. A reader missing is refused at the container's
 address (`<account>, not reading database-server-ca`); any other role
-on it (`<role> on database-server-ca, wider than reading`). A fourth
+on it (`<role> on database-server-ca, not the accessor role`). A fourth
 account, a person, another project's account or a condition is
 refused by P6's existing lines, and a person by P8 too.
 
@@ -102,7 +103,7 @@ and the version's key missing, in both modes.
 It holds the readers' block and the container's line word for word,
 and the fixture file's keys to `secrets.json`. A negative fragment,
 `ca-fourth-reader`, binds a fourth account on the CA; CI must refuse
-its offline plan by P6 alone. The mutations are listed in
+its offline plan by P6 alone. The mutations are summarised in
 `docs/migration-notes.md`.
 
 ## Not here
@@ -120,7 +121,7 @@ its offline plan by P6 alone. The mutations are listed in
 - G1's input file must give `secret_versions` the CA's number, and
   step 5 must add its version before the second apply.
 - G1-07, which reads each secret's policy against `iam.json`, now
-  reads ten containers and thirteen bindings.
+  reads ten containers and thirteen of `iam.json`'s workload bindings.
 
 ## Risks
 

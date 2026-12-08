@@ -497,7 +497,7 @@ function p6(plan: unknown): Refusal[] {
       bound.add(binding);
       if (target !== caAddress) continue;
       if (role === ACCESSOR) readers.add(id);
-      else refuse(address, `${shown(role)} on ${SERVER_CA}, wider than reading`);
+      else refuse(address, `${shown(role)} on ${SERVER_CA}, not the accessor role`);
     }
   }
   for (const binding of listed.filter((b) => !bound.has(b))) refuse("iam.json", `${binding}, not planned`);

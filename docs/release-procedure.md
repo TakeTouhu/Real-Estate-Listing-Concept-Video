@@ -230,7 +230,8 @@ with its own input file and state prefix (Q13).
    `latest` (ADR-0219 Decision 3).
    *Amended in PT-11b4 (ADR-0228): a tenth container,
    `database-server-ca`, takes the database server's CA certificate;
-   which certificate, and the command that reads it, are PT-11b8's.*
+   which certificate is the CA mode's (PT-11b6), and the command that
+   reads it is PT-11b8's.*
 6. **Images.** Step 1 of a release, now that the registry exists. The
    input file takes the four digests.
 7. **The second apply, `workloads = true` in the input file.** It adds

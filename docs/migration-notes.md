@@ -6023,11 +6023,11 @@ leaves open are in `TODO.md`, "Open in PT-11b4".
 
 **What was run.** `pnpm run typecheck`, `lint` and `test` on the
 build machine, and the policy and preflight suites in `tests/infra/`.
-OpenTofu and Docker are not on the build machine, so the
-`infrastructure` job's steps did not run: the fixture's container and
-readers are written by hand as `tofu show -json` writes the other
-bindings, and CI's offline plan, with `tofu fmt`, `validate` and the
-new fragment's single-rule refusal, is their first run. No database
+OpenTofu is not on the build machine and no Docker daemon runs there,
+so the `infrastructure` job's steps did not run: the fixture's
+container and readers are written by hand as `tofu show -json` writes
+the other bindings, and CI's offline plan, with `tofu fmt`, `validate`
+and the new fragment's single-rule refusal, is their first run. No database
 code or page changes, so neither `test:db` nor an end-to-end spec was
 run.
 
@@ -6036,7 +6036,9 @@ run.
 fixture file, each applied alone against the policy suite. One, a
 binding by a wider role counted as reading, survived the first run;
 a case where the ops account's only binding on the CA is a wider role
-was added, and it was caught. Each of the 21 is caught.
+was added, and it was caught. Review added three on the rule texts
+of P2, P6 and P8, caught by a new case naming the CA in each. Each of
+the 24 is caught.
 
 **Size.** Code and tests, the files outside Markdown, are about 325
 changed lines (about 240 without the hand-written plan fixture), under

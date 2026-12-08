@@ -410,7 +410,7 @@ block refuses a version of it in code, a fourth account, a person, a
 wider role, a reader missing or under a condition, the container not
 planned and its version's key missing, and holds the readers' block
 in `iam.tf` and the container's line in `secrets.tf` word for word.
-The fragment `ca-fourth-reader` names P6.*
+The fragment `ca-fourth-reader` names P6, ten in all.*
 
 ## Unit tests
 

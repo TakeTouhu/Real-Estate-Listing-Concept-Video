@@ -5281,8 +5281,10 @@ into on 2026-11-17.
 - [ ] **P12 requires the version's key before anything reads it.**
       With `--real` a map without `database-server-ca` is refused,
       though no resource reads the number before PT-11b5; the first
-      apply's input file must already name a version, so step 5's
-      order is PT-11b8's to write. The CTO decides.
+      apply's input file must already give the key a number in its
+      validated form, as for the other nine, and the real number
+      follows step 5, so step 5's order is PT-11b8's to write. The CTO
+      decides.
 - [ ] **No OpenTofu ran on the build machine.** The fixture's
       container and readers are written by hand as the offline plan
       writes the other bindings, and the fragment `ca-fourth-reader`

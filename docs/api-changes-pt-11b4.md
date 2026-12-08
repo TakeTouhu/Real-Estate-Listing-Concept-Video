@@ -34,7 +34,7 @@ change record (ADR-0228).
 - **P6:** the CA's container must be read by each account of
   `iam.json`, by the secret accessor role alone. New refusals:
   `<account>, not reading database-server-ca` at the container's
-  address, and `<role> on database-server-ca, wider than reading` at
+  address, and `<role> on database-server-ca, not the accessor role` at
   the binding's.
 - **P8:** the ops account may read its own secret and the CA, by the
   accessor role as the one member. Its refusal now reads `the ops

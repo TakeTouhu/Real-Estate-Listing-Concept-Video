@@ -3486,6 +3486,12 @@ describe("the database server's CA (PT-11b4)", () => {
     }
   });
 
+  it("names the CA in the rules P2, P6 and P8", () => {
+    expect(RULES.P2).toContain("the ten listed");
+    expect(RULES.P6).toContain("the database server's CA read by each workload account, by the accessor alone");
+    expect(RULES.P8).toContain("the ops account its own and the database server's CA");
+  });
+
   it.each<[string, (plan: Plan) => void, string[]]>([
     ["a version of it written in code", (p) => add(p, "google_secret_manager_secret_version",
       { secret: { references: [`${CA_REF}.id`, CA_REF, "google_secret_manager_secret.this"] },
@@ -3500,17 +3506,17 @@ describe("the database server's CA (PT-11b4)", () => {
         "P8 google_secret_manager_secret_iam_member.x: a person bound on a secret, so the credential"]],
     ["the web account adding versions to it", reader("web", { role: "roles/secretmanager.secretVersionAdder" }),
       [`${X}: roles/secretmanager.secretVersionAdder for vtv-web-run on ${CA_REF}, not on iam.json`,
-        `${X}: roles/secretmanager.secretVersionAdder on ${CA}, wider than reading`]],
+        `${X}: roles/secretmanager.secretVersionAdder on ${CA}, not the accessor role`]],
     ["the ops account administering it", reader("ops", { role: "roles/secretmanager.admin" }),
       [`${X}: roles/secretmanager.admin, a role no account may hold`,
         `${X}: roles/secretmanager.admin for vtv-ops-job on ${CA_REF}, not on iam.json`,
-        `${X}: roles/secretmanager.admin on ${CA}, wider than reading`,
+        `${X}: roles/secretmanager.admin on ${CA}, not the accessor role`,
         "P8 google_secret_manager_secret_iam_member.x: the ops account bound beyond reading database-url-ops and " +
           CA]],
     ["a reader by a wider role alone", (p) => Object.assign(p.resource_changes.find((c) => c.address ===
       READER("ops"))?.change.after ?? {}, { role: "roles/secretmanager.viewer" }),
     [`P6 ${READER("ops")}: roles/secretmanager.viewer for vtv-ops-job on ${CA_REF}, not on iam.json`,
-      `P6 ${READER("ops")}: roles/secretmanager.viewer on ${CA}, wider than reading`, listedFor("vtv-ops-job"),
+      `P6 ${READER("ops")}: roles/secretmanager.viewer on ${CA}, not the accessor role`, listedFor("vtv-ops-job"),
       `P6 ${CA_REF}: vtv-ops-job, not reading ${CA}`, `P8 ${READER("ops")}: the ops account bound beyond reading ` +
         `database-url-ops and ${CA}`]],
     ["a reader missing", (p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== READER("ops"))),
