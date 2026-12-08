@@ -2053,6 +2053,23 @@ describe("the web image", () => {
     expect(lines.filter((line) => line.includes("node:http"))).toEqual(['import { request } from "node:http";']);
   });
 
+  it("serves with a stand-in address holding the three TLS parameters a production start requires (C-10)", () => {
+    const ci = raw(WORKFLOW);
+    const job = readJob(ci, "web-image");
+    const lines = ci.split(/\r?\n/).slice(job.first, job.last).map((line) => line.trim());
+    expect(lines.filter((line) => line.startsWith("tls="))).toEqual([
+      "tls='sslmode=require&sslaccept=strict&sslcert=/etc/ssl/certs/ca-certificates.crt'",
+    ]);
+    // The address is compared as a boolean, so it is never printed; the bundle exists in the image (its Dockerfile).
+    const at = lines.findIndex((line) => line.startsWith('echo "DATABASE_URL='));
+    const form = /^echo "DATABASE_URL=postgresql:\/\/rd10:[^@]+@127\.0\.0\.1:1\/rd10\?\$tls"$/;
+    expect(lines.filter((line) => line.startsWith('echo "DATABASE_URL=')).map((line) => form.test(line))).toEqual([
+      true,
+    ]);
+    expect(at).toBeGreaterThan(lines.findIndex((line) => line.startsWith("tls=")));
+    expect(raw("apps/web/Dockerfile")).toContain(" && test -s /etc/ssl/certs/ca-certificates.crt");
+  });
+
   it("has its smoke check that an unknown failure leaves one line, with nothing typed or secret", () => {
     const ci = raw(WORKFLOW);
     const job = readJob(ci, "web-image");
@@ -2716,7 +2733,16 @@ describe("the ops image", () => {
         "ops unset vtavision-ops:ci $args",
         "test \"$code\" -eq 4",
         "grep -qxF \"$unset_url\" \"$log\"",
-        "echo 'DATABASE_URL=postgresql://pt9b@127.0.0.1:1/pt9b' > \"$RUNNER_TEMP/ops.env\"",
+        "echo 'DATABASE_URL=postgresql://pt9b@127.0.0.1:1/pt9b' > \"$RUNNER_TEMP/plain.env\"",
+        "ops plain --env-file \"$RUNNER_TEMP/plain.env\" vtavision-ops:ci $args",
+        "test \"$code\" -eq 4",
+        "grep -qF 'Not started: DATABASE_URL must hold sslmode=require in production: ' \"$log\"",
+        "if grep -qE '127\\.0\\.0\\.1|pt9b' \"$log\"; then",
+        "echo \"The run printed the address it refused.\" >&2",
+        "exit 1",
+        "fi",
+        "tls='sslmode=require&sslaccept=strict&sslcert=/etc/ssl/certs/ca-certificates.crt'",
+        "echo 'DATABASE_URL=postgresql://pt9b@127.0.0.1:1/pt9b?'\"$tls\" > \"$RUNNER_TEMP/ops.env\"",
         "ops options --env-file \"$RUNNER_TEMP/ops.env\" -e NODE_OPTIONS=--no-warnings vtavision-ops:ci $args",
         "test \"$code\" -eq 4",
         "grep -qF 'Not started: NODE_OPTIONS must not be set in production: ' \"$log\"",

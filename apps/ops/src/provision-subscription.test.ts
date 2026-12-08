@@ -614,7 +614,7 @@ describe("how a run ends (ADR-0205 Decisions 2 and 3)", () => {
 });
 
 describe("refusing to start in a misconfigured job (ADR-0205 Decisions 2 and 4)", () => {
-  const ADDRESS = `postgresql://ops:${PASSWORD}@${HOST}/vt`;
+  const ADDRESS = `postgresql://ops:${PASSWORD}@${HOST}/vt?sslmode=require&sslaccept=strict&sslcert=/run/ca.pem`;
   const END = "Nothing was written; the job's configuration must change before it is run again.";
   const REASONS = {
     NODE_DEBUG: "Node.js would write requests, their tokens included, to the error output",
@@ -638,6 +638,23 @@ describe("refusing to start in a misconfigured job (ADR-0205 Decisions 2 and 4)"
         expect(startProblems({ NODE_ENV, DATABASE_URL: ADDRESS, [name]: "x" })).toEqual([]);
       }
       expect(startProblems({ NODE_ENV: "production", DATABASE_URL: ADDRESS, [name]: "" })).toEqual([]);
+    }
+  });
+
+  it("refuses in production an address that does not verify the server, naming the condition alone (C-10)", () => {
+    const plain = `postgresql://ops:${PASSWORD}@${HOST}/vt?sslmode=require&sslaccept=strict&sslcert=ca.pem`;
+    const lines = startProblems({ NODE_ENV: "production", DATABASE_URL: plain });
+    expect(lines).toEqual([
+      "Not started: DATABASE_URL must hold sslcert naming an absolute path in production: the authority " +
+        `the server's certificate is checked against. ${END}`,
+    ]);
+    holdsNothingOf(lines);
+    expect(lines.join("\n")).not.toContain("ca.pem");
+    expect(startProblems({ NODE_ENV: "production", DATABASE_URL: `${ADDRESS}&sslmode=disable` })).toEqual([
+      `Not started: DATABASE_URL must hold sslmode once: Prisma reads the last of a repeated key. ${END}`,
+    ]);
+    for (const NODE_ENV of ["development", "test", undefined]) {
+      expect(startProblems({ NODE_ENV, DATABASE_URL: plain })).toEqual([]);
     }
   });
 
@@ -689,11 +706,23 @@ describe("the command itself (ADR-0205 Decisions 2 and 4)", () => {
     const widened = command({
       NODE_ENV: "production",
       NODE_OPTIONS: "--no-warnings",
-      DATABASE_URL: `postgresql://ops:${PASSWORD}@${HOST}/vt`,
+      DATABASE_URL: `postgresql://ops:${PASSWORD}@${HOST}/vt?sslmode=require&sslaccept=strict&sslcert=/run/ca.pem`,
     });
     expect(widened.status).toBe(4);
     expect(widened.out).toBe("");
     expect(widened.err).toMatch(/^Not started: NODE_OPTIONS must not be set in production: [^\n]+\n$/);
     expect(widened.err.endsWith(` ${END}\n`)).toBe(true);
+  });
+
+  it("exits 4 in production with an address that does not verify the server, naming each condition (C-10)", () => {
+    const plain = command({ NODE_ENV: "production", DATABASE_URL: `postgresql://ops:${PASSWORD}@${HOST}/vt` });
+    expect(plain.status).toBe(4);
+    expect(plain.out).toBe("");
+    const lines = plain.err.split("\n").filter((line) => line !== "");
+    expect(lines.map((line) => line.split(" in production:")[0])).toEqual([
+      "Not started: DATABASE_URL must hold sslmode=require",
+      "Not started: DATABASE_URL must hold sslaccept=strict",
+      "Not started: DATABASE_URL must hold sslcert naming an absolute path",
+    ]);
   });
 });

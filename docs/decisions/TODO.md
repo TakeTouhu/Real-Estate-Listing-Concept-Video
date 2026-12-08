@@ -4385,6 +4385,12 @@ into on 2026-11-17.
       `URLSearchParams.get` returns the first, so PT-11b3's
       rule (C-10) is to refuse a repeated or case-variant key of the
       five TLS keys. No address reader changes here.
+      *Amended in PT-11b3: `databaseTlsProblems` in `@app/shared`
+      refuses, in production, any of the five keys given twice or
+      spelt in another case or percent-encoded, beside the three
+      required parameters; the env schema and the ops command use it.
+      What Prisma reads of `sslidentity` and `sslpassword` stays
+      unmeasured ("Open in PT-11b3").*
 - [ ] **The schema engine is measured on the chain alone.** F8 runs
       `prisma migrate deploy` against `named` by `localhost`, with
       the unrelated CA (refused) and the CA (applied); it does not
@@ -4395,6 +4401,11 @@ into on 2026-11-17.
       `strict` by `db.rd11.test`, and refuses the unrelated
       authority's server with P1011 and OpenSSL's reason. The
       person's check of the deployed address stays PT-11b8's.*
+      *Amended in PT-11b3: the person has a tool for it,
+      `check-database-address`, which applies the production rule to
+      an address on standard input and prints `ok` or `refused`,
+      opening no connection; the release step naming it is
+      PT-11b8's.*
 - [ ] **Authentication is not measured.** The two TLS servers trust
       any role over TLS, with no password (ADR-0226 Decision 2), so
       nothing here exercises a password over TLS; PT-11b2's
@@ -5152,6 +5163,44 @@ into on 2026-11-17.
       *CTO call, 2026-12-08: as built: one plain try on the server's own
       loopback proves the file refuses plain TCP; the images' addresses
       are held by the pins.*
+
+## Open in PT-11b3 — what the production address rule leaves open
+
+- [ ] **Where the form check lives.** The decisions name an offline
+      command and no place. It is `check-database-address.ts` in
+      `apps/ops/src/bin/`, the `@app/ops` script of that name, run
+      from a checkout with the address on standard input; it is not
+      in the ops image, which runs one command (ADR-0206 Decision 1).
+      The CTO decides.
+- [ ] **The form check says `ok` or `refused` alone.** As S7 says, it
+      never names the failed condition; the start lines do. Exit 0 or
+      1; any argument exits 2 with a fixed line and checks nothing, so
+      an address typed as one is not read; empty input or more than
+      one line is refused, since the URL parser drops a line break
+      inside an address. The CTO decides.
+- [ ] **Values are compared exactly.** `sslmode` must be `require`
+      and `sslaccept` `strict`, in lower case: `STRICT`, which Prisma
+      reads as strict (F9h), is refused, and `REQUIRE` is not
+      measured. Values are read decoded, as `sslcert`'s `%2F` must be
+      (F6), so `requir%65` passes. The CTO decides.
+- [ ] **An encoded key name is a variant.** C-10 names case variants;
+      the rule also refuses a key of the five spelt with a percent
+      escape (`ssl%6Dode`), as what Prisma reads of one is not
+      measured. Other `ssl` keys, such as `sslrootcert`, which
+      Prisma's page does not name, are not read; `sslidentity` and
+      `sslpassword` once pass. The CTO decides.
+- [ ] **The rule reads a set address.** An unset one is refused as
+      before by the web app's start check and the ops command; the
+      schema does not refuse a production worker with none, as before
+      (its image runs no Node.js, ADR-0151 Decision 4). The CTO
+      decides.
+- [ ] **The stand-in `sslcert` is the image's own CA bundle.**
+      `web-image` and `ops-image` name the bundle each Dockerfile
+      tests exists, `/etc/ssl/certs/ca-certificates.crt`, so
+      Prisma still dials port 1 and the steps keep P1001; a missing
+      file is refused before any dial ("cert file not found",
+      measured locally). The web image runs no refused start of its
+      own; `checkWebStart`'s test holds it. The CTO decides.
 
 ## Open in RD-8 — what the work limits leave open
 

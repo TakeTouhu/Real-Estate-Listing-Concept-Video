@@ -6,7 +6,7 @@ import {
   type SalesContractProvisioning,
   type SubscriptionRepository,
 } from "@app/domain";
-import { trustWideningProblems } from "@app/shared";
+import { databaseTlsProblems, trustWideningProblems } from "@app/shared";
 import { parseInstant } from "./instant";
 
 /**
@@ -236,12 +236,15 @@ export function disconnectFailed(error: unknown): string {
 
 /**
  * Why this environment must not start the command, one line each, or none (ADR-0205 Decision 4): in
- * production a setting that widens what Node.js trusts, as the web app refuses it, and whatever the
- * environment, no database address. A misconfiguration check, not a control; no value is repeated.
+ * production a setting that widens what Node.js trusts, as the web app refuses it, and an address that does
+ * not verify the database server (C-10), and whatever the environment, no database address. A
+ * misconfiguration check, not a control; no value is repeated.
  */
 export function startProblems(env: Readonly<Record<string, string | undefined>>): string[] {
   const problems = trustWideningProblems(env).map((problem) => problem.message);
-  if ((env.DATABASE_URL ?? "").trim() === "") problems.push("DATABASE_URL is not set");
+  const address = env.DATABASE_URL ?? "";
+  if (address.trim() === "") problems.push("DATABASE_URL is not set");
+  else if (env.NODE_ENV === "production") problems.push(...databaseTlsProblems(address));
   return problems.map(
     (problem) =>
       `Not started: ${problem}. Nothing was written; the job's configuration must change before it is run again.`,

@@ -80,4 +80,33 @@ describe("bootstrapWorker", () => {
       resetServerEnvCache();
     }
   });
+
+  it("refuses, as the web app does, a production database address that does not verify its server (C-10)", async () => {
+    const required = {
+      NODE_ENV: "production",
+      SESSION_SECRET: "session-secret-abcdef123456",
+      HEALTHCHECK_API_TOKEN: "healthcheck-token-abcdef123456",
+      STORAGE_SIGNING_SECRET: "storage-signing-secret-abc",
+    };
+    const address = "postgresql://marker-user:marker-secret@marker-host:5432/app";
+    const startWith = async (DATABASE_URL: string): Promise<string> => {
+      for (const [name, value] of Object.entries({ ...required, DATABASE_URL })) vi.stubEnv(name, value);
+      resetServerEnvCache();
+      try {
+        return await bootstrapWorker({ logger: silentLogger, provider: new FakeVideoProvider() }).then(
+          () => "started",
+          (error: unknown) => String(error),
+        );
+      } finally {
+        vi.unstubAllEnvs();
+        resetServerEnvCache();
+      }
+    };
+    const refused = await startWith(`${address}?sslmode=prefer&sslaccept=strict&sslcert=/run/ca.pem`);
+    expect(refused).toContain("\n  - DATABASE_URL: DATABASE_URL must hold sslmode=require in production: ");
+    expect(refused).not.toMatch(/marker|5432|prefer/);
+    expect(await startWith(`${address}?sslmode=require&sslaccept=strict&sslcert=/run/ca.pem`)).not.toContain(
+      "DATABASE_URL",
+    );
+  });
 });
