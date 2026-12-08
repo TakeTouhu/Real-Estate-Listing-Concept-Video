@@ -517,5 +517,21 @@
     "kind": "value",
     "value": "1800s",
     "decision": "docs/decisions/0220-the-migrate-and-ops-jobs-and-images-from-the-projects-registry.md:70"
+  },
+  {
+    "id": "V44",
+    "address": "google_cloud_run_v2_job.checks",
+    "path": "template.template.max_retries",
+    "kind": "value",
+    "value": 0,
+    "decision": "docs/decisions/0230-the-check-job-as-code-staging-only.md:75"
+  },
+  {
+    "id": "V45",
+    "address": "google_cloud_run_v2_job.checks",
+    "path": "template.template.timeout",
+    "kind": "value",
+    "value": "300s",
+    "decision": "docs/decisions/0230-the-check-job-as-code-staging-only.md:76"
   }
 ]

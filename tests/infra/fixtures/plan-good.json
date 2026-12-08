@@ -2,13 +2,17 @@
   "format_version": "1.2",
   "terraform_version": "1.13.11",
   "variables": {
-    "alert_recipients": {"value": ["alerts@example.com", "alerts-2@example.com"]}, "clamav_cpu": {"value": "1"},
+    "alert_recipients": {"value": ["alerts@example.com", "alerts-2@example.com"]},
+    "checks_image": {
+      "value": "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/checks@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "clamav_cpu": {"value": "1"},
     "clamav_image": {
       "value": "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/clamav@sha256:0000000000000000000000000000000000000000000000000000000000000000"
     },
     "clamav_memory": {"value": "3Gi"}, "domain": {"value": "app.example.com"},
     "email_from": {"value": "noreply@example.com"}, "environment": {"value": "staging"},
-    "forwarded_for_trusted_entries": {"value": 1},
+    "first_deployment_checks": {"value": true}, "forwarded_for_trusted_entries": {"value": 1},
     "migrate_image": {
       "value": "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/migrate@sha256:0000000000000000000000000000000000000000000000000000000000000000"
     },
@@ -1423,6 +1427,67 @@
       }
     },
     {
+      "address": "google_cloud_run_v2_job.checks[0]", "mode": "managed", "type": "google_cloud_run_v2_job",
+      "name": "checks", "index": 0, "provider_name": "registry.opentofu.org/hashicorp/google",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "annotations": null, "binary_authorization": [], "client": null, "client_version": null,
+          "deletion_policy": "DELETE", "deletion_protection": false,
+          "effective_labels": {"goog-terraform-provisioned": "true"}, "labels": null, "location": "zz-offline1",
+          "name": "vtv-checks-job", "project": "offline-google-ci", "run_execution_token": null,
+          "start_execution_token": null, "tags": null,
+          "template": [
+            {
+              "annotations": null, "delay_execution": null, "labels": null, "parallelism": 1, "task_count": 1,
+              "template": [
+                {
+                  "containers": [
+                    {
+                      "args": null, "command": null, "depends_on": null,
+                      "env": [
+                        {"name": "FIRST_DEPLOYMENT_CHECK_TARGET", "value": "google", "value_source": []},
+                        {"name": "GOOGLE_CLOUD_STORAGE_BUCKET", "value": "offline-google-ci-content", "value_source": []}
+                      ],
+                      "image": "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/checks@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                      "name": "checks", "ports": [], "sandbox_launcher": null, "volume_mounts": [], "working_dir": null
+                    }
+                  ],
+                  "encryption_key": null, "gpu_zonal_redundancy_disabled": null, "max_retries": 0, "node_selector": [],
+                  "sandboxes": [], "service_account": "vtv-web-run@offline-google-ci.iam.gserviceaccount.com",
+                  "timeout": "300s", "volumes": [], "vpc_access": []
+                }
+              ]
+            }
+          ],
+          "terraform_labels": {"goog-terraform-provisioned": "true"}, "timeouts": null
+        },
+        "after_unknown": {
+          "binary_authorization": [], "conditions": true, "create_time": true, "creator": true, "delete_time": true,
+          "effective_annotations": true, "effective_labels": {}, "etag": true, "execution_count": true,
+          "expire_time": true, "generation": true, "id": true, "last_modifier": true, "latest_created_execution": true,
+          "launch_stage": true, "observed_generation": true, "reconciling": true,
+          "template": [
+            {
+              "template": [
+                {
+                  "containers": [
+                    {
+                      "env": [{"value_source": []}, {"value_source": []}], "ports": [], "resources": true,
+                      "startup_probe": true, "volume_mounts": []
+                    }
+                  ],
+                  "execution_environment": true, "node_selector": [], "sandboxes": [], "volumes": [],
+                  "vpc_access": []
+                }
+              ]
+            }
+          ],
+          "terminal_condition": true, "terraform_labels": {}, "uid": true, "update_time": true
+        }
+      }
+    },
+    {
       "address": "google_cloud_run_v2_job.migrate[0]", "mode": "managed", "type": "google_cloud_run_v2_job",
       "name": "migrate", "index": 0, "provider_name": "registry.opentofu.org/hashicorp/google",
       "change": {
@@ -2811,6 +2876,46 @@
           "count_expression": {"references": ["var.workloads"]}
         },
         {
+          "address": "google_cloud_run_v2_job.checks", "mode": "managed", "type": "google_cloud_run_v2_job",
+          "name": "checks", "provider_config_key": "google",
+          "expressions": {
+            "deletion_protection": {"constant_value": false}, "location": {"references": ["var.region"]},
+            "name": {"constant_value": "vtv-checks-job"},
+            "template": [
+              {
+                "parallelism": {"constant_value": 1}, "task_count": {"constant_value": 1},
+                "template": [
+                  {
+                    "containers": [
+                      {
+                        "env": [
+                          {
+                            "name": {"constant_value": "FIRST_DEPLOYMENT_CHECK_TARGET"},
+                            "value": {"constant_value": "google"}
+                          },
+                          {
+                            "name": {"constant_value": "GOOGLE_CLOUD_STORAGE_BUCKET"},
+                            "value": {
+                              "references": ["google_storage_bucket.content.name", "google_storage_bucket.content"]
+                            }
+                          }
+                        ],
+                        "image": {"references": ["var.checks_image"]}, "name": {"constant_value": "checks"}
+                      }
+                    ],
+                    "max_retries": {"constant_value": 0},
+                    "service_account": {
+                      "references": ["google_service_account.web.email", "google_service_account.web"]
+                    },
+                    "timeout": {"constant_value": "300s"}
+                  }
+                ]
+              }
+            ]
+          },
+          "count_expression": {"references": ["var.workloads", "var.first_deployment_checks"]}
+        },
+        {
           "address": "google_cloud_run_v2_job_iam_member.ops_runners", "mode": "managed",
           "type": "google_cloud_run_v2_job_iam_member", "name": "ops_runners", "provider_config_key": "google",
           "expressions": {
@@ -2942,9 +3047,11 @@
       ],
       "variables": {
         "alert_recipients": {"type": ["list", "string"], "required": true},
+        "checks_image": {"type": "string", "required": true},
         "clamav_cpu": {"type": "string", "required": true}, "clamav_image": {"type": "string", "required": true},
         "clamav_memory": {"type": "string", "required": true}, "domain": {"type": "string", "required": true},
         "email_from": {"type": "string", "required": true}, "environment": {"type": "string", "required": true},
+        "first_deployment_checks": {"type": "bool", "required": true},
         "forwarded_for_trusted_entries": {"type": "number", "required": true},
         "migrate_image": {"type": "string", "required": true}, "ops_image": {"type": "string", "required": true},
         "ops_runners": {"type": ["list", "string"], "required": true},

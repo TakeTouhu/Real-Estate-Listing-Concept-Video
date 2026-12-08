@@ -8,6 +8,8 @@
 # and workloads is on, so the web service, the load balancer, the jobs and
 # the alert channels are planned and checked (ADR-0219, ADR-0220,
 # ADR-0223). CI plans workloads off as well, from a second file it writes.
+# first_deployment_checks is on too, so the check job is planned and
+# checked; with workloads off it is not planned (ADR-0230).
 # An image's line is wider than the code's: a tfvars value is one literal.
 project_id            = "offline-google-ci"
 region                = "zz-offline1"
@@ -49,3 +51,5 @@ web_min_instances             = 0
 web_max_instances             = 10
 web_concurrency               = 20
 web_cpu_always_allocated      = false
+first_deployment_checks       = true
+checks_image                  = "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/checks@sha256:0000000000000000000000000000000000000000000000000000000000000000"

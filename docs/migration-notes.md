@@ -6192,3 +6192,55 @@ give (`TODO.md`, "Open in PT-11b6b"). No address dials the
 name before PT-11b8 writes the addresses' form. The zone costs a
 small monthly sum (inferred). **Rolling back** is a revert, allowed
 because this PR adds no migration and nothing is applied.
+
+## PT-11a7 — The check job as code
+
+**Not applicable: no migration.** No schema, stored value, route or
+application code changes, so no "Safe with the previous build" line
+is due. ADR-0230 records the decisions. `infra/tofu/jobs.tf` declares
+`vtv-checks-job`, planned only with `workloads` and the new input
+`first_deployment_checks` both on, as the web account, from the new
+input `checks_image`, with the switch and the bucket's name alone, no
+`vpc_access`, secret or volume, one task, removable by an apply, and
+the owner's Q3 answer: no retry (V44) and 300 s (V45). The input's
+own `validation` refuses it outside staging. The engine's P1, the
+jobs' shape and P14 read the job from `jobs.json`. The choices it
+left open are in `TODO.md`, "Open in PT-11a7".
+
+**What was run.** `pnpm run typecheck`, `lint` and `test`, and
+OpenTofu offline: OpenTofu 1.13.11 and the Google provider 8.12.0,
+fetched from their releases and each checked by SHA-256 against CI's
+pin, the release's list and the lock file's hash, ran under a user
+namespace with no network and no credential. `tofu fmt -check`,
+`validate`, and plans of the fixture (the job planned), with
+`workloads` off and with the input off (no job), and with
+`environment = "production"`, the input on (refused by the
+validation, `workloads` on or off) and off; the engine on each plan
+and on each of the twelve fragments' plans, each refused by its one
+rule. The fixture's entries for the job were copied from that plan.
+No database code or page changes, so neither `test:db` nor an
+end-to-end spec was run.
+
+**Mutations** (`pt11/lab/PT-11a7/`, outside the repository): 18 on
+the engine's new lines, `jobs.json`, `jobs.tf`, `variables.tf`, the
+owner's list and the C-7 guard's files, each applied alone against
+its suite. Each is caught.
+
+**No negative fragment.** A fragment is a new file in a copy of the
+root, so it can only declare a new resource, and P1 refuses a new
+Cloud Run job as not on `jobs.json`; the job's refused shapes are the
+policy suite's, written and planned, as PT-10a12's and PT-11b5's
+were. The rest are PT-11a8's.
+
+**Gap analysis.** `docs/production-readiness-part2-gap-analysis.md`'s
+infrastructure row gains an italic amendment; `docs/gap-analysis.md`
+is Phase 0's.
+
+**What changes at deploy.** Nothing is applied before G1. The input
+file of every apply must name both inputs: OpenTofu refuses a plan
+without them. With the input off no job exists; turned on in staging
+for G1, the next apply creates the job and no apply runs it; turned
+off, the next apply destroys it. Until PT-11a8, a real plan needs a
+real digest for `checks_image` even with the input off. **Rolling
+back** is a revert, allowed because this PR adds no migration and
+nothing is applied.

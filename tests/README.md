@@ -436,6 +436,13 @@ the provider's source at v8.12.0 (CI's pinned schema is the check);
 a new block refuses by P15 each wrong zone or record and by P7 a TTL,
 and holds `dns.tf` word for word. Two fragments, `public-dns-zone`
 and `second-dns-record`, each name P15, twelve in all.*
+*Amended in PT-11a7 (ADR-0230): the good plan holds the check job and
+its two inputs as the pinned OpenTofu planned the fixture offline; a
+new block refuses the job by P1 (input off, missing, not a bool,
+protected, two tasks, another name), P3 (a command, arguments, a
+volume), P6, P7 (V44, V45), P11 and P14, and holds the input's
+validation and the job word for word. The earlier blocks count a
+third job. No fragment is added.*
 
 ## Unit tests
 

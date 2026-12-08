@@ -12,5 +12,13 @@
     "container": "ops",
     "image": "var.ops_image",
     "secrets": { "DATABASE_URL": "database-url-ops" }
+  },
+  "google_cloud_run_v2_job.checks": {
+    "name": "vtv-checks-job",
+    "account": "vtv-web-run",
+    "container": "checks",
+    "image": "var.checks_image",
+    "plain": ["FIRST_DEPLOYMENT_CHECK_TARGET", "GOOGLE_CLOUD_STORAGE_BUCKET"],
+    "secrets": {}
   }
 }

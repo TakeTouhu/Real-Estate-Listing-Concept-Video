@@ -140,9 +140,13 @@ const [NEG, BACKEND, MAP, REDIRECT, TLS, CERT, HTTPS, HTTP, ADDRESS, RULE_443, R
 const ENTRANCE: string[] = [NEG, BACKEND, MAP, REDIRECT, TLS, CERT, HTTPS, HTTP, ADDRESS, RULE_443, RULE_80];
 const CERT_UNNAMED = `P4 ${CERT}: managed.domains, not var.domain alone`;
 const NEG_OUTSIDE = `P13 ${NEG}[0]: region, planned outside the region`;
-/** The two jobs (PT-10a12): their addresses, their planned instances outside the region, and their time fields. */
-const [MIGRATE, OPS] = ["google_cloud_run_v2_job.migrate", "google_cloud_run_v2_job.ops"] as const;
-const JOBS_OUTSIDE = [MIGRATE, OPS].map((job) => `P13 ${job}[0]: location, planned outside the region`);
+/**
+ * The jobs (PT-10a12; the check job since PT-11a7, ADR-0230): their addresses, their planned instances outside the
+ * region, in the plan's order, and their time fields, written in the configuration's order and planned in the plan's.
+ */
+const [MIGRATE, OPS, CHECKS] = ["google_cloud_run_v2_job.migrate", "google_cloud_run_v2_job.ops",
+  "google_cloud_run_v2_job.checks"] as const;
+const JOBS_OUTSIDE = [CHECKS, MIGRATE, OPS].map((job) => `P13 ${job}[0]: location, planned outside the region`);
 const NO_REPOSITORY = "P11 google_artifact_registry_repository.images: no one repository, project and region planned";
 /** The runners' two bindings (PT-10a12b), and what P6 and P13 print of them with no region planned. */
 const [RUNS, VIEWS] = ["google_cloud_run_v2_job_iam_member.ops_runners", "google_project_iam_member.ops_view"];
@@ -163,7 +167,8 @@ const runnersUnplaced = [`P6 ${RUNS}[0]: not on google_cloud_run_v2_job.ops`,
   `P6 ${VIEWS}[0]: roles/logging.viewAccessor, not conditioned to google_logging_log_view.ops alone`];
 const RUNNERS_OUTSIDE = [`P13 ${RUNS}[0]: location, planned outside the region`,
   `P13 ${OPS_RECORDS}: location, planned outside the region`];
-const jobsUnlisted = (how: string, key: string): string[] => [MIGRATE, OPS].flatMap((job) =>
+const jobsUnlisted = (how: string, key: string): string[] =>
+  (how === "planned" ? [CHECKS, MIGRATE, OPS] : [MIGRATE, OPS, CHECKS]).flatMap((job) =>
   ["template.template.max_retries", "template.template.timeout"]
     .map((field) => `P7 ${job}${key}: ${field}, a time field ${how}, not listed`));
 /** The load balancer's time fields, unlisted, in the configuration's or the plan's order (PT-10a11). */
@@ -631,6 +636,8 @@ describe("P5, the one private bucket", () => {
       ["V13", OPS, "template.template.timeout", "value", "300s"],
       ["V14", MIGRATE, "template.template.max_retries", "value", 0],
       ["V15", MIGRATE, "template.template.timeout", "value", "1800s"],
+      ["V44", CHECKS, "template.template.max_retries", "value", 0],
+      ["V45", CHECKS, "template.template.timeout", "value", "300s"],
     ]);
     expect(printed(GOOD)).toEqual([]);
   });
@@ -1631,7 +1638,7 @@ describe("the web service and its sidecar (PT-10a10)", () => {
   it.each<[string, (plan: Plan) => void, string[]]>([
     ["the service planned with workloads off", (p) => (p.variables.workloads = { value: false }),
       ["P1 google_cloud_run_v2_service: 1 planned with workloads off, not none",
-        ...[MIGRATE, OPS].map((a) => `P1 ${a}: 1 planned with workloads off, not none`),
+        ...[MIGRATE, OPS, CHECKS].map((a) => `P1 ${a}: 1 planned with workloads off, not none`),
         ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`),
         ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`), ALERTS_OFF, ...COUNTERS_OFF]],
     ["no service planned with workloads on",
@@ -2096,9 +2103,13 @@ describe("the migrate and ops jobs (PT-10a12)", () => {
       expect(jobTemplate(GOOD, job, "plan").service_account)
         .toBe(WEB_ACCOUNT.replace("vtv-web-run", listed.account));
       expect(nameOf(jobContainer(GOOD, job, "plan"))).toBe(listed.container);
-      expect(((jobContainer(GOOD, job, "plan").env ?? []) as Block[]).map(nameOf)).toEqual(Object.keys(listed.secrets));
+      const plain: string[] = "plain" in listed ? listed.plain : [];
+      expect(((jobContainer(GOOD, job, "plan").env ?? []) as Block[]).map(nameOf))
+        .toEqual([...plain, ...Object.keys(listed.secrets)]);
       expect(iam.accounts).toContain(listed.account);
       for (const container of Object.values(listed.secrets)) expect(secrets.containers).toContain(container);
+      // The check job runs as the web account and reads no secret (ADR-0230): that account's are the web's, P14's.
+      if (job === CHECKS) continue;
       expect(iam.bindings[listed.account as keyof typeof iam.bindings]["roles/secretmanager.secretAccessor"])
         .toEqual(["database-server-ca", ...Object.values(listed.secrets)].map((c) =>
           `google_secret_manager_secret.this["${c}"]`));
@@ -2113,7 +2124,8 @@ describe("the migrate and ops jobs (PT-10a12)", () => {
   });
 
   it("passes CI's second plan, with workloads off and no workload planned (C-17)", () => {
-    expect([...COUNTED].sort()).toEqual([WEB, MIGRATE, OPS, ...ENTRANCE, RUNS, VIEWS, ALERT, ...COUNTERS].sort());
+    expect([...COUNTED].sort()).toEqual([WEB, MIGRATE, OPS, CHECKS, ...ENTRANCE, RUNS, VIEWS, ALERT, ...COUNTERS]
+      .sort());
     const off = bad((p) => {
       p.variables.workloads = { value: false };
       p.resource_changes = p.resource_changes.filter((c) => !COUNTED.has(c.address.split("[")[0] ?? ""));
@@ -2329,7 +2341,7 @@ describe("the ops job's runners (PT-10a12b)", () => {
       [`P6 ${VIEWS}[0]: a member not one of var.ops_runners`]],
     ["the runners' bindings planned with workloads off", (p) => (p.variables.workloads = { value: false }),
       [`P1 google_cloud_run_v2_service: 1 planned with workloads off, not none`,
-        ...[MIGRATE, OPS].map((a) => `P1 ${a}: 1 planned with workloads off, not none`),
+        ...[MIGRATE, OPS, CHECKS].map((a) => `P1 ${a}: 1 planned with workloads off, not none`),
         ...ENTRANCE.map((a) => `P4 ${a}: 1 planned with workloads off, not none`),
         ...[RUNS, VIEWS].map((a) => `P6 ${a}: 1 planned with workloads off, not none`), ALERTS_OFF, ...COUNTERS_OFF]],
     ["a runner bound twice", (p) => {
@@ -2617,10 +2629,10 @@ function realPlan(swap: Partial<Swap> = {}): Plan {
 const printedReal = (plan: unknown): string[] =>
   checkPlan(plan, SCHEMA, LISTS, "real").map((r) => `${r.rule} ${r.address}: ${r.problem}`);
 /** The inputs whose fixture value is fake, in P12's order, and what real-plan mode says of each. */
-const IMAGES_IN = ["clamav_image", "migrate_image", "ops_image", "web_image"];
+const IMAGES_IN = ["checks_image", "clamav_image", "migrate_image", "ops_image", "web_image"];
 const MAIL = ["email_from", "smtp_ehlo_name", "smtp_host"];
-const CHANGED = ["alert_recipients", "clamav_image", "domain", "email_from", "migrate_image", "ops_image",
-  "ops_runners", "project_id", "region", "smtp_ehlo_name", "smtp_host", "web_image"];
+const CHANGED = ["alert_recipients", "checks_image", "clamav_image", "domain", "email_from", "migrate_image",
+  "ops_image", "ops_runners", "project_id", "region", "smtp_ehlo_name", "smtp_host", "web_image"];
 const FAKE = "a fake value or shape of CI's fixture";
 const REAL_IN_CI = CHANGED.map((name) => `P12 var.${name}: not the fixture's fixed fake value`);
 const fakeIn = (...names: string[]): string[] => names.sort().map((name) => `P12 var.${name}: ${FAKE}`);
@@ -4043,5 +4055,135 @@ describe("the database's private name (PT-11b6b)", () => {
       'resource "google_dns_record_set" "database" {', "  managed_zone = google_dns_managed_zone.database.name",
       "  name         = google_dns_managed_zone.database.dns_name", '  type         = "A"',
       "  rrdatas      = [google_sql_database_instance.main.private_ip_address]", "}", ""].join("\n"));
+  });
+});
+
+/**
+ * The check job (PT-11a7, ADR-0230; C-8, S9): planned only with `workloads` and `first_deployment_checks` both on, as
+ * the web account, with its image's own entrypoint, jobs.json's two plain names and no secret, volume or
+ * `vpc_access`, one task, removable by an apply, and the owner's V44 and V45; OpenTofu's own validation refuses the
+ * input on outside staging. The good plan holds the job as the pinned OpenTofu planned it offline. P11's zeros, P12's
+ * staging rule under `--real`, the engine's refusal of `vpc_access` and the rest of its refused shapes are PT-11a8's.
+ */
+describe("the check job (PT-11a7)", () => {
+  const listed = jobList[CHECKS];
+  const [TARGET = "", BUCKET_NAME = ""] = listed.plain;
+  const ON = "first_deployment_checks";
+  const switchOff = (p: Plan): void => void (p.variables[ON] = { value: false });
+  const unplanned = (p: Plan): void => void (p.resource_changes = p.resource_changes.filter((c) =>
+    c.address !== `${CHECKS}[0]`));
+  const notFixture = `P12 var.${ON}: not the fixture's fixed fake value`;
+  /** A refusal of `rule`, written and planned. */
+  const both = (rule: string, ...problems: string[]): string[] =>
+    [CHECKS, `${CHECKS}[0]`].flatMap((a) => problems.map((problem) => `${rule} ${a}: ${problem}`));
+
+  it("passes the good plan: the job as ADR-0230 writes it, as the web account, with jobs.json's two names", () => {
+    expect(printed(GOOD)).toEqual([]);
+    expect(listed).toEqual({ name: "vtv-checks-job", account: "vtv-web-run", container: "checks",
+      image: "var.checks_image", plain: [TARGET, "GOOGLE_CLOUD_STORAGE_BUCKET"], secrets: {} });
+    expect(plannedAt(GOOD, `${CHECKS}[0]`).deletion_protection).toBe(false);
+    expect(jobTemplate(GOOD, CHECKS, "plan").service_account).toBe(WEB_ACCOUNT);
+    expect(jobContainer(GOOD, CHECKS, "plan").env).toEqual([{ name: TARGET, value: "google", value_source: [] },
+      { name: BUCKET_NAME, value: "offline-google-ci-content", value_source: [] }]);
+    for (const field of ["vpc_access", "volumes"]) {
+      expect(jobTemplate(GOOD, CHECKS, "plan")[field]).toEqual([]);
+      expect(jobTemplate(GOOD, CHECKS, "configuration")).not.toHaveProperty(field);
+    }
+    expect([inputs[ON], GOOD.variables[ON]?.value]).toEqual([true, true]);
+  });
+
+  it("passes the input off with no job planned, which CI's fixture equality alone refuses, and so a real plan", () => {
+    expect(printed(bad((p) => (switchOff(p), unplanned(p))))).toEqual([notFixture]);
+    const real = realPlan();
+    switchOff(real);
+    unplanned(real);
+    expect(printedReal(real)).toEqual([]);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["the job planned with the input off", switchOff,
+      [`P1 ${CHECKS}: 1 planned with ${ON} off, not none`, notFixture]],
+    ["no job with both inputs on", unplanned, [`P1 ${CHECKS}: 0 planned with workloads and ${ON} on, not exactly one`]],
+    ["the input planned as a string", (p) => (p.variables[ON] = { value: "true" }),
+      [`P1 var.${ON}: not planned true or false`, notFixture]],
+    ["the input not planned", (p) => delete p.variables[ON], [`P1 var.${ON}: not planned true or false`, notFixture]],
+    ["the job protected from a destroy, which would keep it after G1", (p) =>
+      void (plannedAt(p, `${CHECKS}[0]`).deletion_protection = true),
+    [`P1 ${CHECKS}[0]: deletion_protection, not planned as false`]],
+    ["the ops job unprotected, as the check job is", (p) =>
+      void (plannedAt(p, `${OPS}[0]`).deletion_protection = false),
+      [`P1 ${OPS}[0]: deletion_protection, not planned as true`]],
+    ["two tasks", onJob(CHECKS, "outer", "task_count", 2), [`P1 ${CHECKS}[0]: template.task_count, not planned as 1`]],
+    ["the job under another name", (p) => void (plannedAt(p, `${CHECKS}[0]`).name = "vtv-checks"),
+      [`P1 ${CHECKS}[0]: name, not jobs.json's`]],
+  ])("P1 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  const caVolume = (p: Plan, part: Part): unknown => (jobTemplate(p, OPS, part).volumes as Block[] | undefined);
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a command", onJob(CHECKS, "container", "command", ["sh"]),
+      both("P3", "command stored on a job's container, not its image's own")],
+    ["arguments", onJob(CHECKS, "container", "args", ["--target", "emulator"]),
+      both("P3", "args stored on a job's container, not its image's own")],
+    ["the CA's volume, as its three readers have it", (p) => PARTS.forEach((part) =>
+      void (jobTemplate(p, CHECKS, part).volumes = caVolume(p, part))),
+    both("P3", "a volume, which could mount a secret or the bucket")],
+  ])("P3 refuses %s on the job (CTO, PT-11b5)", (_, change, refusals) => {
+    expect(printed(bad(change)).filter((r) => r.startsWith("P3"))).toEqual(refusals);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["running as the ops job's account", (p) => void (jobTemplate(p, CHECKS, "plan").service_account =
+      WEB_ACCOUNT.replace("vtv-web-run", "vtv-ops-job")),
+    [`P6 ${CHECKS}[0]: a Cloud Run resource not running as its own account on iam.json`]],
+    ["retries other than V44", onJob(CHECKS, "inner", "max_retries", 3),
+      ["P7 V44: template.template.max_retries, not written as the listed constant",
+        `P7 ${CHECKS}[0]: template.template.max_retries, not planned as listed`]],
+    ["a timeout other than V45", onJob(CHECKS, "inner", "timeout", "600s"),
+      ["P7 V45: template.template.timeout, not written as the listed constant",
+        `P7 ${CHECKS}[0]: template.template.timeout, not planned as listed`]],
+    ["retries left to Google's 3", (p) => delete jobTemplate(p, CHECKS, "configuration").max_retries,
+      ["P7 V44: template.template.max_retries, left to Google's default, not written"]],
+    ["the ops image", (p) => void (jobContainer(p, CHECKS, "configuration").image = { references: ["var.ops_image"] }),
+      [`P11 ${CHECKS}: the checks container's image, not its own image input alone`]],
+    ["a secret", (p) => PARTS.forEach((part) => void (jobContainer(p, CHECKS, part).env = [
+      ...((jobContainer(p, CHECKS, part).env ?? []) as Block[]), part === "plan" ?
+        { name: "SESSION_SECRET", value: "", value_source: [{ secret_key_ref: [{ secret: "session-secret",
+          version: "1" }] }] } :
+        { name: { constant_value: "SESSION_SECRET" }, value_source: [{ secret_key_ref: [{
+          secret: { references: ['google_secret_manager_secret.this["session-secret"].secret_id'] },
+          version: { references: ['var.secret_versions["session-secret"]'] } }] }] }])),
+    both("P14", "SESSION_SECRET, not on jobs.json", "SESSION_SECRET, not a plain value")],
+    ["no bucket", (p) => PARTS.forEach((part) => void (jobContainer(p, CHECKS, part).env =
+      ((jobContainer(p, CHECKS, part).env ?? []) as Block[]).filter((e) => nameOf(e) !== BUCKET_NAME))),
+    both("P14", `${BUCKET_NAME}, on jobs.json, not set`)],
+    ["the target from a secret", (p) => void (((jobContainer(p, CHECKS, "plan").env ?? []) as Block[])[0] = {
+      name: TARGET, value: "", value_source: [{ secret_key_ref: [{ secret: "session-secret", version: "1" }] }] }),
+    [`P2 ${CHECKS}[0]: ${TARGET}, from a secret, not on secrets.json`,
+      `P14 ${CHECKS}[0]: ${TARGET}, not a plain value`]],
+  ])("P2, P6, P7, P11 and P14 refuse %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  // Held word for word (S9): the input's validation, and the job, with no vpc_access, secret, volume or command.
+  it("holds the input's validation in variables.tf and the job in jobs.tf word for word", () => {
+    const code = (file: string): string => readFileSync(join(REPO, "infra/tofu", file), "utf8");
+    expect(code("variables.tf")).toContain([`variable "${ON}" {`,
+      '  description = "Whether the first-deployment check job is planned: on for G1 alone, in staging alone ' +
+      '(ADR-0230)."', "  type        = bool", "  nullable    = false", "  validation {",
+      `    condition     = !var.${ON} || var.environment == "staging"`,
+      `    error_message = "${ON} may be true only when environment is staging."`, "  }", "}", ""].join("\n"));
+    const jobs = code("jobs.tf");
+    expect(jobs.slice(jobs.indexOf('resource "google_cloud_run_v2_job" "checks" {'))).toBe([
+      'resource "google_cloud_run_v2_job" "checks" {', `  count               = var.workloads && var.${ON} ? 1 : 0`,
+      '  name                = "vtv-checks-job"', "  location            = var.region",
+      "  deletion_protection = false", "", "  template {", "    task_count  = 1", "    parallelism = 1", "",
+      "    template {", "      service_account = google_service_account.web.email", "      max_retries     = 0",
+      '      timeout         = "300s"', "", "      containers {", '        name  = "checks"',
+      "        image = var.checks_image", "", "        env {", `          name  = "${TARGET}"`,
+      '          value = "google"', "        }", "        env {", `          name  = "${BUCKET_NAME}"`,
+      "          value = google_storage_bucket.content.name", "        }", "      }", "    }", "  }", "}", ""]
+      .join("\n"));
   });
 });
