@@ -5977,7 +5977,7 @@ because this PR adds no migration.
 changes, so no "Safe with the previous build" line is due. No ADR:
 the decisions give this milestone none (ADR-0226 holds the facts the
 rule rests on). The choices it left open are in `TODO.md`, "Open in
-PT-11b3".
+PT-11b3", each ticked with the CTO's call of 2026-12-08.
 
 **What an operator's address must now hold.** In production,
 `database-url-web`, `database-url-ops` and any address a worker is
@@ -5996,8 +5996,9 @@ deployed before G1.
 build machine; the ops command by `tsx` with a stand-in address on
 port 1: with the three parameters and the machine's CA bundle it ends
 `Not completed (P1001)`, exit 3; without them it prints the three
-`Not started:` lines, exit 4. The machine has no Docker daemon, so
-the `web-image` and `ops-image` steps first run in CI. No database
+`Not started:` lines, exit 4. The images were not built or run on
+the build machine, so the `web-image` and `ops-image` steps first run
+in CI. No database
 code changes, so `test:db` was not run.
 
 **Mutations** (`pt11/lab/PT-11b3/`, outside the repository): 23 on
