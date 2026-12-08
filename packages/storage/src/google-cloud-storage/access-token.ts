@@ -47,7 +47,7 @@ function textOf(answer: GaxiosResponse<unknown>): string | null {
   return typeof answer.data === "string" ? answer.data : null;
 }
 
-/** The token a text holds and its lifetime in seconds, or `null` when the text is not one. It may throw. */
+/** The token a text holds and its seconds left (`expires_in`), or `null` when the text is not one. It may throw. */
 function tokenOf(text: string | null): { readonly token: string; readonly seconds: number } | null {
   const parsed: unknown = text === null ? null : JSON.parse(text);
   if (typeof parsed !== "object" || parsed === null) return null;
@@ -131,7 +131,7 @@ export const TOKEN_SCOPE_WORDS = [
 ] as const;
 export type TokenScopeWord = (typeof TOKEN_SCOPE_WORDS)[number];
 
-/** A token's facts: its lifetime, and its scopes as words, `null` when the metadata server names none. */
+/** A token's facts: its seconds left, and its scopes as words, `null` when the metadata server names none. */
 export interface TokenFacts {
   readonly expiresInSeconds: number;
   readonly scopes: readonly TokenScopeWord[] | null;
@@ -154,8 +154,10 @@ async function metadataText(http: Gaxios, origin: string, path: string): Promise
 }
 
 /**
- * A new token's lifetime and its scopes (TK2, PT-11a4b), each asked of the
- * metadata server as the token is: the token never leaves this function, and
+ * The seconds left on the token the metadata server hands back, which is the
+ * one it holds while five minutes of it remain (ADR-0158), and its scopes
+ * (TK2, PT-11a4b), each asked of the metadata server as the token is: the
+ * token never leaves this function, and
  * a scope is a listed word. `null` when no token is had; scopes `null` when
  * their path is not answered, which Cloud Run's contract does not list (F6).
  */

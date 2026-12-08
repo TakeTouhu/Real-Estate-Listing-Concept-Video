@@ -37,7 +37,8 @@ Package interfaces:
   production file of the folder that names the probe's subpath.
 - `tests/production/metadata-server.mjs`: the email path, asked with
   `Metadata-Flavor: Google`, answers `200` with `vtv-web-run@rd11.test`;
-  every other path but the token's still answers `404`.
+  every other path but the token's still answers `404`. Once it
+  listens it logs `{"listening":true}`, which its test waits for.
 
 One guard grows: `google-cloud-storage.test.ts` requires that only
 `access-token.ts` and `probe.ts` name the two new functions. A new

@@ -2406,7 +2406,8 @@ checks.*
 *Amended in PT-11a4b — the token checks on the emulator (no ADR, no
 migration; `docs/api-changes-pt-11a4b.md`): after SR4, TK1 sends a
 list with the token and reads whether the account is `vtv-web-run`
-(never its email), TK2 observes a new token's lifetime and scopes as
+(never its email), TK2 observes the seconds left on the token the
+metadata server hands back (not its full lifetime) and its scopes as
 words, TK3 counts the resolver's search names and its `ndots`, and
 TK4 is `not-run`. `access-token.ts` gains the token's facts and the
 account's name, asked by the probe on Google's origin alone; the

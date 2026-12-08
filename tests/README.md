@@ -459,8 +459,10 @@ no meaning elsewhere.
 ## `tests/production/metadata-server.test.ts` (PT-11a4b)
 
 Runs `production-mode`'s metadata stand-in, `metadata-server.mjs`, as
-a child process on a free port of `127.0.0.1`, and asks it as the
-first-deployment probe does: the token's facts (3,600 seconds, scopes
-not answered) and the account (`vtv-web-run`); every other path, or
-another flavor, `404`; its log holds no token and no email. It runs in
-`pnpm test`.
+a child process at a port found free on `127.0.0.1` (the stand-in
+listens on every interface, as in the job), waits for the line it logs
+once it listens, and asks it with `access-token.ts`'s two functions,
+as the first-deployment probe calls them: the token's facts (3,600
+seconds left, scopes not answered) and the account (`vtv-web-run`);
+every other path, another flavor or a `POST`, `404`; its log holds no
+token and no email. It runs in `pnpm test`.

@@ -50,7 +50,7 @@ import {
  * bucket's metadata read, which take no key, and an object's size question
  * and a read pinned to a generation, at a key of the run.
  *
- * PT-11a4b adds a new token's facts and whether the process runs as a named
+ * PT-11a4b adds the handed-back token's facts and whether the process runs as a named
  * account, asked of the metadata server as the token is, on Google's origin
  * alone; they take no key, and neither the token nor the email leaves them.
  */
@@ -247,7 +247,7 @@ export interface GoogleCloudStorageProbe {
    */
   cancelOpenSessions(): Promise<{ readonly cancelled: number; readonly uncancelled: number }>;
   /**
-   * A new token's lifetime and scopes (`metadataTokenFacts`), `null` when none
+   * The handed-back token's seconds left and scopes (`metadataTokenFacts`), `null` when none
    * is had; off Google's origin, `null` with nothing asked.
    */
   tokenFacts(): Promise<TokenFacts | null>;

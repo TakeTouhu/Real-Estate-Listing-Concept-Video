@@ -41,8 +41,9 @@ import {
  * whether `fields` trims the size question (SR3), and a range's answer (SR4).
  *
  * PT-11a4b adds, after SR4, the token on Cloud Run: whether it works and
- * whose it is (TK1), its lifetime and scopes (TK2), the resolver's search
- * (TK3), and TK4, never run.
+ * whose it is (TK1), the seconds left on the token the metadata server
+ * hands back and its scopes (TK2), the resolver's search (TK3), and TK4,
+ * never run.
  */
 
 const KINDS = ["CREATED", "ALREADY_EXISTS"] as const;
@@ -758,11 +759,14 @@ export const TK1: FirstDeploymentCheck = {
 };
 
 /**
- * TK2 (observed, F6, S17): a new token's lifetime in seconds, and its scopes
- * when their path is answered (`answered`, each of Google's three as a
+ * TK2 (observed, F6, S17): the seconds left (`expires_in`) on the token the
+ * metadata server hands back, and its scopes when their path is answered (`answered`, each of Google's three as a
  * boolean and a count of others), else `not-measurable`. No rule decides the
  * line. No token is the line's `STORAGE_CREDENTIAL_UNAVAILABLE`. On
- * `emulator` nothing is asked and the line is `not-measurable`.
+ * `emulator` nothing is asked and the line is `not-measurable`. The server
+ * hands back the token it holds until five minutes of it remain (ADR-0158),
+ * and the probe and the views have asked for it before TK2: the number is
+ * that token's time left, its full lifetime only when it was just made.
  */
 export const TK2: FirstDeploymentCheck = {
   id: "TK2",
@@ -803,6 +807,8 @@ export const RESOLVER_FILE = "/etc/resolv.conf";
  * none, capped at 15), and whether a name with two dots, as
  * `metadata.google.internal`, is tried with those names first (`ndots` above
  * 2 and a name to try). Counts and booleans, never a name. `null`: no file.
+ * With no `search` or `domain` line the resolver's default, the hostname's
+ * domain, is not counted: `searchFirst` false reads "no listed name".
  */
 export function resolverFacts(text: string | null) {
   if (text === null) return { file: false };

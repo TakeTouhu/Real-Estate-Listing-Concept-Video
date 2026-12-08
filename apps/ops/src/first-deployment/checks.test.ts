@@ -878,7 +878,7 @@ describe("TK1 to TK4 (PT-11a4b)", () => {
     await expect(TK1.run(contextOf("TK1", { target: "google", probe }).context)).rejects.toBe(failure);
   });
 
-  it("TK2 observes the lifetime and the scopes as words, with no rule, and asks nothing on the emulator", async () => {
+  it("TK2 observes the time left and the scopes as words, with no rule, and asks nothing on the emulator", async () => {
     const answered = { scopes: "answered", fullControl: false };
     for (const [scopes, facts] of [
       [["devstorage.read_write"], { ...answered, readWrite: true, cloudPlatform: false, otherScopes: 0 }],

@@ -2080,11 +2080,14 @@ into on 2026-11-17.
       token checks stay open.* *Amended in PT-10a10 (ADR-0219 Decision
       2): the service is written to run as `vtv-web-run`, and P6
       refuses another account; nothing is applied before G1.*
-      *Amended in PT-11a4b: the first-deployment run's TK1 to TK3 ask
-      them at G1 (the account by name, the lifetime and scopes, the
-      resolver's `search` and `ndots`); TK4, a `401` after a token ends
+      *Amended in PT-11a4b: TK1 to TK3 are written to ask them at G1,
+      once PT-11a5's entry and the check job run them (the account by
+      name, the scopes, the resolver's `search` and `ndots`). TK2 reads
+      the seconds left on the token the metadata server hands back,
+      not the token's real lifetime unless the server has just made
+      it, so the lifetime stays open. TK4, a `401` after a token ends
       and a transfer that outlives it, is `not-run` (B-8), so those two
-      stay open.*
+      stay open too.*
 - [ ] **Decide whether Google's regional or Private Service Connect endpoints
       may be sent a token.** Only `https://storage.googleapis.com` is
       (ADR-0158 Decision 2): another of Google's endpoints is sent none, and
@@ -4851,12 +4854,17 @@ into on 2026-11-17.
       error. `account` (`vtv-web-run`, `other` or `unanswered`) is
       printed and decides nothing: S18 adds the fact, not a rule, and
       G1-47 reads it by hand. On the emulator the list is sent, the
-      account is not asked, and the line is `not-measurable`. The CTO
+      account is not asked, and the line is `not-measurable`. Two
+      departures: S18 names two words, `vtv-web-run` and `other`, and
+      TK1 adds `unanswered` for an email not answered (S18's two would
+      print it `other`); and plan section 4.6 makes TK1 the first
+      storage call's result, where TK1 sends its own list. The CTO
       decides.
 - [ ] **TK2 is `observed` when its scopes are not answered.** F6
       reads the scopes as `not-measurable` when their path does not
-      answer; TK2 prints that as `scopes: "not-measurable"` beside the
-      lifetime, and the line stays `observed`. Answered scopes print
+      answer; TK2 prints that as `scopes: "not-measurable"` beside
+      `expiresInSeconds`, the held token's time left, and the line
+      stays `observed`. Answered scopes print
       as three booleans (`readWrite`, `fullControl`, `cloudPlatform`)
       and a count of others. No token is the line's
       `STORAGE_CREDENTIAL_UNAVAILABLE` error, which exits 1. The CTO
@@ -4872,17 +4880,23 @@ into on 2026-11-17.
       says; `searchFirst` is `ndots` above 2 with a name to try, as
       `metadata.google.internal` has two dots. A file it cannot read
       prints `file: false`, `observed`, not an `error`. It is
-      `observed` on the emulator too, reading the machine's file. The
-      CTO decides.
+      `observed` on the emulator too, reading the machine's file. One
+      rule is left out: with no `search` or `domain` line the resolver
+      tries the hostname's domain, which TK3 does not count, so G1
+      reads `searchFirst` false as "no listed name". The CTO decides.
 - [ ] **The stand-in's email is `vtv-web-run@rd11.test`.** So
       PT-11a6's run will print TK1 `account: "vtv-web-run"`, and TK2
       `expiresInSeconds: 3600` with `scopes: "not-measurable"`, since
       the stand-in still answers no scopes. The CTO decides.
-- [ ] **The code came to 582 lines, past the ~500.** Code and tests
-      are 582 changed lines, of which the stand-in's own test is 95;
-      no seam was used, since TK3 and TK4 apart would save about 120.
-      With the documents the PR is about 760, under 800. The CTO
-      decides.
+- [ ] **No PT-11 PR has added a `CHANGELOG.md` entry.** Section 2 of
+      the decisions says every PR adds one; no merged PT-11 PR of the
+      a or b line did, nor does PT-11a4b, and `CHANGELOG.md` was last
+      changed in GS-9b-2. The CTO decides.
+- [ ] **The code came to 579 lines, past the ~500.** Files outside
+      Markdown are 579 changed lines (595 with `tests/README.md`), the
+      stand-in's test 93; no seam was used: TK3 and TK4 apart save
+      about 120. With the documents the PR is about 795, under 800.
+      The CTO decides.
 
 ## Open in RD-8 — what the work limits leave open
 

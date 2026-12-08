@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { get, request } from "node:http";
+import { request } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -23,15 +23,6 @@ let origin: string;
 const log: string[] = [];
 let stop: () => void = () => undefined;
 
-/** Whether anything answered at the origin's root. */
-const reached = (): Promise<boolean> =>
-  new Promise((resolve) => {
-    get(`${origin}/`, (answer) => {
-      answer.resume();
-      resolve(true);
-    }).on("error", () => resolve(false));
-  });
-
 beforeAll(async () => {
   const free = createServer();
   await new Promise<void>((resolve) => free.listen(0, "127.0.0.1", resolve));
@@ -42,20 +33,24 @@ beforeAll(async () => {
     env: { PATH: process.env.PATH, RD11_METADATA_TOKEN: hex, METADATA_PORT: String(port) },
     stdio: ["ignore", "pipe", "inherit"],
   });
-  child.stdout.on("data", (chunk: Buffer) => log.push(chunk.toString("utf8")));
   stop = () => child.kill();
-  // Bounded by the number of tries: each is refused at once until the stand-in listens.
-  for (let tries = 0; tries < 10_000 && child.exitCode === null; tries += 1) if (await reached()) return;
-  throw new Error("The metadata stand-in did not answer");
+  // The stand-in logs a line once it listens; its exit before that fails the run. No poll and no timer.
+  await new Promise<void>((resolve, reject) => {
+    child.stdout.on("data", (chunk: Buffer) => {
+      log.push(chunk.toString("utf8"));
+      if (log.join("").includes('{"listening":true}\n')) resolve();
+    });
+    child.on("exit", () => reject(new Error("The metadata stand-in did not answer")));
+  });
 });
 
 afterAll(() => stop());
 
 /** One request's status, its flavor header and its body. */
-function asked(path: string, flavor: string | null): Promise<readonly [number, unknown, string]> {
+function asked(path: string, flavor: string | null, method = "GET"): Promise<readonly [number, unknown, string]> {
   return new Promise((resolve, reject) => {
     const headers = flavor === null ? {} : { "metadata-flavor": flavor };
-    request(`${origin}${path}`, { headers }, (answer) => {
+    request(`${origin}${path}`, { headers, method }, (answer) => {
       let body = "";
       answer.on("data", (chunk: Buffer) => (body += chunk.toString("utf8")));
       answer.on("end", () => resolve([answer.statusCode ?? 0, answer.headers["metadata-flavor"], body]));
@@ -79,6 +74,8 @@ describe("the metadata stand-in", () => {
     ] as const) {
       expect(await asked(path, flavor)).toEqual([404, undefined, "Not found\n"]);
     }
+    // The email path answers GET alone, as the token path does.
+    expect(await asked(`${ACCOUNT}/email`, "Google", "POST")).toEqual([404, undefined, "Not found\n"]);
     const lines = log.join("").split("\n").filter((line) => line !== "");
     expect(lines.filter((line) => line.includes(`"path":"${ACCOUNT}`))).toEqual([
       `{"path":"${ACCOUNT}/token","flavor":"Google","authorization":false}`,
@@ -89,6 +86,7 @@ describe("the metadata stand-in", () => {
       `{"path":"${ACCOUNT}/email","flavor":"other","authorization":false}`,
       `{"path":"${ACCOUNT}/scopes","flavor":"Google","authorization":false}`,
       `{"path":"${ACCOUNT}/email/","flavor":"Google","authorization":false}`,
+      `{"path":"${ACCOUNT}/email","flavor":"Google","authorization":false}`,
     ]);
     expect(lines.join("\n")).not.toMatch(new RegExp(`${hex}|@`));
   });

@@ -662,7 +662,7 @@ describe("the probe's token facts and account (PT-11a4b)", () => {
   const scopes = ["devstorage.read_write", "cloud-platform", "devstorage.read_only", "x/devstorage.full_control"];
   const listed = scopes.map((scope) => `https://www.googleapis.com/auth/${scope}\n`).join("");
 
-  it("asks the token and its scopes as the token is asked, returning the lifetime and listed words alone", async () => {
+  it("asks the token and its scopes as the token is asked, returning the time left and words alone", async () => {
     const { probe, asked } = onGoogle({ "/token": token(3599), "/scopes": [200, listed] });
     const facts = await probe.tokenFacts();
     expect(facts).toEqual({

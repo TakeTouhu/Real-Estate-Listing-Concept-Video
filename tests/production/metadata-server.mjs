@@ -5,7 +5,8 @@
  * path, with this run's token, `rd11-fake-<32 hex>`, and the email path
  * (PT-11a4b, S18), with the web account's name at a stand-in domain; anything
  * else `404`. Each request logs one line: its path, whether the flavor was
- * Google's, whether `Authorization` came; never a header's value. Node.js
+ * Google's, whether `Authorization` came; never a header's value. Once it
+ * listens it logs `{"listening":true}`, which its test waits for. Node.js
  * built-ins only, run by CI.
  */
 import { createServer } from "node:http";
@@ -38,4 +39,6 @@ const server = createServer((request, answer) => {
     answer.writeHead(404, { "Content-Type": "text/plain" }).end("Not found\n");
   }
 });
-server.listen(Number(process.env.METADATA_PORT ?? "80"), "0.0.0.0");
+server.listen(Number(process.env.METADATA_PORT ?? "80"), "0.0.0.0", () => {
+  process.stdout.write(`${JSON.stringify({ listening: true })}\n`);
+});
