@@ -69,7 +69,8 @@ first-deployment checks CL0, LP3, LP4, PT1, PT2, WF1 and CL1 on the
 `emulator` target and asserts each line, outcome and facts.*
 *Amended in PT-11a3: it runs WF2, WF3, RP1, RP1b and RP2 too, before
 CL1. RP1 shows the emulator checking a resumable upload's precondition
-at the last chunk of two sessions that each had a chunk kept first;
+at the completion of two uploads sent through the staging sink's
+client, each with its first part sent before either was completed;
 WF2's wrong MD5 is stored, so its line is `not-measurable`.*
 
 ## `tests/scanner/*.clamav.test.ts`

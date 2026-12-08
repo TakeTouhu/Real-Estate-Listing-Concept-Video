@@ -121,8 +121,9 @@ export interface GoogleCloudStorageProbe {
   /**
    * One `DELETE` to each session neither finished nor cancelled, each let go
    * before it is sent; `cancelled` counts those answered `499`, `404` or
-   * `410` (ADR-0161 Decision 6), `uncancelled` any other answer or failure.
-   * It never throws.
+   * `410` (ADR-0161 Decision 6), `uncancelled` any other answer or failure,
+   * and each start since the last call answered `200` with a `Location` the
+   * session rule refused, a session sent nothing. It never throws.
    */
   cancelOpenSessions(): Promise<{ readonly cancelled: number; readonly uncancelled: number }>;
 }
@@ -238,6 +239,8 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
 
   const sessions = new WeakMap<ResumableSession, OpenSession>();
   const opened: OpenSession[] = [];
+  /** Starts answered `200` whose `Location` the session rule refused: sessions open at the store, never sent to. */
+  let refusedStarts = 0;
   const sessionOf = (handle: ResumableSession): OpenSession => {
     const session = sessions.get(handle);
     if (session === undefined) throw new AppError("INTERNAL_ERROR", "Not a session this probe opened");
@@ -355,7 +358,8 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
       try {
         uri = sessionUri(uploadUrl, response.headers.get("location"));
       } catch {
-        // Refused by the adapter's own rule: nothing is sent there, and nothing of it is kept.
+        // Refused by the adapter's own rule: nothing is sent there, and nothing of it is kept but its count.
+        refusedStarts += 1;
         return { status: 200, location: false, session: null };
       }
       const handle = Object.freeze(Object.create(null) as ResumableSession);
@@ -377,8 +381,9 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
       // A chunk carries bytes: no limit, as the adapter's.
       const response = await ask({ method: "PUT", url: session.uri, headers, data: bytes, responseType: "text" });
       if (refusedStep(response.status)) throw statusFailure(response.status);
-      const kept = keptOf(response.headers.get("range"));
+      // Finished before its `Range` is read: a finished session is never sent a cancel.
       if (response.status === 200 || response.status === 201) session.open = false;
+      const kept = keptOf(response.headers.get("range"));
       if (!last && response.status === 308 && kept === end + 1) {
         session.md5.update(bytes);
         session.offset = end + 1;
@@ -388,7 +393,8 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
 
     async cancelOpenSessions() {
       let cancelled = 0;
-      let uncancelled = 0;
+      let uncancelled = refusedStarts;
+      refusedStarts = 0;
       for (const session of opened.splice(0)) {
         if (!session.open) continue;
         session.open = false;

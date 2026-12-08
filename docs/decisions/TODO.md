@@ -4462,9 +4462,11 @@ into on 2026-11-17.
       ends. That the check image's user can write there is PT-11a5's.
 - [x] **CL1 cancels no session.** PT-11a2's checks open none; the
       resumable checks and their cancel are PT-11a3's.
-      *Amended in PT-11a3: CL1 now cancels every session the probe
-      left open before it deletes the run's keys ("Open in
-      PT-11a3").*
+      *Amended in PT-11a3: CL1 now sends one cancel to each session
+      the probe holds before it deletes the run's keys, and RP1 and
+      RP1b send the staging sink's client's cancel to each upload
+      they hold; a session whose `Location` the session rule refused
+      is sent none ("Open in PT-11a3").*
 - [ ] **PT2 sees no soft delete on the emulator.** The emulator keeps
       no deleted object, so its `second: "CREATED"` says nothing of
       Google's soft delete; G1 reads it.
@@ -4491,28 +4493,55 @@ into on 2026-11-17.
       open session `499`, after which a last chunk still stored the
       object (`200`); a middle chunk of 1,000 bytes `308` with
       `bytes=0-999`; a last chunk with a wrong MD5 `200`, stored; and
-      a `DELETE` after a last chunk refused `412`, `499`.
-- [ ] **RP1 and RP1b are sent by the probe, not the staging sink's
-      client.** Plan section 4.4 sends RP1 through the worker's
-      `createMultipartUpload` and `completeMultipartUpload`; F19 has
-      RP1 record the `Location` form as a boolean, and the adapter
-      refuses a `Location` before its start returns. Both checks send
-      the probe's steps, which send the adapter's requests: the same
-      start, `Content-Range` and, on the last chunk, size and MD5. The
-      worker's own path on the emulator stays the staging sink's
-      tests'. Whether G1 also needs RP1 through the adapter is the
-      CTO's.
+      a `DELETE` after a last chunk refused `412`, `499`. The probe's
+      `sendChunk` is in this PR, tested on a stand-in; no check of this
+      PR sends it, and RP3 to RP6b will.
+- [ ] **This PR is still past the 800 lines after the split.** With
+      RP3 to RP6b moved out it came to about 950 changed lines, and
+      after review, with RP1 and RP1b moved to the staging sink's
+      client, to about 1,270, no lock file; the decisions name no
+      further seam. The CTO accepts the size or names a further cut,
+      for example WF2 and WF3 into PT-11a3b.
+- [ ] **RP1 and RP1b go through the staging sink's client, which
+      does not say where a `412` came.** As plan section 4.4 and F2
+      say, both send `createMultipartUpload`, `uploadPart` and
+      `completeMultipartUpload`. The client sends a part once it has
+      the next and goes on only from a `308` that kept every byte of
+      it, or a `412`; any other answer fails the upload, and the line
+      is `error` with its code. It does not say which of the two it
+      had, so a `412` at A's first part would read as one at its last.
+      Its start fails with `STORAGE_UNEXPECTED_ANSWER` only when the
+      session rule refuses the `Location`, which RP1 prints as
+      `location: false`. A start answered `412` opens no session; the
+      client then reads that upload as lost. The CTO decides whether
+      G1 also needs the probe's statuses for these steps.
 - [ ] **A `not-measurable` line carries what the emulator answered.**
       WF2 sends its write on both targets; on `emulator` its outcome
       is `not-measurable` with the emulator's answer as facts
       (`status: 200, stored: true`). The plan's "CI: n-m" does not say
       whether such a line carries facts; the CTO decides.
 - [ ] **A step not reached is left out of RP1's and RP1b's lines.**
-      When a start opens no session, a `412` or a `Location` the
-      session rule refuses, the line is `fail` with `location: false`
-      and the statuses of the steps already sent alone; `location`
-      does not tell the two apart (RP2 prints a start's status). The
-      CTO decides whether a line must carry every key.
+      When a start's `Location` is refused, the line is `fail` with
+      `location: false`, and, when B's start is the one refused, the
+      counts of A's cancel. The CTO decides whether a line must carry
+      every key.
+- [ ] **A refused `Location` leaves a session no one cancels.** A
+      start answered `200` opened a session at the store; when the
+      session rule refuses its `Location`, nothing is sent there, a
+      cancel included, since that would send the store's token to an
+      address the rule refused. Google ends it a week after it started
+      (ADR-0161). The probe counts each such start in CL1's
+      `uncancelled`, so CL1 fails; RP1 and RP1b print
+      `location: false`.
+- [ ] **RP1's and RP1b's cancel is recorded, not judged.** Each
+      upload they hold, not stored, is sent the client's cancel:
+      on the emulator, A after its `412`. `cancelled` counts the
+      cancels the client returns from (`499`, `404` or `410`, ADR-0161
+      Decision 6), `uncancelled` those it fails; neither is in the pass
+      rule, since what Google answers a cancel after a `412` is RP6b's
+      observed question (F19). On the emulator it is `499`, which
+      cancels nothing (ADR-0161). Whether the count joins the rule
+      once RP6b has read Google's answer is the CTO's.
 - [ ] **The probe's steps and writes read four statuses as
       failures.** `sendChunk`, `putWithWrongMd5` and `whenRefused`
       throw `STORAGE_FORBIDDEN`, `STORAGE_RATE_LIMITED` or
@@ -4527,16 +4556,19 @@ into on 2026-11-17.
       `false` when after, and `unknown` on a transport code; bytes
       read may still be in the connection's buffers. On the emulator
       it is `false`. `whenRefused` adds to C-3's list of probe
-      functions, as `countUnderRoot` did; the CTO decides.
-- [ ] **CL1 cancels the sessions, not each check.** CL1 sends one
-      `DELETE` to each session the probe holds neither finished nor
-      cancelled, before it deletes the run's keys, and passes only
-      when each is answered `499`, `404` or `410` (ADR-0161 Decision
-      6). On the emulator they are three: RP1's and RP1b's A, refused
-      at their last chunk, and RP2's. A session open when the run
-      itself fails, outside a check, is not cancelled; Google ends it
-      a week after it started (ADR-0161). The CTO decides whether
-      each check cancels its own as well.
+      functions, as `countUnderRoot` did. Its 8 MiB is this PR's
+      choice, the size of the plan's largest object (section 3.4,
+      SR2); the plan gives WF3 none. The CTO decides both.
+- [ ] **CL1 judges the probe's cancels.** CL1 sends one `DELETE` to
+      each session the probe holds neither finished nor cancelled,
+      before it deletes the run's keys, and passes only when each is
+      answered `499`, `404` or `410` (ADR-0161 Decision 6), no start's
+      `Location` was refused, and the list is then empty. Plan section
+      4.7's pass rule is the empty list alone; the CTO decides whether
+      an unexpected cancel answer fails CL1. On the emulator the probe
+      holds one session, RP2's, answered `499`, which cancels nothing
+      (ADR-0161). A session open when the run itself fails, outside a
+      check, is not cancelled; Google ends it a week after it started.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -4855,8 +4887,9 @@ into on 2026-11-17.
       `ifGenerationMatch=0`, is in ADR-0161. To be checked against a real
       bucket under the product owner's approval of that deployment.
       *Amended in PT-11a3: RP1 is that check, in the first-deployment
-      suite; on the emulator it passes, with a chunk of each session
-      kept before either ends. Google's answer waits for G1.*
+      suite, through the staging sink's client; on the emulator it
+      passes, each upload's first part sent before either is
+      completed. Google's answer waits for G1.*
 - [ ] **Check the rest of the upload at the first deployment** (ADR-0161):
       that Google refuses a last chunk whose MD5 does not match; what it
       answers a chunk that breaks the 256 KiB rule; the form of its `308`

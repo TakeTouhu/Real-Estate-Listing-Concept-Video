@@ -1,7 +1,11 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { GoogleCloudStorageObjectClient } from "@app/storage/google-cloud-storage";
+import {
+  GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES as QUANTUM,
+  type GoogleCloudStorageObjectClient,
+} from "@app/storage/google-cloud-storage";
 import type { CreateOnlyAnswer } from "@app/storage/google-cloud-storage/probe";
 import { CL1, LP3, PT1, RP1, RP1b, WF1, WF2, WF3 } from "./checks";
 import { allowedFacts } from "./report";
@@ -18,8 +22,14 @@ type Put = GoogleCloudStorageObjectClient["putObjectIfAbsent"];
 
 interface Over {
   readonly target?: CheckContext["target"];
-  /** When the fake store checks a session's precondition: at its last chunk, as the emulator, or at its start. */
+  /** When the fake store checks an upload's precondition: at its completion, as the emulator, or at its start. */
   readonly checkedAt?: "last" | "start";
+  /** Each upload's start, by its order, ends with this code: `STORAGE_UNEXPECTED_ANSWER` a refused `Location`. */
+  readonly starts?: ReadonlyArray<string | null>;
+  /** The `n`th part sent, counted across uploads from 1, ends with this code. */
+  readonly partFails?: readonly [number, string];
+  /** The client's cancel fails. */
+  readonly cancelFails?: boolean;
   readonly probe?: Partial<CheckContext["probe"]>;
   readonly put?: Put;
   readonly reason?: CreateOnlyAnswer;
@@ -37,7 +47,48 @@ function contextOf(id: string, over: Over = {}) {
     stored.set(key, data);
     return { kind: "CREATED" as const };
   };
-  const open = new Map<object, { key: string; chunks: Uint8Array[]; storedAtStart: boolean }>();
+  const failure = (code: string) => Object.assign(new Error(code), { code });
+  /** Each call to the fake client, in order, by the upload it names. */
+  const log: string[] = [];
+  const uploads = new Map<string, { key: string; parts: Uint8Array[]; storedAtStart: boolean }>();
+  let partsSent = 0;
+  const multipart: Pick<
+    GoogleCloudStorageObjectClient,
+    "createMultipartUpload" | "uploadPart" | "completeMultipartUpload" | "abortMultipartUpload"
+  > = {
+    createMultipartUpload: async ({ key }) => {
+      const uploadId = `u${uploads.size}`;
+      log.push(`start ${uploadId}`);
+      const code = over.starts?.[uploads.size] ?? null;
+      uploads.set(uploadId, { key, parts: [], storedAtStart: stored.has(key) });
+      if (code !== null) throw failure(code);
+      return { uploadId };
+    },
+    uploadPart: async ({ uploadId, partNumber, body, checksumSha256Base64 }) => {
+      const upload = uploads.get(uploadId);
+      log.push(`part ${uploadId} ${partNumber}`);
+      // As the adapter: the part before this one is sent now, a whole number of 256 KiB, its sum checked.
+      const held = upload?.parts.at(-1);
+      if (held !== undefined && held.byteLength % QUANTUM !== 0) throw failure("STORAGE_PART_REFUSED");
+      if (createHash("sha256").update(body).digest("base64") !== checksumSha256Base64) throw failure("SUM");
+      if (over.partFails?.[0] === (partsSent += 1)) throw failure(over.partFails[1]);
+      upload?.parts.push(body);
+      return { etag: `"${partNumber}"` };
+    },
+    completeMultipartUpload: async ({ uploadId, parts, ifNoneMatch }) => {
+      const upload = uploads.get(uploadId);
+      log.push(`complete ${uploadId}`);
+      if (upload === undefined || ifNoneMatch !== "*" || parts.length !== upload.parts.length) throw failure("BAD");
+      if (over.checkedAt === "start" ? upload.storedAtStart : stored.has(upload.key)) {
+        throw failure("STORAGE_PRECONDITION_FAILED");
+      }
+      stored.set(upload.key, new Uint8Array(Buffer.concat(upload.parts)));
+    },
+    abortMultipartUpload: async ({ uploadId }) => {
+      log.push(`cancel ${uploadId}`);
+      if (over.cancelFails === true) throw failure("STORAGE_UNAVAILABLE");
+    },
+  };
   const context: CheckContext = {
     target: over.target ?? "emulator",
     bucket: "vtavision-unit",
@@ -53,10 +104,7 @@ function contextOf(id: string, over: Over = {}) {
     objectClient: {
       getObject: refused,
       putObjectIfAbsent: over.put ?? refused,
-      createMultipartUpload: refused,
-      uploadPart: refused,
-      completeMultipartUpload: refused,
-      abortMultipartUpload: refused,
+      ...multipart,
     },
     probe: {
       reasonOf412: async (key, data) => {
@@ -64,30 +112,22 @@ function contextOf(id: string, over: Over = {}) {
         return over.reason ?? { status: 412, reason: "conditionNotMet" };
       },
       countUnderRoot: async () => stored.size,
-      runKeys: async () => [...stored.keys()].filter((key) => key.startsWith(RUN_PREFIX)),
+      runKeys: async () => {
+        log.push("list");
+        return [...stored.keys()].filter((key) => key.startsWith(RUN_PREFIX));
+      },
       putWithWrongMd5: refused,
       whenRefused: refused,
-      cancelOpenSessions: async () => ({ cancelled: 0, uncancelled: 0 }),
-      startResumable: async (key) => {
-        const session = Object.freeze({}) as never;
-        open.set(session, { key, chunks: [], storedAtStart: stored.has(key) });
-        return { status: 200, location: true, session };
+      cancelOpenSessions: async () => {
+        log.push("cancel sessions");
+        return { cancelled: 0, uncancelled: 0 };
       },
-      sendChunk: async (session, data, last) => {
-        const state = open.get(session as object);
-        if (state === undefined) throw new Error("not a session");
-        state.chunks.push(data);
-        const bytes = new Uint8Array(Buffer.concat(state.chunks));
-        if (!last) return { status: 308, kept: bytes.byteLength };
-        const lost = over.checkedAt === "start" ? state.storedAtStart : stored.has(state.key);
-        if (lost) return { status: 412, kept: null };
-        stored.set(state.key, bytes);
-        return { status: 200, kept: null };
-      },
+      startResumable: refused,
+      sendChunk: refused,
       ...over.probe,
     },
   };
-  return { context, stored };
+  return { context, stored, log };
 }
 
 async function resultOf(check: FirstDeploymentCheck, context: CheckContext) {
@@ -196,72 +236,127 @@ describe("LP3 and CL1", () => {
 });
 
 describe("RP1 and RP1b", () => {
+  it("pass through the client in F2's order, each first part sent before either completes", async () => {
+    const rp1 = contextOf("RP1");
+    expect(await resultOf(RP1, rp1.context)).toEqual({
+      outcome: "pass",
+      facts: { location: true, bLast: "stored", aLast: "lost", kept: "b", cancelled: 1, uncancelled: 0 },
+    });
+    // A1, A2, B1, B2, B completed, then A; A, refused, is sent the client's cancel and B, stored, none.
+    expect(rp1.log).toEqual([
+      "start u0",
+      "part u0 1",
+      "part u0 2",
+      "start u1",
+      "part u1 1",
+      "part u1 2",
+      "complete u1",
+      "complete u0",
+      "cancel u0",
+    ]);
+    const rp1b = contextOf("RP1b");
+    expect(await resultOf(RP1b, rp1b.context)).toEqual({
+      outcome: "pass",
+      facts: { location: true, written: "CREATED", aLast: "lost", kept: "write", cancelled: 1, uncancelled: 0 },
+    });
+    expect(rp1b.log).toEqual(["start u0", "part u0 1", "part u0 2", "complete u0", "cancel u0"]);
+  });
+
   it("fail when the precondition is checked at the start alone, and A's bytes replace what was stored", async () => {
     const rp1 = await resultOf(RP1, contextOf("RP1", { checkedAt: "start" }).context);
     expect(rp1).toEqual({
       outcome: "fail",
-      facts: { location: true, aFirst: 308, bFirst: 308, bLast: 200, aLast: 200, kept: "a" },
+      facts: { location: true, bLast: "stored", aLast: "stored", kept: "a", cancelled: 0, uncancelled: 0 },
     });
     const rp1b = await resultOf(RP1b, contextOf("RP1b", { checkedAt: "start" }).context);
     expect(rp1b).toEqual({
       outcome: "fail",
-      facts: { location: true, aFirst: 308, written: "CREATED", aLast: 200, kept: "a" },
+      facts: { location: true, written: "CREATED", aLast: "stored", kept: "a", cancelled: 0, uncancelled: 0 },
     });
   });
 
-  it("fail with the steps reached when a start opens no session, and when a chunk is not kept", async () => {
-    const none = { status: 200, location: false, session: null } as const;
-    const startResumable = async () => none;
-    expect(await resultOf(RP1, contextOf("RP1", { probe: { startResumable } }).context)).toEqual({
-      outcome: "fail",
-      facts: { location: false },
-    });
-    let starts = 0;
-    const second = contextOf("RP1");
-    const opens = second.context.probe.startResumable;
-    second.context.probe.startResumable = async (key) => ((starts += 1) === 2 ? none : opens(key));
-    expect(await resultOf(RP1, second.context)).toEqual({ outcome: "fail", facts: { location: false, aFirst: 308 } });
-  });
-
-  /** The fake store's answers, the `call`th chunk's status read as `status`. */
-  function answering(id: string, call: number, status: number) {
-    const { context, stored } = contextOf(id);
-    const send = context.probe.sendChunk;
-    let n = 0;
-    context.probe.sendChunk = async (session, data, last) => {
-      const answer = await send(session, data, last);
-      return (n += 1) === call ? { ...answer, status } : answer;
-    };
-    return { context, stored };
-  }
-
-  it("RP1 passes B's last answered 201, and fails any other step answered otherwise, B's bytes kept", async () => {
-    expect((await resultOf(RP1, answering("RP1", 3, 201).context)).outcome).toBe("pass");
-    // A's first chunk, B's first, B's last and A's last, in the order sent.
-    for (const [call, status] of [[1, 200], [2, 200], [3, 500], [4, 200]] as const) {
-      const result = await resultOf(RP1, answering("RP1", call, status).context);
-      expect(result).toMatchObject({ outcome: "fail", facts: { location: true, kept: "b" } });
+  it("fail a start whose `Location` the session rule refuses, cancelling the upload already held", async () => {
+    const refused = "STORAGE_UNEXPECTED_ANSWER";
+    for (const check of [RP1, RP1b]) {
+      const first = contextOf(check.id, { starts: [refused] });
+      expect(await resultOf(check, first.context)).toEqual({ outcome: "fail", facts: { location: false } });
+      expect(first.log).toEqual(["start u0"]);
     }
+    const second = contextOf("RP1", { starts: [null, refused] });
+    expect(await resultOf(RP1, second.context)).toEqual({
+      outcome: "fail",
+      facts: { location: false, cancelled: 1, uncancelled: 0 },
+    });
+    expect(second.log).toEqual(["start u0", "part u0 1", "part u0 2", "start u1", "cancel u0"]);
+    // Any other failure of a start is the line's error.
+    await expect(RP1.run(contextOf("RP1", { starts: ["STORAGE_FORBIDDEN"] }).context)).rejects.toThrow();
   });
 
-  it("fail other bytes read back, every step answered as for a pass", async () => {
+  it("end in error when a part is not kept whole, every upload held cancelled", async () => {
+    // The client fails the upload on a 308 that kept fewer bytes than it sent: B's first part, sent with B2.
+    const { context, log } = contextOf("RP1", { partFails: [4, "STORAGE_UNEXPECTED_ANSWER"] });
+    await expect(RP1.run(context)).rejects.toMatchObject({ code: "STORAGE_UNEXPECTED_ANSWER" });
+    expect(log.slice(-2)).toEqual(["cancel u0", "cancel u1"]);
+    const rp1b = contextOf("RP1b", { partFails: [2, "STORAGE_UNEXPECTED_ANSWER"] });
+    await expect(RP1b.run(rp1b.context)).rejects.toMatchObject({ code: "STORAGE_UNEXPECTED_ANSWER" });
+    expect(rp1b.log.at(-1)).toBe("cancel u0");
+  });
+
+  it("record a cancel the client fails without reading it as a failure (RP6b's question)", async () => {
+    expect(await resultOf(RP1, contextOf("RP1", { cancelFails: true }).context)).toEqual({
+      outcome: "pass",
+      facts: { location: true, bLast: "stored", aLast: "lost", kept: "b", cancelled: 0, uncancelled: 1 },
+    });
+  });
+
+  it("fail other bytes read back, or B refused, every other step answered as for a pass", async () => {
     for (const check of [RP1, RP1b]) {
       const { context } = contextOf(check.id);
       const other = { ...context, storage: { ...context.storage, getObject: async () => Uint8Array.of(0) } };
-      expect(await resultOf(check, other)).toMatchObject({ outcome: "fail", facts: { aLast: 412, kept: "other" } });
+      expect(await resultOf(check, other)).toMatchObject({ outcome: "fail", facts: { aLast: "lost", kept: "other" } });
+    }
+    const { context, stored } = contextOf("RP1");
+    const put = context.objectClient.uploadPart;
+    // Something is stored at the key once B's last part is taken, so both are refused.
+    context.objectClient.uploadPart = async (input) => {
+      if (input.uploadId === "u1" && input.partNumber === 2) stored.set(input.key, Uint8Array.of(9));
+      return put(input);
+    };
+    expect(await resultOf(RP1, context)).toEqual({
+      outcome: "fail",
+      facts: { location: true, bLast: "lost", aLast: "lost", kept: "other", cancelled: 2, uncancelled: 0 },
+    });
+  });
+
+  it("fail A stored, or B refused, though B's bytes are read back", async () => {
+    const lost = Object.assign(new Error("lost"), { code: "STORAGE_PRECONDITION_FAILED" });
+    const bytes = new Uint8Array(Buffer.concat([new Uint8Array(QUANTUM).fill(3), new Uint8Array(QUANTUM).fill(4)]));
+    for (const [completion, facts] of [
+      // A's completion answered as stored, the store keeping B's bytes.
+      ["a stored", { bLast: "stored", aLast: "stored", cancelled: 0 }],
+      // Both refused, the read answered with B's bytes.
+      ["both lost", { bLast: "lost", aLast: "lost", cancelled: 2 }],
+    ] as const) {
+      const { context } = contextOf("RP1");
+      const complete = context.objectClient.completeMultipartUpload;
+      context.objectClient.completeMultipartUpload = async (input) => {
+        if (completion === "both lost") throw lost;
+        if (input.uploadId !== "u0") await complete(input);
+      };
+      const read = { ...context.storage, getObject: async () => bytes };
+      expect(await resultOf(RP1, { ...context, storage: read })).toEqual({
+        outcome: "fail",
+        facts: { location: true, kept: "b", uncancelled: 0, ...facts },
+      });
     }
   });
 
-  it("RP1b fails A's first or last answered otherwise, or a write that finds the key stored", async () => {
-    for (const [call, status] of [[1, 200], [2, 200]] as const) {
-      const result = await resultOf(RP1b, answering("RP1b", call, status).context);
-      expect(result).toMatchObject({ outcome: "fail", facts: { kept: "write" } });
-    }
+  it("RP1b fails a write that finds the key stored", async () => {
     const { context, stored } = contextOf("RP1b");
     stored.set(context.key(0), Uint8Array.of(7, 7));
     expect(await resultOf(RP1b, context)).toEqual({
       outcome: "fail",
-      facts: { location: true, aFirst: 308, written: "ALREADY_EXISTS", aLast: 412, kept: "write" },
+      facts: { location: true, written: "ALREADY_EXISTS", aLast: "lost", kept: "write", cancelled: 1, uncancelled: 0 },
     });
   });
 });
@@ -310,5 +405,15 @@ describe("CL1's cancels", () => {
       outcome: "fail",
       facts: { cancelled: 2, uncancelled: 1, deleted: 0, left: 0 },
     });
+  });
+
+  it("cancels the probe's sessions before it lists and deletes the run's keys", async () => {
+    const { context, stored, log } = contextOf("CL1");
+    stored.set(context.key(0), Uint8Array.of(1));
+    expect(await resultOf(CL1, context)).toEqual({
+      outcome: "pass",
+      facts: { cancelled: 0, uncancelled: 0, deleted: 1, left: 0 },
+    });
+    expect(log).toEqual(["cancel sessions", "list", "list"]);
   });
 });

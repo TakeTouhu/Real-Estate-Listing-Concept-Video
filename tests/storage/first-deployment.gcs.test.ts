@@ -80,12 +80,27 @@ describe("the first-deployment checks on the emulator", () => {
         // The emulator ignores the hash (ADR-0160) and reads a whole body before it answers.
         line("WF2", "not-measurable", { status: 200, stored: true }),
         line("WF3", "observed", { status: 412, early: "false" }),
-        // ADR-0161's gate: each session has a chunk kept before either ends.
-        line("RP1", "pass", { location: true, aFirst: 308, bFirst: 308, bLast: 200, aLast: 412, kept: "b" }),
-        line("RP1b", "pass", { location: true, aFirst: 308, written: "CREATED", aLast: 412, kept: "write" }),
+        // ADR-0161's gate, through the staging sink's client: each first part goes before either upload completes.
+        // A, refused, is sent the client's cancel, answered 499, which on the emulator cancels nothing (ADR-0161).
+        line("RP1", "pass", {
+          location: true,
+          bLast: "stored",
+          aLast: "lost",
+          kept: "b",
+          cancelled: 1,
+          uncancelled: 0,
+        }),
+        line("RP1b", "pass", {
+          location: true,
+          written: "CREATED",
+          aLast: "lost",
+          kept: "write",
+          cancelled: 1,
+          uncancelled: 0,
+        }),
         line("RP2", "observed", { start: 200, location: true }),
-        // RP1's and RP1b's A, refused at their last chunk, and RP2's session; each answered 499.
-        line("CL1", "pass", { cancelled: 3, uncancelled: 0, deleted: 8, left: 0 }),
+        // RP2's session, the one the probe holds; answered 499 as above.
+        line("CL1", "pass", { cancelled: 1, uncancelled: 0, deleted: 8, left: 0 }),
         { summary: { pass: 7, fail: 0, observed: 4, "not-measurable": 1, "not-run": 0, error: 0 } },
       ],
       err: "",
@@ -100,7 +115,7 @@ describe("the first-deployment checks on the emulator", () => {
     const { code, lines } = await run();
     expect(code).toBe(0);
     expect(lines[0]).toEqual(line("CL0", "observed", { leftovers: 1 }));
-    expect(lines[11]).toEqual(line("CL1", "pass", { cancelled: 3, uncancelled: 0, deleted: 8, left: 0 }));
+    expect(lines[11]).toEqual(line("CL1", "pass", { cancelled: 1, uncancelled: 0, deleted: 8, left: 0 }));
     expect(await emulatorObjectNames(endpoint, bucket)).toEqual([EARLIER, APPLICATION_KEY].sort());
     expect(await store.getObject(EARLIER)).toEqual(Uint8Array.of(9));
   });

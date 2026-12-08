@@ -272,23 +272,28 @@ describe("the probe's resumable steps and writes (PT-11a3)", () => {
   it("takes a session only by the adapter's rule, and names the answers it cannot go on from", async () => {
     const elsewhere = await sessions([[200]], (origin) => origin.replace(/:\d+$/, ":9"));
     expect(await elsewhere.probe.startResumable(KEY)).toEqual({ status: 200, location: false, session: null });
+    // Open at the store and never sent to: counted as not cancelled, once.
+    expect(await elsewhere.probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 1 });
+    expect(await elsewhere.probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
     expect(elsewhere.seen).toEqual([`${START} undefined undefined 0`]);
     const refused = await sessions([[412], [404], [403]]);
     expect(await refused.probe.startResumable(KEY)).toEqual({ status: 412, location: false, session: null });
     for (const code of ["STORAGE_BUCKET_MISSING", "STORAGE_FORBIDDEN"]) {
       await expect(refused.probe.startResumable(KEY)).rejects.toMatchObject({ code });
     }
-    const chunks = await sessions([[200], [308, { range: "bytes=0-99" }], [503], [308, { range: "bytes=5-9" }]]);
+    const chunks = await sessions([[200], [308, { range: "bytes=0-99" }], [503], [401], [308, { range: "bytes=5-9" }]]);
     const session = (await chunks.probe.startResumable(KEY)).session as ResumableSession;
     // Fewer bytes kept than sent: the session is not moved on.
     expect(await chunks.probe.sendChunk(session, new Uint8Array(QUANTUM), false)).toEqual({ status: 308, kept: 100 });
-    await expect(chunks.probe.sendChunk(session, Uint8Array.of(1), false)).rejects.toMatchObject({
-      code: "STORAGE_UNAVAILABLE",
-    });
-    await expect(chunks.probe.sendChunk(session, Uint8Array.of(1), false)).rejects.toMatchObject({
-      code: "STORAGE_UNEXPECTED_ANSWER",
-    });
-    expect(chunks.seen.slice(1).map((line) => line.split(" ")[3])).toEqual(["0-262143/*", "0-0/*", "0-0/*"]);
+    for (const code of ["STORAGE_UNAVAILABLE", "STORAGE_FORBIDDEN", "STORAGE_UNEXPECTED_ANSWER"]) {
+      await expect(chunks.probe.sendChunk(session, Uint8Array.of(1), false)).rejects.toMatchObject({ code });
+    }
+    expect(chunks.seen.slice(1).map((line) => line.split(" ")[3])).toEqual([
+      "0-262143/*",
+      "0-0/*",
+      "0-0/*",
+      "0-0/*",
+    ]);
     const stranger = Object.freeze(Object.create(null) as ResumableSession);
     await expect(chunks.probe.sendChunk(stranger, Uint8Array.of(1), true)).rejects.toMatchObject({
       code: "INTERNAL_ERROR",
@@ -303,15 +308,30 @@ describe("the probe's resumable steps and writes (PT-11a3)", () => {
       status: 412,
       kept: null,
     });
+    const request = vi.spyOn(Gaxios.prototype, "request");
     expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 1, uncancelled: 3 });
     expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
     expect(seen.filter((line) => line.startsWith("DELETE"))).toHaveLength(4);
+    // A cancel is a question, given its limit as the adapter's is.
+    expect(request.mock.calls.map(([options]) => [options?.method, options?.timeout])).toEqual(
+      Array.from({ length: 4 }, () => ["DELETE", GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS]),
+    );
+  });
+
+  it("never cancels a session its last chunk finished, whatever `Range` came with the answer", async () => {
+    const { probe, seen } = await sessions([[200], [200, { range: "bytes=5-9" }]]);
+    const session = (await probe.startResumable(KEY)).session as ResumableSession;
+    await expect(probe.sendChunk(session, Uint8Array.of(1), true)).rejects.toMatchObject({
+      code: "STORAGE_UNEXPECTED_ANSWER",
+    });
+    expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
+    expect(seen).toHaveLength(2);
   });
 
   it("writes three bytes with another three's MD5, and refuses a key outside the run before anything", async () => {
-    const { probe, seen } = await sessions([[400], [403], [503]]);
+    const { probe, seen } = await sessions([[400], [401], [403], [503]]);
     expect(await probe.putWithWrongMd5(KEY)).toEqual({ status: 400 });
-    for (const code of ["STORAGE_FORBIDDEN", "STORAGE_UNAVAILABLE"]) {
+    for (const code of ["STORAGE_FORBIDDEN", "STORAGE_FORBIDDEN", "STORAGE_UNAVAILABLE"]) {
       await expect(probe.putWithWrongMd5(KEY)).rejects.toMatchObject({ code });
     }
     const query = `uploadType=media&name=${encodeURIComponent(KEY)}&ifGenerationMatch=0`;
@@ -320,7 +340,7 @@ describe("the probe's resumable steps and writes (PT-11a3)", () => {
     for (const step of [probe.putWithWrongMd5, probe.whenRefused, probe.startResumable]) {
       await expect(step(outside)).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
     }
-    expect(seen).toHaveLength(3);
+    expect(seen).toHaveLength(4);
   });
 
   it("says whether a refused write's whole body was read before its answer came", async () => {
