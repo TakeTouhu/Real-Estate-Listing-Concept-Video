@@ -352,7 +352,7 @@ describe("the entry (ADR-0227)", () => {
     const env = ending();
     const before = connections;
     for (const [argv, given, reasons] of [
-      [[], {}, ["off"]],
+      [[], { GOOGLE_CLOUD_STORAGE_TEST_ENDPOINT: env.GOOGLE_CLOUD_STORAGE_TEST_ENDPOINT }, ["off"]],
       [["--go"], env, ["argument"]],
       [[], { ...env, GOOGLE_CLOUD_STORAGE_BUCKET: "B" }, ["bucket"]],
     ] as const) {

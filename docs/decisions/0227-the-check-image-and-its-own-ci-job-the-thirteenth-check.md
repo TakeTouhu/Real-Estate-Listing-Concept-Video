@@ -76,7 +76,9 @@ scopes' prefix `https://www.googleapis.com/auth/` (TK2's words), and
 refuses Google's API domain. No `secretmanager`, `@prisma/`,
 `PrismaClient`, `libquery_engine` or `schema-engine` may appear. The
 other origins (schema ids, documentation links in comments, one
-setting's default) are printed, not asserted ("Open in PT-11a5").
+setting's default) are printed, not asserted: the token goes only to
+the adapter's constant origin, so G1 reads the printed list (the CTO's
+call of 2026-12-08, "Open in PT-11a5").
 
 ## Decision 5 — Each unsafe start refused offline
 
@@ -96,7 +98,8 @@ nothing. The whole log must be that one line, with exit 2:
 The bucket is a stand-in, `vtavision-ci`, and `CLOUD_RUN_EXECUTION`
 is `ci-run`. These runs are the refusal runs C-7's name guard
 (PT-11a6) is to allow. Decision 3's S11 step and the test's pins name
-`FIRST_DEPLOYMENT_CHECK_TARGET` too; C-7 lists neither ("Open in
+`FIRST_DEPLOYMENT_CHECK_TARGET` too; C-7 lists neither, and PT-11a6's
+guard allows both by name (the CTO's call of 2026-12-08, "Open in
 PT-11a5").
 
 ## What was run
@@ -104,8 +107,11 @@ PT-11a5").
 The job's four checking steps ran on the build machine, each exit 0,
 on the image's own stage built with the Dockerfile's bundle; the build
 stage and the scan first run whole in CI (`docs/migration-notes.md`).
-`tests/container-images.test.ts` holds the Dockerfile, the ignore file
-and every step word for word; `runner.test.ts` runs the entry.
+`tests/container-images.test.ts` pins the ignore file line for line,
+the Dockerfile's build stage as the ops image's through the offline
+install, the bundle command and the final stage's `ENTRYPOINT`, `CMD`,
+`ENV`, `COPY` and `RUN`, and the job's steps by their commands, the
+three scan steps word for word; `runner.test.ts` runs the entry.
 
 ## Consequences
 

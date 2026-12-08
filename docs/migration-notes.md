@@ -5817,8 +5817,9 @@ documents leave. Nothing applied needs undoing.
 route changes, so no "Safe with the previous build" line is due; **CI
 now runs 13 checks**, `checks-image` the 13th. ADR-0227 records the
 image, its entry and its job; the package interface that changes is
-in `docs/api-changes-pt-11a5.md`; what is left open is in `TODO.md`,
-"Open in PT-11a5".
+in `docs/api-changes-pt-11a5.md`; the choices it left open are in
+`TODO.md`, "Open in PT-11a5", each ticked with the CTO's call of
+2026-12-08.
 
 **What was run.** On the build machine (Docker 29.9.2): the bundle by
 the Dockerfile's own esbuild command and the image's own stage built on
@@ -5830,12 +5831,13 @@ caught in the last run, two only once a test ran the entry with the
 gate open; eleven to the built image or its bundle, each caught by the
 step that must catch it.
 
-**Size.** Code and tests, the files outside Markdown, are 517 changed
-lines, near the ~500: the job is 187 of them, its scan steps copied
-word for word from the ops image's, and the test pins each new step
-whole. The named seam, the refusal runs, would save about 60 and leave
-the refusals the decisions name untested. With the documents the PR
-stays under 800.
+**Size.** Code and tests, the files outside Markdown, are 525 changed
+lines, past the ~500: the job is 187 of them, its scan steps copied
+word for word from the ops image's, and the test pins each new step's
+commands. The named seam, the refusal runs, would save about 60 and
+leave the refusals the decisions name untested. With the documents
+the PR was 797 lines before the CTO's calls and is past 800 after
+them.
 
 **Gap analysis.** `docs/production-readiness-part2-gap-analysis.md`'s
 CI and infrastructure rows gain italic amendments;
