@@ -1044,7 +1044,10 @@
                       "initial_delay_seconds": 0, "period_seconds": 5, "tcp_socket": [], "timeout_seconds": 1
                     }
                   ],
-                  "volume_mounts": [], "working_dir": null
+                  "volume_mounts": [
+                    {"mount_path": "/database-server-ca", "name": "database-server-ca", "sub_path": null}
+                  ],
+                  "working_dir": null
                 },
                 {
                   "args": null, "base_image_uri": null, "command": null, "depends_on": null, "env": [],
@@ -1071,7 +1074,18 @@
                 }
               ],
               "service_account": "vtv-web-run@offline-google-ci.iam.gserviceaccount.com", "session_affinity": null,
-              "timeout": "300s", "volumes": [],
+              "timeout": "300s",
+              "volumes": [
+                {
+                  "cloud_sql_instance": [], "empty_dir": [], "gcs": [], "name": "database-server-ca", "nfs": [],
+                  "secret": [
+                    {
+                      "default_mode": 292, "items": [{"mode": 292, "path": "server-ca.pem", "version": "1"}],
+                      "secret": "database-server-ca"
+                    }
+                  ]
+                }
+              ],
               "vpc_access": [
                 {"connector": null, "egress": "PRIVATE_RANGES_ONLY", "network_interfaces": [{"tags": null}]}
               ],
@@ -1113,7 +1127,7 @@
                   ],
                   "liveness_probe": [], "ports": [{"name": true}], "readiness_probe": [], "resources": [{"limits": {}}],
                   "startup_probe": [{"grpc": [], "http_get": [{"http_headers": []}], "tcp_socket": []}],
-                  "volume_mounts": []
+                  "volume_mounts": [{}]
                 },
                 {
                   "build_info": true, "env": [], "liveness_probe": [], "ports": true, "readiness_probe": [],
@@ -1121,7 +1135,10 @@
                   "volume_mounts": []
                 }
               ],
-              "node_selector": [], "sandboxes": [], "scaling": [{}], "volumes": [],
+              "node_selector": [], "sandboxes": [], "scaling": [{}],
+              "volumes": [
+                {"cloud_sql_instance": [], "empty_dir": [], "gcs": [], "nfs": [], "secret": [{"items": [{}]}]}
+              ],
               "vpc_access": [{"network_interfaces": [{"network": true, "subnetwork": true}]}],
               "workload_identity_config": []
             }
@@ -1390,13 +1407,27 @@
                         }
                       ],
                       "image": "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/migrate@sha256:0000000000000000000000000000000000000000000000000000000000000000",
-                      "name": "migrate", "ports": [], "sandbox_launcher": null, "volume_mounts": [],
+                      "name": "migrate", "ports": [], "sandbox_launcher": null,
+                      "volume_mounts": [
+                        {"mount_path": "/database-server-ca", "name": "database-server-ca", "sub_path": null}
+                      ],
                       "working_dir": null
                     }
                   ],
                   "encryption_key": null, "gpu_zonal_redundancy_disabled": null, "max_retries": 0, "node_selector": [],
                   "sandboxes": [], "service_account": "vtv-migrate-job@offline-google-ci.iam.gserviceaccount.com",
-                  "timeout": "1800s", "volumes": [],
+                  "timeout": "1800s",
+                  "volumes": [
+                    {
+                      "cloud_sql_instance": [], "empty_dir": [], "gcs": [], "name": "database-server-ca", "nfs": [],
+                      "secret": [
+                        {
+                          "default_mode": 292, "items": [{"mode": 292, "path": "server-ca.pem", "version": "1"}],
+                          "secret": "database-server-ca"
+                        }
+                      ]
+                    }
+                  ],
                   "vpc_access": [
                     {"connector": null, "egress": "PRIVATE_RANGES_ONLY", "network_interfaces": [{"tags": null}]}
                   ]
@@ -1418,10 +1449,13 @@
                   "containers": [
                     {
                       "env": [{"value_source": [{"secret_key_ref": [{}]}]}], "ports": [], "resources": true,
-                      "startup_probe": true, "volume_mounts": []
+                      "startup_probe": true, "volume_mounts": [{}]
                     }
                   ],
-                  "execution_environment": true, "node_selector": [], "sandboxes": [], "volumes": [],
+                  "execution_environment": true, "node_selector": [], "sandboxes": [],
+                  "volumes": [
+                    {"cloud_sql_instance": [], "empty_dir": [], "gcs": [], "nfs": [], "secret": [{"items": [{}]}]}
+                  ],
                   "vpc_access": [{"network_interfaces": [{"network": true, "subnetwork": true}]}]
                 }
               ]
@@ -1457,12 +1491,27 @@
                         }
                       ],
                       "image": "zz-offline1-docker.pkg.dev/offline-google-ci/vtv-images/ops@sha256:0000000000000000000000000000000000000000000000000000000000000000",
-                      "name": "ops", "ports": [], "sandbox_launcher": null, "volume_mounts": [], "working_dir": null
+                      "name": "ops", "ports": [], "sandbox_launcher": null,
+                      "volume_mounts": [
+                        {"mount_path": "/database-server-ca", "name": "database-server-ca", "sub_path": null}
+                      ],
+                      "working_dir": null
                     }
                   ],
                   "encryption_key": null, "gpu_zonal_redundancy_disabled": null, "max_retries": 0, "node_selector": [],
                   "sandboxes": [], "service_account": "vtv-ops-job@offline-google-ci.iam.gserviceaccount.com",
-                  "timeout": "300s", "volumes": [],
+                  "timeout": "300s",
+                  "volumes": [
+                    {
+                      "cloud_sql_instance": [], "empty_dir": [], "gcs": [], "name": "database-server-ca", "nfs": [],
+                      "secret": [
+                        {
+                          "default_mode": 292, "items": [{"mode": 292, "path": "server-ca.pem", "version": "1"}],
+                          "secret": "database-server-ca"
+                        }
+                      ]
+                    }
+                  ],
                   "vpc_access": [
                     {"connector": null, "egress": "PRIVATE_RANGES_ONLY", "network_interfaces": [{"tags": null}]}
                   ]
@@ -1484,10 +1533,13 @@
                   "containers": [
                     {
                       "env": [{"value_source": [{"secret_key_ref": [{}]}]}], "ports": [], "resources": true,
-                      "startup_probe": true, "volume_mounts": []
+                      "startup_probe": true, "volume_mounts": [{}]
                     }
                   ],
-                  "execution_environment": true, "node_selector": [], "sandboxes": [], "volumes": [],
+                  "execution_environment": true, "node_selector": [], "sandboxes": [],
+                  "volumes": [
+                    {"cloud_sql_instance": [], "empty_dir": [], "gcs": [], "nfs": [], "secret": [{"items": [{}]}]}
+                  ],
                   "vpc_access": [{"network_interfaces": [{"network": true, "subnetwork": true}]}]
                 }
               ]
@@ -2224,6 +2276,12 @@
                         "initial_delay_seconds": {"constant_value": 0}, "period_seconds": {"constant_value": 5},
                         "timeout_seconds": {"constant_value": 1}
                       }
+                    ],
+                    "volume_mounts": [
+                      {
+                        "mount_path": {"constant_value": "/database-server-ca"},
+                        "name": {"constant_value": "database-server-ca"}
+                      }
                     ]
                   },
                   {
@@ -2252,6 +2310,31 @@
                 ],
                 "service_account": {"references": ["google_service_account.web.email", "google_service_account.web"]},
                 "timeout": {"constant_value": "300s"},
+                "volumes": [
+                  {
+                    "name": {"constant_value": "database-server-ca"},
+                    "secret": [
+                      {
+                        "default_mode": {"constant_value": 292},
+                        "items": [
+                          {
+                            "mode": {"constant_value": 292}, "path": {"constant_value": "server-ca.pem"},
+                            "version": {
+                              "references": ["var.secret_versions[\"database-server-ca\"]", "var.secret_versions"]
+                            }
+                          }
+                        ],
+                        "secret": {
+                          "references": [
+                            "google_secret_manager_secret.this[\"database-server-ca\"].secret_id",
+                            "google_secret_manager_secret.this[\"database-server-ca\"]",
+                            "google_secret_manager_secret.this"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ],
                 "vpc_access": [
                   {
                     "egress": {"constant_value": "PRIVATE_RANGES_ONLY"},
@@ -2490,7 +2573,13 @@
                             ]
                           }
                         ],
-                        "image": {"references": ["var.migrate_image"]}, "name": {"constant_value": "migrate"}
+                        "image": {"references": ["var.migrate_image"]}, "name": {"constant_value": "migrate"},
+                        "volume_mounts": [
+                          {
+                            "mount_path": {"constant_value": "/database-server-ca"},
+                            "name": {"constant_value": "database-server-ca"}
+                          }
+                        ]
                       }
                     ],
                     "max_retries": {"constant_value": 0},
@@ -2498,6 +2587,31 @@
                       "references": ["google_service_account.migrate.email", "google_service_account.migrate"]
                     },
                     "timeout": {"constant_value": "1800s"},
+                    "volumes": [
+                      {
+                        "name": {"constant_value": "database-server-ca"},
+                        "secret": [
+                          {
+                            "default_mode": {"constant_value": 292},
+                            "items": [
+                              {
+                                "mode": {"constant_value": 292}, "path": {"constant_value": "server-ca.pem"},
+                                "version": {
+                                  "references": ["var.secret_versions[\"database-server-ca\"]", "var.secret_versions"]
+                                }
+                              }
+                            ],
+                            "secret": {
+                              "references": [
+                                "google_secret_manager_secret.this[\"database-server-ca\"].secret_id",
+                                "google_secret_manager_secret.this[\"database-server-ca\"]",
+                                "google_secret_manager_secret.this"
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ],
                     "vpc_access": [
                       {
                         "egress": {"constant_value": "PRIVATE_RANGES_ONLY"},
@@ -2559,7 +2673,13 @@
                             ]
                           }
                         ],
-                        "image": {"references": ["var.ops_image"]}, "name": {"constant_value": "ops"}
+                        "image": {"references": ["var.ops_image"]}, "name": {"constant_value": "ops"},
+                        "volume_mounts": [
+                          {
+                            "mount_path": {"constant_value": "/database-server-ca"},
+                            "name": {"constant_value": "database-server-ca"}
+                          }
+                        ]
                       }
                     ],
                     "max_retries": {"constant_value": 0},
@@ -2567,6 +2687,31 @@
                       "references": ["google_service_account.ops.email", "google_service_account.ops"]
                     },
                     "timeout": {"constant_value": "300s"},
+                    "volumes": [
+                      {
+                        "name": {"constant_value": "database-server-ca"},
+                        "secret": [
+                          {
+                            "default_mode": {"constant_value": 292},
+                            "items": [
+                              {
+                                "mode": {"constant_value": 292}, "path": {"constant_value": "server-ca.pem"},
+                                "version": {
+                                  "references": ["var.secret_versions[\"database-server-ca\"]", "var.secret_versions"]
+                                }
+                              }
+                            ],
+                            "secret": {
+                              "references": [
+                                "google_secret_manager_secret.this[\"database-server-ca\"].secret_id",
+                                "google_secret_manager_secret.this[\"database-server-ca\"]",
+                                "google_secret_manager_secret.this"
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ],
                     "vpc_access": [
                       {
                         "egress": {"constant_value": "PRIVATE_RANGES_ONLY"},

@@ -28,7 +28,8 @@ import webEnvList from "../../infra/policy/web-env.json";
  * audit configs and the instance's two pgaudit flags; since PT-10a10 the web service; since PT-10a11 the load
  * balancer; since PT-10a12 the migrate and ops jobs, and the images in the fake project's registry path; since
  * PT-10a12b the runner role, the runners' two bindings and the ops job's own record bucket and sink; since PT-11b4 the
- * tenth secret container, the database server's CA, and its three readers.
+ * tenth secret container, the database server's CA, and its three readers; since PT-11b5 that CA's volume and mount on
+ * the web service and both jobs, written by hand as the offline plan writes the other blocks.
  */
 const REPO = join(__dirname, "..", "..");
 const ENGINE = "infra/policy/check-plan.ts";
@@ -2171,7 +2172,8 @@ describe("the migrate and ops jobs (PT-10a12)", () => {
       p3(MIGRATE, "sandbox_launcher on a container, which would launch a sandbox")],
     ["another workload's secret mounted as a volume", (p) => PARTS.forEach((part) => void (jobTemplate(p, OPS, part)
       .volumes = [{ name: sets(part, "x"), secret: [{ secret: sets(part, "session-secret") }] }])),
-    p3(OPS, "a volume, which could mount a secret or the bucket")],
+    // Since PT-11b5 the job's one volume is the CA's (ADR-0228), so another in its place is refused as not it.
+    p3(OPS, "volumes, not the database server's CA alone, read-only by a version's number")],
   ])("P3 refuses %s: nothing runs or is mounted beside the listed containers (ADR-0220 Decision 9)",
     (_, change, refusals) => {
       expect(printed(bad(change)).filter((r) => r.startsWith("P3"))).toEqual(refusals);
@@ -3556,5 +3558,158 @@ describe("the database server's CA (PT-11b4)", () => {
     expect(printedReal(plan)).toEqual([]);
     delete (plan.variables.secret_versions?.value as Record<string, string>)[CA];
     expect(printedReal(plan)).toEqual(["P12 var.secret_versions: a map whose keys are not the fixture's"]);
+  });
+});
+
+describe("the database server's CA volume and mount (PT-11b5)", () => {
+  const CA = "database-server-ca";
+  const [DIRECTORY, VOLUMES, MOUNTS] = ["/database-server-ca", "volumes, not the database server's CA alone, " +
+    "read-only by a version's number", "volume_mounts, not the CA's one mount at /database-server-ca"];
+  const READERS = [[WEB, "web"], [MIGRATE, "migrate"], [OPS, "ops"]] as const;
+  /** A reader's template and its one mounting container, as written or as planned. */
+  const template = (p: Plan, at: string, part: Part): Block => (at === WEB ? webTemplate(p, part) :
+    jobTemplate(p, at, part));
+  const mounting = (p: Plan, at: string, part: Part): Block => (at === WEB ? container(p, "web", part) :
+    jobContainer(p, at, part));
+  const volumeOf = (p: Plan, at: string, part: Part): Block =>
+    ((template(p, at, part).volumes ?? []) as Block[])[0] ?? {};
+  const secretOf = (p: Plan, at: string, part: Part): Block =>
+    ((volumeOf(p, at, part).secret ?? []) as Block[])[0] ?? {};
+  const itemsOf = (p: Plan, at: string, part: Part): Block[] => (secretOf(p, at, part).items ?? []) as Block[];
+  const mountsOf = (p: Plan, at: string, part: Part): Block[] => (mounting(p, at, part).volume_mounts ?? []) as Block[];
+  /** `change` made written and planned. */
+  const eachPart = (change: (p: Plan, part: Part) => void) => (p: Plan): void =>
+    PARTS.forEach((part) => change(p, part));
+  const p3 = (address: string, ...problems: string[]): string[] =>
+    [address, `${address}[0]`].flatMap((a) => problems.map((problem) => `P3 ${a}: ${problem}`));
+  const content = ["google_storage_bucket.content.name", "google_storage_bucket.content"];
+  const bucket = (part: Part): Block => ({ name: sets(part, "content"), gcs: [part === "plan" ?
+    { bucket: "offline-google-ci-content", mount_options: null, read_only: false } :
+    { bucket: { references: content }, read_only: sets(part, false) }] });
+
+  it("passes the good plan: one CA volume and one mount on the web container and each job's container", () => {
+    expect(printed(GOOD)).toEqual([]);
+    for (const [at, name] of READERS) {
+      expect(nameOf(mounting(GOOD, at, "plan"))).toBe(name);
+      expect(template(GOOD, at, "plan").volumes).toEqual([{ cloud_sql_instance: [], empty_dir: [], gcs: [], name: CA,
+        nfs: [], secret: [{ default_mode: 292, items: [{ mode: 292, path: "server-ca.pem", version: "1" }],
+          secret: CA }] }]);
+      expect(mountsOf(GOOD, at, "plan")).toEqual([{ mount_path: DIRECTORY, name: CA, sub_path: null }]);
+      expect(mountsOf(GOOD, at, "configuration")).toEqual([{ mount_path: { constant_value: DIRECTORY },
+        name: { constant_value: CA } }]);
+    }
+    expect(container(GOOD, "clamav", "plan").volume_mounts).toEqual([]);
+    expect(RULES.P3).toContain("no volume but the database server's CA, read-only by a version's number at one " +
+      "directory of each reader");
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["a wider default_mode, 0644", eachPart((p, part) => (secretOf(p, WEB, part).default_mode = sets(part, 420))),
+      p3(WEB, VOLUMES)],
+    ["a wider items.mode, 0666", eachPart((p, part) => {
+      const [item = {}] = itemsOf(p, MIGRATE, part);
+      item.mode = sets(part, 438);
+    }), p3(MIGRATE, VOLUMES)],
+    ["the item's mode left to the volume's", eachPart((p, part) => void delete itemsOf(p, OPS, part)[0]?.mode),
+      p3(OPS, VOLUMES)],
+    ["a second item", eachPart((p, part) => {
+      const items = itemsOf(p, OPS, part);
+      items.push({ ...items[0], path: sets(part, "other.pem") });
+    }), p3(OPS, VOLUMES)],
+    ["the version unset, so latest on the service",
+      eachPart((p, part) => void delete itemsOf(p, WEB, part)[0]?.version), p3(WEB, VOLUMES)],
+    ["the version latest", eachPart((p, part) => {
+      const [item = {}] = itemsOf(p, WEB, part);
+      item.version = sets(part, "latest");
+    }), p3(WEB, VOLUMES)],
+    ["another secret in its place", eachPart((p, part) => (secretOf(p, MIGRATE, part).secret = part === "plan" ?
+      "database-url-migrate" : { references: ['google_secret_manager_secret.this["database-url-migrate"].secret_id',
+        'google_secret_manager_secret.this["database-url-migrate"]', "google_secret_manager_secret.this"] })),
+    p3(MIGRATE, VOLUMES)],
+    ["a second volume", eachPart((p, part) => void (template(p, WEB, part).volumes as Block[]).push({
+      name: sets(part, "scratch"), empty_dir: [{ medium: sets(part, "MEMORY") }] })), p3(WEB, VOLUMES)],
+    ["the bucket mounted beside it", eachPart((p, part) => void (template(p, OPS, part).volumes as Block[])
+      .push(bucket(part))), p3(OPS, VOLUMES)],
+    ["the bucket mounted in its place", eachPart((p, part) => {
+      template(p, WEB, part).volumes = [bucket(part)];
+      (mountsOf(p, WEB, part)[0] ?? {}).name = sets(part, "content");
+    }), p3(WEB, VOLUMES, MOUNTS)],
+    ["no volume and no mount", eachPart((p, part) => {
+      delete template(p, MIGRATE, part).volumes;
+      delete mounting(p, MIGRATE, part).volume_mounts;
+    }), p3(MIGRATE, VOLUMES, MOUNTS)],
+    ["a sub_path on the mount", eachPart((p, part) => ((mountsOf(p, OPS, part)[0] ?? {}).sub_path =
+      sets(part, "server-ca.pem"))), p3(OPS, MOUNTS)],
+    ["the mount at another directory", eachPart((p, part) => ((mountsOf(p, WEB, part)[0] ?? {}).mount_path =
+      sets(part, "/app"))), p3(WEB, MOUNTS)],
+    ["a second mount of it", eachPart((p, part) => {
+      const mounts = mountsOf(p, MIGRATE, part);
+      mounts.push({ ...mounts[0], mount_path: sets(part, "/etc/ssl/certs") });
+    }), p3(MIGRATE, MOUNTS)],
+    ["the mount missing", eachPart((p, part) => void delete mounting(p, OPS, part).volume_mounts), p3(OPS, MOUNTS)],
+  ])("P3 refuses %s, written and planned (F18)", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  // One part alone: the written version must name the CA's own key, whatever number it plans (F18).
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["the written version another secret's key, its planned number unchanged", (p) => {
+      const [item = {}] = itemsOf(p, WEB, "configuration");
+      item.version = { references: ['var.secret_versions["database-url-web"]', "var.secret_versions"] };
+    }, [`P3 ${WEB}: ${VOLUMES}`]],
+    ["the planned version 0", (p) => {
+      const [item = {}] = itemsOf(p, OPS, "plan");
+      item.version = "0";
+    }, [`P3 ${OPS}[0]: ${VOLUMES}`]],
+  ])("P3 refuses %s (F18)", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  it("reads no planned values of a reader being destroyed, which has none", () => {
+    const plan = bad((p) => {
+      const web = p.resource_changes.find((c) => c.address === WEB0);
+      if (web !== undefined) web.change = { actions: ["delete"], after: null as unknown as Record<string, unknown> };
+    });
+    expect(printed(plan).filter((r) => r.startsWith("P3"))).toEqual([]);
+  });
+
+  it("refuses a volume on any other Cloud Run job, as before PT-11b5", () => {
+    const plan = bad((p) => add(p, "google_cloud_run_v2_job", { template: [{ template: [{ volumes: [{
+      name: { constant_value: CA } }] }] }] }, { template: [{ template: [{ volumes: [{ name: CA }] }] }] }));
+    expect(printed(plan).filter((r) => r.startsWith("P3"))).toEqual(
+      ["P3 google_cloud_run_v2_job.x: a volume, which could mount a secret or the bucket"]);
+  });
+
+  // A secret volume is read-only by Cloud Run, and a mount has no field to make one writable (F18): the schema holds
+  // a mount's three fields alone and no read_only on a secret volume, so a writable mount cannot be written.
+  it("finds no field in the provider's schema that would make the CA's mount writable", () => {
+    const fields = JSON.parse(readFileSync(join(REPO, "infra/policy/schema-fields.json"), "utf8")) as
+      Record<string, string[]>;
+    for (const type of ["google_cloud_run_v2_service", "google_cloud_run_v2_job"]) {
+      const listed = fields[type] ?? [];
+      expect(listed.filter((f) => /\.containers\.volume_mounts\./.test(f)).map((f) => f.split(".").pop()))
+        .toEqual(["mount_path", "name", "sub_path"]);
+      expect(listed.filter((f) => /\.volumes\.secret\./.test(f)).map((f) => f.split(".volumes.secret.")[1]))
+        .toEqual(["default_mode", "items.mode", "items.path", "items.version", "secret"]);
+    }
+  });
+
+  // Held word for word: one block in web.tf, two in jobs.tf, each the volume by number at mode 292 and its mount.
+  it("holds the volume and the mount in web.tf and jobs.tf word for word", () => {
+    const code = (file: string): string => readFileSync(join(REPO, "infra/tofu", file), "utf8");
+    const volume = (indent: string): string => ["volumes {", `  name = "${CA}"`, "  secret {",
+      `    secret       = google_secret_manager_secret.this["${CA}"].secret_id`, "    default_mode = 292",
+      "    items {", '      path    = "server-ca.pem"', `      version = var.secret_versions["${CA}"]`,
+      "      mode    = 292", "    }", "  }", "}", ""].map((line) => (line === "" ? "" : indent + line)).join("\n");
+    const mount = (indent: string): string => ["volume_mounts {", `  name       = "${CA}"`,
+      `  mount_path = "${DIRECTORY}"`, "}", ""].map((line) => (line === "" ? "" : indent + line)).join("\n");
+    expect(code("web.tf")).toContain(volume("    "));
+    expect(code("web.tf")).toContain(mount("      "));
+    expect(code("jobs.tf").split(volume("      "))).toHaveLength(3);
+    expect(code("jobs.tf").split(mount("        "))).toHaveLength(3);
+    for (const file of ["web.tf", "jobs.tf"]) {
+      const lines = code(file).split("\n").filter((line) => !line.trimStart().startsWith("#"));
+      expect(lines.filter((line) => /latest|sub_path|gcs|nfs|empty_dir|cloud_sql_instance/.test(line))).toEqual([]);
+    }
   });
 });

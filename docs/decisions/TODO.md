@@ -5307,6 +5307,83 @@ into on 2026-11-17.
       *CTO call, 2026-12-08: as built: CI's `infrastructure` job is the
       first plan, and merge waits on it green.*
 
+## Open in PT-11b5 — what the CA's volume and mount leave open
+
+- [x] **The directory and the file's name.** The CA is mounted at
+      `/database-server-ca`, its one file `server-ca.pem`, so each
+      address's `sslcert` is `/database-server-ca/server-ca.pem`, an
+      absolute path as PT-11b3's rule requires. No Dockerfile of ours
+      makes that directory and the images' Debian base has none at its
+      root (inferred: no image was built here), so the mount hides
+      nothing; Cloud Run refuses `/dev`, `/proc` and `/sys` (inferred:
+      Google's Cloud Run secrets page, not checked here). CI's
+      stand-in path `/run/rd11/ca.pem` stays CI's. The CTO decides.
+      *CTO call, 2026-12-08: as built.
+      `/database-server-ca/server-ca.pem` is the fixed path PT-11b8's
+      step 5 writes into each address; CI keeps its own stand-in path.*
+- [x] **Mode 292, octal 0444, for the volume and the item.** Both are
+      written, so no provider default sets the mode. 0444 lets every
+      user read the file and none write or run it; the images run as
+      user 1000, and Cloud Run sets no owner or group a narrower mode
+      could name (inferred), so 0400 or 0440 could leave the file
+      unreadable. P3 requires exactly 292: wider is refused (F18), and
+      narrower too. The certificate is public. 0444 is also the
+      documented default of `default_mode` for a Cloud Run secret
+      volume (inferred: the provider's and API's documentation, not
+      checked here), so writing it pins the mode and narrows nothing
+      past the platform's own default. The CTO decides.
+      *CTO call, 2026-12-08: as built. The certificate is public, so
+      read-only for everyone (0444) is enough, and a narrower mode could
+      leave the file unreadable to user 1000; P3 pins exactly 292 both
+      ways.*
+- [x] **P3 requires the volume, not only admits it.** The web service
+      and both jobs are refused without the CA's volume and mount, so a
+      reader cannot lose it unseen. The three are named by address in
+      the engine (`CA_MOUNTED`), not by `jobs.json`, so a job added to
+      that list later, such as PT-11a7's check job with no secret,
+      keeps the old refusal of any volume. The sidecar's mounts stay
+      P9's. The CTO decides.
+      *CTO call, 2026-12-08: as built. Requiring the volume on the three
+      readers keeps a lost mount from passing unseen; PT-11a7's check
+      job, which reads no secret, keeps the plain refusal of any
+      volume.*
+- [x] **One exact form, written and planned.** The engine compares
+      the written blocks to one form, each value a constant or the
+      one reference, and the planned blocks to one form with the other
+      volume kinds empty; a provider that plans a new field in them is
+      refused until the engine names it, failing closed. The planned
+      version must be a positive whole number, as P14 holds the
+      environment's secrets; the written reference ties it to
+      `secret_versions`. The CTO decides.
+      *CTO call, 2026-12-08: as built. One exact form fails closed; if
+      CI's first plan writes a field differently, the engine's form is
+      corrected to the plan in this PR, never loosened to accept any
+      value.*
+- [x] **No negative fragment for F18.** CI plans a fragment as a new
+      file in a copy of the root, so it can only declare a new
+      resource, and the preflight refuses an override file. A wider
+      mode, a second item, a `sub_path`, a second volume or the bucket
+      can only be written on a new Cloud Run service or job, which P1
+      also refuses (not the listed one), and CI requires the one rule
+      alone. Each case is the policy suite's instead, written and
+      planned, as PT-10a12's sandbox and volume cases were. A writable
+      mount has no field to write: the suite holds the schema's mount
+      fields as `name`, `mount_path` and `sub_path`, and no `read_only`
+      on a secret volume. PT-11a8's fragments on the check job meet the
+      same limit. A fragment form that replaces a root file would need
+      a CI change and its own decision. The CTO decides.
+      *CTO call, 2026-12-08: as built. The policy suite's written and
+      planned cases stand in for F18's fragments, as PT-10a12's did; no
+      CI change for a new fragment form. PT-11a8 meets the same limit.*
+- [x] **No OpenTofu ran on the build machine.** The fixture's volumes
+      and mounts are written by hand as the offline plan writes the
+      other blocks; CI's `infrastructure` job, with `tofu fmt` and
+      `validate`, is their first plan. Merge waits on it green. The
+      CTO decides.
+      *CTO call, 2026-12-08: as built. Merge waits on CI's
+      `infrastructure` job green, the first plan of the volumes and
+      mounts.*
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

@@ -6054,3 +6054,49 @@ is Phase 0's.
 input file's `secret_versions` must name the CA's version, which a
 deployer adds from standard input (PT-11b8). **Rolling back** is a
 revert, allowed because this PR adds no migration.
+
+## PT-11b5 — The database CA's read-only secret volume and mount
+
+**Not applicable: no migration.** No schema, stored value, route or
+application code changes, so no "Safe with the previous build" line
+is due. ADR-0228 names this milestone's work; no new ADR. The web
+service and the migrate and ops jobs each gain one secret volume of
+`database-server-ca`, one item `server-ca.pem` at the version's
+number from `secret_versions`, never `latest`, mode 292 (octal 0444)
+for the volume and the item, mounted on the web container and each
+job's one container at `/database-server-ca`, with no `sub_path`. P3
+admits that volume and mount on those three alone and refuses any
+other. The choices it left open are in `TODO.md`, "Open in
+PT-11b5", each ticked with the CTO's call of 2026-12-08.
+
+**What was run.** `pnpm run typecheck`, `lint` and `test` on the
+build machine, and the policy and preflight suites in `tests/infra/`.
+OpenTofu is not on the build machine and no Docker daemon runs there,
+so the `infrastructure` job's steps did not run: the fixture's
+volumes and mounts are written by hand as `tofu show -json` writes
+the other blocks, and CI's offline plan, with `tofu fmt` and
+`validate`, is their first run. No database code or page changes, so
+neither `test:db` nor an end-to-end spec was run.
+
+**Mutations** (`pt11/lab/PT-11b5/`, outside the repository): 16 on
+the engine's new lines, the rule text, the two OpenTofu files and the
+fixture file, each applied alone against the policy suite's PT-11b5
+and PT-10a12 blocks. Each is caught.
+
+**No negative fragment.** A fragment is a new file in a copy of the
+root, so it can only declare a new resource; a new Cloud Run service
+or job is refused by P1 (not the listed one) as well as by P3, and
+CI requires one rule alone. F18's cases are the policy suite's, each
+written and planned, as PT-10a12's sandbox and volume cases were.
+
+**Gap analysis.** `docs/production-readiness-part2-gap-analysis.md`'s
+infrastructure row gains an italic amendment; `docs/gap-analysis.md`
+is Phase 0's.
+
+**What changes at deploy.** Nothing is applied before G1. From G1 the
+web service and both jobs start only once the CA's version named in
+`secret_versions` exists and the account can read it, as for their
+other secrets; each address's `sslcert` names
+`/database-server-ca/server-ca.pem` (PT-11b8 writes step 5).
+**Rolling back** is a revert, allowed because this PR adds no
+migration.
