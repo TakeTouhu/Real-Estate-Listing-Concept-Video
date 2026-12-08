@@ -78,8 +78,8 @@ P8 refused the ops account any binding but reading its own secret
 by the accessor role, as the binding's one member, and refuses
 anything else as before. The decisions name P2, P6 and P12 only; the
 ops account must read the CA to verify its server, so this follows
-from Decision 2. It is recorded in `TODO.md`, "Open in PT-11b4", for
-the CTO.
+from Decision 2. The CTO's call of 2026-12-08 keeps it as built
+(`TODO.md`, "Open in PT-11b4").
 
 ## Decision 6 — P12: the version's key
 

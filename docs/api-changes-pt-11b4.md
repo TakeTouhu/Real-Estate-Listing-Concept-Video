@@ -49,7 +49,7 @@ change record (ADR-0228).
   plan holding the container and its readers, and the lists' new
   entries.
 - `tests/infra/negative/ca-fourth-reader.tf.fragment`: a fourth
-  account reading the CA, which CI's offline plan must have refused
+  account reading the CA, which CI's offline plan must refuse
   by P6 alone.
 
 ## CI
