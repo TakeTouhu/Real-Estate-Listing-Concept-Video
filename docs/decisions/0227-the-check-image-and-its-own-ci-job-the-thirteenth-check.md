@@ -95,7 +95,9 @@ nothing. The whole log must be that one line, with exit 2:
 
 The bucket is a stand-in, `vtavision-ci`, and `CLOUD_RUN_EXECUTION`
 is `ci-run`. These runs are the refusal runs C-7's name guard
-(PT-11a6) is to allow.
+(PT-11a6) is to allow. Decision 3's S11 step and the test's pins name
+`FIRST_DEPLOYMENT_CHECK_TARGET` too; C-7 lists neither ("Open in
+PT-11a5").
 
 ## What was run
 

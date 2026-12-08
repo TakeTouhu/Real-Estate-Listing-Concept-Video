@@ -5814,41 +5814,34 @@ documents leave. Nothing applied needs undoing.
 ## PT-11a5 — The check image and its CI job
 
 **Not applicable: no migration.** No database code, stored value or
-route changes; **CI now runs 13 checks**, `checks-image` the 13th. No
-"Safe with the previous build" line is due, since no migration is
-added. ADR-0227 records the image, its entry and its job; the package
-interface that changes is in `docs/api-changes-pt-11a5.md`. The
-choices the plan left open are in `TODO.md`, "Open in PT-11a5".
+route changes, so no "Safe with the previous build" line is due; **CI
+now runs 13 checks**, `checks-image` the 13th. ADR-0227 records the
+image, its entry and its job; the package interface that changes is
+in `docs/api-changes-pt-11a5.md`; what is left open is in `TODO.md`,
+"Open in PT-11a5".
 
 **What was run.** On the build machine (Docker 29.9.2): the bundle by
-the Dockerfile's own esbuild command, and the image's own stage built
-from its lines on the pinned base with that bundle as `/out`; the build
-stage could not run there (the machine's proxy re-signs TLS). The
-job's four checking steps ran on that image, each exit 0. The SBOM and
-the scan run first in CI. Mutations (`pt11/lab/PT-11a5/`, outside the
-repository): 45, each applied alone with
-`container-images.test.ts` and `runner.test.ts` run and the file
-restored; 43 caught in the first full run. The two missed (the entry
-running no check; the entry ignoring its arguments, whose opened gate
-waited on the stand-in store) gained a test that runs the entry with
-the gate open, against a port just closed, and all 45 were caught in a
-second full run. Eleven changes to the built image or its bundle, each
-run through the step that must catch it, were all caught.
+the Dockerfile's own esbuild command and the image's own stage built on
+it; the build stage could not run there (the machine's proxy re-signs
+TLS), and the SBOM and the scan run first in CI. The job's four
+checking steps ran on that image, each exit 0. Mutations
+(`pt11/lab/PT-11a5/`, outside the repository): 45 to the code, each
+caught in the last run, two only once a test ran the entry with the
+gate open; eleven to the built image or its bundle, each caught by the
+step that must catch it.
 
-**Size.** Code and tests, the files outside Markdown, are 514 changed
-lines, near the ~500: the job is 187 of them, its three scan steps
-copied word for word from the ops image's, and the test pins each new
-step whole. The named seam, the refusal runs, would save about 60 and
-leave the refusals the decisions name untested. With the documents the
-PR stays under 800.
+**Size.** Code and tests, the files outside Markdown, are 517 changed
+lines, near the ~500: the job is 187 of them, its scan steps copied
+word for word from the ops image's, and the test pins each new step
+whole. The named seam, the refusal runs, would save about 60 and leave
+the refusals the decisions name untested. With the documents the PR
+stays under 800.
 
 **Gap analysis.** `docs/production-readiness-part2-gap-analysis.md`'s
-CI row gains an italic amendment; `docs/gap-analysis.md` is Phase 0's.
+CI and infrastructure rows gain italic amendments;
+`docs/gap-analysis.md` is Phase 0's.
 
-**What changes at deploy.** Nothing. The image is built and scanned in
-CI alone; no image, setting or deployed container changes.
-
-**Rolling back** is a revert, allowed because this PR adds no
-migration: the image, its entry, its job, their tests and this PR's
-documents leave, and CI runs 12 checks again. Nothing applied needs
-undoing.
+**What changes at deploy.** Nothing: the image is built and scanned in
+CI alone. **Rolling back** is a revert, allowed because this PR adds
+no migration: the image, its entry, its job, their tests and this
+PR's documents leave, and CI runs 12 checks again.

@@ -4293,7 +4293,7 @@ into on 2026-11-17.
       checks, is the CTO's at PT-11a5.
       *Amended in PT-11a5: the entry runs `FIRST_DEPLOYMENT_CHECKS`,
       twenty-seven, never an empty list; the runner still exits 0 on
-      one.*
+      one ("Open in PT-11a5").*
 - [x] **No process-wide crash handler.** The run's own `try` prints
       `{"error":"<code>"}` for a failure it awaits. An uncaught
       exception or a rejection nothing awaits, such as a check's
@@ -4923,11 +4923,11 @@ into on 2026-11-17.
       asks that the bundle name only the storage and metadata origins.
       Of Google's domains the job requires exactly five names
       (ADR-0227 Decision 4); it prints the rest: JSON Schema ids,
-      links in dependencies' comments and error texts, and
-      `https://api.wavespeed.ai/api/v3`, a default of `@app/shared`'s
-      settings schema that the gate's import brings in. An exact list
-      of every origin would fail on a dependency's comment. The CTO
-      decides.
+      links in comments and error texts (Google's `google.aip.dev`
+      among them), and `https://api.wavespeed.ai/api/v3`, a default of
+      `@app/shared`'s settings schema that the gate's import brings
+      in. Pinning the printed list would
+      fail the job on any new origin until reviewed. The CTO decides.
 - [ ] **Three of Google's names are no origin.** `www.googleapis.com`
       is written only as the scopes' prefix TK2 compares;
       `googleapis.com` and `.googleapis.com` are `isGoogleApiAddress`,
@@ -4963,6 +4963,15 @@ into on 2026-11-17.
       V45 cite ADR-0227's answer lines; ADR-0227 is this PR's, so
       PT-11a7's ADR takes the next free number and its entries cite
       that one. The CTO decides.
+- [ ] **C-7's allow-list misses two places.** `checks-image`'s S11
+      step names `FIRST_DEPLOYMENT_CHECK_TARGET`, and
+      `container-images.test.ts` pins it and the refusal runs. PT-11a6's
+      guard is to allow both or match them by another rule. The CTO
+      decides.
+- [ ] **The runner still exits 0 on an empty list** (PT-11a1's item).
+      The entry gives it `FIRST_DEPLOYMENT_CHECKS`, twenty-seven, as
+      `runner.test.ts` asserts; the runner itself refuses none. The
+      CTO decides.
 
 ## Open in RD-8 — what the work limits leave open
 

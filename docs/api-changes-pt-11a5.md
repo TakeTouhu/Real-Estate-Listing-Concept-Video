@@ -24,11 +24,7 @@ Package interfaces:
   folder changes; `runner.ts` stays the one production file that names
   the probe's subpath.
 
-CI: a new job, `checks-image`, the 13th check, 30 minutes. It builds
-the image, checks its user, entrypoint, environment names and files,
-reads the bundle's origins, runs six refused starts with no network,
-prints what the image holds, then writes its SBOM and scans it.
-Nothing is pushed. `tests/container-images.test.ts` lists the
-Dockerfile and the job, and holds the new steps word for word. No
-`CHANGELOG.md` entry, as for the other PT milestones. CI now runs 13
-checks.
+CI: a new job, `checks-image`, the 13th check, 30 minutes (ADR-0227
+Decisions 3 to 5). Nothing is pushed. `tests/container-images.test.ts`
+holds its new steps word for word. No `CHANGELOG.md` entry, as for the
+other PT milestones. CI now runs 13 checks.

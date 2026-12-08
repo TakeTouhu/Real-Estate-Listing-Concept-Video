@@ -1,9 +1,9 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FIRST_DEPLOYMENT_CHECKS } from "./checks";
 import type { Environment } from "./gate";
 import {
@@ -329,35 +329,36 @@ describe("the entry (ADR-0227)", () => {
   });
 
   const run = (argv: readonly string[], env: Environment) =>
-    spawnSync(process.execPath, ["--import", "tsx", entry, ...argv], {
-      cwd: ops,
-      encoding: "utf8",
-      env: { PATH: process.env.PATH, ...env },
+    new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
+      const options = { cwd: ops, env: { PATH: process.env.PATH, ...env } };
+      execFile(process.execPath, ["--import", "tsx", entry, ...argv], options, (error, stdout, stderr) =>
+        resolve({ status: error === null ? 0 : typeof error.code === "number" ? error.code : null, stdout, stderr }),
+      );
     });
-  /** An emulator on a port just closed: a gate that opened would end each check at once, refused, and never wait. */
-  const closed = async (): Promise<Environment> => {
-    const server = createServer();
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  /** An emulator held open that ends each connection at once: an opened gate never waits on it. */
+  const server = createServer().on("connection", (socket) => socket.destroy());
+  beforeAll(() => new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve)));
+  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const ending = (): Environment => {
     const { port } = server.address() as AddressInfo;
-    await new Promise<void>((resolve) => server.close(() => resolve()));
     return { ...emulator(), GOOGLE_CLOUD_STORAGE_TEST_ENDPOINT: `http://127.0.0.1:${port}` };
   };
 
   it("refuses on its own arguments and environment before anything is sent", async () => {
-    const env = await closed();
+    const env = ending();
     for (const [argv, given, reasons] of [
       [[], {}, ["off"]],
       [["--go"], env, ["argument"]],
       [[], { ...env, GOOGLE_CLOUD_STORAGE_BUCKET: "B" }, ["bucket"]],
     ] as const) {
-      const { status, stdout, stderr } = run(argv, given);
+      const { status, stdout, stderr } = await run(argv, given);
       const refused = `${JSON.stringify({ refused: reasons })}\n`;
       expect({ status, stdout, stderr }).toEqual({ status: 2, stdout: refused, stderr: "" });
     }
   });
 
   it("runs every listed check, in order, when the gate opens", async () => {
-    const { status, stdout, stderr } = run([], await closed());
+    const { status, stdout, stderr } = await run([], ending());
     const ids = stdout
       .trim()
       .split("\n")

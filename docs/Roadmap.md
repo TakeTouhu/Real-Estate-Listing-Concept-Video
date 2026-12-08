@@ -2416,15 +2416,14 @@ are `not-measurable`, TK3 `observed` and TK4 `not-run`, as
 `first-deployment.gcs.test.ts` asserts. The list holds twenty-seven;
 CI still runs 12 checks.*
 *Amended in PT-11a5 — the check image and its CI job (ADR-0227; no
-migration; `docs/api-changes-pt-11a5.md`):
-`apps/ops/checks.Dockerfile` bundles the first-deployment checks whole
-behind the entry `first-deployment-checks.ts`, with `NODE_ENV` alone
-in `ENV`, user 1000, no default arguments and no Prisma. The new
-`checks-image` job checks its user, entrypoint, environment names and
-files, admits no Google name in the bundle but the storage and
-metadata origins and two rules', refuses Secret Manager and Prisma,
-runs six unsafe starts with no network, each refused by its one line,
-and scans the image. Nothing is pushed. Now 13 checks.*
+migration; `docs/api-changes-pt-11a5.md`): `apps/ops/checks.Dockerfile`
+bundles the first-deployment checks whole behind the entry
+`first-deployment-checks.ts`, `NODE_ENV` alone in `ENV`, user 1000, no
+default arguments, no Prisma. The new `checks-image` job checks its
+user, entrypoint, environment names and files, admits five Google
+names in the bundle (S2), refuses Secret Manager and Prisma, runs six
+unsafe starts with no network, each refused by its one line, and scans
+the image. Nothing is pushed. Now 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
