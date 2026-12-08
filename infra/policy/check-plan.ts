@@ -683,9 +683,9 @@ const PEERING = "google_service_networking_connection.private_services";
 /** PostgreSQL's own time limits, each left at 0, no limit, as CI runs (V22). */
 const NO_FLAG = new Set(["statement_timeout", "lock_timeout", "idle_in_transaction_session_timeout"]);
 /**
- * The server CA mode (PT-11b6, ADR-0229): Google's shared CA, whose server certificate names the instance's DNS name,
- * since Prisma's strict mode refuses a certificate naming no host (ADR-0226). Written, so no provider or API default
- * can choose it, and planned as written.
+ * The server CA mode (PT-11b6, ADR-0229): Google's shared CA, whose server certificate names the instance's DNS name
+ * (inferred), since Prisma's strict mode refuses a certificate naming no host (ADR-0226). Written, so no provider or
+ * API default can choose it, and planned as written.
  */
 const SERVER_CA_MODE = "GOOGLE_MANAGED_CAS_CA";
 const SERVER_CA_MODE_PATH = "settings.ip_configuration.server_ca_mode";

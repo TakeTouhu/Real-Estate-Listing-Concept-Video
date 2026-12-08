@@ -22,9 +22,10 @@ from the trusted CA that names no host is refused (F4). The plan's
 research reads Google's per-instance CA mode,
 `GOOGLE_MANAGED_INTERNAL_CA`, as giving a private-IP instance a
 certificate that names no host; only Private Service Connect gets a
-DNS name in it (`research-platform.md` sections 5.2 and 5.4;
-inferred: Google's pages were read for the plan, not checked here).
-So with that mode a strict address could not connect. The owner was
+DNS name in it (`research-platform.md` section 5.2; inferred:
+Google's pages were read for the plan, not checked here). So with
+that mode a strict address could not connect (section 5.4). The
+owner was
 asked Q2 and answered on 2026-12-07: Google's shared CA and one
 private DNS name for the database, so the server's name is checked.
 
@@ -66,7 +67,9 @@ P15 now also refuses, at the instance's address:
   that constant with no reference: unwritten, from an input, in lower
   case or as another mode is refused;
 - `settings.ip_configuration.server_ca_pool, written or planned`,
-  added to what the instance may not hold.
+  added to what the instance may not hold. The brief said only to
+  leave the pool unwritten; this refusal is beyond it and waits on
+  the CTO's call ("Open in PT-11b6").
 
 The rule's text names the mode. No other rule changes.
 
@@ -108,8 +111,8 @@ input or as a choice holding it, another mode in a second written
 block, and a CA pool written or planned. It finds the mode and the
 pool in the pinned schema, and holds the `ip_configuration` block of
 `database.tf` word for word. No negative fragment is added: a
-fragment can only add a resource, and a second instance is refused
-by P15's count and by P7 as well. The mutations are summarised in
+fragment can only add a resource, and a second instance would test
+P15's count, not the mode. The mutations are summarised in
 `docs/migration-notes.md`.
 
 ## Not here
@@ -140,3 +143,6 @@ by P15's count and by P7 as well. The mutations are summarised in
   `infrastructure` job is the first plan of it.
 - A missed renewal stops every connection; the reading at each
   release is the control.
+- P15 counts a stored `""` as set, so a plan of the instance once it
+  exists may show `server_ca_pool` as `""` and be refused; G1-09
+  measures it.

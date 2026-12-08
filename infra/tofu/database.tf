@@ -11,9 +11,9 @@
 # time-limit flag is written. pgaudit is on and records nothing until a
 # person sets it on the break-glass role at G1 (C-24, V29c; ADR-0217). The
 # server CA mode is Google's shared CA, written so no default can choose it:
-# its server certificate names the instance's DNS name, which Prisma's strict
-# mode checks (ADR-0226, ADR-0229; P15). No CA pool: that is the customer's
-# own CA mode's.
+# its server certificate names the instance's DNS name (inferred), which
+# Prisma's strict mode checks (ADR-0226, ADR-0229; P15). No CA pool: that is
+# the customer's own CA mode's.
 resource "google_sql_database_instance" "main" {
   name                = "vtv-postgres"
   database_version    = "POSTGRES_16"

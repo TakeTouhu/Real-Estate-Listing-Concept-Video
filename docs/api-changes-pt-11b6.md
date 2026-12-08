@@ -14,7 +14,7 @@ ADR-0229 are the change record.
   `server_ca_mode = "GOOGLE_MANAGED_CAS_CA"`, Google's shared CA,
   whose server certificate names the instance's DNS name (inferred:
   Google's pages, read for the plan). Before, it was unwritten, so the
-  API's default, the per-instance CA, would have applied.
+  API's default, the per-instance CA (inferred), would have applied.
   `server_ca_pool`, `custom_subject_alternative_names` and
   `server_certificate_rotation_mode` stay unwritten.
 

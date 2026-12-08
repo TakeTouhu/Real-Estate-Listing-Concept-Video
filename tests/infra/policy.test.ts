@@ -3719,7 +3719,7 @@ describe("the database server's CA volume and mount (PT-11b5)", () => {
  * The database server's CA mode (PT-11b6, ADR-0229): Google's shared CA, `GOOGLE_MANAGED_CAS_CA`, written and planned
  * on the one instance, since Prisma's strict mode refuses a certificate naming no host (ADR-0226) and the owner chose
  * the shared CA (Q2). P15 refuses it missing, another mode, either half alone, and a CA pool. No negative fragment: a
- * fragment can only add a resource, and a second instance is refused by P15's count and P7 too.
+ * fragment can only add a resource, and a second instance would test P15's count, not the mode.
  */
 describe("the database server's CA mode (PT-11b6)", () => {
   const [MODE, PATH] = ["GOOGLE_MANAGED_CAS_CA", "settings.ip_configuration.server_ca_mode"];
@@ -3735,6 +3735,15 @@ describe("the database server's CA mode (PT-11b6)", () => {
     if (value === undefined) delete network(p, part).server_ca_mode;
     else network(p, part).server_ca_mode = sets(part, value);
   });
+  /** The planned mode left out of `after` and marked in `after_unknown`, as `tofu show -json` writes an unknown. */
+  const unknown = (p: Plan): void => {
+    mode(undefined, "plan")(p);
+    const change = p.resource_changes.find((c) => c.address === INSTANCE)?.change as { after_unknown?: Block };
+    const [settings] = (change.after_unknown?.settings ?? []) as Block[];
+    const [marks] = (settings?.ip_configuration ?? []) as Block[];
+    expect(marks).toBeDefined();
+    Object.assign(marks ?? {}, { server_ca_mode: true });
+  };
 
   it("passes the good plan, the mode written and planned as the shared CA, and names it in P15's text", () => {
     expect(printed(GOOD)).toEqual([]);
@@ -3747,7 +3756,8 @@ describe("the database server's CA mode (PT-11b6)", () => {
     ["the mode missing, so a default's", mode(undefined, ...PARTS), [PLANNED, WRITTEN]],
     ["the per-instance CA", mode("GOOGLE_MANAGED_INTERNAL_CA", ...PARTS), [PLANNED, WRITTEN]],
     ["the customer's own CA", mode("CUSTOMER_MANAGED_CAS_CA", ...PARTS), [PLANNED, WRITTEN]],
-    ["the mode written alone, its planned value unknown", mode(undefined, "plan"), [PLANNED]],
+    ["the mode written alone, its planned value missing", mode(undefined, "plan"), [PLANNED]],
+    ["the mode written alone, its planned value unknown", unknown, [PLANNED]],
     ["the mode planned alone, left unwritten", mode(undefined, "configuration"), [WRITTEN]],
     ["another mode written alone", mode("GOOGLE_MANAGED_INTERNAL_CA", "configuration"), [WRITTEN]],
     ["another mode planned alone", mode("CUSTOMER_MANAGED_CAS_CA", "plan"), [PLANNED]],

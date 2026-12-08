@@ -6130,9 +6130,9 @@ was added.
 
 **No negative fragment.** A fragment is a new file in a copy of the
 root, so it can only declare a new resource; it cannot change the one
-instance, and a second instance is refused by P15's count and by P7
-as well, while CI requires one rule alone. The mode's cases are the
-policy suite's, written and planned, as PT-10a12's and PT-11b5's were.
+instance, and a second instance would test P15's count, not the
+mode. The mode's cases are the policy suite's, written and planned,
+as PT-10a12's and PT-11b5's were.
 
 **Gap analysis.** `docs/production-readiness-part2-gap-analysis.md`'s
 infrastructure row gains an italic amendment; `docs/gap-analysis.md`

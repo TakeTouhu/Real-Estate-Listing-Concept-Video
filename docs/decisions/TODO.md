@@ -5402,7 +5402,10 @@ into on 2026-11-17.
       `server_ca_pool` unset, as it serves the customer's own CA mode
       alone. It is unwritten, and P15 also refuses it written or
       planned set, beside Private Service Connect, so a pool cannot
-      sit beside the shared mode unseen. The CTO decides.
+      sit beside the shared mode unseen. P15 counts a stored `""` as
+      set, so a plan of the instance once it exists may show the pool
+      as `""` and be refused: one of the values G1-09 measures. The
+      CTO decides.
 - [ ] **Custom names and certificate rotation stay unwritten.**
       `custom_subject_alternative_names` (the research lists custom
       names for the customer's own CA) and
@@ -5413,10 +5416,10 @@ into on 2026-11-17.
       CTO decides.
 - [ ] **No negative fragment.** A fragment is a new file in a copy of
       the root, so it can only add a resource; it cannot change the
-      one instance's mode, and a second instance is refused by P15's
-      count and by P7 as well, while CI requires one rule alone. The
-      mode's cases are the policy suite's, written and planned, as
-      PT-10a12's and PT-11b5's were. The CTO decides.
+      one instance's mode, and a second instance would test P15's
+      count, not the mode. The mode's cases are the policy suite's,
+      written and planned, as PT-10a12's and PT-11b5's were. The CTO
+      decides.
 - [ ] **No OpenTofu ran on the build machine.** The fixture's mode is
       written by hand as the offline plan writes the other values;
       CI's `infrastructure` job, with `tofu fmt` and `validate`, is
