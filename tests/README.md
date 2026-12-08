@@ -422,6 +422,14 @@ shows the schema has no field for a writable mount; and holds the
 blocks in `web.tf` and `jobs.tf` word for word. No fragment is added:
 a fragment can only add a resource, and a new Cloud Run resource is
 refused by P1 too.*
+*Amended in PT-11b6 (ADR-0229): the good plan writes and plans the
+instance's server CA mode as `GOOGLE_MANAGED_CAS_CA`, by hand; a new
+block refuses by P15 the mode missing, `GOOGLE_MANAGED_INTERNAL_CA`,
+`CUSTOMER_MANAGED_CAS_CA`, lower case, each written alone and planned
+alone, from an input, a second written block and a CA pool; finds the
+mode in the pinned schema; and holds the `ip_configuration` block of
+`database.tf` word for word. No fragment can change the one instance,
+so none is added.*
 
 ## Unit tests
 

@@ -6100,3 +6100,49 @@ other secrets; each address's `sslcert` names
 `/database-server-ca/server-ca.pem` (PT-11b8 writes step 5).
 **Rolling back** is a revert, allowed because this PR adds no
 migration.
+
+## PT-11b6 — The database server's CA mode, Google's shared CA
+
+**Not applicable: no migration.** No schema, stored value, route or
+application code changes, so no "Safe with the previous build" line
+is due. ADR-0229 records the decision. The instance in
+`infra/tofu/database.tf` writes `server_ca_mode =
+"GOOGLE_MANAGED_CAS_CA"`, Google's shared CA, the owner's answer to
+Q2 after PT-11b1 measured that Prisma's strict mode refuses a
+certificate naming no host (ADR-0226). P15 requires the mode written
+once as that constant and planned so, and refuses a CA pool. The
+choices it leaves open are in `TODO.md`, "Open in PT-11b6".
+
+**What was run.** `pnpm run typecheck`, `lint` and `test` on the
+build machine, and the policy and preflight suites in `tests/infra/`.
+OpenTofu is not on the build machine, so the `infrastructure` job's
+steps did not run: the fixture's mode is written by hand as
+`tofu show -json` writes the other values, and CI's offline plan,
+with `tofu fmt` and `validate`, is its first run. No database code or
+page changes, so neither `test:db` nor an end-to-end spec was run.
+
+**Mutations** (`pt11/lab/PT-11b6/`, outside the repository): 12 on
+the engine's new lines, the rule text, `database.tf` and the fixture,
+each applied alone against the policy suite's P15 and PT-11b6
+blocks. Each is caught; one, the written check reading only the
+first block, was caught only once a case of a second written block
+was added.
+
+**No negative fragment.** A fragment is a new file in a copy of the
+root, so it can only declare a new resource; it cannot change the one
+instance, and a second instance is refused by P15's count and by P7
+as well, while CI requires one rule alone. The mode's cases are the
+policy suite's, written and planned, as PT-10a12's and PT-11b5's were.
+
+**Gap analysis.** `docs/production-readiness-part2-gap-analysis.md`'s
+infrastructure row gains an italic amendment; `docs/gap-analysis.md`
+is Phase 0's.
+
+**What changes at deploy.** Nothing is applied before G1. From G1 the
+instance is created with the shared CA, which cannot be moved back to
+the per-instance CA (inferred). Its server certificate names the
+instance's DNS name, not its private IP (inferred), so no strict
+address connects until PT-11b6b's private DNS name and PT-11b8's
+addresses dialling it. The shared CA lasts about a year; reading its
+end date at each release is PT-11b8's. **Rolling back** is a revert,
+allowed because this PR adds no migration and nothing is applied.

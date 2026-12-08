@@ -29,7 +29,8 @@ import webEnvList from "../../infra/policy/web-env.json";
  * balancer; since PT-10a12 the migrate and ops jobs, and the images in the fake project's registry path; since
  * PT-10a12b the runner role, the runners' two bindings and the ops job's own record bucket and sink; since PT-11b4 the
  * tenth secret container, the database server's CA, and its three readers; since PT-11b5 that CA's volume and mount on
- * the web service and both jobs, written by hand as the offline plan writes the other blocks.
+ * the web service and both jobs, written by hand as the offline plan writes the other blocks; since PT-11b6 the
+ * instance's server CA mode, written and planned, by hand too.
  */
 const REPO = join(__dirname, "..", "..");
 const ENGINE = "infra/policy/check-plan.ts";
@@ -3711,5 +3712,79 @@ describe("the database server's CA volume and mount (PT-11b5)", () => {
       const lines = code(file).split("\n").filter((line) => !line.trimStart().startsWith("#"));
       expect(lines.filter((line) => /latest|sub_path|gcs|nfs|empty_dir|cloud_sql_instance/.test(line))).toEqual([]);
     }
+  });
+});
+
+/**
+ * The database server's CA mode (PT-11b6, ADR-0229): Google's shared CA, `GOOGLE_MANAGED_CAS_CA`, written and planned
+ * on the one instance, since Prisma's strict mode refuses a certificate naming no host (ADR-0226) and the owner chose
+ * the shared CA (Q2). P15 refuses it missing, another mode, either half alone, and a CA pool. No negative fragment: a
+ * fragment can only add a resource, and a second instance is refused by P15's count and P7 too.
+ */
+describe("the database server's CA mode (PT-11b6)", () => {
+  const [MODE, PATH] = ["GOOGLE_MANAGED_CAS_CA", "settings.ip_configuration.server_ca_mode"];
+  const [PLANNED, WRITTEN] = [`P15 ${INSTANCE}: ${PATH}, not ${MODE}`,
+    `P15 ${INSTANCE}: ${PATH}, not written as ${MODE}`];
+  /** The instance's one `ip_configuration` block, as written or as planned. */
+  const network = (p: Plan, part: Part): Block => {
+    const [first] = (instance(p, part).settings ?? []) as Block[];
+    return ((first?.ip_configuration ?? []) as Block[])[0] ?? {};
+  };
+  /** The mode set to `mode` in the parts named, or left out of them when `mode` is undefined. */
+  const mode = (value: string | undefined, ...parts: Part[]) => (p: Plan): void => parts.forEach((part) => {
+    if (value === undefined) delete network(p, part).server_ca_mode;
+    else network(p, part).server_ca_mode = sets(part, value);
+  });
+
+  it("passes the good plan, the mode written and planned as the shared CA, and names it in P15's text", () => {
+    expect(printed(GOOD)).toEqual([]);
+    expect(network(GOOD, "configuration").server_ca_mode).toEqual({ constant_value: MODE });
+    expect(network(GOOD, "plan")).toMatchObject({ server_ca_mode: MODE, server_ca_pool: null });
+    expect(RULES.P15).toContain("its server CA mode Google's shared CA, GOOGLE_MANAGED_CAS_CA, written and planned");
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["the mode missing, so a default's", mode(undefined, ...PARTS), [PLANNED, WRITTEN]],
+    ["the per-instance CA", mode("GOOGLE_MANAGED_INTERNAL_CA", ...PARTS), [PLANNED, WRITTEN]],
+    ["the customer's own CA", mode("CUSTOMER_MANAGED_CAS_CA", ...PARTS), [PLANNED, WRITTEN]],
+    ["the mode written alone, its planned value unknown", mode(undefined, "plan"), [PLANNED]],
+    ["the mode planned alone, left unwritten", mode(undefined, "configuration"), [WRITTEN]],
+    ["another mode written alone", mode("GOOGLE_MANAGED_INTERNAL_CA", "configuration"), [WRITTEN]],
+    ["another mode planned alone", mode("CUSTOMER_MANAGED_CAS_CA", "plan"), [PLANNED]],
+    ["the mode in lower case", mode("google_managed_cas_ca", ...PARTS), [PLANNED, WRITTEN]],
+    ["the mode written from an input", (p) => (network(p, "configuration").server_ca_mode =
+      { references: ["var.server_ca_mode"] }), [WRITTEN]],
+    ["the mode written as a choice holding it", (p) => (network(p, "configuration").server_ca_mode =
+      { constant_value: MODE, references: ["var.environment"] }), [WRITTEN]],
+    ["another mode in a second written block", (p) => {
+      const [first] = (instance(p, "configuration").settings ?? []) as Block[];
+      (first?.ip_configuration as Block[]).push({ server_ca_mode: { constant_value: "GOOGLE_MANAGED_INTERNAL_CA" } });
+    }, [WRITTEN]],
+    ["a CA pool written", (p) => (network(p, "configuration").server_ca_pool = { constant_value: "projects/x/pool" }),
+      [`P15 ${INSTANCE}: settings.ip_configuration.server_ca_pool, written or planned`]],
+    ["the customer's own CA with its pool planned", (p) => {
+      mode("CUSTOMER_MANAGED_CAS_CA", ...PARTS)(p);
+      network(p, "plan").server_ca_pool = "projects/x/locations/y/caPools/z";
+    }, [PLANNED, WRITTEN, `P15 ${INSTANCE}: settings.ip_configuration.server_ca_pool, written or planned`]],
+  ])("P15 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  // The pinned provider's schema has the field, optional and computed, so unwritten the API would choose the mode.
+  it("finds the mode and the pool in the pinned provider's schema, the mode optional and computed", () => {
+    const fields = JSON.parse(readFileSync(join(REPO, "infra/policy/schema-fields.json"), "utf8")) as
+      Record<string, string[]>;
+    expect(fields.google_sql_database_instance).toEqual(expect.arrayContaining([PATH,
+      "settings.ip_configuration.server_ca_pool"]));
+    expect(JSON.stringify(SCHEMA)).toContain('"server_ca_mode":{"type":"string","optional":true,"computed":true}');
+  });
+
+  it("holds the instance's ip_configuration block in database.tf word for word", () => {
+    const code = readFileSync(join(REPO, "infra/tofu/database.tf"), "utf8");
+    expect(code).toContain(["    ip_configuration {", "      ipv4_enabled    = false",
+      "      private_network = google_compute_network.this.id", '      ssl_mode        = "ENCRYPTED_ONLY"',
+      `      server_ca_mode  = "${MODE}"`, "    }", ""].join("\n"));
+    expect(code.split("\n").filter((line) => /server_ca_pool|custom_subject|rotation_mode/.test(line)
+      && !line.trimStart().startsWith("#"))).toEqual([]);
   });
 });

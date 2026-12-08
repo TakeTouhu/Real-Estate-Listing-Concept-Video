@@ -71,7 +71,8 @@ export const RULES = {
     "the alert policy, log-based metric and notification channel among them, kept by Cloud Monitoring with no place",
   P14: "The web container's and each job's environment exactly web-env.json's and jobs.json's names; each secret " +
     "from its own container, by number",
-  P15: "Exactly one Cloud SQL instance and database: PostgreSQL 16 Enterprise, private, never deleted, in the region",
+  P15: "Exactly one Cloud SQL instance and database: PostgreSQL 16 Enterprise, private, never deleted, in the " +
+    "region, its server CA mode Google's shared CA, GOOGLE_MANAGED_CAS_CA, written and planned, with no CA pool",
   P16: "Exactly the listed log buckets, two of them records, sinks, exclusions and view: in the region, unlocked, " +
     "no token URL kept",
   P17: "Monitoring as listed: with workloads on, one email channel per alert_recipients entry, from that input " +
@@ -681,6 +682,13 @@ const NETWORK = "google_compute_network.this";
 const PEERING = "google_service_networking_connection.private_services";
 /** PostgreSQL's own time limits, each left at 0, no limit, as CI runs (V22). */
 const NO_FLAG = new Set(["statement_timeout", "lock_timeout", "idle_in_transaction_session_timeout"]);
+/**
+ * The server CA mode (PT-11b6, ADR-0229): Google's shared CA, whose server certificate names the instance's DNS name,
+ * since Prisma's strict mode refuses a certificate naming no host (ADR-0226). Written, so no provider or API default
+ * can choose it, and planned as written.
+ */
+const SERVER_CA_MODE = "GOOGLE_MANAGED_CAS_CA";
+const SERVER_CA_MODE_PATH = "settings.ip_configuration.server_ca_mode";
 /** Each planned value the one instance must hold, by its path. */
 const INSTANCE_VALUES: readonly (readonly [string, unknown])[] = [
   ["database_version", "POSTGRES_16"],
@@ -689,13 +697,15 @@ const INSTANCE_VALUES: readonly (readonly [string, unknown])[] = [
   ["settings.deletion_protection_enabled", true],
   ["settings.ip_configuration.ipv4_enabled", false],
   ["settings.ip_configuration.ssl_mode", "ENCRYPTED_ONLY"],
+  [SERVER_CA_MODE_PATH, SERVER_CA_MODE],
   ["settings.insights_config.query_insights_enabled", false],
 ];
 /**
  * What the one instance may not hold, written or planned set: a replica's or a read pool's settings, whose time values
  * no entry lists and whose replica password a state would keep, the managed connection pool, and any path in but the
- * one network's, Private Service Connect or Google's services' private path. Each is refused when written, or when
- * planned with a value: neither null, unknown nor an empty list.
+ * one network's, Private Service Connect or Google's services' private path, and a CA pool, which only the customer's
+ * own CA mode reads (PT-11b6, ADR-0229). Each is refused when written, or when planned with a value: neither null,
+ * unknown nor an empty list.
  */
 const NOT_ON_INSTANCE = [
   "master_instance_name",
@@ -705,6 +715,7 @@ const NOT_ON_INSTANCE = [
   "settings.replication_lag_max_seconds",
   "settings.ip_configuration.enable_private_path_for_google_cloud_services",
   "settings.ip_configuration.psc_config",
+  "settings.ip_configuration.server_ca_pool",
 ];
 
 /**
@@ -713,7 +724,8 @@ const NOT_ON_INSTANCE = [
  * PostgreSQL 16 on the Enterprise edition with both deletion guards on, no public address and no Query Insights; it
  * has no authorized network, written or planned; its private network is written as the one network's and it waits for
  * the peering; it and its backups are planned in the region; nothing in `NOT_ON_INSTANCE` is written or planned set;
- * and no database flag in `NO_FLAG` is written or planned.
+ * no database flag in `NO_FLAG` is written or planned; and since PT-11b6 (ADR-0229) its server CA mode is written once
+ * as the constant `SERVER_CA_MODE` alone, and planned so by `INSTANCE_VALUES`.
  */
 function p15(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -745,6 +757,9 @@ function p15(plan: unknown): Refusal[] {
     for (const [path, value] of INSTANCE_VALUES) {
       const planned = at(values, path.split("."));
       if (planned.length === 0 || !planned.every((v) => v === value)) refuse(address, `${path}, not ${String(value)}`);
+    }
+    if (!same(at(written, SERVER_CA_MODE_PATH.split(".")), [{ constant_value: SERVER_CA_MODE }])) {
+      refuse(address, `${SERVER_CA_MODE_PATH}, not written as ${SERVER_CA_MODE}`);
     }
     if (!inRegion(values.region)) refuse(address, "region, not planned as the region");
     const backups = at(values, ["settings", "backup_configuration", "location"]);

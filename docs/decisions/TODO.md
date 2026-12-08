@@ -4374,13 +4374,17 @@ into on 2026-11-17.
 
 ## Open in PT-11b1 — what the TLS measurement leaves open
 
-- [ ] **Q2 applies: Prisma refuses a certificate naming no host.**
+- [x] **Q2 applies: Prisma refuses a certificate naming no host.**
       With `sslaccept=strict` and the CA that signed it, a
       certificate with no SAN is refused by its address, OpenSSL's
       "IP address mismatch" (F4, ADR-0226), and by the name
       `localhost`, "hostname mismatch" (F4b). Research reads Google's
       per-instance CA certificate as naming no host for a private IP;
       that is not measured here. PT-11b6 waits on the owner's Q2.
+      *Amended in PT-11b6 (ADR-0229): the owner answered Q2 on
+      2026-12-07, the shared CA and one private DNS name; the instance
+      writes `server_ca_mode = "GOOGLE_MANAGED_CAS_CA"` and P15
+      requires it. The name is PT-11b6b's.*
 - [ ] **Prisma reads the last of a repeated key and not two key
       names in capitals.** For `sslaccept`, `sslmode` and `sslcert`
       the last one is read (F9a to F9e, F9i); `SSLMODE` and
@@ -5383,6 +5387,40 @@ into on 2026-11-17.
       *CTO call, 2026-12-08: as built. Merge waits on CI's
       `infrastructure` job green, the first plan of the volumes and
       mounts.*
+
+## Open in PT-11b6 — what the server CA mode leaves open
+
+- [ ] **The mode's values are not in the pinned schema.** Provider
+      8.12.0's schema gives `server_ca_mode` as an optional, computed
+      string and names no allowed values; `GOOGLE_MANAGED_CAS_CA`,
+      `GOOGLE_MANAGED_INTERNAL_CA` and `CUSTOMER_MANAGED_CAS_CA` come
+      from Google's pages as the plan's research read them (inferred,
+      not checked here). Whether the provider checks the value before
+      the API does is not known; CI's `infrastructure` job is the
+      first plan of it. The CTO decides.
+- [ ] **P15 refuses a CA pool.** The brief said to leave
+      `server_ca_pool` unset, as it serves the customer's own CA mode
+      alone. It is unwritten, and P15 also refuses it written or
+      planned set, beside Private Service Connect, so a pool cannot
+      sit beside the shared mode unseen. The CTO decides.
+- [ ] **Custom names and certificate rotation stay unwritten.**
+      `custom_subject_alternative_names` (the research lists custom
+      names for the customer's own CA) and
+      `server_certificate_rotation_mode` (optional, not computed, so
+      planned null and Google's default applies; inferred) are not
+      written and P15 does not read them. Whether a rotation mode
+      should be written beside PT-11b8's yearly reading is open. The
+      CTO decides.
+- [ ] **No negative fragment.** A fragment is a new file in a copy of
+      the root, so it can only add a resource; it cannot change the
+      one instance's mode, and a second instance is refused by P15's
+      count and by P7 as well, while CI requires one rule alone. The
+      mode's cases are the policy suite's, written and planned, as
+      PT-10a12's and PT-11b5's were. The CTO decides.
+- [ ] **No OpenTofu ran on the build machine.** The fixture's mode is
+      written by hand as the offline plan writes the other values;
+      CI's `infrastructure` job, with `tofu fmt` and `validate`, is
+      its first plan. Merge waits on it green. The CTO decides.
 
 ## Open in RD-8 — what the work limits leave open
 
