@@ -1525,6 +1525,15 @@ jobs:
           --label "org.opencontainers.image.revision=$REVISION"
           --tag vtavision-clamav:ci .
 
+      - name: Build the check image
+        # The checks-image job's image, built here too and as there: it runs once against the stand-ins (PT-11a6).
+        timeout-minutes: 15
+        run: >-
+          docker buildx build --provenance=false --load --platform linux/amd64
+          -f apps/ops/checks.Dockerfile
+          --label "org.opencontainers.image.revision=$REVISION"
+          --tag vtavision-checks:ci .
+
       - name: Make this run's authority, leaves and settings
         # Files only this user reads, each value masked too. The authority's key is deleted once it has signed the
         # three leaves; each leaf is readable by the one stand-in that mounts it.
@@ -1591,11 +1600,13 @@ jobs:
           docker network create --internal --subnet 172.30.11.0/24 rd11-int
           docker network create rd11-edge
           # On both networks: started on the edge one, published on loopback only, then named on the internal one.
+          # The emulator's external URL is Google's origin (C-6): the links it writes into an object's record name it.
           docker run -d --name db --network rd11-edge -p 127.0.0.1:5432:5432 --env-file "$dir/pg.env" "$PG_IMAGE"
           docker network connect --ip 172.30.11.12 --alias db.rd11.test rd11-int db
           docker run -d --name gcs --network rd11-edge -p 127.0.0.1:4480:8000 -v "$dir/gcs:/run/rd11/tls:ro" \
             -e FAKE_GCS_SCHEME=both -e FAKE_GCS_PORT=443 -e FAKE_GCS_PORT_HTTP=8000 -e FAKE_GCS_BACKEND=memory \
             -e FAKE_GCS_LOG_LEVEL=warn -e FAKE_GCS_CERT_LOCATION=/run/rd11/tls/cert.pem \
+            -e FAKE_GCS_EXTERNAL_URL=https://storage.googleapis.com \
             -e FAKE_GCS_PRIVATE_KEY_LOCATION=/run/rd11/tls/key.pem "$GCS_IMAGE"
           docker network connect --ip 172.30.11.10 --alias storage.googleapis.com rd11-int gcs
           docker run -d --name mailpit --network rd11-edge -p 127.0.0.1:8025:8025 -v "$dir/mail:/run/rd11/tls:ro" \
@@ -1783,6 +1794,52 @@ jobs:
           for word in '"component":"request"' CLIENT_ADDRESS_UNAVAILABLE ORIGIN_REFUSED '"component":"readiness"'; do
             if grep -qF "$word" "$dir/web.log"; then echo "The log holds $word" >&2; exit 1; fi
           done
+
+      - name: Run the check image once, as at G1
+        # On the internal network alone, with the web app's three flags, a /tmp of its own, this run's authority by one
+        # name, target google and the check job's names as stand-ins (C-6). The emulator is not Google, so this proves
+        # the path (TLS, the metadata token, Google's origin, no credential to the stand-in), not Google's answers: the
+        # exact table, its expected fails included, and exit 1 (F1). Each stream is printed only once it holds none of
+        # this run's values, the bucket, the token's prefix and the stand-in's email; then the stand-in's lines of the
+        # run. The migrations' limit: an image run the same way.
+        timeout-minutes: 5
+        run: |
+          umask 077
+          dir="$RUNNER_TEMP/rd11"
+          set -a; . "$dir/runner.env"; set +a
+          test -n "$BUCKET"
+          { cat "$dir/all-values"; echo "$BUCKET"; echo rd11-fake-; echo vtv-web-run@rd11.test; } > "$dir/checks-values"
+          before="$(docker logs metadata 2>&1 | wc -l)"
+          set +e
+          docker run --name checks --network rd11-int --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges -e FIRST_DEPLOYMENT_CHECK_TARGET=google \
+            -e "GOOGLE_CLOUD_STORAGE_BUCKET=$BUCKET" -e CLOUD_RUN_JOB=vtv-checks-job \
+            -e CLOUD_RUN_EXECUTION=rd11-checks -v "$dir/ca.pem:/run/rd11/ca.pem:ro" \
+            -e NODE_EXTRA_CA_CERTS=/run/rd11/ca.pem vtavision-checks:ci > "$dir/checks.out" 2> "$dir/checks.err"
+          code=$?
+          set -e
+          docker rm checks
+          for stream in checks.out checks.err; do
+            found=0; grep -qFf "$dir/checks-values" "$dir/$stream" || found=$?
+            if [ "$found" -ne 1 ]; then echo "$stream holds a listed value or cannot be read: withheld" >&2; exit 1; fi
+          done
+          cat "$dir/checks.out" "$dir/checks.err"
+          echo "the check image exits $code, 1 expected"
+          test "$code" -eq 1
+          test ! -s "$dir/checks.err"
+          line='if .check then "\(.check) \(.target) \(.runtime) \(.outcome)" else "summary \(.summary | tojson)" end'
+          jq -r "$line" "$dir/checks.out" > "$dir/checks.table"
+          diff tests/production/check-image-outcomes.txt "$dir/checks.table"
+          docker logs metadata 2>&1 | tail -n +"$((before + 1))" > "$dir/checks-metadata.log"
+          cat "$dir/checks-metadata.log"
+          asked() {
+            path="/computeMetadata/v1/instance/service-accounts/default/$1"
+            grep -cxF "{\"path\":\"$path\",\"flavor\":\"Google\",\"authorization\":false}" "$dir/checks-metadata.log"
+          }
+          test "$(asked token)" -ge 1
+          test "$(asked email)" -eq 1
+          test "$(asked scopes)" -eq 1
+          test "$(grep -c . "$dir/checks-metadata.log")" -eq "$(($(asked token) + 2))"
 
       - name: Make the provisioning role
         # A role of this run alone, holding the grants file's privileges and nothing else, as which the spec runs the
@@ -2000,7 +2057,7 @@ jobs:
             fi
           fi
           docker logs clamd || true
-          docker rm -f clamd web front metadata mailpit gcs db migrate || true
+          docker rm -f clamd web front metadata mailpit gcs db migrate checks || true
           docker network rm rd11-int rd11-edge || true
           rm -rf "$RUNNER_TEMP/rd11"
 

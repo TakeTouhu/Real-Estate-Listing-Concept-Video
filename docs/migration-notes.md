@@ -5847,3 +5847,62 @@ CI and infrastructure rows gain italic amendments;
 CI alone. **Rolling back** is a revert, allowed because this PR adds
 no migration: the image, its entry, its job, their tests and this
 PR's documents leave, and CI runs 12 checks again.
+
+## PT-11a6 — The check image runs in production-mode
+
+**Not applicable: no migration.** No database code, stored value or
+route changes, so no "Safe with the previous build" line is due. CI
+still runs 13 checks; `production-mode` gains two steps and the
+emulator one setting, listed in `docs/api-changes-pt-11a6.md`. No ADR:
+the decisions give this milestone none, and nothing here forces one.
+The choices it left open are in `TODO.md`, "Open in PT-11a6", each
+ticked with the CTO's call of 2026-12-08.
+
+**What was run.** On the build machine (Docker 29.9.2): the check
+image's own stage built on the bundle made by the Dockerfile's own
+esbuild command, as in PT-11a5 (the build stage cannot run behind the
+machine's TLS-re-signing proxy); the job's metadata stand-in and the
+emulator started as the job starts them, with the job's authority and
+leaf; then the new step, extracted from `ci.yml`, run seven times with
+`bash -e`, each exit 0, its table equal to
+`tests/production/check-image-outcomes.txt`. The web app, the browser
+and the rest of the job were not run there. The table, the streams'
+scan and the stand-in's lines are first run in CI, on GitHub's runner.
+
+**Measured.** Every line prints `target: google` and `runtime:
+cloud-run-job`, as C-2 reads; decisions' a6 line expects `runtime:
+other`; by the CTO's call of 2026-12-08 C-2 stands, and the job, not
+the line, tells the run from G1 ("Open in PT-11a6"). Ten
+checks pass, eleven are observed, TK4 is not run, and five fail: F1's
+four (LP2 with no IAM, WF2 and RP3 with the hash ignored, RP6 with a
+cancel that cancels nothing) and LP1, for the same lack of IAM
+(ADR-0156); exit 1, standard error empty. The stand-in was asked the token three
+times, the email and the scopes once each, always with Google's
+flavor and never with `Authorization`. On fake-gcs-server 1.56.1 a
+resumable upload's `Location` follows the origin asked, set or not;
+the external URL names only the links in an object's record, which
+no code of ours reads (measured in review: unset, they name the
+server's own address).
+
+**Mutations** (`pt11/lab/PT-11a6/`, outside the repository): 40,
+each caught. Thirty-two change the workflow, the table, the stand-in
+or another file and must fail `container-images.test.ts`: a flag, the
+network, the limits, the listed values, the exit, the table's rows and
+summary, and the switch named in a config, a script, another step, the
+job's env, the ops Dockerfile or an untracked file. Eight change the
+step or the table and must fail the step itself, run against the
+stand-ins: a disagreeing table, a listed word, no authority, no
+execution name, no `/tmp`, and a fourth path, a credential or a second
+email ask sent to the stand-in.
+
+**Size.** Code and tests, the files outside Markdown, are 281 changed
+lines, under the ~500; with the documents the PR is about 480. The
+named seam, the name guard moving to PT-11a6b, was not needed.
+
+**Gap analysis.** `docs/production-readiness-part2-gap-analysis.md`'s
+CI row gains an italic amendment; `docs/gap-analysis.md` is Phase 0's.
+
+**What changes at deploy.** Nothing: the image runs against stand-ins
+in CI alone. **Rolling back** is a revert, allowed because this PR
+adds no migration: the two steps, the setting, the table, the tests
+and this PR's documents leave.

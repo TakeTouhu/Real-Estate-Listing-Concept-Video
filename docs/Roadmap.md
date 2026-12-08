@@ -2424,6 +2424,18 @@ user, entrypoint, environment names and files, admits five Google
 names in the bundle (S2), refuses Secret Manager and Prisma, runs six
 unsafe starts with no network, each refused by its one line, and scans
 the image. Nothing is pushed. Now 13 checks.*
+*Amended in PT-11a6 — the check image runs in `production-mode` (no
+ADR, no migration; `docs/api-changes-pt-11a6.md`): the job builds the
+check image and runs it once on `rd11-int` as at G1, target `google`
+with the check job's names as stand-ins, the web app's three flags and
+`--tmpfs /tmp`, over TLS to the emulator named as Google's store and
+with the metadata stand-in's token. It asserts the exact table
+(`tests/production/check-image-outcomes.txt`), F1's four fails and
+LP1's (the same lack of IAM) expected, and exit 1; no listed value on
+either stream; the stand-in was asked for the token and the email,
+and was sent no credential. A
+test holds `FIRST_DEPLOYMENT_CHECK_TARGET` to the places C-7 allows.
+CI's run is the step's first whole run. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
