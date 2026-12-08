@@ -383,6 +383,15 @@ install, the unminified bundle command, its ignore file of exactly the
 required lines, and the job's steps: every step bounded, every run of
 the image offline and confined, and the files check, the origins
 check, the six refused starts and the print step each pinned whole.*
+*Amended in PT-11a6: `production-mode` builds the check image as
+`checks-image` does and runs it once in the foreground, held word for
+word with its step, whose limit is the migrations'; the emulator's
+external URL is Google's origin. `check-image-outcomes.txt` is the
+run's expected table: every check in the suite's order, F1's five
+fails and the summary they make. A new block fails on
+`FIRST_DEPLOYMENT_CHECK_TARGET` in any file but the documents, the
+suite's folder, the storage test's `emulator` line, this test and the
+workflow, and there in three steps alone (C-7).*
 
 ## Unit tests
 

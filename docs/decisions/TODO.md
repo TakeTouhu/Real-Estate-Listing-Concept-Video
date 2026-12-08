@@ -4345,6 +4345,9 @@ into on 2026-11-17.
       stand-in `CLOUD_RUN_*` values (C-6), which would print what a
       G1 run prints. How a6 tells a stand-in run from G1 is the
       CTO's; the gate is not changed here.
+      *Amended in PT-11a6: built as C-2 reads; every line of the
+      stand-in run prints `cloud-run-job`. Only the job it runs in,
+      `production-mode`, tells it from G1; the gate is unchanged.*
 - [ ] **The summary has no `gate` field.** The plan's summary line
       (section 3.5) ends with `"gate":{"RP1":...}`. PT-11a1 holds no
       check and prints `{"summary":{...}}` alone; whether PT-11a3,
@@ -4489,6 +4492,8 @@ into on 2026-11-17.
       *Amended in PT-11a5: the image's `/tmp` is the base image's,
       root's, mode 1777, as `checks-image` asserts; a read-only run's
       is PT-11a6's ("Open in PT-11a5").*
+      *Amended in PT-11a6: `production-mode`'s run has `--tmpfs /tmp`
+      beside `--read-only`, and WF1 passes there.*
 - [x] **CL1 cancels no session.** PT-11a2's checks open none; the
       resumable checks and their cancel are PT-11a3's.
       *Amended in PT-11a3: CL1 now sends one cancel to each session
@@ -4964,6 +4969,9 @@ into on 2026-11-17.
       the bundle sent every check's requests). PT-11a6's run is the
       first on Google's path. The CTO decides.
       *CTO call, 2026-12-08: as built; PT-11a6's run is the proof.*
+      *Amended in PT-11a6: the run sets no proxy; on the build
+      machine every check's requests reached the stand-ins, and CI's
+      run is the proof on GitHub's runner.*
 - [x] **The build stage was not run on the build machine.** Its proxy
       re-signs TLS, which corepack in the stage refuses; the image's
       own stage was built from its lines with the same bundle, and
@@ -4983,12 +4991,48 @@ into on 2026-11-17.
       guard is to allow both or match them by another rule. The CTO
       decides.
       *CTO call, 2026-12-08: PT-11a6's guard is to allow both by name.*
+      *Amended in PT-11a6: built; the guard allows both by name.*
 - [x] **The runner still exits 0 on an empty list** (PT-11a1's item).
       The entry gives it `FIRST_DEPLOYMENT_CHECKS`, twenty-seven, as
       `runner.test.ts` asserts; the runner itself refuses none. The
       CTO decides.
       *CTO call, 2026-12-08: as built; the entry always passes the list,
       and PT-11a1's item closes with this one.*
+
+## Open in PT-11a6 — what the stand-in run and the name guard leave open
+
+- [ ] **The emulator's external URL changes nothing measured.** C-6
+      names the setting; on fake-gcs-server 1.56.1 its default is
+      already `https://storage.googleapis.com`, and a resumable
+      upload's `Location` follows the origin asked whatever it is set
+      to. It is written so the run keeps Google's origin if a later
+      emulator reads it; the session rule is not loosened. The CTO
+      decides.
+- [ ] **Two step limits, copied.** The build takes `checks-image`'s
+      own build step's 15 minutes and the run the migrations' 5, an
+      image run in the foreground on `rd11-int` the same way; no new
+      value. The run took under 2 seconds on the build machine. The
+      CTO decides.
+- [ ] **The table holds outcomes, not facts.** Each line's check,
+      target, runtime and outcome is compared, then the summary; the
+      facts are printed for review, since SR2's byte offsets vary
+      from run to run. The CTO decides.
+- [ ] **The token's asks are counted at least once.** The build
+      machine's run asked it three times (views, probe and TK2), the
+      email and the scopes once each; the web app may renew its own
+      token in the window, so the step requires one token or more and
+      every line to be one of the three paths. The CTO decides.
+- [ ] **The run comes before the browser.** It runs after the
+      server's log is read and before the provisioning role, in the
+      web app's bucket; CL1 deletes its keys (`left: 0`) before the
+      browser starts, and a run that leaves any fails the step. The
+      CTO decides.
+- [ ] **The name guard reads no document.** C-7 says "anywhere"; the
+      guard skips Markdown, where ADRs, `TODO.md` and the change
+      records name the switch and nothing can set it, and reads
+      tracked and untracked files by `git grep`, not ignored ones.
+      PT-11a7 adds `vtv-checks-job`'s env to its list. The CTO
+      decides.
 
 ## Open in RD-8 — what the work limits leave open
 

@@ -17,6 +17,8 @@ import { join, posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DISCLOSURE_LAYER_ASSETS } from "@app/domain";
 import { serverEnvSchema } from "@app/shared";
+import { FIRST_DEPLOYMENT_CHECKS } from "../apps/ops/src/first-deployment/checks";
+import { OUTCOMES, exitCodeOf, summaryOf } from "../apps/ops/src/first-deployment/report";
 import secrets from "../infra/policy/secrets.json";
 
 /**
@@ -489,6 +491,13 @@ const BROWSER_FAILED = "failure() && steps.browser.outcome == 'failure'";
  * The migration image's only runs in a stand-in job, each in the foreground with its log to a file: by default twice,
  * then its status (PT-8d, ADR-0192 Decision 6). Each is spelled whole, redirect included.
  */
+/** The check image's one run in a stand-in job (PT-11a6): in the foreground, each stream to a file of its own. */
+const CHECKS_REST = '> "$dir/checks.out" 2> "$dir/checks.err"';
+/** Its expected table (F1), and two values neither stream may hold: the token's prefix and the stand-in's email. */
+const TABLE = "tests/production/check-image-outcomes.txt";
+const TOKEN_PREFIX = "rd11-fake-";
+const EMAIL = "vtv-web-run@rd11.test";
+
 const MIGRATE_RESTS = [
   '> "$dir/migrate.log" 2>&1',
   '> "$dir/migrate-again.log" 2>&1',
@@ -509,6 +518,8 @@ const STAND_IN_JOBS = [
       ["apps/ops/Dockerfile", ""],
       // Our ClamAV image, as the clamav-image job builds it: the web app scans through it (PT-10a9, C-13).
       [CLAMAV_DOCKERFILE, ""],
+      // The check image, as the checks-image job builds it: it runs once against the stand-ins (PT-11a6, C-6).
+      ["apps/ops/checks.Dockerfile", ""],
     ],
     actions: ["actions/checkout@v4", "pnpm/action-setup@v4", "actions/setup-node@v4", "actions/upload-artifact@v4"],
     guarded: [
@@ -529,7 +540,7 @@ const STAND_IN_JOBS = [
         "docker run -d",
         '--name gcs --network rd11-edge -p 127.0.0.1:4480:8000 -v "$dir/gcs:/run/rd11/tls:ro" -e FAKE_GCS_SCHEME=both',
         "-e FAKE_GCS_PORT=443 -e FAKE_GCS_PORT_HTTP=8000 -e FAKE_GCS_BACKEND=memory -e FAKE_GCS_LOG_LEVEL=warn",
-        "-e FAKE_GCS_CERT_LOCATION=/run/rd11/tls/cert.pem",
+        "-e FAKE_GCS_CERT_LOCATION=/run/rd11/tls/cert.pem -e FAKE_GCS_EXTERNAL_URL=https://storage.googleapis.com",
         '-e FAKE_GCS_PRIVATE_KEY_LOCATION=/run/rd11/tls/key.pem "$GCS_IMAGE"',
       ],
       [
@@ -564,6 +575,14 @@ const STAND_IN_JOBS = [
       [
         "docker run -d --name clamd --network container:web --read-only --tmpfs /tmp --cap-drop ALL",
         "--security-opt no-new-privileges vtavision-clamav:ci",
+      ],
+      // The check image once, in the foreground, as at G1 (PT-11a6, C-6): the web app's flags and /tmp of its own.
+      [
+        "docker run --name checks --network rd11-int --read-only --tmpfs /tmp --cap-drop ALL",
+        "--security-opt no-new-privileges -e FIRST_DEPLOYMENT_CHECK_TARGET=google",
+        '-e "GOOGLE_CLOUD_STORAGE_BUCKET=$BUCKET" -e CLOUD_RUN_JOB=vtv-checks-job -e CLOUD_RUN_EXECUTION=rd11-checks',
+        '-v "$dir/ca.pem:/run/rd11/ca.pem:ro" -e NODE_EXTRA_CA_CERTS=/run/rd11/ca.pem vtavision-checks:ci',
+        CHECKS_REST,
       ],
     ].map((words) => words.join(" ")),
     networks: [
@@ -716,9 +735,13 @@ const TOOL_JOBS = [
 ];
 /** `-k` alone or among other one-letter flags, in a command that asks over the network. */
 const INSECURE_FLAG = /(?:^|\s)-[A-Za-z]*k[A-Za-z]*(?=\s|$)/;
-/** The only places such a job names Google's store: its leaf, its alias inside the job's network, its lookup in web. */
+/**
+ * The only places such a job names Google's store: its leaf, its alias inside the job's network, its lookup in web, and
+ * the emulator's external URL (PT-11a6, C-6).
+ */
 const GOOGLE_NAMED = [
   "gcs:storage.googleapis.com",
+  "FAKE_GCS_EXTERNAL_URL=https://storage.googleapis.com",
   "--alias storage.googleapis.com",
   "docker exec web getent hosts storage.googleapis.com",
 ];
@@ -945,12 +968,14 @@ describe("the images together", () => {
       const ran = ranImage(command) ?? { image: "", rest: "" };
       const pinned = /^"\$([A-Z]+_IMAGE)"$/.exec(ran.image)?.[1];
       const migrate = ran.image === "vtavision-migrate:ci";
+      const checks = ran.image === "vtavision-checks:ci";
       const built = ran.image === "vtavision-web:ci" || ran.image === "vtavision-clamav:ci";
-      const image = built || migrate || (pinned !== undefined && job.env.has(pinned));
-      // The migration image alone runs in the foreground, its rest one of its three spelled whole; the rest detached.
+      const image = built || migrate || checks || (pinned !== undefined && job.env.has(pinned));
+      // The migration and check images alone run in the foreground, each rest spelled whole; the rest detached.
       const detached = command.startsWith("docker run -d ");
       const node = pinned === "NODE_IMAGE" && /^node \/srv\/rd11\/[\w-]+\.mjs$/.test(ran.rest);
-      const rest = migrate ? !detached && MIGRATE_RESTS.includes(ran.rest) : detached && (ran.rest === "" || node);
+      const foreground = migrate ? MIGRATE_RESTS.includes(ran.rest) : checks && ran.rest === CHECKS_REST;
+      const rest = migrate || checks ? !detached && foreground : detached && (ran.rest === "" || node);
       expect(`${command}: ${image && rest}`).toBe(`${command}: true`);
     }
     expect(runs).toEqual(stand.runs);
@@ -1422,7 +1447,13 @@ describe("production-mode's migrations", () => {
     ]);
     // Each image run here is built here, by the tag it runs.
     const tags = all.filter((c) => c.startsWith("docker buildx build ")).map((c) => / --tag (\S+) \.$/.exec(c)?.[1]);
-    expect(tags).toEqual(["vtavision-web:ci", "vtavision-migrate:ci", "vtavision-ops:ci", "vtavision-clamav:ci"]);
+    expect(tags).toEqual([
+      "vtavision-web:ci",
+      "vtavision-migrate:ci",
+      "vtavision-ops:ci",
+      "vtavision-clamav:ci",
+      "vtavision-checks:ci",
+    ]);
     // runner.env keeps the DATABASE_URL: the provisioning role's step alone uses it (PT-9c1), and the bucket and
     // browser steps still export it, unread. Nothing on it migrates.
     expect(all.filter((c) => c.includes("@app/database"))).toEqual(["pnpm --filter @app/database run db:generate"]);
@@ -1435,7 +1466,7 @@ describe("production-mode's migrations", () => {
       expect.stringMatching(bucket),
     ]);
     expect(run("Stop the stand-ins")).toContain(
-      "docker rm -f clamd web front metadata mailpit gcs db migrate || true",
+      "docker rm -f clamd web front metadata mailpit gcs db migrate checks || true",
     );
   });
 
@@ -1601,6 +1632,106 @@ describe("production-mode's provisioning", () => {
     // The e2e specs' pnpm path, which runs with the runner's environment, is named by none of the browser's files.
     expect(own.filter((file) => raw(file).includes("provisionPremiumPlan"))).toEqual([]);
     expect(raw(SPEC).match(/await provisionThroughImage\(run, /g)).toHaveLength(3);
+  });
+});
+
+/**
+ * production-mode runs the check image once, as at G1, against its stand-ins (PT-11a6, C-6): target `google` with the
+ * check job's names as stand-ins, the web app's three flags and a /tmp of its own, on the internal network alone. The
+ * emulator is not Google, so the exact table expects its fails and exit 1 (F1); no listed value reaches either stream,
+ * and the metadata stand-in was asked the token and the email, and sent no credential.
+ */
+describe("production-mode's check run", () => {
+  const job = readJob(raw(WORKFLOW), "production-mode");
+  const step = (name: string): Step | undefined => job.steps.find((s) => s.fields.get("name") === name);
+  const run = (name: string): string[] => commands(step(name)?.fields.get("run") ?? "");
+  const BUILD_STEP = "Build the check image";
+  const RUN_STEP = "Run the check image once, as at G1";
+  const stand = STAND_IN_JOBS[0]?.runs ?? [];
+
+  it("builds the image as checks-image does, and runs it after the server's log is read, before the role", () => {
+    const names = job.steps.map((s) => s.fields.get("name"));
+    expect(names.slice(names.indexOf(BUILD_STEP) - 1, names.indexOf(BUILD_STEP) + 1)).toEqual([
+      "Build the ClamAV image",
+      BUILD_STEP,
+    ]);
+    expect(names.slice(names.indexOf(RUN_STEP) - 1, names.indexOf(RUN_STEP) + 2)).toEqual([
+      "Read the server's log",
+      RUN_STEP,
+      "Make the provisioning role",
+    ]);
+    // No new limit: the build takes checks-image's own build step's, the run the migrations', an image run alike.
+    const image = readJob(raw(WORKFLOW), "checks-image").steps.find((s) => s.fields.get("name") === BUILD_STEP);
+    const fields = (s: Step | undefined): (string | undefined)[] => [
+      s?.fields.get("timeout-minutes"),
+      s?.fields.get("run"),
+    ];
+    expect(fields(step(BUILD_STEP))).toEqual(fields(image));
+    const limit = (name: string): string | undefined => step(name)?.fields.get("timeout-minutes");
+    expect(limit(RUN_STEP)).toBe(limit("Apply the migrations from their image"));
+    const asked = '"{\\"path\\":\\"$path\\",\\"flavor\\":\\"Google\\",\\"authorization\\":false}"';
+    expect(run(RUN_STEP)).toEqual([
+      "umask 077",
+      'dir="$RUNNER_TEMP/rd11"',
+      'set -a; . "$dir/runner.env"; set +a',
+      'test -n "$BUCKET"',
+      `{ cat "$dir/all-values"; echo "$BUCKET"; echo ${TOKEN_PREFIX}; echo ${EMAIL}; } > "$dir/checks-values"`,
+      'before="$(docker logs metadata 2>&1 | wc -l)"',
+      "set +e",
+      stand.at(-1),
+      "code=$?",
+      "set -e",
+      "docker rm checks",
+      "for stream in checks.out checks.err; do",
+      'found=0; grep -qFf "$dir/checks-values" "$dir/$stream" || found=$?',
+      'if [ "$found" -ne 1 ]; then echo "$stream holds a listed value or cannot be read: withheld" >&2; exit 1; fi',
+      "done",
+      'cat "$dir/checks.out" "$dir/checks.err"',
+      'echo "the check image exits $code, 1 expected"',
+      'test "$code" -eq 1',
+      'test ! -s "$dir/checks.err"',
+      "line='if .check then \"\\(.check) \\(.target) \\(.runtime) \\(.outcome)\" " +
+        "else \"summary \\(.summary | tojson)\" end'",
+      'jq -r "$line" "$dir/checks.out" > "$dir/checks.table"',
+      `diff ${TABLE} "$dir/checks.table"`,
+      'docker logs metadata 2>&1 | tail -n +"$((before + 1))" > "$dir/checks-metadata.log"',
+      'cat "$dir/checks-metadata.log"',
+      "asked() {",
+      'path="/computeMetadata/v1/instance/service-accounts/default/$1"',
+      `grep -cxF ${asked} "$dir/checks-metadata.log"`,
+      "}",
+      'test "$(asked token)" -ge 1',
+      'test "$(asked email)" -eq 1',
+      'test "$(asked scopes)" -eq 1',
+      'test "$(grep -c . "$dir/checks-metadata.log")" -eq "$(($(asked token) + 2))"',
+    ]);
+    expect(stand.at(-1)).toMatch(/^docker run --name checks .* vtavision-checks:ci > "\$dir\/checks\.out" 2>/);
+    expect(run("Stop the stand-ins")).toContain(
+      "docker rm -f clamd web front metadata mailpit gcs db migrate checks || true",
+    );
+  });
+
+  it("lists the token's prefix and the email the metadata stand-in answers", () => {
+    const standIn = raw("tests/production/metadata-server.mjs");
+    expect(standIn).toContain(`const EMAIL = "${EMAIL}";`);
+    expect(standIn).toContain(`access_token: \`${TOKEN_PREFIX}\${hex}\``);
+  });
+
+  it("expects every check's line in the suite's order, F1's fails among them, and the summary they make", () => {
+    const [lines, end] = [raw(TABLE).split("\n").slice(0, -1), raw(TABLE).split("\n").at(-1)];
+    expect(end).toBe("");
+    const rows = lines.slice(0, -1).map((row) => row.split(" "));
+    expect(rows.map(([id]) => id)).toEqual(FIRST_DEPLOYMENT_CHECKS.map((check) => check.id));
+    expect(rows.filter((row) => row.length !== 4 || row[1] !== "google" || row[2] !== "cloud-run-job")).toEqual([]);
+    // The emulator ignores the hash (WF2, RP3), cancels nothing (RP6) and has no IAM (LP1, LP2): F1's fails, and no
+    // other; no line is an error, and a fail makes the exit 1.
+    const outcomes = rows.map((row) => OUTCOMES.find((outcome) => outcome === row[3]) ?? "none");
+    expect(rows.filter((row) => row[3] === "fail").map(([id]) => id)).toEqual(["LP1", "LP2", "WF2", "RP3", "RP6"]);
+    const listed = outcomes.filter((outcome) => outcome !== "none");
+    expect(listed).toHaveLength(rows.length);
+    expect(listed).not.toContain("error");
+    expect(exitCodeOf(listed)).toBe(1);
+    expect(lines.at(-1)).toBe(`summary ${JSON.stringify(summaryOf(listed))}`);
   });
 });
 
@@ -2507,6 +2638,49 @@ describe("the check image", () => {
         " node vtavision-checks:ci --version",
       "docker image inspect -f '{{.Size}} bytes' vtavision-checks:ci",
       "docker image inspect -f '{{json .Config.Labels}}' vtavision-checks:ci",
+    ]);
+  });
+});
+
+/**
+ * The name that turns the first-deployment checks on (C-7, F10, S11): a file outside the documents that holds it fails
+ * here unless allowed by name, the suite's source and tests, the storage test's emulator run, this test and the
+ * workflow, and the workflow holds it in three steps alone. `vtv-checks-job`'s one env joins with the job (PT-11a7).
+ */
+describe("the first-deployment checks' switch", () => {
+  const NAME = "FIRST_DEPLOYMENT_CHECK_TARGET";
+  const STORAGE_TEST = "tests/storage/first-deployment.gcs.test.ts";
+  const SUITE = "apps/ops/src/first-deployment/";
+  const allowed = (file: string): boolean =>
+    file.startsWith(SUITE) || [STORAGE_TEST, "tests/container-images.test.ts", WORKFLOW].includes(file);
+
+  it("is named only where the decisions allow it, outside the documents, and in three steps of the workflow", () => {
+    const found = spawnSync("git", ["grep", "-l", "--untracked", "-F", NAME], { cwd: REPO_ROOT, encoding: "utf8" });
+    expect(found.status).toBe(0);
+    const files = found.stdout.split("\n").filter((file) => file !== "" && !file.endsWith(".md"));
+    expect(files.filter((file) => !allowed(file))).toEqual([]);
+    expect(files).toEqual(expect.arrayContaining([WORKFLOW, STORAGE_TEST, `${SUITE}gate.ts`]));
+    expect(raw(STORAGE_TEST).split("\n").filter((line) => line.includes(NAME)).map((line) => line.trim())).toEqual([
+      `${NAME}: "emulator",`,
+    ]);
+    // Each line of the workflow that names it, by its job and step: checks-image's environment check and refusals
+    // (ADR-0227), and production-mode's one run (PT-11a6).
+    const lines = raw(WORKFLOW).split(/\r?\n/);
+    const placed = lines.flatMap((line, at) => (line.includes(NAME) ? [at] : [])).map((at) => {
+      // The nearest line above, at or before this one, that the test takes; -1 when there is none.
+      const above = (test: (line: string) => boolean): number => {
+        const back = lines.slice(0, at + 1).reverse().findIndex(test);
+        return back < 0 ? -1 : at - back;
+      };
+      const job = above((line) => /^ {2}[\w-]+:$/.test(line));
+      const step = above((line) => line.startsWith("      - name: "));
+      return `${(lines[job] ?? "").trim()} ${step > job ? (lines[step] ?? "").trim() : "outside a step"}`;
+    });
+    expect(placed).toEqual([
+      "checks-image: - name: Check the image's user, files, entrypoint and environment",
+      "checks-image: - name: Refuse each unsafe start offline",
+      "checks-image: - name: Refuse each unsafe start offline",
+      "production-mode: - name: Run the check image once, as at G1",
     ]);
   });
 });
