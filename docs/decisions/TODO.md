@@ -4847,7 +4847,7 @@ into on 2026-11-17.
 
 ## Open in PT-11a4b — what the token checks leave open
 
-- [ ] **TK1 passes on its list alone.** On `google` the account is
+- [x] **TK1 passes on its list alone.** On `google` the account is
       asked, then a list under `g1-checks/` is sent with the token;
       the line passes when the list returns (it returns on `200`
       alone), and no token is its `STORAGE_CREDENTIAL_UNAVAILABLE`
@@ -4860,7 +4860,8 @@ into on 2026-11-17.
       print it `other`); and plan section 4.6 makes TK1 the first
       storage call's result, where TK1 sends its own list. The CTO
       decides.
-- [ ] **TK2 is `observed` when its scopes are not answered.** F6
+      *CTO call, 2026-12-08: as built; both departures stand.*
+- [x] **TK2 is `observed` when its scopes are not answered.** F6
       reads the scopes as `not-measurable` when their path does not
       answer; TK2 prints that as `scopes: "not-measurable"` beside
       `expiresInSeconds`, the held token's time left, and the line
@@ -4869,12 +4870,14 @@ into on 2026-11-17.
       and a count of others. No token is the line's
       `STORAGE_CREDENTIAL_UNAVAILABLE` error, which exits 1. The CTO
       decides.
-- [ ] **The account's name is a second function.** The plan's
+      *CTO call, 2026-12-08: as built.*
+- [x] **The account's name is a second function.** The plan's
       function returns the lifetime and scopes alone; S18's email is
       asked by `metadataAccountIs` beside it in `access-token.ts`, and
       C-3's closed set grows by `tokenFacts` and `accountIs`, which ask
       nothing off Google's origin. The CTO decides.
-- [ ] **TK3 reads resolv.conf(5)'s rules, and never errs.** The last
+      *CTO call, 2026-12-08: as built.*
+- [x] **TK3 reads resolv.conf(5)'s rules, and never errs.** The last
       `search` or `domain` line gives `searchDomains`; the last
       `ndots` gives `ndots`, 1 when none and capped at 15 as the page
       says; `searchFirst` is `ndots` above 2 with a name to try, as
@@ -4884,19 +4887,24 @@ into on 2026-11-17.
       rule is left out: with no `search` or `domain` line the resolver
       tries the hostname's domain, which TK3 does not count, so G1
       reads `searchFirst` false as "no listed name". The CTO decides.
-- [ ] **The stand-in's email is `vtv-web-run@rd11.test`.** So
+      *CTO call, 2026-12-08: as built.*
+- [x] **The stand-in's email is `vtv-web-run@rd11.test`.** So
       PT-11a6's run will print TK1 `account: "vtv-web-run"`, and TK2
       `expiresInSeconds: 3600` with `scopes: "not-measurable"`, since
       the stand-in still answers no scopes. The CTO decides.
-- [ ] **No PT-11 PR has added a `CHANGELOG.md` entry.** Section 2 of
+      *CTO call, 2026-12-08: as built.*
+- [x] **No PT-11 PR has added a `CHANGELOG.md` entry.** Section 2 of
       the decisions says every PR adds one; no merged PT-11 PR of the
       a or b line did, nor does PT-11a4b, and `CHANGELOG.md` was last
       changed in GS-9b-2. The CTO decides.
-- [ ] **The code came to 579 lines, past the ~500.** Files outside
+      *CTO call, 2026-12-08: no PT PR adds one; the api-changes files
+      and migration notes are the change record.*
+- [x] **The code came to 579 lines, past the ~500.** Files outside
       Markdown are 579 changed lines (595 with `tests/README.md`), the
       stand-in's test 93; no seam was used: TK3 and TK4 apart save
       about 120. With the documents the PR is about 795, under 800.
       The CTO decides.
+      *CTO call, 2026-12-08: the size stands; PT-11a5 keeps the rule.*
 
 ## Open in RD-8 — what the work limits leave open
 

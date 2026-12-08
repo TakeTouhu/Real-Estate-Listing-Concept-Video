@@ -155,7 +155,7 @@ async function metadataText(http: Gaxios, origin: string, path: string): Promise
 
 /**
  * The seconds left on the token the metadata server hands back, which is the
- * one it holds while five minutes of it remain (ADR-0158), and its scopes
+ * one it holds until five minutes of it remain (ADR-0158), and its scopes
  * (TK2, PT-11a4b), each asked of the metadata server as the token is: the
  * token never leaves this function, and
  * a scope is a listed word. `null` when no token is had; scopes `null` when
