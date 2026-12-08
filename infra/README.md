@@ -131,6 +131,9 @@ the three accounts reads it by the secret accessor role alone, in
 wider role on it, and P8 lets the ops account read it beside its own.
 Its version's number is a key of `secret_versions`. The volume that
 mounts it is PT-11b5's.*
+*Amended in PT-11b5 (ADR-0228): the web service and both jobs mount it
+read-only, one file at the version's number, never `latest`; see the
+jobs' section.*
 
 ## Cloud SQL and the `TEMPORARY` revoke (PT-10a6)
 
@@ -283,6 +286,15 @@ bindings under `runners`; P6 refuses any other, and P8 holds the run
 model, a check per line of ADR-0206 Decision 4. A run with overrides
 may also set its environment, task count and task timeout: the owner's
 accepted residual risk (ADR-0207 Q1, PT-10 Q11).*
+*Amended in PT-11b5 (ADR-0228): P3 now admits one volume on the web
+service and each job, and requires it: `database-server-ca` as a
+secret volume, one item `server-ca.pem` at
+`var.secret_versions["database-server-ca"]`, mode 292 (octal 0444)
+for the volume and the item, mounted on the web container and each
+job's one container at `/database-server-ca` with no `sub_path`. A
+production address's `sslcert` names
+`/database-server-ca/server-ca.pem`. Any other volume or mount on
+them, and any volume on another Cloud Run resource, is refused.*
 
 ## The release procedure and G1 (PT-10a13)
 

@@ -13,6 +13,8 @@
 # Since PT-10a11 the run.app address is off and the invoker check is off, so
 # a request needs no Google identity: the app signs its users in itself, and
 # only the load balancer of load-balancer.tf reaches it from outside (P4).
+# Since PT-11b5 the web container mounts the database server's CA read-only
+# from its secret at a version's number, the one volume P3 admits.
 resource "google_cloud_run_v2_service" "web" {
   count                = var.workloads ? 1 : 0
   name                 = "vtv-web"
@@ -40,6 +42,23 @@ resource "google_cloud_run_v2_service" "web" {
       }
     }
 
+    # The database server's CA (ADR-0228), one item at its version's number,
+    # never latest, at the directory each address's sslcert names. Mode 292
+    # is octal 0444: read, never written or run, by the image's user 1000,
+    # as Cloud Run sets no owner (inferred). Secret volumes are read-only.
+    volumes {
+      name = "database-server-ca"
+      secret {
+        secret       = google_secret_manager_secret.this["database-server-ca"].secret_id
+        default_mode = 292
+        items {
+          path    = "server-ca.pem"
+          version = var.secret_versions["database-server-ca"]
+          mode    = 292
+        }
+      }
+    }
+
     containers {
       name       = "web"
       image      = var.web_image
@@ -61,6 +80,10 @@ resource "google_cloud_run_v2_service" "web" {
           path = "/api/health"
           port = 3000
         }
+      }
+      volume_mounts {
+        name       = "database-server-ca"
+        mount_path = "/database-server-ca"
       }
 
       env {

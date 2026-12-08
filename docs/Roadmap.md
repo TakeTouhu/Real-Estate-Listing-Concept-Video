@@ -2466,6 +2466,16 @@ account read it beside its own secret; `secret_versions` takes its
 version's number as a new key, which P12 requires. The volume and
 mount are PT-11b5's, the CA mode PT-11b6's. CI's offline plan is the
 first of them. Still 13 checks.*
+*Amended in PT-11b5 — the database CA's read-only secret volume and
+mount (ADR-0228, no new ADR, no migration;
+`docs/api-changes-pt-11b5.md`): the web service and the migrate and
+ops jobs each mount `database-server-ca` read-only at
+`/database-server-ca`, one file `server-ca.pem` at the version's
+number from `secret_versions`, never `latest`, mode 0444. P3 admits
+that one volume and mount on those three and refuses any other: a
+wider mode, a second item or volume, a `sub_path`, the bucket. No
+negative fragment can express them, so the policy suite holds each.
+The CA mode is PT-11b6's. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

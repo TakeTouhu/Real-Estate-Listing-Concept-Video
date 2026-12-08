@@ -25,7 +25,8 @@
  * holds the alert policies `monitoring.json` lists, none before PT-10b7, and reads their runbooks' headings in
  * `docs/operator-procedures.md` (ADR-0223, "Built in PT-10b5"). Since PT-11b4 P2 holds ten containers, the tenth the
  * database server's CA, P6 holds its readers to the three workload accounts, and P8 lets the ops account read it
- * (ADR-0228).
+ * (ADR-0228). Since PT-11b5 P3 admits one volume, that CA read-only by a version's number, mounted at one directory
+ * on the web container and each job's one container, and refuses any other volume or mount on them (ADR-0228).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -49,7 +50,8 @@ export const RULES = {
     "exactly the one service and the two jobs with workloads on, none off, each job one task at a time",
   P2: "No secret value or key anywhere: containers alone, the ten listed; secret names only by reference",
   P3: "Each image's own entrypoint: no command or args on the web image (ADR-0175 Decision 5) or a job's " +
-    "one container, so the ops job's arguments are given for each run (ADR-0206 Decision 4); no sandbox or volume",
+    "one container, so the ops job's arguments are given for each run (ADR-0206 Decision 4); no sandbox, and no " +
+    "volume but the database server's CA, read-only by a version's number at one directory of each reader",
   P4: "Web traffic only through the one global load balancer: HTTPS, port 80 redirecting, no CDN, bucket or run.app",
   P5: "Exactly one bucket: private, in the region, never destroyed by an apply; no public member anywhere",
   P6: "Exactly the listed accounts, custom roles and bindings; no key, and no project role but a runner's one view; " +
@@ -1461,6 +1463,36 @@ const envOf = (containers: Record<string, unknown>[], name: string, written: boo
 const envName = (name: string): string => (/^[A-Z][A-Z0-9_]*$/.test(name) ? name : "a name not written as one");
 
 /**
+ * The database server's CA as each reader mounts it (PT-11b5, ADR-0228; B-12): one secret volume of its container,
+ * one item at a version's number, never `latest`, its mode 292 (octal 0444, read alone) for the volume and the item,
+ * mounted at one directory with no sub-path. A production address's `sslcert` names `CA_DIRECTORY/CA_FILE`.
+ */
+const [CA_DIRECTORY, CA_FILE, CA_MODE] = ["/database-server-ca", "server-ca.pem", 292] as const;
+/** Each resource mounting the CA, with its one container that mounts it: the web and the two jobs (P3). */
+const CA_MOUNTED = new Map<string, unknown>([[WEB, WEB_APP],
+  ...[`${JOB}.migrate`, `${JOB}.ops`].map((a): [string, unknown] => [a, jobOf(a).container])]);
+/** A value with each object's keys in order, so two blocks compare whatever order their keys print in. */
+const ordered = (value: unknown): unknown => Array.isArray(value) ? value.map(ordered) : isObject(value) ?
+  Object.fromEntries(Object.keys(value).sort().map((key) => [key, ordered(value[key])])) : value;
+/** The CA's one volume exactly, written or planned; written, every value a constant or the one reference. */
+function caVolume(volume: unknown, written: boolean): boolean {
+  const fixed = (v: unknown): unknown => ({ constant_value: v });
+  const ref = `google_secret_manager_secret.this["${SERVER_CA}"]`;
+  const version = written ? { references: [`var.secret_versions["${SERVER_CA}"]`, "var.secret_versions"] } :
+    at(volume, ["secret", "items", "version"]).find((v) => /^[1-9][0-9]*$/.test(text(v)));
+  const item = { path: written ? fixed(CA_FILE) : CA_FILE, version, mode: written ? fixed(CA_MODE) : CA_MODE };
+  const expected = written ? { name: fixed(SERVER_CA), secret: [{ default_mode: fixed(CA_MODE), items: [item],
+    secret: { references: [`${ref}.secret_id`, ref, "google_secret_manager_secret.this"] } }] } :
+    { name: SERVER_CA, cloud_sql_instance: [], empty_dir: [], gcs: [], nfs: [],
+      secret: [{ default_mode: CA_MODE, items: [item], secret: SERVER_CA }] };
+  return version !== undefined && same(ordered(volume), ordered(expected));
+}
+/** The CA's one mount, written or planned: its volume at the directory, with no sub-path. */
+const caMount = (written: boolean): unknown => written ?
+  { name: { constant_value: SERVER_CA }, mount_path: { constant_value: CA_DIRECTORY } } :
+  { name: SERVER_CA, mount_path: CA_DIRECTORY, sub_path: null };
+
+/**
  * P3 (PT-10a10, ADR-0219; ADR-0175 Decision 5): the web service's web container runs `var.web_image` alone, and no
  * container whose image is `var.web_image`, written or planned, has a `command` or `args`, so the image's own
  * entrypoint runs. Its jobs' half (PT-10a12, ADR-0220; ADR-0206 Decision 4): each job of jobs.json runs exactly its
@@ -1468,7 +1500,10 @@ const envName = (name: string): string => (/^[A-Z][A-Z0-9_]*$/.test(name) ? name
  * `migrate deploy`, and the ops job stores no arguments, which an operator gives for each run. And no Cloud Run
  * resource runs or mounts anything beside its listed containers (ADR-0220 Decision 9): no sandbox, whose templates no
  * other rule reads, no container launching one, and no volume, which could mount a secret or the bucket outside the
- * environment P14 lists; none written, none planned.
+ * environment P14 lists; none written, none planned. Since PT-11b5 the web service and the two jobs each have exactly
+ * one volume, the database server's CA as `caVolume` holds it, and their one listed container exactly its one mount,
+ * written and planned: a wider mode, a second item, a version not a number, a sub-path, a second volume or mount,
+ * or a volume of the bucket or any other kind is refused (ADR-0228; F18). The sidecar's mounts are P9's.
  */
 function p3(plan: unknown): Refusal[] {
   const found: Refusal[] = [];
@@ -1501,13 +1536,25 @@ function p3(plan: unknown): Refusal[] {
       }
     }
   }
-  for (const resource of [...declared(plan), ...changes(plan)].filter((r) => r.type === SERVICE || r.type === JOB)) {
+  const run = [...declared(plan), ...changes(plan)].filter((r) => (r.type === SERVICE || r.type === JOB) &&
+    ("expressions" in r || isObject(object(r.change).after)));
+  for (const resource of run) {
     const [address, written] = [text(resource.address), "expressions" in resource];
     const node = written ? resource.expressions : after(resource);
     const templates = [...blocks(node, ["template"]), ...blocks(node, ["template", "template"])].map(object);
-    for (const [field, problem] of [["sandboxes", "a sandbox, which no other rule reads"],
-      ["volumes", "a volume, which could mount a secret or the bucket"]] as const) {
-      if (templates.some((t) => (written ? field in t : isSet(t[field])))) refuse(address, problem);
+    const has = (field: string): boolean => templates.some((t) => (written ? field in t : isSet(t[field])));
+    const reader = CA_MOUNTED.get(base(address));
+    const volumes = templates.flatMap((t) => list(t.volumes));
+    if (has("sandboxes")) refuse(address, "a sandbox, which no other rule reads");
+    if (reader === undefined && has("volumes")) refuse(address, "a volume, which could mount a secret or the bucket");
+    else if (reader !== undefined && (volumes.length !== 1 || !caVolume(volumes[0], written))) {
+      refuse(address, "volumes, not the database server's CA alone, read-only by a version's number");
+    }
+    for (const c of containersOf(node).filter((c) => reader !== undefined && blockName(c, written) === reader)) {
+      const mounts = list(c.volume_mounts);
+      if (mounts.length !== 1 || !same(ordered(mounts[0]), ordered(caMount(written)))) {
+        refuse(address, `volume_mounts, not the CA's one mount at ${CA_DIRECTORY}`);
+      }
     }
     if (containersOf(node).some((c) => (written ? "sandbox_launcher" in c : c.sandbox_launcher === true))) {
       refuse(address, "sandbox_launcher on a container, which would launch a sandbox");

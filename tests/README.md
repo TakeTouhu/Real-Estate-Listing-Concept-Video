@@ -411,6 +411,17 @@ wider role, a reader missing or under a condition, the container not
 planned and its version's key missing, and holds the readers' block
 in `iam.tf` and the container's line in `secrets.tf` word for word.
 The fragment `ca-fourth-reader` names P6, ten in all.*
+*Amended in PT-11b5 (ADR-0228): the good plan holds the CA's volume
+and mount on the web service and both jobs, written by hand; a new
+block refuses by P3, written and planned, a wider `default_mode` or
+`items.mode`, an item's mode unset, a second item, the version unset
+or `latest`, another secret, a second volume, the bucket beside it or
+in its place, no volume, a `sub_path`, another directory, a second
+mount and no mount, and reads no values of a reader being destroyed;
+shows the schema has no field for a writable mount; and holds the
+blocks in `web.tf` and `jobs.tf` word for word. No fragment is added:
+a fragment can only add a resource, and a new Cloud Run resource is
+refused by P1 too.*
 
 ## Unit tests
 

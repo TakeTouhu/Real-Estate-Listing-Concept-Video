@@ -10,6 +10,8 @@
 # starts a run (P1). The retries and task timeouts are the owner's: V12 and V13
 # (ADR-0207 Q9), V14 and V15 (PT-10 Q10), each recorded in ADR-0220. Who may run
 # the ops job is PT-10a12b's.
+# Since PT-11b5 each container mounts the database server's CA read-only, as
+# the web container does (web.tf; P3).
 resource "google_cloud_run_v2_job" "migrate" {
   count               = var.workloads ? 1 : 0
   name                = "vtv-migrate-job"
@@ -33,9 +35,27 @@ resource "google_cloud_run_v2_job" "migrate" {
         }
       }
 
+      volumes {
+        name = "database-server-ca"
+        secret {
+          secret       = google_secret_manager_secret.this["database-server-ca"].secret_id
+          default_mode = 292
+          items {
+            path    = "server-ca.pem"
+            version = var.secret_versions["database-server-ca"]
+            mode    = 292
+          }
+        }
+      }
+
       containers {
         name  = "migrate"
         image = var.migrate_image
+
+        volume_mounts {
+          name       = "database-server-ca"
+          mount_path = "/database-server-ca"
+        }
 
         env {
           name = "DATABASE_URL"
@@ -74,9 +94,27 @@ resource "google_cloud_run_v2_job" "ops" {
         }
       }
 
+      volumes {
+        name = "database-server-ca"
+        secret {
+          secret       = google_secret_manager_secret.this["database-server-ca"].secret_id
+          default_mode = 292
+          items {
+            path    = "server-ca.pem"
+            version = var.secret_versions["database-server-ca"]
+            mode    = 292
+          }
+        }
+      }
+
       containers {
         name  = "ops"
         image = var.ops_image
+
+        volume_mounts {
+          name       = "database-server-ca"
+          mount_path = "/database-server-ca"
+        }
 
         env {
           name = "DATABASE_URL"
