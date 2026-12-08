@@ -5894,7 +5894,7 @@ execution name, no `/tmp`, and a fourth path, a credential or a second
 email ask sent to the stand-in.
 
 **Size.** Code and tests, the files outside Markdown, are 281 changed
-lines, under the ~500; with the documents the PR is about 470. The
+lines, under the ~500; with the documents the PR is about 480. The
 named seam, the name guard moving to PT-11a6b, was not needed.
 
 **Gap analysis.** `docs/production-readiness-part2-gap-analysis.md`'s
