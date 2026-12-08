@@ -4476,17 +4476,18 @@ into on 2026-11-17.
       `FIRST_DEPLOYMENT_CHECKS` lists them in order, CL0 first and CL1
       last; PT-11a3 and PT-11a4 add theirs before CL1, and the entry
       that runs the list is PT-11a5's.
-      *Amended in PT-11a3: the list holds twelve, WF2, WF3, RP1, RP1b
-      and RP2 before CL1; besides the unit tests, only the emulator
-      test runs them, in CI's `storage` job.*
+      *Amended in PT-11a3: the list holds ten, RP1, RP1b and RP2
+      before CL1; besides the unit tests, only the emulator test runs
+      them, in CI's `storage` job.*
 
 ## Open in PT-11a3 — what the first part of the resumable checks leaves open
 
-- [ ] **RP3 to RP6b are PT-11a3b's.** The PR passed 800 changed lines
-      with RP1, RP1b, RP2, WF2 and WF3, so it stops at the named seam.
-      The probe's status query, single cancel and wrong-MD5 last
-      chunk go with them. A script on the build machine, not the
-      repository's code (`pt11/lab/PT-11a3/measure-emulator.mjs`),
+- [ ] **RP3 to RP6b are PT-11a3b's.** The PR passed 800 changed lines,
+      so it stops at the named seam; WF2 and WF3 move to PT-11a3b by
+      the CTO's order at the named seam. The probe's status query,
+      single cancel and wrong-MD5 last chunk go with RP3 to RP6b. A
+      script on the build machine, not the repository's code
+      (`pt11/lab/PT-11a3/measure-emulator.mjs`),
       saw `fake-gcs-server` 1.56.1 answer: a status query after one
       256 KiB chunk `200`, storing the 262,144 bytes, with `Range:
       bytes=0-262144`, one byte more than it kept; a `DELETE` on an
@@ -4497,11 +4498,8 @@ into on 2026-11-17.
       `sendChunk` is in this PR, tested on a stand-in; no check of this
       PR sends it, and RP3 to RP6b will.
 - [ ] **This PR is still past the 800 lines after the split.** With
-      RP3 to RP6b moved out it came to about 950 changed lines, and
-      after review, with RP1 and RP1b moved to the staging sink's
-      client, to about 1,270, no lock file; the decisions name no
-      further seam. The CTO accepts the size or names a further cut,
-      for example WF2 and WF3 into PT-11a3b.
+      RP3 to RP6b, WF2 and WF3 moved out it is 1,060 changed lines, no
+      lock file. The CTO accepts the size or names a further cut.
 - [ ] **RP1 and RP1b go through the staging sink's client, which
       does not say where a `412` came.** As plan section 4.4 and F2
       say, both send `createMultipartUpload`, `uploadPart` and
@@ -4515,11 +4513,6 @@ into on 2026-11-17.
       `location: false`. A start answered `412` opens no session; the
       client then reads that upload as lost. The CTO decides whether
       G1 also needs the probe's statuses for these steps.
-- [ ] **A `not-measurable` line carries what the emulator answered.**
-      WF2 sends its write on both targets; on `emulator` its outcome
-      is `not-measurable` with the emulator's answer as facts
-      (`status: 200, stored: true`). The plan's "CI: n-m" does not say
-      whether such a line carries facts; the CTO decides.
 - [ ] **A step not reached is left out of RP1's and RP1b's lines.**
       When a start's `Location` is refused, the line is `fail` with
       `location: false`, and, when B's start is the one refused, the
@@ -4537,28 +4530,19 @@ into on 2026-11-17.
       upload they hold, not stored, is sent the client's cancel:
       on the emulator, A after its `412`. `cancelled` counts the
       cancels the client returns from (`499`, `404` or `410`, ADR-0161
-      Decision 6), `uncancelled` those it fails; neither is in the pass
-      rule, since what Google answers a cancel after a `412` is RP6b's
-      observed question (F19). On the emulator it is `499`, which
+      Decision 6), or an upload the client sends no cancel to, one
+      refused at its start, `uncancelled` those it fails; neither is in
+      the pass rule, since what Google answers a cancel after a `412` is
+      RP6b's observed question (F19). On the emulator it is `499`, which
       cancels nothing (ADR-0161). Whether the count joins the rule
       once RP6b has read Google's answer is the CTO's.
-- [ ] **The probe's steps and writes read four statuses as
-      failures.** `sendChunk`, `putWithWrongMd5` and `whenRefused`
-      throw `STORAGE_FORBIDDEN`, `STORAGE_RATE_LIMITED` or
+- [ ] **The probe's steps read four statuses as failures.**
+      `sendChunk` throws `STORAGE_FORBIDDEN`, `STORAGE_RATE_LIMITED` or
       `STORAGE_UNAVAILABLE` for `401`, `403`, `429` and any `5xx`, so
       the line is `error` with that code, as the plan's `error` reads
       an unexpected `403`; every other status is returned. A `Range`
-      other than `bytes=0-<n>` is `STORAGE_UNEXPECTED_ANSWER`. WF2
-      passes on `400` alone, as the plan's row says. The CTO decides.
-- [ ] **WF3's `early: "false"` does not say the store read every
-      byte.** `early` is `true` when the answer's headers came before
-      the request had read its whole 8 MiB body from its stream,
-      `false` when after, and `unknown` on a transport code; bytes
-      read may still be in the connection's buffers. On the emulator
-      it is `false`. `whenRefused` adds to C-3's list of probe
-      functions, as `countUnderRoot` did. Its 8 MiB is this PR's
-      choice, the size of the plan's largest object (section 3.4,
-      SR2); the plan gives WF3 none. The CTO decides both.
+      other than `bytes=0-<n>` is `STORAGE_UNEXPECTED_ANSWER`. The CTO
+      decides.
 - [ ] **CL1 judges the probe's cancels.** CL1 sends one `DELETE` to
       each session the probe holds neither finished nor cancelled,
       before it deletes the run's keys, and passes only when each is

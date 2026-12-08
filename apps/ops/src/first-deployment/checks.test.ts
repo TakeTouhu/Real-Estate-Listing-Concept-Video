@@ -7,7 +7,7 @@ import {
   type GoogleCloudStorageObjectClient,
 } from "@app/storage/google-cloud-storage";
 import type { CreateOnlyAnswer } from "@app/storage/google-cloud-storage/probe";
-import { CL1, LP3, PT1, RP1, RP1b, WF1, WF2, WF3 } from "./checks";
+import { CL1, LP3, PT1, RP1, RP1b, WF1 } from "./checks";
 import { allowedFacts } from "./report";
 import type { CheckContext, FirstDeploymentCheck } from "./runner";
 
@@ -21,7 +21,6 @@ const RUN_PREFIX = "g1-checks/0123456789abcdef/";
 type Put = GoogleCloudStorageObjectClient["putObjectIfAbsent"];
 
 interface Over {
-  readonly target?: CheckContext["target"];
   /** When the fake store checks an upload's precondition: at its completion, as the emulator, or at its start. */
   readonly checkedAt?: "last" | "start";
   /** Each upload's start, by its order, ends with this code: `STORAGE_UNEXPECTED_ANSWER` a refused `Location`. */
@@ -90,7 +89,7 @@ function contextOf(id: string, over: Over = {}) {
     },
   };
   const context: CheckContext = {
-    target: over.target ?? "emulator",
+    target: "emulator",
     bucket: "vtavision-unit",
     key: (n) => `${RUN_PREFIX}${id}/${n}`,
     storage: {
@@ -116,8 +115,6 @@ function contextOf(id: string, over: Over = {}) {
         log.push("list");
         return [...stored.keys()].filter((key) => key.startsWith(RUN_PREFIX));
       },
-      putWithWrongMd5: refused,
-      whenRefused: refused,
       cancelOpenSessions: async () => {
         log.push("cancel sessions");
         return { cancelled: 0, uncancelled: 0 };
@@ -358,43 +355,6 @@ describe("RP1 and RP1b", () => {
       outcome: "fail",
       facts: { location: true, written: "ALREADY_EXISTS", aLast: "lost", kept: "write", cancelled: 1, uncancelled: 0 },
     });
-  });
-});
-
-describe("WF2 and WF3", () => {
-  it("WF2 is not measurable on the emulator, and on Google passes a 400 that stores nothing", async () => {
-    for (const [target, status, stores, outcome] of [
-      ["emulator", 400, false, "not-measurable"],
-      ["google", 400, false, "pass"],
-      ["google", 200, true, "fail"],
-      ["google", 400, true, "fail"],
-      ["google", 403, false, "fail"],
-    ] as const) {
-      const { context, stored } = contextOf("WF2", { target });
-      context.probe.putWithWrongMd5 = async (key) => {
-        if (stores) stored.set(key, Uint8Array.of(1));
-        return { status };
-      };
-      expect(await resultOf(WF2, context)).toEqual({ outcome, facts: { status, stored: stores } });
-    }
-  });
-
-  it("WF3 reads an answer before the whole body as early, and a transport ending as unknown", async () => {
-    for (const [answer, facts] of [
-      [{ status: 412, whole: false }, { status: 412, early: "true" }],
-      [{ status: 412, whole: true }, { status: 412, early: "false" }],
-      [{ code: "ECONNRESET" }, { early: "unknown" }],
-    ] as const) {
-      const whenRefused = async () => {
-        if ("code" in answer) throw Object.assign(new Error("reset"), answer);
-        return answer;
-      };
-      const { context, stored } = contextOf("WF3", { probe: { whenRefused } });
-      expect(await resultOf(WF3, context)).toEqual({ outcome: "observed", facts });
-      expect(stored.get(context.key(0))).toEqual(Uint8Array.of(6));
-    }
-    const refused = contextOf("WF3", { probe: { whenRefused: async () => Promise.reject(new Error("other")) } });
-    await expect(WF3.run(refused.context)).rejects.toThrow("other");
   });
 });
 

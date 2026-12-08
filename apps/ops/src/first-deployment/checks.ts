@@ -18,12 +18,11 @@ import {
  * the run's own objects deleted. Each names only its own run's keys, and the
  * runner refuses any other before anything is sent.
  *
- * PT-11a3 adds, before CL1, a write with a wrong MD5 (WF2); whether a lost
- * race is answered before its body is sent (WF3); ADR-0161's gate, two
- * uploads on one key through the staging sink's client, each with its first
- * part sent before either is completed (RP1); one such upload completed after
- * a create-only write stored its key (RP1b); and a start against a stored key
- * (RP2). CL1 then sends one cancel to each session the run's probe holds.
+ * PT-11a3 adds, before CL1, ADR-0161's gate, two uploads on one key through
+ * the staging sink's client, each with its first part sent before either is
+ * completed (RP1); one such upload completed after a create-only write stored
+ * its key (RP1b); and a start against a stored key (RP2). CL1 then sends one
+ * cancel to each session the run's probe holds.
  */
 
 const KINDS = ["CREATED", "ALREADY_EXISTS"] as const;
@@ -254,46 +253,6 @@ export const WF1: FirstDeploymentCheck = {
 };
 
 /**
- * WF2: a create-only write whose MD5 is not its bytes'. On `google`, `400`
- * with nothing stored passes. The emulator ignores the hash (ADR-0160), so
- * on `emulator` the line is `not-measurable`, with what it answered.
- */
-export const WF2: FirstDeploymentCheck = {
-  id: "WF2",
-  facts: { status: "number", stored: "boolean" },
-  async run(context) {
-    const key = context.key(0);
-    const { status } = await context.probe.putWithWrongMd5(key);
-    const stored = await context.storage.exists(key);
-    const pass = status === 400 && !stored;
-    const outcome = context.target === "emulator" ? "not-measurable" : pass ? "pass" : "fail";
-    return { outcome, facts: { status, stored } };
-  },
-};
-
-/**
- * WF3 (observed): a create-only write of 8 MiB to a stored key. `early` is
- * `true` when its answer came before the request had read its whole body,
- * `false` when after, and `unknown` when it ended with a transport code
- * (F22). `false` does not say the store read every byte.
- */
-export const WF3: FirstDeploymentCheck = {
-  id: "WF3",
-  facts: { status: "number", early: ["true", "false", "unknown"] },
-  async run(context) {
-    const key = context.key(0);
-    await context.storage.putObjectIfAbsent(key, Uint8Array.of(6));
-    try {
-      const { status, whole } = await context.probe.whenRefused(key);
-      return { outcome: "observed", facts: { status, early: whole ? "false" : "true" } };
-    } catch (error) {
-      if (!TRANSPORT_CODES.includes(errorCodeOf(error))) throw error;
-      return { outcome: "observed", facts: { early: "unknown" } };
-    }
-  },
-};
-
-/**
  * RP1, ADR-0161's gate (F2, F19): uploads A and B on one key through the
  * staging sink's client, sent A1, A2, B1, B2, then B completed, then A, so
  * each first part goes before either is completed. It passes when B is
@@ -416,8 +375,6 @@ export const FIRST_DEPLOYMENT_CHECKS: readonly FirstDeploymentCheck[] = [
   PT1,
   PT2,
   WF1,
-  WF2,
-  WF3,
   RP1,
   RP1b,
   RP2,

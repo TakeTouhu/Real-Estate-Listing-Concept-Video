@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Readable } from "node:stream";
 import { inspect } from "node:util";
 import { Gaxios, type GaxiosOptions, type GaxiosResponse } from "gaxios";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +9,6 @@ import {
   GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
 } from "../google-cloud-storage";
 import { createGoogleCloudStorageProbe, isFirstDeploymentKey, type ResumableSession } from "./index";
-import { REFUSED_WRITE_BYTES } from "./probe";
 
 /**
  * The first-deployment probe against a stand-in store on this machine, and
@@ -328,38 +326,11 @@ describe("the probe's resumable steps and writes (PT-11a3)", () => {
     expect(seen).toHaveLength(2);
   });
 
-  it("writes three bytes with another three's MD5, and refuses a key outside the run before anything", async () => {
-    const { probe, seen } = await sessions([[400], [401], [403], [503]]);
-    expect(await probe.putWithWrongMd5(KEY)).toEqual({ status: 400 });
-    for (const code of ["STORAGE_FORBIDDEN", "STORAGE_FORBIDDEN", "STORAGE_UNAVAILABLE"]) {
-      await expect(probe.putWithWrongMd5(KEY)).rejects.toMatchObject({ code });
-    }
-    const query = `uploadType=media&name=${encodeURIComponent(KEY)}&ifGenerationMatch=0`;
-    expect(seen[0]).toBe(`POST ${UPLOAD}?${query} undefined md5=${md5(Uint8Array.of(2, 2, 2))} 3`);
-    const outside = `g1-checks/fedcba9876543210/RP1/0`;
-    for (const step of [probe.putWithWrongMd5, probe.whenRefused, probe.startResumable]) {
-      await expect(step(outside)).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
-    }
-    expect(seen).toHaveLength(4);
-  });
-
-  it("says whether a refused write's whole body was read before its answer came", async () => {
-    for (const [reads, status] of [[false, 412], [true, 412], [true, 429]] as const) {
-      vi.spyOn(Gaxios.prototype, "request").mockImplementation(async (options?: GaxiosOptions) => {
-        const body = options?.data as Readable;
-        let read = 0;
-        if (reads) for await (const chunk of body) read += (chunk as Buffer).byteLength;
-        expect([read, new Headers(options?.headers).get("content-length")]).toEqual([
-          reads ? REFUSED_WRITE_BYTES : 0,
-          String(REFUSED_WRITE_BYTES),
-        ]);
-        return { status, statusText: "", headers: new Headers(), data: Readable.from([]), config: {} } as never;
-      });
-      const probe = createGoogleCloudStorageProbe({ bucket: BUCKET, endpoint: "http://127.0.0.1:9", run: RUN });
-      const answer = probe.whenRefused(KEY);
-      if (status === 429) await expect(answer).rejects.toMatchObject({ code: "STORAGE_RATE_LIMITED" });
-      else expect(await answer).toEqual({ status, whole: reads });
-      vi.restoreAllMocks();
-    }
+  it("refuses a key outside the run before anything is sent", async () => {
+    const { probe, seen } = await sessions([]);
+    await expect(probe.startResumable(`g1-checks/fedcba9876543210/RP1/0`)).rejects.toMatchObject({
+      code: "INTERNAL_ERROR",
+    });
+    expect(seen).toHaveLength(0);
   });
 });

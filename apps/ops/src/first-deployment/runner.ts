@@ -12,9 +12,6 @@ import {
   type GoogleCloudStorageProbe,
 } from "@app/storage/google-cloud-storage/probe";
 import { gateOf, type Environment, type Gate, type Target } from "./gate";
-
-/** Google's 256 KiB rule for each chunk of a resumable upload but its last: the adapter's value, for the checks. */
-export { GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES } from "@app/storage/google-cloud-storage";
 import {
   CHECK_ID,
   ERROR_FACTS,
@@ -29,6 +26,9 @@ import {
   type FactSchema,
   type Outcome,
 } from "./report";
+
+/** Google's 256 KiB rule for each chunk of a resumable upload but its last: the adapter's value, for the checks. */
+export { GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES } from "@app/storage/google-cloud-storage";
 
 /**
  * The first-deployment run (ADR-0225): the gate, then each check in turn

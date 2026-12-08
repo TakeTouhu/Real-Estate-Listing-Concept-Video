@@ -5475,19 +5475,16 @@ The choices the plan leaves open are in `TODO.md`, "Open in PT-11a3",
 for the CTO.
 
 **Split at the named seam.** The decisions' row holds RP1 to RP6b, WF2
-and WF3. This PR came to about 950 changed lines with RP1, RP1b, RP2,
-WF2 and WF3 alone, past the 800 at which a PR splits, so RP3 to RP6b,
+and WF3. Past the 800 changed lines at which a PR splits, RP3 to RP6b,
 with the probe's status query, single cancel and wrong-MD5 last chunk
-they need, move to PT-11a3b. After review it is about 1,270; whether
-to cut further is the CTO's ("Open in PT-11a3").
+they need, move to PT-11a3b, and WF2 and WF3 move to PT-11a3b by the
+CTO's order at the named seam. The PR is now 1,060 changed lines.
 
 **The checks** (`apps/ops/src/first-deployment/checks.ts`), in the
 order `FIRST_DEPLOYMENT_CHECKS` lists them after WF1:
 
 | Check | What it does | Outcome |
 |---|---|---|
-| WF2 | create-only write, a wrong MD5 | `google`: `pass` on `400`, nothing stored; `emulator`: `not-measurable` |
-| WF3 | create-only write of 8 MiB to a stored key | `observed`: `early`, `true`, `false` or `unknown` |
 | RP1 | uploads A and B on one key, by the staging sink's client: A1, A2, B1, B2, B completed, A completed | `pass`: B stored, A refused for its precondition, B's bytes read |
 | RP1b | upload A, first part sent; create-only write; A completed | `pass`: the write stores, A refused, the write's bytes read |
 | RP2 | resumable start on a stored key | `observed`: its status and `location` |
@@ -5495,10 +5492,8 @@ order `FIRST_DEPLOYMENT_CHECKS` lists them after WF1:
 
 **No new number.** The resumable start and each cancel are given
 `GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS`, as the adapter's are; a chunk
-and a write carry bytes and are given none (C-16). RP1's and RP1b's
-parts are 256 KiB, the adapter's own constant (F2). WF3's 8 MiB is
-this PR's choice, the size of the plan's largest object; the plan
-gives WF3 none, so it is listed for the CTO.
+carries bytes and is given none (C-16). RP1's and RP1b's parts are
+256 KiB, the adapter's own constant (F2).
 
 **What was run.** `first-deployment.gcs.test.ts` ran on the build
 machine against `fake-gcs-server` 1.56.1, the version CI's `storage`

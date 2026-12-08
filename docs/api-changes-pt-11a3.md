@@ -1,7 +1,8 @@
 # API Changes — PT-11a3
 
 The resumable upload precondition on the emulator, first part: ADR-0161's
-gate (RP1), RP1b, RP2, WF2 and WF3. Production readiness, part 2. **No
+gate (RP1), RP1b and RP2. Production readiness, part 2. WF2 and WF3
+move to PT-11a3b by the CTO's order at the named seam. **No
 HTTP API change**: no route, request, response, stored value, audit
 entry, application permission or migration changes. Besides their unit
 tests, only `tests/storage/first-deployment.gcs.test.ts` runs the
@@ -18,11 +19,6 @@ Package interfaces:
   the folder's `index.ts` does not export it.
 - `@app/storage/google-cloud-storage/probe`: `GoogleCloudStorageProbe`
   gains
-  - `putWithWrongMd5(key)`, a create-only write of three bytes with
-    another three's MD5, answered with its status;
-  - `whenRefused(key)`, a create-only write of 8 MiB, streamed,
-    answered with its status and `whole`, whether the request had read
-    its whole body when the answer's headers came;
   - `startResumable(key)`, a resumable start as the adapter's, answered
     with `status` (`200` or `412`), `location` (whether the session
     rule took the `Location`) and `session`, a frozen empty object that
@@ -41,11 +37,11 @@ Package interfaces:
   PR sends `sendChunk`; RP3 to RP6b (PT-11a3b) will. The subpath also
   exports the types `ChunkAnswer`, `ResumableSession` and
   `ResumableStart`.
-- `apps/ops/src/first-deployment/checks.ts`: `WF2`, `WF3`, `RP1`,
-  `RP1b` and `RP2`; RP1 and RP1b send the staging sink's client's
-  calls, which the run already gives each check; `CL1` gains the facts
-  `cancelled` and `uncancelled`; `FIRST_DEPLOYMENT_CHECKS` lists
-  twelve, CL0 first, the new five before CL1.
+- `apps/ops/src/first-deployment/checks.ts`: `RP1`, `RP1b` and `RP2`;
+  RP1 and RP1b send the staging sink's client's calls, which the run
+  already gives each check; `CL1` gains the facts `cancelled` and
+  `uncancelled`; `FIRST_DEPLOYMENT_CHECKS` lists ten, CL0 first, the
+  new three before CL1.
 - `apps/ops/src/first-deployment/runner.ts` re-exports the adapter's
   `GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES` for the checks' parts.
 
