@@ -18,10 +18,12 @@ Package interfaces:
   - `putWithWrongMd5(key)`, three bytes sent with the MD5 of three
     other bytes in `x-goog-hash`, as the worker's write sends its
     file's (ADR-0160), answered with its status;
-  - `whenRefused(key)`, `REFUSED_WRITE_BYTES` (8 MiB) streamed in
-    256 KiB pieces, answered with its status and `whole`, whether the
-    request had read its whole body from its stream when the answer's
-    headers came; the body is let go however the write ends.
+  - `whenRefused(key)`, `REFUSED_WRITE_BYTES` (8 MiB) streamed with
+    no MD5 in 256 KiB pieces (the resumable chunk quantum; the
+    worker's create-only write streams its file and sends its MD5),
+    answered with its status and `whole`, whether the request had
+    read its whole body from its stream when the answer's headers
+    came; the body is let go however the write ends.
 
   Both carry bytes and are given no limit, as the adapter's writes
   (C-16). Both throw `STORAGE_FORBIDDEN`, `STORAGE_RATE_LIMITED` or
@@ -38,5 +40,5 @@ Package interfaces:
 No guard changes: besides the probe, WF2 and WF3 reach the store
 through the view's `exists` and `putObjectIfAbsent` alone, and
 `checks.ts` names no probe path. No
-`CHANGELOG.md` entry, as for the other PT milestones. Still 12
-checks.
+`CHANGELOG.md` entry, as for the other PT milestones. CI still runs
+12 checks.

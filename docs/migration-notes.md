@@ -5583,8 +5583,8 @@ this PR's documents leave. Nothing applied needs undoing.
 ## PT-11a3c — Racing writes WF2 and WF3 on the emulator
 
 **Not applicable: no migration.** No database code, stored value or
-route changes; **still 12 checks**. No "Safe with the previous build"
-line is due, since no migration is added. The package interfaces that
+route changes; **CI still runs 12 checks**. No "Safe with the previous
+build" line is due, since no migration is added. The package interfaces that
 change are in `docs/api-changes-pt-11a3c.md`. No ADR: the CTO's
 decisions give PT-11a3's row none, and this PR takes no new decision;
 it applies ADR-0160, ADR-0225's frame, calls C-3, C-5 and C-16, F22,
@@ -5616,7 +5616,10 @@ status, when it ended with one of `report.ts`'s eight transport codes
 
 **No new number.** Both writes carry bytes and are given no limit, as
 the adapter's are (C-16). WF3's 8 MiB is the size of the plan's
-largest object, sent in the adapter's 256 KiB pieces.
+largest object, streamed with no MD5 in 256 KiB pieces (the resumable
+chunk quantum), unlike the worker's create-only write, which streams
+its file and sends its MD5. WF3's question, whether `412` comes before
+the body, does not turn on the hash.
 
 **What was run.** `first-deployment.gcs.test.ts` ran on the build
 machine against `fake-gcs-server` 1.56.1, the version CI's `storage`
@@ -5629,10 +5632,12 @@ outside the repository (`pt11/lab/PT-11a3c/measure-emulator.mjs`)
 read that WF2's key then held its three bytes, and that WF3's key
 still held the one byte written first. CI's `storage` job runs the
 test in `pnpm run test:gcs` with no workflow change.
-Mutations (`pt11/lab/PT-11a3c/`, outside the repository): 26, each
-applied alone to the working tree with the first-deployment and
-`google-cloud-storage` unit tests and the emulator tests run, and the
-file restored; all 26 caught in one full run.
+Mutations (`pt11/lab/PT-11a3c/`, outside the repository): 26 on the
+build, all caught in one full run; after review added three tests,
+the 26 and three more, 29, each applied alone to the working tree
+with the first-deployment and `google-cloud-storage` unit tests and
+the emulator tests run and the file restored, all 29 caught in one
+full run.
 
 **What changes at deploy.** Nothing. No image, setting or deployed
 container changes.

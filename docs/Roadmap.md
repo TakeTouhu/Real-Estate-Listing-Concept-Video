@@ -2388,7 +2388,8 @@ to a stored key, recording whether its answer came before its whole
 body was read. The probe gains `putWithWrongMd5` and `whenRefused`. On
 the emulator WF2 is `not-measurable` and WF3 `observed`, as
 `first-deployment.gcs.test.ts` asserts; CI's `storage` job runs it.
-WF2's rule is G1's. The list holds seventeen; still 12 checks.*
+WF2's rule is G1's. The list holds seventeen; CI still runs 12
+checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

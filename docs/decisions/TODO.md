@@ -4678,39 +4678,60 @@ into on 2026-11-17.
 
 ## Open in PT-11a3c — what the racing writes leave open
 
-- [ ] **`whenRefused` adds to C-3's list, and WF3 sends 8 MiB.** C-3
+- [x] **`whenRefused` adds to C-3's list, and WF3 sends 8 MiB.** C-3
       names `putWithWrongMd5(key)` among the probe's functions, not
       `whenRefused`; WF3 needs it, as CL0 and CL1 needed
       `countUnderRoot` and `runKeys`. Its `REFUSED_WRITE_BYTES`, 8 MiB,
       is this PR's choice, the size of the plan's largest object
-      (section 3.4); the plan gives WF3 none. The CTO decides both.
-- [ ] **WF3's `early` reads the request's stream, not the store.**
+      (section 3.4, SR2's); the plan gives WF3 none. WF3 writes it to a
+      key already stored, so Google is expected to store none of it;
+      if it ever stores it, those 8 MiB count toward the owner's Q1
+      bound (under `g1-checks/` only, under 24 MiB), a total plan
+      section 3.4 inferred before WF3 had a size, and PT-11a4's SR
+      checks must fit what is left. The CTO decides all three.
+      *CTO call, 2026-12-08: yes to both; PT-11a4 sizes its SR checks
+      so the run's total stays under Q1's 24 MiB counting WF3's 8 MiB
+      as if stored.*
+- [x] **WF3's `early` reads the request's stream, not the store.**
       `early: "false"` says the request had read its whole body from
       its stream when the answer's headers came; bytes read may still
       be in the connection's buffers, so it does not say the store read
       every byte. `"true"` says the answer came first. On the emulator
       it is `"false"`. The CTO decides whether this answers plan
       section 4.3's question for G1.
-- [ ] **WF3 has no rule, yet can end in `error`.** A transport ending
+      *CTO call, 2026-12-08: as built; G1 reads `early` beside the
+      status.*
+- [x] **WF3 has no rule, yet can end in `error`.** A transport ending
       by one of `report.ts`'s eight `E` codes is `early: "unknown"`
       with no status (F22), as WF1 counts them; any other code, and
       `401`, `403`, `429` or a `5xx` (the probe's rule for its steps),
       make the line `error` with its code, so the run exits 1. Every
-      other status is printed as `observed`. The CTO decides whether
-      WF3 prints such an ending as `observed` instead.
-- [ ] **WF3 does not print its first write's kind.** It writes one byte
+      other status is printed as `observed`. The eight include codes
+      that mean the connection never opened (`ECONNREFUSED`,
+      `ENOTFOUND`, `EAI_AGAIN`, `EHOSTUNREACH`, `ENETUNREACH`), so a
+      store WF3's write never reached also prints `observed` with
+      `early: "unknown"`, not `error`. The CTO decides whether WF3
+      prints an `error` ending as `observed` instead, and whether one
+      that never reached the store stays `observed`.
+      *CTO call, 2026-12-08: as built; an `error` exits 1, the safe
+      way, and a store never reached fails the run's other checks.*
+- [x] **WF3 does not print its first write's kind.** It writes one byte
       create-only, then sends its 8 MiB; it does not read whether that
       first write stored, so one the view reads as already stored, as
       it reads any `412`, leaves the line as it is. The CTO decides
       whether WF3 prints it.
-- [ ] **WF2 fails every answer but `400` with nothing stored.** Plan
+      *CTO call, 2026-12-08: as built; a first write that stored
+      nothing turns the 8 MiB write into a create, which its status
+      shows.*
+- [x] **WF2 fails every answer but `400` with nothing stored.** Plan
       section 4.3 gives `400` as pass and a stored write as fail; a
       `404` or a `412` with nothing stored is not named. WF2 prints
-      `fail` for it, by the CTO's call of 2026-12-08 on RP3 (a narrow
-      rule fails, never passes, on an answer not seen yet), and `401`,
+      `fail` for it, applying the CTO's call of 2026-12-08 (a narrow
+      rule fails, never passes, on an answer not seen yet, as WF1's
+      codes do; recorded on RP3 in "Open in PT-11a3b"), and `401`,
       `403`, `429` or a `5xx` is an `error` line. On the emulator the
-      line is `not-measurable` with what it answered, as RP3's. The
-      CTO decides whether that call covers WF2.
+      line is `not-measurable` with what it answered, by plan section
+      4.3's CI column, as RP3's.
 
 ## Open in RD-8 — what the work limits leave open
 

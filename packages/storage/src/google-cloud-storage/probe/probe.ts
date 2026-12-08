@@ -33,9 +33,10 @@ import {
  * PT-11a3b adds three steps on a session, which take no key, as `sendChunk`:
  * a status query, a last chunk with a wrong MD5, and one session's cancel.
  *
- * PT-11a3c adds two create-only writes at a key of the run, as the worker's
- * write sends its file: one whose MD5 is not its bytes', and one of 8 MiB,
- * streamed, that says whether its whole body was read before its answer came.
+ * PT-11a3c adds two create-only writes at a key of the run: one whose MD5 is
+ * not its bytes', sent in `x-goog-hash` as the worker's write sends its file's,
+ * and one of 8 MiB, streamed with no MD5, that says whether its whole body was
+ * read before its answer came.
  */
 
 /** Every object a first-deployment run writes is under this prefix, then its run. No application key begins so. */
@@ -112,9 +113,10 @@ export interface GoogleCloudStorageProbe {
    */
   putWithWrongMd5(key: string): Promise<{ readonly status: number }>;
   /**
-   * A create-only write of `REFUSED_WRITE_BYTES` at `key`, streamed: its
-   * status, and whether the request had read its whole body from its stream
-   * when the answer's headers came (`whole`).
+   * A create-only write of `REFUSED_WRITE_BYTES` at `key`, streamed with no
+   * MD5 in 256 KiB pieces (the resumable chunk quantum): its status, and
+   * whether the request had read its whole body from its stream when the
+   * answer's headers came (`whole`).
    */
   whenRefused(key: string): Promise<{ readonly status: number; readonly whole: boolean }>;
   /** A resumable upload started at `key`, as the adapter starts the worker's (ADR-0161). */

@@ -392,13 +392,13 @@ describe("WF2 and WF3", () => {
         [{ code: "ECONNRESET" }, { early: "unknown" }],
         [{ code: "EPIPE" }, { early: "unknown" }],
       ] as const) {
-        const whenRefused = async (key: string) => {
+        const { context, stored } = contextOf("WF3", { target });
+        context.probe.whenRefused = async (key) => {
           // The probe's write goes to the key the check stored first.
           expect(stored.get(key)).toEqual(Uint8Array.of(6));
           if ("code" in answer) throw Object.assign(new Error("reset"), answer);
           return answer;
         };
-        const { context, stored } = contextOf("WF3", { target, probe: { whenRefused } });
         expect(await resultOf(WF3, context)).toEqual({ outcome: "observed", facts });
         expect(stored.get(context.key(0))).toEqual(Uint8Array.of(6));
       }
