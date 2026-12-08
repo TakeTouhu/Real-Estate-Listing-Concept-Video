@@ -725,5 +725,7 @@ env file's line above holds none of them, so the run above stops at
 that check unless the development database serves TLS, its CA file is
 mounted read-only into the container and the address names it, as in
 `...?sslmode=require&sslaccept=strict&sslcert=/run/ca.pem` (not
-measured here). How a local run works is open ("Open in PT-11b3" in
-`docs/decisions/TODO.md`).*
+measured here). A local run keeps this form: the CTO's call of
+2026-12-08 ("Open in PT-11b3" in `docs/decisions/TODO.md`) adds no
+other, and a development database over TLS is the local run's to set
+up.*
