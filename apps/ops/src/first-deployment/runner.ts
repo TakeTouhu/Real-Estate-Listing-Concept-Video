@@ -162,6 +162,18 @@ async function lineOf(check: FirstDeploymentCheck, context: CheckContext, gate: 
 }
 
 /**
+ * What the entry gives an uncaught exception and a rejection nothing awaits
+ * (ADR-0227): the one crash line, then exit 1 at once, so Node.js never
+ * prints a stack, which can carry a request.
+ */
+export function strayFailure(stderr: RunDeps["stderr"], exit: (code: 1) => void): (error: unknown) => void {
+  return (error) => {
+    stderr.write(crashLine(error));
+    exit(1);
+  };
+}
+
+/**
  * The command: exit 2 when the gate refuses, having printed why and sent
  * nothing; else 0 or 1 by the checks' outcomes. `argv` is what follows the
  * script. Any failure of the run itself prints one fixed line on standard

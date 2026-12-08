@@ -34,6 +34,7 @@ const DOCKERFILES = [
   "apps/worker/Dockerfile",
   "packages/database/Dockerfile",
   "apps/ops/Dockerfile",
+  "apps/ops/checks.Dockerfile",
 ];
 /** Our ClamAV image (PT-10a8, ADR-0218 Decision 2): the official image at CI's pin, outside `DOCKERFILES` (F8). */
 const CLAMAV_DOCKERFILE = "infra/clamav/Dockerfile";
@@ -373,6 +374,12 @@ const IMAGE_JOBS = [
     name: "ops-image",
     tag: "vtavision-ops:ci",
     builds: [["apps/ops/Dockerfile", ""]],
+    guarded: [],
+  },
+  {
+    name: "checks-image",
+    tag: "vtavision-checks:ci",
+    builds: [["apps/ops/checks.Dockerfile", ""]],
     guarded: [],
   },
   {
@@ -2358,6 +2365,148 @@ describe("the ops image", () => {
           " --entrypoint node vtavision-ops:ci --version",
         "docker image inspect -f '{{.Size}} bytes' vtavision-ops:ci",
         "docker image inspect -f '{{json .Config.Labels}}' vtavision-ops:ci",
+    ]);
+  });
+});
+
+/**
+ * The check image (PT-11a5, ADR-0227): the first-deployment checks bundled whole, no Prisma and `NODE_ENV` alone in
+ * `ENV`; the bundle is the entrypoint, with no default arguments. Checked in its own job, the thirteenth check: its
+ * files, the bundle's origins, then each unsafe start refused offline by its one line.
+ */
+describe("the check image", () => {
+  const file = "apps/ops/checks.Dockerfile";
+  const job = (): Job => readJob(raw(WORKFLOW), "checks-image");
+  const step = (name: string): string[] =>
+    commands(job().steps.find((s) => s.fields.get("name") === name)?.fields.get("run") ?? "");
+  const confined = "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges";
+
+  it("runs the bundle with no default arguments, NODE_ENV alone in ENV, nothing installed and no Prisma", () => {
+    const last = finalStage(file);
+    expect(ofKind(last, "ENTRYPOINT")).toEqual(['ENTRYPOINT ["node", "/app/first-deployment-checks.mjs"]']);
+    expect(ofKind(last, "CMD")).toEqual([]);
+    expect(ofKind(last, "ENV")).toEqual(["ENV NODE_ENV=production"]);
+    expect(ofKind(last, "COPY")).toEqual(["COPY --from=build /out ./"]);
+    expect(ofKind(last, "RUN")).toEqual([NO_NPM]);
+    expect(last.filter((l) => /prisma|postgres|psql|apt-get|ca-certificates/i.test(l))).toEqual([]);
+  });
+
+  it("builds as the ops image does through the offline install, then bundles every dependency, unminified", () => {
+    const stage = (text: string): string => text.slice(text.indexOf("FROM "), text.indexOf("--offline\n"));
+    expect(stage(raw(file))).toBe(stage(raw("apps/ops/Dockerfile")));
+    const runs = ofKind(instructions(file), "RUN");
+    expect(runs.slice(0, 4)).toEqual(ofKind(instructions("apps/ops/Dockerfile"), "RUN").slice(0, 4));
+    expect(runs.slice(4)).toEqual([
+      "RUN pnpm --filter @app/ops exec esbuild src/bin/first-deployment-checks.ts --bundle --platform=node " +
+        "--format=esm --target=node22 --outfile=/out/first-deployment-checks.mjs",
+      NO_NPM,
+    ]);
+  });
+
+  it("leaves exactly the required lines out of its context", () => {
+    const ignores = raw(`${file}.dockerignore`)
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"));
+    expect(ignores).toEqual(REQUIRED_IGNORES);
+  });
+
+  it("is checked in the checks-image job, every step bounded and every run confined, and refused offline", () => {
+    const limit = (s: Step): string => s.fields.get("timeout-minutes") ?? "";
+    const unbounded = job().steps.filter((s) => !/^[1-9]\d*$/.test(limit(s)));
+    expect(unbounded.map((s) => s.fields.get("name") ?? s.fields.get("uses"))).toEqual([]);
+    // Every run but the scanners': confined, with another entrypoint only to inspect the image or read the bundle.
+    const runs = dockerCommands(job())
+      .filter(({ sub, command }) => sub === "run" && !/"\$(?:SYFT|GRYPE)_PIN"/.test(command))
+      .map(({ command }) => command.slice(command.indexOf("docker run ")));
+    expect(runs).toHaveLength(6);
+    for (const command of runs) {
+      const entry = / --entrypoint (\S+) /.exec(command)?.[1] ?? "";
+      const offline = command.startsWith(`${confined} `);
+      const widened = /--privileged|--cap-add|--user|\s-v\s|--volume|--mount|--network(?! none)|--net\b/.test(command);
+      const ok = offline && ["", "id", "find", "cat", "dpkg-query", "node"].includes(entry) && !widened;
+      expect(`${command}: ${ok}`).toBe(`${command}: true`);
+    }
+    // Each step whole, so no check and no run's arguments change unseen. Spaces collapsed, as `commands` reads them.
+    expect(step("Check the image's user, files, entrypoint and environment")).toEqual([
+      "test \"$(docker image inspect -f '{{.Config.User}}' vtavision-checks:ci)\" = \"1000:1000\"",
+      "test \"$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges" +
+        " --entrypoint id vtavision-checks:ci -u)\" = \"1000\"",
+      "test \"$(docker image inspect -f '{{json .Config.Entrypoint}}' vtavision-checks:ci)\" =" +
+        " '[\"node\",\"/app/first-deployment-checks.mjs\"]'",
+      "test \"$(docker image inspect -f '{{json .Config.Cmd}}' vtavision-checks:ci)\" = \"null\"",
+      "names=\"$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' vtavision-checks:ci)\"",
+      "names=\"$(printf '%s\\n' \"$names\" | sed 's/=.*//' | LC_ALL=C sort)\"",
+      "set_by_job='^(FIRST_DEPLOYMENT_CHECK_TARGET|GOOGLE_CLOUD_STORAGE_.*|NODE_EXTRA_CA_CERTS)$'",
+      "if printf '%s\\n' \"$names\" | grep -E \"$set_by_job\"; then",
+      "echo \"The image sets a name only its job may set.\" >&2",
+      "exit 1",
+      "fi",
+      "test \"$(printf '%s\\n' \"$names\" | paste -sd ' ')\" = \"NODE_ENV NODE_VERSION PATH YARN_VERSION\"",
+      "find_in() {",
+      "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint" +
+        " find vtavision-checks:ci \"$@\"",
+      "}",
+      "find_in /app -printf '%u:%g %m %y %p\\n'",
+      "test \"$(find_in /app -mindepth 1 -printf '%U:%G %m %y %P\\n')\" = \"0:0 644 f" +
+        " first-deployment-checks.mjs\"",
+      "test \"$(find_in /app /tmp -maxdepth 0 -printf '%U:%G %m %p\\n')\" = \"$(printf '0:0 755 /app\\n0:0 1777" +
+        " /tmp')\"",
+    ]);
+    expect(step("Read the bundle's origins")).toEqual([
+      "bundle=\"$RUNNER_TEMP/first-deployment-checks.mjs\"",
+      "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint" +
+        " cat vtavision-checks:ci /app/first-deployment-checks.mjs > \"$bundle\"",
+      "grep -oE 'https?://[A-Za-z0-9.-]+' \"$bundle\" | LC_ALL=C sort | uniq -c",
+      "google='[a-z0-9.-]*(googleapis\\.com|google\\.com|google\\.internal|googleusercontent\\.com)'",
+      "hosts=\"$(grep -oiE \"$google\" \"$bundle\" | LC_ALL=C sort -u | paste -sd ' ')\"",
+      "test \"$hosts\" = \".googleapis.com googleapis.com metadata.google.internal storage.googleapis.com" +
+        " www.googleapis.com\"",
+      "test \"$(grep -oE 'www\\.googleapis\\.com[^\"]*' \"$bundle\")\" = \"www.googleapis.com/auth/\"",
+      "if grep -iE 'secretmanager|@prisma/|PrismaClient|libquery_engine|schema-engine' \"$bundle\"; then",
+      "echo \"The bundle names Secret Manager or holds Prisma.\" >&2",
+      "exit 1",
+      "fi",
+    ]);
+    expect(step("Refuse each unsafe start offline")).toEqual([
+      "checks() {",
+      "log=\"$RUNNER_TEMP/checks-$1.log\"",
+      "shift",
+      "set +e",
+      "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \"$@\" >" +
+        " \"$log\" 2>&1",
+      "code=$?",
+      "set -e",
+      "cat \"$log\"",
+      "}",
+      "refused() {",
+      "test \"$code\" -eq 2",
+      "test \"$(cat \"$log\")\" = \"{\\\"refused\\\":[\\\"$1\\\"]}\"",
+      "}",
+      "google='-e FIRST_DEPLOYMENT_CHECK_TARGET=google -e GOOGLE_CLOUD_STORAGE_BUCKET=vtavision-ci",
+      "-e CLOUD_RUN_EXECUTION=ci-run'",
+      "job='-e CLOUD_RUN_JOB=vtv-checks-job'",
+      "checks off vtavision-checks:ci",
+      "refused off",
+      "checks ci $google $job -e CI=true vtavision-checks:ci",
+      "refused ci",
+      "checks job $google vtavision-checks:ci",
+      "refused not-check-job",
+      "checks emulator -e FIRST_DEPLOYMENT_CHECK_TARGET=emulator -e GOOGLE_CLOUD_STORAGE_BUCKET=vtavision-ci -e" +
+        " GOOGLE_CLOUD_STORAGE_TEST_ENDPOINT=http://192.0.2.1:4443 vtavision-checks:ci",
+      "refused emulator-endpoint",
+      "checks argument $google $job vtavision-checks:ci --go",
+      "refused argument",
+      "checks options $google $job -e NODE_OPTIONS=--no-warnings vtavision-checks:ci",
+      "refused trust-widening",
+    ]);
+    expect(step("Print what the image holds")).toEqual([
+      "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint" +
+        " dpkg-query vtavision-checks:ci -W -f '${Package}\\t${Version}\\n'",
+      "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint" +
+        " node vtavision-checks:ci --version",
+      "docker image inspect -f '{{.Size}} bytes' vtavision-checks:ci",
+      "docker image inspect -f '{{json .Config.Labels}}' vtavision-checks:ci",
     ]);
   });
 });
