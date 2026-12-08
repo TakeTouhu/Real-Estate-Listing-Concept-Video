@@ -5914,8 +5914,8 @@ route changes, so no "Safe with the previous build" line is due. CI
 still runs 13 checks; `production-mode` gains a server, a network and
 two steps, listed in `docs/api-changes-pt-11b2.md`. No ADR: the
 decisions give this milestone none (ADR-0226 holds what Prisma
-verifies). The choices it leaves open are in `TODO.md`, "Open in
-PT-11b2".
+verifies). The choices it left open are in `TODO.md`, "Open in
+PT-11b2", each ticked with the CTO's call of 2026-12-08.
 
 **What was run.** On the build machine (Docker 29.9.2), with the
 job's pinned PostgreSQL, emulator, Mailpit and Node.js images pulled
@@ -5957,7 +5957,7 @@ starts the other server with the job's own leaf: the step fails, as a
 client that verified nothing would be let in.
 
 **Size.** Code and tests, the files outside Markdown, are 473 changed
-lines, under the ~500; with the documents the PR is 676. The named
+lines, under the ~500; with the documents the PR is about 700. The named
 seam, the unrelated authority's runs moving to PT-11b2b, was not
 needed.
 

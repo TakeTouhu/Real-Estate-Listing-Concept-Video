@@ -5072,7 +5072,7 @@ into on 2026-11-17.
 
 ## Open in PT-11b2 — what `production-mode` over TLS leaves open
 
-- [ ] **The ops role's connections are read in the server's log.**
+- [x] **The ops role's connections are read in the server's log.**
       `pg_stat_ssl` holds live backends only, and the ops command's
       runs end with the browser step. Both servers set
       `log_connections=on`; the step counts the ops role's
@@ -5081,18 +5081,25 @@ into on 2026-11-17.
       facts `pg_stat_ssl` holds. The web app's live backends are read
       in `pg_stat_ssl` before the outage and after it. The read before
       it assumes the web app's pool holds a backend then: the browser
-      steps' queries end seconds before it, and how long the pool
-      keeps an idle one is not measured. If CI's first run shows no
-      row, one readiness request before the read is the remedy. The
-      CTO decides.
-- [ ] **The migration image reads its own row by another command.**
+      and sign-in limit steps' queries end seconds before it, and how
+      long the pool keeps an idle one is not measured. If CI's first
+      run shows no row, one readiness request before the read is the
+      remedy. The CTO decides.
+      *CTO call, 2026-12-08: as built: the server's log holds what
+      `pg_stat_ssl` holds for a connection that has ended, and the web
+      app's live read stands; if CI shows no row, the readiness request
+      is added in this PR before merge.*
+- [x] **The migration image reads its own row by another command.**
       `db execute --file` of a mounted SQL file that raises unless
       its own row says `ssl`, by the same image, entrypoint, address
       and authority, as `migrate status` already is. The `migrate
       deploy` runs are encrypted because the server's file refuses
       plain TCP, which the step asserts; their row is not read. The
       CTO decides.
-- [ ] **The waits and limits are copied.** The other server waits as
+      *CTO call, 2026-12-08: as built: the own read proves the image's
+      encryption by the same address, and the server's `hostssl`-only
+      file proves the deploy runs could not go plain.*
+- [x] **The waits and limits are copied.** The other server waits as
       the job's database does, `ready` 30 tries a second apart: C-12's
       every 5 s for 20 tries are the `database` job's own, where
       PT-11b1 used them. The second web app waits as the first start
@@ -5102,7 +5109,11 @@ into on 2026-11-17.
       was not recorded. C-12 names b1's second server; if the CTO
       reads it as naming this one too, the 30 tries a second apart go
       to the owner before merge, as C-12 says. The CTO decides.
-- [ ] **The other server mirrors the database but for its leaf.** Same
+      *CTO call, 2026-12-08: as built: C-12 names b1's second server in
+      the `database` job; its rule is the job's own values, and these
+      are `production-mode`'s own, copied, so no new value goes to the
+      owner.*
+- [x] **The other server mirrors the database but for its leaf.** Same
       image, user, password, database and name, so a client that did
       not verify would be let in: the migrations would apply, and the
       step fails there (measured by giving it the job's own leaf). The
@@ -5112,22 +5123,34 @@ into on 2026-11-17.
       measured: the mutation stops at the migrations). The ops role
       exists on the job's server alone, so its run there is read by
       P1011, not P1000. The CTO decides.
-- [ ] **The ops command and the web app give P1011 alone.** Prisma
+      *CTO call, 2026-12-08: as built: the leaf alone differs, so a
+      refusal can come only from verification; readiness's 503 there is
+      not relied on.*
+- [x] **The ops command and the web app give P1011 alone.** Prisma
       also gives P1011 for a missing `sslcert` file (measured: "cert
       file not found"); only the migrations' line keeps OpenSSL's
       reason, `unable to get local issuer certificate`. The ops line
       (ADR-0205) and the readiness log carry the code alone. Each
       image mounts the authority by the flags with which it reaches
       the job's own server, held word for word. The CTO decides.
-- [ ] **The runner's `psql` verifies the authority, not the name.**
+      *CTO call, 2026-12-08: as built: the migrations' line carries
+      OpenSSL's reason, and each image's mount is held word for word, so
+      a missing file is not what the other two runs see.*
+- [x] **The runner's `psql` verifies the authority, not the name.**
       The provisioning role's step dials the loopback publish,
       `127.0.0.1`, which the leaf does not name, so it sets
       `PGSSLMODE=verify-ca` with this run's authority. The runner is
       no deployed image. The CTO decides.
-- [ ] **The plain connection is tried on the server's own loopback.**
+      *CTO call, 2026-12-08: as built: the runner is no deployed image
+      and dials an address the leaf does not name; `verify-ca` still
+      refuses another authority.*
+- [x] **The plain connection is tried on the server's own loopback.**
       `psql` in the database's container with `sslmode=disable` over
       `127.0.0.1`, refused by the file's `no encryption`; no other
       container tries one. The CTO decides.
+      *CTO call, 2026-12-08: as built: one plain try on the server's own
+      loopback proves the file refuses plain TCP; the images' addresses
+      are held by the pins.*
 
 ## Open in RD-8 — what the work limits leave open
 
