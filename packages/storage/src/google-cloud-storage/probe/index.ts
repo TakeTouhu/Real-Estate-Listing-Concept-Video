@@ -9,8 +9,11 @@ export {
   isFirstDeploymentKey,
 } from "./probe";
 export type {
+  ChunkAnswer,
   CreateOnlyAnswer,
   GoogleCloudStorageProbe,
   GoogleCloudStorageProbeOptions,
   PreconditionReason,
+  ResumableSession,
+  ResumableStart,
 } from "./probe";

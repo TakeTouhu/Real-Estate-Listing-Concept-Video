@@ -67,6 +67,11 @@ runs them in the `storage` job beside the emulator's service container.
 *Amended in PT-11a2: `first-deployment.gcs.test.ts` runs the
 first-deployment checks CL0, LP3, LP4, PT1, PT2, WF1 and CL1 on the
 `emulator` target and asserts each line, outcome and facts.*
+*Amended in PT-11a3: it runs RP1, RP1b and RP2 too, before CL1. RP1
+shows the emulator checking a resumable upload's precondition at the
+completion of two uploads sent through the staging sink's client, each
+with its first part sent before either was completed. WF2 and WF3 move
+to PT-11a3b by the CTO's order at the named seam.*
 
 ## `tests/scanner/*.clamav.test.ts`
 

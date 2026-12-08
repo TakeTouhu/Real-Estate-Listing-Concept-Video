@@ -2231,8 +2231,13 @@ describe("where it is constructed", () => {
       "packages/storage/src/google-cloud-storage/probe/index.ts",
       "packages/storage/src/google-cloud-storage/probe/probe.ts",
     ]);
+    // The session rule is one function, the adapter's and the probe's alone, exported by neither `index.ts` (C-3).
+    expect(naming(/\bsessionUri\b/).sort()).toEqual([
+      "packages/storage/src/google-cloud-storage/google-cloud-storage.ts",
+      "packages/storage/src/google-cloud-storage/probe/probe.ts",
+    ]);
     const subpath = readFileSync(join(repo, "packages/storage/src/google-cloud-storage/index.ts"), "utf8");
-    expect(subpath).not.toMatch(/access-token|\.\/client|metadataAccessToken|Agents|probe/i);
+    expect(subpath).not.toMatch(/access-token|\.\/client|metadataAccessToken|Agents|probe|sessionUri/i);
     const barrel = readFileSync(join(repo, "packages/storage/src/index.ts"), "utf8");
     expect(barrel).not.toMatch(/google-cloud-storage|gaxios/);
   });

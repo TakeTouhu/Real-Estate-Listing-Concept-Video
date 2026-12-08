@@ -27,6 +27,9 @@ import {
   type Outcome,
 } from "./report";
 
+/** Google's 256 KiB rule for each chunk of a resumable upload but its last: the adapter's value, for the checks. */
+export { GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES } from "@app/storage/google-cloud-storage";
+
 /**
  * The first-deployment run (ADR-0225): the gate, then each check in turn
  * against the target's store, every line printed as it ends. Nothing is

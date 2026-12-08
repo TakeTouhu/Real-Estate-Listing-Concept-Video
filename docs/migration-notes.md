@@ -5462,3 +5462,54 @@ container changes.
 migration: the checks, their tests, the probe's two lists, the
 guards' entries and this PR's documents leave. Nothing applied needs
 undoing.
+
+## PT-11a3 — Resumable upload precondition on the emulator
+
+**Not applicable: no migration.** No database code, stored value or
+route changes; **still 12 checks**. No "Safe with the previous build"
+line is due, since no migration is added. The package interfaces that
+change are in `docs/api-changes-pt-11a3.md`. No ADR: the CTO's
+decisions give PT-11a3 none (section 2's split table), and the choices
+below apply ADR-0161, ADR-0225's frame and calls C-3, C-5 and C-16.
+The choices the plan left open are in `TODO.md`, "Open in PT-11a3",
+with the CTO's calls of 2026-12-08.
+
+**Split at the named seam.** The decisions' row holds RP1 to RP6b, WF2
+and WF3. Past the 800 changed lines at which a PR splits, RP3 to RP6b,
+with the probe's status query, single cancel and wrong-MD5 last chunk
+they need, move to PT-11a3b, and WF2 and WF3 move to PT-11a3b by the
+CTO's order at the named seam. The PR was 1,060 changed lines then.
+
+**The checks** (`apps/ops/src/first-deployment/checks.ts`), in the
+order `FIRST_DEPLOYMENT_CHECKS` lists them after WF1:
+
+| Check | What it does | Outcome |
+|---|---|---|
+| RP1 | uploads A and B on one key, by the staging sink's client: A1, A2, B1, B2, B completed, A completed | `pass`: B stored, A refused for its precondition, B's bytes read |
+| RP1b | upload A, first part sent; create-only write; A completed | `pass`: the write stores, A refused, the write's bytes read |
+| RP2 | resumable start on a stored key | `observed`: its status and `location` |
+| CL1 | one cancel to each session the probe holds, then deletes the run's keys | `pass` when each cancel is answered as one, no start's `Location` was refused, and the list is then empty |
+
+**No new number.** The resumable start and each cancel are given
+`GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS`, as the adapter's are; a chunk
+carries bytes and is given none (C-16). RP1's and RP1b's parts are
+256 KiB, the adapter's own constant (F2).
+
+**What was run.** `first-deployment.gcs.test.ts` ran on the build
+machine against `fake-gcs-server` 1.56.1, the version CI's `storage`
+job pins, built with Go 1.26.11 from the machine's Go module cache
+with downloads turned off, on `127.0.0.1:4443` with the memory
+backend: both tests passed, RP1 and RP1b among them. After review,
+with RP1 and RP1b on the staging sink's client, it was run again the
+same way and both passed. After WF2 and WF3 moved to PT-11a3b, it
+was run again the same way and both passed, CL1 deleting six
+objects. CI's `storage` job runs it in `pnpm run test:gcs` with no
+workflow change.
+
+**What changes at deploy.** Nothing. No image, setting or deployed
+container changes.
+
+**Rolling back** is a revert, allowed because this PR adds no
+migration: the checks, the probe's steps, the shared session rule (the
+adapter's own again), their tests, the guard's entries and this PR's
+documents leave. Nothing applied needs undoing.

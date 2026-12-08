@@ -1,8 +1,14 @@
+import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ERROR_CODES, errorCodeOf } from "./report";
-import type { CheckContext, CheckResult, FirstDeploymentCheck } from "./runner";
+import {
+  GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES,
+  type CheckContext,
+  type CheckResult,
+  type FirstDeploymentCheck,
+} from "./runner";
 
 /**
  * The first-deployment checks of PT-11a2 (ADR-0225's frame; the CTO's
@@ -11,6 +17,12 @@ import type { CheckContext, CheckResult, FirstDeploymentCheck } from "./runner";
  * key, a write after a delete, eight racing first-wins writes from files, and
  * the run's own objects deleted. Each names only its own run's keys, and the
  * runner refuses any other before anything is sent.
+ *
+ * PT-11a3 adds, before CL1, ADR-0161's gate, two uploads on one key through
+ * the staging sink's client, each with its first part sent before either is
+ * completed (RP1); one such upload completed after a create-only write stored
+ * its key (RP1b); and a start against a stored key (RP2). CL1 then sends one
+ * cancel to each session the run's probe holds.
  */
 
 const KINDS = ["CREATED", "ALREADY_EXISTS"] as const;
@@ -25,6 +37,87 @@ const same = (a: Uint8Array | null, b: Uint8Array): boolean =>
 function keptOf<W extends string>(stored: Uint8Array | null, candidates: ReadonlyArray<readonly [W, Uint8Array]>) {
   if (stored === null) return "absent";
   return candidates.find(([, bytes]) => same(stored, bytes))?.[0] ?? "other";
+}
+
+/** A part of a check's upload: one 256 KiB of `fill`, as Google's rule asks of every chunk but the last. */
+const part = (fill: number): Uint8Array => new Uint8Array(GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES).fill(fill);
+function joined(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const both = new Uint8Array(a.byteLength + b.byteLength);
+  both.set(a);
+  both.set(b, a.byteLength);
+  return both;
+}
+
+type PartRef = Parameters<CheckContext["objectClient"]["completeMultipartUpload"]>[0]["parts"][number];
+const COMPLETED = ["stored", "lost"] as const;
+const CANCEL_FACTS = { cancelled: "number", uncancelled: "number" } as const;
+
+/**
+ * An upload started through the staging sink's client, as the worker starts
+ * one (ADR-0161); `null` when its start's `Location` is one the adapter's
+ * session rule refuses (F19), the one start it fails with
+ * `STORAGE_UNEXPECTED_ANSWER`.
+ */
+async function started(context: CheckContext, key: string): Promise<string | null> {
+  const { bucket } = context;
+  try {
+    return (await context.objectClient.createMultipartUpload({ bucket, key, expectedBucketOwner: undefined })).uploadId;
+  } catch (error) {
+    if (errorCodeOf(error) === "STORAGE_UNEXPECTED_ANSWER") return null;
+    throw error;
+  }
+}
+
+/**
+ * Each part in turn through the client, which sends a part once it has the
+ * next and goes on only from a `308` that kept every byte of it, or a `412`
+ * (F2); the last goes at completion.
+ */
+async function sent(context: CheckContext, key: string, uploadId: string, parts: readonly Uint8Array[]) {
+  const refs: PartRef[] = [];
+  for (const [index, body] of parts.entries()) {
+    const partNumber = index + 1;
+    const checksumSha256Base64 = createHash("sha256").update(body).digest("base64");
+    const input = { bucket: context.bucket, key, uploadId, partNumber, body, checksumSha256Base64 };
+    const { etag } = await context.objectClient.uploadPart({ ...input, expectedBucketOwner: undefined });
+    refs.push({ partNumber, etag, checksumSha256Base64 });
+  }
+  return refs;
+}
+
+/** The upload completed create-only: `stored`, let go from `open`; or `lost`, refused for its precondition. */
+async function completed(context: CheckContext, key: string, open: string[], uploadId: string, parts: PartRef[]) {
+  const input = { bucket: context.bucket, key, uploadId, parts, ifNoneMatch: "*", expectedBucketOwner: undefined };
+  try {
+    await context.objectClient.completeMultipartUpload(input);
+    open.splice(open.indexOf(uploadId), 1);
+    return "stored" as const;
+  } catch (error) {
+    if (errorCodeOf(error) === "STORAGE_PRECONDITION_FAILED") return "lost" as const;
+    throw error;
+  }
+}
+
+/**
+ * The client's own cancel to each upload in `open`, which it empties.
+ * `cancelled` counts those it returns from, a `499`, `404` or `410` (ADR-0161
+ * Decision 6), or an upload refused at its start, which sends none;
+ * `uncancelled` those it fails. On the emulator a cancel is answered `499` and
+ * cancels nothing (ADR-0161). It never throws.
+ */
+async function cancelled(context: CheckContext, key: string, open: string[]) {
+  let done = 0;
+  let refused = 0;
+  for (const uploadId of open.splice(0)) {
+    try {
+      const input = { bucket: context.bucket, key, uploadId, expectedBucketOwner: undefined };
+      await context.objectClient.abortMultipartUpload(input);
+      done += 1;
+    } catch {
+      refused += 1;
+    }
+  }
+  return { cancelled: done, uncancelled: refused };
 }
 
 /** CL0 (S15): how many objects earlier runs left under `g1-checks/`, counted before this run writes any. */
@@ -160,20 +253,130 @@ export const WF1: FirstDeploymentCheck = {
 };
 
 /**
- * CL1: every object listed under this run's prefix is deleted, and the list
- * is asked again; it passes when that list is empty. Objects of other runs
- * are left as they are.
+ * RP1, ADR-0161's gate (F2, F19): uploads A and B on one key through the
+ * staging sink's client, sent A1, A2, B1, B2, then B completed, then A, so
+ * each first part goes before either is completed. It passes when B is
+ * stored, A is refused for its precondition, and B's bytes are read back.
+ * `location` is whether both starts' `Location` the session rule takes. A
+ * held upload is then sent the client's cancel, its answer recorded alone
+ * (RP6b's question); a step not reached is left out.
  */
-export const CL1: FirstDeploymentCheck = {
-  id: "CL1",
-  facts: { deleted: "number", left: "number" },
-  async run(context): Promise<CheckResult> {
-    const keys = await context.probe.runKeys();
-    for (const key of keys) await context.storage.deleteObject(key);
-    const left = (await context.probe.runKeys()).length;
-    return { outcome: left === 0 ? "pass" : "fail", facts: { deleted: keys.length, left } };
+export const RP1: FirstDeploymentCheck = {
+  id: "RP1",
+  facts: {
+    location: "boolean",
+    bLast: COMPLETED,
+    aLast: COMPLETED,
+    kept: ["a", "b", "other", "absent"],
+    ...CANCEL_FACTS,
+  },
+  async run(context) {
+    const key = context.key(0);
+    const open: string[] = [];
+    try {
+      const [a1, a2, b1, b2] = [part(1), part(2), part(3), part(4)];
+      const a = await started(context, key);
+      if (a === null) return { outcome: "fail", facts: { location: false } };
+      open.push(a);
+      const aParts = await sent(context, key, a, [a1, a2]);
+      const b = await started(context, key);
+      if (b === null) return { outcome: "fail", facts: { location: false, ...(await cancelled(context, key, open)) } };
+      open.push(b);
+      const bParts = await sent(context, key, b, [b1, b2]);
+      const bLast = await completed(context, key, open, b, bParts);
+      const aLast = await completed(context, key, open, a, aParts);
+      const stored = await context.storage.getObject(key);
+      const kept = keptOf(stored, [["a", joined(a1, a2)], ["b", joined(b1, b2)]] as const);
+      const facts = { location: true, bLast, aLast, kept, ...(await cancelled(context, key, open)) };
+      return { outcome: bLast === "stored" && aLast === "lost" && kept === "b" ? "pass" : "fail", facts };
+    } finally {
+      // An upload a failed step left held is cancelled too; its answer is not printed.
+      await cancelled(context, key, open);
+    }
   },
 };
 
-/** PT-11a2's checks in the order a run sends them: CL0 first, CL1 last. */
-export const FIRST_DEPLOYMENT_CHECKS: readonly FirstDeploymentCheck[] = [CL0, LP3, LP4, PT1, PT2, WF1, CL1];
+/**
+ * RP1b (F2): upload A through the client with its first part sent, then a
+ * create-only write stores the key, then A is completed. It passes when the
+ * write stores, A is refused for its precondition and the write's bytes are
+ * read back. A held upload is sent the client's cancel, as in RP1.
+ */
+export const RP1b: FirstDeploymentCheck = {
+  id: "RP1b",
+  facts: {
+    location: "boolean",
+    written: KINDS,
+    aLast: COMPLETED,
+    kept: ["a", "write", "other", "absent"],
+    ...CANCEL_FACTS,
+  },
+  async run(context) {
+    const key = context.key(0);
+    const open: string[] = [];
+    try {
+      const [a1, a2, write] = [part(5), part(6), Uint8Array.of(7, 7)];
+      const a = await started(context, key);
+      if (a === null) return { outcome: "fail", facts: { location: false } };
+      open.push(a);
+      const aParts = await sent(context, key, a, [a1, a2]);
+      const written = (await context.storage.putObjectIfAbsent(key, write)).kind;
+      const aLast = await completed(context, key, open, a, aParts);
+      const stored = await context.storage.getObject(key);
+      const kept = keptOf(stored, [["a", joined(a1, a2)], ["write", write]] as const);
+      const facts = { location: true, written, aLast, kept, ...(await cancelled(context, key, open)) };
+      return { outcome: written === "CREATED" && aLast === "lost" && kept === "write" ? "pass" : "fail", facts };
+    } finally {
+      await cancelled(context, key, open);
+    }
+  },
+};
+
+/** RP2 (observed): a resumable start against a stored key; its status, and whether a session was taken. */
+export const RP2: FirstDeploymentCheck = {
+  id: "RP2",
+  facts: { start: "number", location: "boolean" },
+  async run(context) {
+    const key = context.key(0);
+    await context.storage.putObject(key, Uint8Array.of(8));
+    const { status, location } = await context.probe.startResumable(key);
+    return { outcome: "observed", facts: { start: status, location } };
+  },
+};
+
+/**
+ * CL1: each session the run's probe holds is sent one cancel, and each start
+ * whose `Location` the session rule refused is counted as not cancelled
+ * (`uncancelled`); then every object listed under this run's prefix is
+ * deleted, and the list is asked again. It passes when each cancel was
+ * answered as one, no start was refused so, and that list is empty. Objects
+ * of other runs are left as they are.
+ */
+export const CL1: FirstDeploymentCheck = {
+  id: "CL1",
+  facts: { cancelled: "number", uncancelled: "number", deleted: "number", left: "number" },
+  async run(context): Promise<CheckResult> {
+    const { cancelled, uncancelled } = await context.probe.cancelOpenSessions();
+    const keys = await context.probe.runKeys();
+    for (const key of keys) await context.storage.deleteObject(key);
+    const left = (await context.probe.runKeys()).length;
+    return {
+      outcome: left === 0 && uncancelled === 0 ? "pass" : "fail",
+      facts: { cancelled, uncancelled, deleted: keys.length, left },
+    };
+  },
+};
+
+/** The checks in the order a run sends them: CL0 first, CL1 last. */
+export const FIRST_DEPLOYMENT_CHECKS: readonly FirstDeploymentCheck[] = [
+  CL0,
+  LP3,
+  LP4,
+  PT1,
+  PT2,
+  WF1,
+  RP1,
+  RP1b,
+  RP2,
+  CL1,
+];

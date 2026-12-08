@@ -1,10 +1,14 @@
+import { createHash } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { inspect } from "node:util";
 import { Gaxios, type GaxiosOptions, type GaxiosResponse } from "gaxios";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS } from "../google-cloud-storage";
-import { createGoogleCloudStorageProbe, isFirstDeploymentKey } from "./index";
+import {
+  GOOGLE_CLOUD_STORAGE_CHUNK_QUANTUM_BYTES as QUANTUM,
+  GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
+} from "../google-cloud-storage";
+import { createGoogleCloudStorageProbe, isFirstDeploymentKey, type ResumableSession } from "./index";
 
 /**
  * The first-deployment probe against a stand-in store on this machine, and
@@ -198,5 +202,135 @@ describe("the probe on Google's origin (ADR-0158)", () => {
       `POST https://storage.googleapis.com Bearer ${TOKEN}`,
       `POST https://storage.googleapis.com Bearer ${TOKEN}`,
     ]);
+  });
+});
+
+describe("the probe's resumable steps (PT-11a3)", () => {
+  const SESSION_ID = "probe-session-marker";
+  const md5 = (...parts: Uint8Array[]) => parts.reduce((h, p) => h.update(p), createHash("md5")).digest("base64");
+  type Reply = readonly [number, Record<string, string>?];
+
+  /** A stand-in answering each request in turn; a start's `Location` is built by `at` from its own origin. */
+  async function sessions(replies: ReadonlyArray<Reply | "HANG_UP">, at = (o: string) => o) {
+    const seen: string[] = [];
+    let n = 0;
+    const server = createServer((request, response) => {
+      let bytes = 0;
+      request.on("data", (chunk: Buffer) => (bytes += chunk.byteLength));
+      request.on("end", () => {
+        const { method = "", url = "", headers } = request;
+        seen.push(`${method} ${url} ${headers["content-range"]} ${headers["x-goog-hash"]} ${bytes}`);
+        const reply = replies[n++] ?? [500];
+        if (reply === "HANG_UP") return void response.socket?.destroy();
+        const location = `${at(origin)}/upload/storage/v1/b/${BUCKET}/o?uploadType=resumable&upload_id=${SESSION_ID}`;
+        response.writeHead(reply[0], { location, ...reply[1] });
+        response.end();
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    closers.push(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    return { probe: createGoogleCloudStorageProbe({ bucket: BUCKET, endpoint: origin, run: RUN }), seen };
+  }
+  const UPLOAD = `/upload/storage/v1/b/${BUCKET}/o`;
+  const START = `POST ${UPLOAD}?uploadType=resumable&name=${encodeURIComponent(KEY)}&ifGenerationMatch=0`;
+  const AT = `${UPLOAD}?uploadType=resumable&upload_id=${SESSION_ID}`;
+
+  it("starts as the adapter does, sends each chunk from the bytes kept, the last with size and MD5", async () => {
+    const request = vi.spyOn(Gaxios.prototype, "request");
+    const [first, last] = [new Uint8Array(QUANTUM).fill(1), Uint8Array.of(2, 2, 2)];
+    const { probe, seen } = await sessions([[200], [308, { range: `bytes=0-${QUANTUM - 1}` }], [200]]);
+    const start = await probe.startResumable(KEY);
+    expect(start).toMatchObject({ status: 200, location: true });
+    const session = start.session as ResumableSession;
+    expect(await probe.sendChunk(session, first, false)).toEqual({ status: 308, kept: QUANTUM });
+    expect(await probe.sendChunk(session, last, true)).toEqual({ status: 200, kept: null });
+    expect(seen).toEqual([
+      `${START} undefined undefined 0`,
+      `PUT ${AT} bytes 0-${QUANTUM - 1}/* undefined ${QUANTUM}`,
+      `PUT ${AT} bytes ${QUANTUM}-${QUANTUM + 2}/${QUANTUM + 3} md5=${md5(first, last)} 3`,
+    ]);
+    // The start is a question; a chunk carries bytes and has no limit, as the adapter's.
+    expect(request.mock.calls.map(([options]) => options?.timeout)).toEqual([
+      GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS,
+      undefined,
+      undefined,
+    ]);
+    for (const text of [inspect(session, { depth: 8 }), JSON.stringify(session), String(Object.keys(session))]) {
+      expect(text).not.toMatch(/probe-session-marker|upload/);
+    }
+    // A finished session is not cancelled.
+    expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
+    expect(seen).toHaveLength(3);
+  });
+
+  it("takes a session only by the adapter's rule, and names the answers it cannot go on from", async () => {
+    const elsewhere = await sessions([[200]], (origin) => origin.replace(/:\d+$/, ":9"));
+    expect(await elsewhere.probe.startResumable(KEY)).toEqual({ status: 200, location: false, session: null });
+    // Open at the store and never sent to: counted as not cancelled, once.
+    expect(await elsewhere.probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 1 });
+    expect(await elsewhere.probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
+    expect(elsewhere.seen).toEqual([`${START} undefined undefined 0`]);
+    const refused = await sessions([[412], [404], [403]]);
+    expect(await refused.probe.startResumable(KEY)).toEqual({ status: 412, location: false, session: null });
+    for (const code of ["STORAGE_BUCKET_MISSING", "STORAGE_FORBIDDEN"]) {
+      await expect(refused.probe.startResumable(KEY)).rejects.toMatchObject({ code });
+    }
+    const chunks = await sessions([[200], [308, { range: "bytes=0-99" }], [503], [401], [308, { range: "bytes=5-9" }]]);
+    const session = (await chunks.probe.startResumable(KEY)).session as ResumableSession;
+    // Fewer bytes kept than sent: the session is not moved on.
+    expect(await chunks.probe.sendChunk(session, new Uint8Array(QUANTUM), false)).toEqual({ status: 308, kept: 100 });
+    for (const code of ["STORAGE_UNAVAILABLE", "STORAGE_FORBIDDEN", "STORAGE_UNEXPECTED_ANSWER"]) {
+      await expect(chunks.probe.sendChunk(session, Uint8Array.of(1), false)).rejects.toMatchObject({ code });
+    }
+    expect(chunks.seen.slice(1).map((line) => line.split(" ")[3])).toEqual([
+      "0-262143/*",
+      "0-0/*",
+      "0-0/*",
+      "0-0/*",
+    ]);
+    const stranger = Object.freeze(Object.create(null) as ResumableSession);
+    await expect(chunks.probe.sendChunk(stranger, Uint8Array.of(1), true)).rejects.toMatchObject({
+      code: "INTERNAL_ERROR",
+    });
+  });
+
+  it("cancels each session still open once, counting the answers that are no cancel", async () => {
+    const { probe, seen } = await sessions([[200], [200], [200], [200], [412], [499], [500], "HANG_UP"]);
+    const opened = [];
+    for (let n = 0; n < 4; n += 1) opened.push((await probe.startResumable(KEY)).session as ResumableSession);
+    expect(await probe.sendChunk(opened[0] as ResumableSession, Uint8Array.of(1), true)).toEqual({
+      status: 412,
+      kept: null,
+    });
+    const request = vi.spyOn(Gaxios.prototype, "request");
+    expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 1, uncancelled: 3 });
+    expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
+    expect(seen.filter((line) => line.startsWith("DELETE"))).toHaveLength(4);
+    // A cancel is a question, given its limit as the adapter's is.
+    expect(request.mock.calls.map(([options]) => [options?.method, options?.timeout])).toEqual(
+      Array.from({ length: 4 }, () => ["DELETE", GOOGLE_CLOUD_STORAGE_QUESTION_LIMIT_MS]),
+    );
+  });
+
+  it("never cancels a session its last chunk finished, whatever `Range` came with the answer", async () => {
+    const { probe, seen } = await sessions([[200], [200, { range: "bytes=5-9" }]]);
+    const session = (await probe.startResumable(KEY)).session as ResumableSession;
+    await expect(probe.sendChunk(session, Uint8Array.of(1), true)).rejects.toMatchObject({
+      code: "STORAGE_UNEXPECTED_ANSWER",
+    });
+    expect(await probe.cancelOpenSessions()).toEqual({ cancelled: 0, uncancelled: 0 });
+    expect(seen).toHaveLength(2);
+  });
+
+  it("refuses a key outside the run before anything is sent", async () => {
+    const { probe, seen } = await sessions([]);
+    await expect(probe.startResumable(`g1-checks/fedcba9876543210/RP1/0`)).rejects.toMatchObject({
+      code: "INTERNAL_ERROR",
+    });
+    expect(seen).toHaveLength(0);
   });
 });
