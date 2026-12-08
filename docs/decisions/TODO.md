@@ -4497,10 +4497,13 @@ into on 2026-11-17.
       a `DELETE` after a last chunk refused `412`, `499`. The probe's
       `sendChunk` is in this PR, tested on a stand-in; no check of this
       PR sends it, and RP3 to RP6b will.
-- [ ] **This PR is still past the 800 lines after the split.** With
+- [x] **This PR is still past the 800 lines after the split.** With
       RP3 to RP6b, WF2 and WF3 moved out it is 1,060 changed lines, no
       lock file. The CTO accepts the size or names a further cut.
-- [ ] **RP1 and RP1b go through the staging sink's client, which
+      *CTO call, 2026-12-08: the size is accepted for PT-11a3 alone;
+      a further cut would part the session rule from its only
+      callers. PT-11a3b keeps to the ~800 rule.*
+- [x] **RP1 and RP1b go through the staging sink's client, which
       does not say where a `412` came.** As plan section 4.4 and F2
       say, both send `createMultipartUpload`, `uploadPart` and
       `completeMultipartUpload`. The client sends a part once it has
@@ -4513,11 +4516,17 @@ into on 2026-11-17.
       `location: false`. A start answered `412` opens no session; the
       client then reads that upload as lost. The CTO decides whether
       G1 also needs the probe's statuses for these steps.
-- [ ] **A step not reached is left out of RP1's and RP1b's lines.**
+      *CTO call, 2026-12-08: no; RP1 and RP1b test the client the
+      worker uses, and PT-11a3b's RP3 to RP6b read each step's
+      status through the probe.*
+- [x] **A step not reached is left out of RP1's and RP1b's lines.**
       When a start's `Location` is refused, the line is `fail` with
       `location: false`, and, when B's start is the one refused, the
       counts of A's cancel. The CTO decides whether a line must carry
       every key.
+      *CTO call, 2026-12-08: as built; a line carries the steps
+      reached, and `fail` with `location: false` says why it
+      stopped.*
 - [ ] **A refused `Location` leaves a session no one cancels.** A
       start answered `200` opened a session at the store; when the
       session rule refuses its `Location`, nothing is sent there, a
@@ -4526,7 +4535,7 @@ into on 2026-11-17.
       (ADR-0161). The probe counts each such start in CL1's
       `uncancelled`, so CL1 fails; RP1 and RP1b print
       `location: false`.
-- [ ] **RP1's and RP1b's cancel is recorded, not judged.** Each
+- [x] **RP1's and RP1b's cancel is recorded, not judged.** Each
       upload they hold, not stored, is sent the client's cancel:
       on the emulator, A after its `412`. `cancelled` counts the
       cancels the client returns from (`499`, `404` or `410`, ADR-0161
@@ -4536,14 +4545,17 @@ into on 2026-11-17.
       RP6b's observed question (F19). On the emulator it is `499`, which
       cancels nothing (ADR-0161). Whether the count joins the rule
       once RP6b has read Google's answer is the CTO's.
-- [ ] **The probe's steps read four statuses as failures.**
+      *CTO call, 2026-12-08: it stays out of the pass rule; at G1
+      the counts are read by hand beside RP6b's answer.*
+- [x] **The probe's steps read four statuses as failures.**
       `sendChunk` throws `STORAGE_FORBIDDEN`, `STORAGE_RATE_LIMITED` or
       `STORAGE_UNAVAILABLE` for `401`, `403`, `429` and any `5xx`, so
       the line is `error` with that code, as the plan's `error` reads
       an unexpected `403`; every other status is returned. A `Range`
       other than `bytes=0-<n>` is `STORAGE_UNEXPECTED_ANSWER`. The CTO
       decides.
-- [ ] **CL1 judges the probe's cancels.** CL1 sends one `DELETE` to
+      *CTO call, 2026-12-08: as built, the plan's `error` reading.*
+- [x] **CL1 judges the probe's cancels.** CL1 sends one `DELETE` to
       each session the probe holds neither finished nor cancelled,
       before it deletes the run's keys, and passes only when each is
       answered `499`, `404` or `410` (ADR-0161 Decision 6), no start's
@@ -4553,6 +4565,9 @@ into on 2026-11-17.
       holds one session, RP2's, answered `499`, which cancels nothing
       (ADR-0161). A session open when the run itself fails, outside a
       check, is not cancelled; Google ends it a week after it started.
+      *CTO call, 2026-12-08: as built; an unexpected cancel answer
+      fails CL1. Stricter than plan section 4.7, it can only fail,
+      never pass, a run.*
 
 ## Open in RD-8 — what the work limits leave open
 
