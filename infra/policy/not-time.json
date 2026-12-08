@@ -72,6 +72,54 @@
     "deletion_policy": "Whether OpenTofu may destroy the URL map: no time or retention value",
     "path_matcher.route_rules.match_rules.header_matches.range_match.range_start": "A number range to match: no time"
   },
+  "google_dns_managed_zone": {
+    "creation_time": "When Google made the zone, reported: no setting",
+    "deletion_policy": "Whether OpenTofu may destroy the zone: no time or retention value",
+    "force_destroy": "Whether destroying the zone deletes its records first: no time; P15 holds one record in it"
+  },
+  "google_dns_record_set": {
+    "deletion_policy": "Whether OpenTofu may destroy the record: no time or retention value",
+    "routing_policy.primary_backup.backup_geo.health_checked_targets.external_endpoints":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.backup_geo.health_checked_targets.internal_load_balancers.ip_address":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.backup_geo.health_checked_targets.internal_load_balancers.ip_protocol":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.backup_geo.health_checked_targets.internal_load_balancers.load_balancer_type":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.backup_geo.health_checked_targets.internal_load_balancers.network_url":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.backup_geo.health_checked_targets.internal_load_balancers.port":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.backup_geo.health_checked_targets.internal_load_balancers.project":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.backup_geo.health_checked_targets.internal_load_balancers.region":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.backup_geo.location":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.backup_geo.rrdatas":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.enable_geo_fencing_for_backups":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.primary.external_endpoints":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.primary.internal_load_balancers.ip_address":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.primary.internal_load_balancers.ip_protocol":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.primary.internal_load_balancers.load_balancer_type":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.primary.internal_load_balancers.network_url":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.primary.internal_load_balancers.port":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.primary.internal_load_balancers.project":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.primary.internal_load_balancers.region":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy",
+    "routing_policy.primary_backup.trickle_ratio":
+      "A failover policy's part, \"backup\" its standby: no time; P15 refuses routing_policy"
+  },
   "google_logging_log_view": {
     "create_time": "When Google made the view, reported: no setting",
     "deletion_policy": "Whether OpenTofu may destroy the view: no time or retention value",

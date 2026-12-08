@@ -60,6 +60,7 @@ credential in them.
   reported to the CTO, since a scheduler stays blocked (ADR-0054
   Decision 7). *Amended in PT-10b2 (ADR-0223): eleven,
   `monitoring.googleapis.com` added.*
+  *Amended in PT-11b6b: twelve, `dns.googleapis.com` added.*
 - **On failure:** an unexplained extra goes back to the CTO.
 - **From:** C-22 (F21); ADR-0212 Decision 6; ADR-0214 Decision 3.
 
@@ -79,6 +80,7 @@ credential in them.
   enabled by hand first (`docs/release-procedure.md`, bootstrap
   step 2), and takes them into its state. *Amended in PT-10b2
   (ADR-0223): eleven, `monitoring.googleapis.com` added.*
+  *Amended in PT-11b6b: twelve, `dns.googleapis.com` added.*
 - **How:** the apply's output; a plan after it.
 - **Passes:** no "API not enabled" error, and the next plan shows no
   change to `google_project_service`.

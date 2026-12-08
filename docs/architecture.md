@@ -262,3 +262,7 @@ uptime check or a snooze is refused as a trigger.*
 six log-based counters, of the upload path's lines and the email
 sender's, with `workloads` on, written as code and not applied before
 G1; P17 holds them.*
+*Amended in PT-11b6b: the code enables twelve APIs,
+`dns.googleapis.com` added, and declares the database's private name,
+one private Cloud DNS zone and one `A` record in it, with no count;
+P15 holds them.*

@@ -30,7 +30,8 @@ import webEnvList from "../../infra/policy/web-env.json";
  * PT-10a12b the runner role, the runners' two bindings and the ops job's own record bucket and sink; since PT-11b4 the
  * tenth secret container, the database server's CA, and its three readers; since PT-11b5 that CA's volume and mount on
  * the web service and both jobs, written by hand as the offline plan writes the other blocks; since PT-11b6 the
- * instance's server CA mode, written and planned, by hand too.
+ * instance's server CA mode, written and planned, by hand too; since PT-11b6b the private DNS zone and record, planned
+ * by hand, their schema read from the provider's source at v8.12.0, not from an offline schema.
  */
 const REPO = join(__dirname, "..", "..");
 const ENGINE = "infra/policy/check-plan.ts";
@@ -1580,7 +1581,8 @@ describe("the negative fragments", () => {
   it("are fragments alone, each naming the one rule that must refuse it", () => {
     expect(fragments).toEqual(expect.arrayContaining(["ca-fourth-reader.tf.fragment", "channel-literal.tf.fragment",
       "database-url.tf.fragment", "log-match.tf.fragment", "second-database.tf.fragment", "second-entrance.tf.fragment",
-      "timeouts.tf.fragment", "token-urls-kept.tf.fragment", "trigger.tf.fragment", "uptime-check.tf.fragment"]));
+      "timeouts.tf.fragment", "token-urls-kept.tf.fragment", "trigger.tf.fragment", "uptime-check.tf.fragment",
+      "public-dns-zone.tf.fragment", "second-dns-record.tf.fragment"]));
     for (const name of fragments) {
       expect(name).toMatch(/^[a-z][a-z-]*\.tf\.fragment$/);
       const [first = ""] = readFileSync(join(folder, name), "utf8").split("\n");
@@ -2762,9 +2764,9 @@ describe("the monitoring types (PT-10b2)", () => {
     expect(code.split(`resource "${METRIC}"`).length).toBe(COUNTERS.length + 1);
   });
 
-  it("enables the Monitoring API as the eleventh, and refuses a plan without it", () => {
+  it("enables the Monitoring API among the twelve, and refuses a plan without it", () => {
     const listed: unknown = JSON.parse(readFileSync(join(REPO, "infra/policy/apis.json"), "utf8"));
-    expect(Array.isArray(listed) && listed.length === 11 && listed.includes("monitoring.googleapis.com")).toBe(true);
+    expect(Array.isArray(listed) && listed.length === 12 && listed.includes("monitoring.googleapis.com")).toBe(true);
     const api = 'google_project_service.this["monitoring.googleapis.com"]';
     expect(printed(bad((p) => (p.resource_changes = p.resource_changes.filter((c) => c.address !== api)))))
       .toEqual(["P1 google_project_service: the API monitoring.googleapis.com, on apis.json but not enabled"]);
@@ -3796,5 +3798,250 @@ describe("the database server's CA mode (PT-11b6)", () => {
       `      server_ca_mode  = "${MODE}"`, "    }", ""].join("\n"));
     expect(code.split("\n").filter((line) => /server_ca_pool|custom_subject|rotation_mode/.test(line)
       && !line.trimStart().startsWith("#"))).toEqual([]);
+  });
+});
+
+/**
+ * The database's private name (PT-11b6b, ADR-0229's shared CA): one private Cloud DNS zone named from the instance,
+ * seen from the one network alone, and one A record in it holding the instance's private IP; Cloud DNS the twelfth API.
+ * P15 holds the two, P13 reads them as global with no place, and P7 the record's TTL as the owner's, none written.
+ */
+describe("the database's private name (PT-11b6b)", () => {
+  const [ZONE, RECORD] = ["google_dns_managed_zone.database", "google_dns_record_set.database"];
+  type Part = "configuration" | "plan";
+  const part = (p: Plan, address: string, which: Part): Record<string, unknown> => (which === "plan"
+    ? p.resource_changes.find((c) => c.address === address)?.change.after
+    : p.configuration.root_module.resources.find((r) => r.address === address)?.expressions) ?? {};
+  const unknown = (p: Plan, address: string): Record<string, unknown> => {
+    const change = p.resource_changes.find((c) => c.address === address)?.change as { after_unknown?: object };
+    return (change.after_unknown ??= {}) as Record<string, unknown>;
+  };
+  const drop = (address: string) => (p: Plan): void => {
+    p.resource_changes = p.resource_changes.filter((c) => c.address !== address);
+    p.configuration.root_module.resources = p.configuration.root_module.resources.filter((r) => r.address !== address);
+  };
+  const p15 = (address: string, ...problems: string[]): string[] => problems.map((x) => `P15 ${address}: ${x}`);
+  const NETWORK_REF = { references: ["google_compute_network.this.id", "google_compute_network.this"] };
+  const NAME = "abc123.def456.zz-offline1.sql-psa.goog.";
+  const [DNS_NAME, RRDATAS] = [`dns_name, not written from ${INSTANCE}.dns_names alone`,
+    `rrdatas, not written as ${INSTANCE}.private_ip_address alone`];
+  const refs = (from: string, attribute: string) => ({ references: [`${from}.${attribute}`, from] });
+
+  it("passes the good plan, enables Cloud DNS as the twelfth API and names the two types in P13 and P15", () => {
+    expect(printed(GOOD)).toEqual([]);
+    expect(JSON.parse(readFileSync(join(REPO, "infra/policy/apis.json"), "utf8"))).toContain("dns.googleapis.com");
+    expect(RULES.P13).toContain("private DNS zone and record, kept by Cloud DNS with no place");
+    expect(RULES.P15).toContain("its private name: exactly one private DNS zone, seen from the one network alone, " +
+      "named from the instance, and in it exactly one A record holding the instance's private IP alone, with no " +
+      "routing policy");
+    expect(printed(bad((p) => (p.resource_changes = p.resource_changes.filter((c) =>
+      c.address !== 'google_project_service.this["dns.googleapis.com"]')))))
+      .toEqual(["P1 google_project_service: the API dns.googleapis.com, on apis.json but not enabled"]);
+  });
+
+  it("passes the names once the instance exists, in Google's private services access form", () => {
+    expect(printed(bad((p) => {
+      part(p, ZONE, "plan").dns_name = NAME;
+      part(p, RECORD, "plan").name = NAME;
+      part(p, RECORD, "plan").rrdatas = ["10.9.0.3"];
+      part(p, INSTANCE, "plan").private_ip_address = "10.9.0.3";
+      Object.assign(unknown(p, ZONE), { dns_name: false });
+      Object.assign(unknown(p, RECORD), { name: false, rrdatas: [false] });
+      Object.assign(unknown(p, INSTANCE), { private_ip_address: false });
+    }))).toEqual([]);
+  });
+
+  it("passes the record's address when OpenTofu plans it as a list whose one element is unknown", () => {
+    expect(printed(bad((p) => {
+      part(p, RECORD, "plan").rrdatas = [null];
+      Object.assign(unknown(p, RECORD), { rrdatas: [true] });
+    }))).toEqual([]);
+  });
+
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    // A missing resource is also refused for each thing it no longer writes.
+    ["the zone missing", drop(ZONE), [...p15("google_dns_managed_zone", "0 planned, not exactly one"),
+      ...p15(ZONE, "visibility, not written as private",
+        `dns_name, not written from ${INSTANCE}.dns_names alone`, "networks, not the network's alone")]],
+    ["the record missing", drop(RECORD), [...p15("google_dns_record_set", "0 planned, not exactly one"),
+      ...p15(RECORD, `managed_zone, not written as ${ZONE}.name`, `name, not written as ${ZONE}.dns_name`,
+        "type, not written as A", `rrdatas, not written as ${INSTANCE}.private_ip_address alone`)]],
+    ["a second, public zone, as public-dns-zone's fragment", (p) => add(p, "google_dns_managed_zone", {
+      name: { constant_value: "vtv-public" },
+      dns_name: { constant_value: "example.com." } }, { name: "vtv-public", dns_name: "example.com.",
+      visibility: "public" }), [...p15("google_dns_managed_zone", "2 planned, not exactly one"),
+      ...p15("google_dns_managed_zone.x", `not ${ZONE}`)]],
+    ["a second record, as second-dns-record's fragment", (p) => add(p, "google_dns_record_set", {
+      managed_zone: { references: [`${ZONE}.name`, ZONE] }, name: { references: [`${ZONE}.dns_name`, ZONE] },
+      type: { constant_value: "AAAA" }, rrdatas: { constant_value: ["fd00::1"] } }, { managed_zone: "vtv-database",
+      type: "AAAA", rrdatas: ["fd00::1"], routing_policy: [], ttl: null }),
+    [...p15("google_dns_record_set", "2 planned, not exactly one"),
+      ...p15("google_dns_record_set.x", `not ${RECORD}`)]],
+    ["the zone public", (p) => {
+      part(p, ZONE, "configuration").visibility = { constant_value: "public" };
+      part(p, ZONE, "plan").visibility = "public";
+    }, p15(ZONE, "visibility, not written as private", "visibility, not planned as private")],
+    ["the zone's visibility left to the provider's public default", (p) => {
+      delete part(p, ZONE, "configuration").visibility;
+      part(p, ZONE, "plan").visibility = "public";
+    }, p15(ZONE, "visibility, not written as private", "visibility, not planned as private")],
+    ["the zone's name a constant", (p) => {
+      part(p, ZONE, "configuration").dns_name = { constant_value: NAME };
+    }, p15(ZONE, DNS_NAME)],
+    ["the zone's name a choice holding a constant", (p) => {
+      const chosen = { constant_value: NAME, references: [INSTANCE] };
+      part(p, ZONE, "configuration").dns_name = chosen;
+    }, p15(ZONE, DNS_NAME)],
+    ["the zone's name from an input", (p) => {
+      part(p, ZONE, "configuration").dns_name = { references: ["var.domain"] };
+    }, p15(ZONE, DNS_NAME)],
+    ["the zone's name planned public", (p) => {
+      part(p, ZONE, "plan").dns_name = "db.example.com.";
+      Object.assign(unknown(p, ZONE), { dns_name: false });
+    }, p15(ZONE, "dns_name, not planned as a private services access name")],
+    ["the zone's name planned as Private Service Connect's", (p) => {
+      part(p, ZONE, "plan").dns_name = "abc123.def456.zz-offline1.sql.goog.";
+      Object.assign(unknown(p, ZONE), { dns_name: false });
+    }, p15(ZONE, "dns_name, not planned as a private services access name")],
+    ["the zone seen from no network", (p) => {
+      delete part(p, ZONE, "configuration").private_visibility_config;
+    }, p15(ZONE, "networks, not the network's alone")],
+    ["the zone seen from a second network", (p) => {
+      part(p, ZONE, "configuration").private_visibility_config = [{ networks: [{ network_url: NETWORK_REF },
+        { network_url: { constant_value: "projects/x/global/networks/y" } }] }];
+      part(p, ZONE, "plan").private_visibility_config = [{ gke_clusters: [], networks: [{}, {}] }];
+    }, p15(ZONE, "networks, not the network's alone", "networks, more than one planned")],
+    ["the zone seen from another network", (p) => {
+      part(p, ZONE, "configuration").private_visibility_config = [{ networks: [{ network_url:
+        { constant_value: "projects/x/global/networks/y" } }] }];
+    }, p15(ZONE, "networks, not the network's alone")],
+    ["a GKE cluster's view of the zone", (p) => {
+      part(p, ZONE, "configuration").private_visibility_config = [{ networks: [{ network_url: NETWORK_REF }],
+        gke_clusters: [{ gke_cluster_name: { constant_value: "projects/x/locations/y/clusters/z" } }] }];
+    }, p15(ZONE, "private_visibility_config.gke_clusters, written or planned")],
+    ["forwarding written", (p) => {
+      part(p, ZONE, "configuration").forwarding_config = [{ target_name_servers: [{ ipv4_address:
+        { constant_value: "10.9.0.9" } }] }];
+    }, p15(ZONE, "forwarding_config, written or planned")],
+    ["peering planned", (p) => {
+      part(p, ZONE, "plan").peering_config = [{ target_network: [{ network_url: "projects/x/global/networks/y" }] }];
+    }, p15(ZONE, "peering_config, written or planned")],
+    ["DNSSEC and logging written", (p) => Object.assign(part(p, ZONE, "configuration"), {
+      dnssec_config: [{ state: { constant_value: "on" } }],
+      cloud_logging_config: [{ enable_logging: { constant_value: true } }] }),
+    p15(ZONE, "dnssec_config, written", "cloud_logging_config, written")],
+    ["the record in another zone", (p) => {
+      part(p, RECORD, "configuration").managed_zone = { constant_value: "vtv-other" };
+    }, p15(RECORD, `managed_zone, not written as ${ZONE}.name`)],
+    ["the record at another name", (p) => {
+      part(p, RECORD, "configuration").name = { constant_value: "db.example.com." };
+      part(p, RECORD, "plan").name = "db.example.com.";
+      Object.assign(unknown(p, RECORD), { name: false });
+    }, p15(RECORD, `name, not written as ${ZONE}.dns_name`, "name, not planned as a private services access name")],
+    ["the record a CNAME", (p) => {
+      part(p, RECORD, "configuration").type = { constant_value: "CNAME" };
+      part(p, RECORD, "plan").type = "CNAME";
+    }, p15(RECORD, "type, not written as A", "type, not planned as A")],
+    ["the record's address a constant", (p) => {
+      part(p, RECORD, "configuration").rrdatas = { constant_value: ["10.9.0.3"] };
+    }, p15(RECORD, RRDATAS)],
+    ["the record planned with two addresses", (p) => {
+      part(p, RECORD, "plan").rrdatas = ["10.9.0.3", "10.9.0.4"];
+      Object.assign(unknown(p, RECORD), { rrdatas: [false, false] });
+    }, p15(RECORD, "rrdatas, not planned as one address")],
+    ["the record planned with no address", (p) => {
+      delete part(p, RECORD, "plan").rrdatas;
+      delete unknown(p, RECORD).rrdatas;
+    }, p15(RECORD, "rrdatas, not planned as one address")],
+    ["a second zone declared at another address, planning nothing", (p) => {
+      p.configuration.root_module.resources.push({ address: "google_dns_managed_zone.other", mode: "managed",
+        type: "google_dns_managed_zone", provider_config_key: "google", expressions: {} });
+    }, p15("google_dns_managed_zone.other", `not ${ZONE}`)],
+    ["the zone's name from the instance's connection name", (p) => {
+      part(p, ZONE, "configuration").dns_name = refs(INSTANCE, "connection_name");
+    }, p15(ZONE, DNS_NAME)],
+    ["the zone's name from the instance's Private Service Connect name", (p) => {
+      part(p, ZONE, "configuration").dns_name = refs(INSTANCE, "dns_name");
+    }, p15(ZONE, DNS_NAME)],
+    ["the zone's name from another instance", (p) => {
+      part(p, ZONE, "configuration").dns_name = refs(`${INSTANCE}2`, "dns_names");
+    }, p15(ZONE, DNS_NAME)],
+    ["the zone's name planned in Google's form, then another domain", (p) => {
+      part(p, ZONE, "plan").dns_name = `${NAME}example.com.`;
+      Object.assign(unknown(p, ZONE), { dns_name: false });
+    }, p15(ZONE, "dns_name, not planned as a private services access name")],
+    ["the zone's name planned null, not unknown", (p) => {
+      part(p, ZONE, "plan").dns_name = null;
+      delete unknown(p, ZONE).dns_name;
+    }, p15(ZONE, "dns_name, not planned as a private services access name")],
+    ["the zone seen from the network's name", (p) => {
+      part(p, ZONE, "configuration").private_visibility_config = [{ networks: [{ network_url:
+        refs("google_compute_network.this", "name") }] }];
+    }, p15(ZONE, "networks, not the network's alone")],
+    ["the record in the zone's name field read as its DNS name", (p) => {
+      part(p, RECORD, "configuration").managed_zone = refs(ZONE, "dns_name");
+    }, p15(RECORD, `managed_zone, not written as ${ZONE}.name`)],
+    ["the record at the zone's resource name", (p) => {
+      part(p, RECORD, "configuration").name = refs(ZONE, "name");
+    }, p15(RECORD, `name, not written as ${ZONE}.dns_name`)],
+    ["the record's address the instance's public one", (p) => {
+      part(p, RECORD, "configuration").rrdatas = refs(INSTANCE, "public_ip_address");
+    }, p15(RECORD, RRDATAS)],
+    ["the record's address another instance's", (p) => {
+      part(p, RECORD, "configuration").rrdatas = refs(`${INSTANCE}2`, "private_ip_address");
+    }, p15(RECORD, RRDATAS)],
+    ["the record planned with an address not the instance's", (p) => {
+      part(p, RECORD, "plan").rrdatas = ["10.9.0.4"];
+      part(p, INSTANCE, "plan").private_ip_address = "10.9.0.3";
+      Object.assign(unknown(p, RECORD), { rrdatas: [false] });
+      Object.assign(unknown(p, INSTANCE), { private_ip_address: false });
+    }, p15(RECORD, "rrdatas, not planned as the instance's private IP")],
+    ["a routing policy in place of the address", (p) => {
+      part(p, RECORD, "configuration").routing_policy = [{ wrr: [{ weight: { constant_value: 1 } }] }];
+      part(p, RECORD, "plan").routing_policy = [{ wrr: [{ weight: 1, rrdatas: ["10.9.0.4"] }] }];
+    }, p15(RECORD, "routing_policy, written", "routing_policy, planned")],
+  ])("P15 refuses %s", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+  });
+
+  // No TTL is written: its value is the owner's (P7), and none is on the owner's list yet.
+  it.each<[string, (plan: Plan) => void, string[]]>([
+    ["written and planned", (p) => {
+      part(p, RECORD, "configuration").ttl = { constant_value: 300 };
+      part(p, RECORD, "plan").ttl = 300;
+    }, [`P7 ${RECORD}: ttl, a time field written, not listed`, `P7 ${RECORD}: ttl, a time field planned, not listed`]],
+    ["planned unknown", (p) => Object.assign(unknown(p, RECORD), { ttl: true }),
+      [`P7 ${RECORD}: ttl, a time field planned, not listed`]],
+  ])("P7 refuses the record's TTL %s, with no owner's value listed", (_, change, refusals) => {
+    expect(printed(bad(change))).toEqual(refusals);
+    expect(timeFields.google_dns_record_set).toEqual(["ttl"]);
+  });
+
+  // The fixture's schema was read from the provider's source at v8.12.0, not cut from an offline schema; CI's
+  // infrastructure job reads the pinned provider's own schema, and P7 refuses any difference either way.
+  it("finds the instance's computed names and address and the record's optional TTL in the fixture's schema", () => {
+    const json = JSON.stringify(SCHEMA);
+    for (const field of ['"dns_name":{"type":"string","computed":true}', '"dns_names":{"type":["list",["object",',
+      '"private_ip_address":{"type":"string","computed":true}', '"ttl":{"type":"number","optional":true}']) {
+      expect(json).toContain(field);
+    }
+    const fields = JSON.parse(readFileSync(join(REPO, "infra/policy/schema-fields.json"), "utf8")) as
+      Record<string, string[]>;
+    expect(fields).toEqual(fieldList(SCHEMA));
+    expect(fields.google_dns_record_set).toEqual(expect.arrayContaining(["ttl", "rrdatas",
+      "routing_policy.wrr.weight"]));
+  });
+
+  it("holds dns.tf word for word", () => {
+    const code = readFileSync(join(REPO, "infra/tofu/dns.tf"), "utf8").split("\n")
+      .filter((line) => !line.startsWith("#")).join("\n");
+    expect(code).toBe(['resource "google_dns_managed_zone" "database" {', '  name       = "vtv-database"',
+      '  visibility = "private"', "", "  dns_name = one([",
+      '    for entry in google_sql_database_instance.main.dns_names : entry.name if endswith(entry.name, ' +
+      '".sql-psa.goog.")', "  ])", "", "  private_visibility_config {", "    networks {",
+      "      network_url = google_compute_network.this.id", "    }", "  }", "}", "",
+      'resource "google_dns_record_set" "database" {', "  managed_zone = google_dns_managed_zone.database.name",
+      "  name         = google_dns_managed_zone.database.dns_name", '  type         = "A"',
+      "  rrdatas      = [google_sql_database_instance.main.private_ip_address]", "}", ""].join("\n"));
   });
 });
