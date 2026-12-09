@@ -23,11 +23,11 @@ spends no sending, and sending spends no cancelling.
 
 The members page shows `cancel-limited` as "Too many invitation
 cancellations. Try again in N minutes.", or "in N hours." above 120
-minutes, rounded up: the default's refusal reads "in 24 hours." at
-most. An address whose `retry` is missing or not 1 to 99,999 shows
-"Too many invitation cancellations. Try again later.", as `limited`
-does for sending (`TODO.md`, "Open in PT-12b2"). `cancel-failed` keeps
-its text and ignores `retry`.
+minutes, rounded up. An address whose `retry` is missing or not 1 to
+99,999 shows "Too many invitation cancellations. Try again later.", as
+`limited` does for sending (ADR-0172 Decision 2, through ADR-0173
+Decision 7 and ADR-0233 Decision 4). `cancel-failed` keeps its text
+and ignores `retry`.
 
 ## Environment
 
@@ -61,7 +61,9 @@ not audited.
 
 `tests/api/invitation-routes.test.ts` gains the limit: 50 cancellations
 a day pass, failed ones counted, and the next answers `cancel-limited`
-with `retry=1440`, cancelling and auditing nothing; sending still
+with `retry=1440`, cancelling and auditing nothing; the wait rounds
+up to whole minutes, and the window's end lets the account through
+again; sending still
 works; no count before the origin or the sign-in; an invitation not
 found counted, on the action's own policy alone; another account has
 its own count; a limiter that fails answers `cancel-failed`, logged

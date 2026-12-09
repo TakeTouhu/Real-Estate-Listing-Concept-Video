@@ -6466,8 +6466,8 @@ the previous build" line is due. The new policy name,
 any `a.b` name (ADR-0173 Decision 5). ADR-0233, merged in PT-12b1,
 records the product owner's Q3 answer of 2026-12-09 and this limit;
 `docs/api-changes-pt-12b2.md` the route's new answer and the members
-page's text. The choice it leaves open is in `TODO.md`, "Open in
-PT-12b2".
+page's text. It leaves no choice open: the text without a wait
+follows ADR-0172 Decision 2, as sending's does.
 
 **What changes at deploy.** One optional setting,
 `RATE_LIMIT_INVITATION_CANCEL`, default `50/86400`; infra sets none,
@@ -6489,3 +6489,6 @@ perform a full reload due to a runtime error". The third and fourth
 passed, with no code changed after the second. The Chromium used was
 the local headless shell of build 1243, newer than the 1194 this
 Playwright version names, as the pinned build is not installed here.
+After review, only `tests/api/invitation-routes.test.ts` and docs
+changed: `pnpm run typecheck`, `lint` and `test` were run again; the
+browser test was not, as no page or route code changed.

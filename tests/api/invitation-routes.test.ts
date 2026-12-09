@@ -498,6 +498,23 @@ describe("the invitation cancel limit per account (ADR-0233)", () => {
     expect(revoked()).toBe(1);
   });
 
+  it("rounds the wait up to whole minutes, and the window's end lets the account through again", async () => {
+    limits.value = limitsOf({ RATE_LIMIT_INVITATION_CANCEL: "1/600" });
+    const first = await invited("one@example.com");
+    const second = await invited("two@example.com");
+    expect(landing(await cancelling(first))).toBe("notice=cancelled");
+    expect(landing(await cancelling(second))).toBe("error=cancel-limited&retry=10");
+    // 570 seconds read as 10 minutes, 30 as 1.
+    deps.clock.advanceSeconds(30);
+    expect(landing(await cancelling(second))).toBe("error=cancel-limited&retry=10");
+    deps.clock.advanceSeconds(540);
+    expect(landing(await cancelling(second))).toBe("error=cancel-limited&retry=1");
+    deps.clock.advanceSeconds(30);
+    expect(landing(await cancelling(second))).toBe("notice=cancelled");
+    expect(await pending()).toEqual([]);
+    expect(revoked()).toBe(2);
+  });
+
   it("fails closed as cancel-failed, never the limiter's text, cancelling nothing, logged by its code", async () => {
     const id = await invited("a@example.com");
     const broken = new InMemoryRateLimitStore();

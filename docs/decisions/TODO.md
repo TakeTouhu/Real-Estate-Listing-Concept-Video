@@ -5922,17 +5922,6 @@ into on 2026-11-17.
       text and its wait for members to read; a refusal the page hides
       would not be the answer given.*
 
-## Open in PT-12b2 — what limiting invitation cancellation leaves open
-
-- [ ] **The refusal's text without a wait.** The members page shows
-      `cancel-limited` with the wait its `retry` names. An address with
-      no usable `retry`, which only an edited address carries, shows
-      "Too many invitation cancellations. Try again later.", as
-      `limited` shows "Too many invitations. Try again later." for
-      sending. The owner approved the refusal and "Try again in …", not
-      this ending; the alternative is the refusal alone. The CTO
-      decides.
-
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
