@@ -15,8 +15,8 @@ settlement defect), ADR-0104 (the composition plan runner), ADR-0239
 (the production assembly).
 
 Supersedes in part: ADR-0243 Decision 5, whose recorder had no
-caller; the three runners now call it. Nothing reads a record until
-PT-16c, as that decision says.
+caller; the three runners now call it. Nothing reads a record, as
+that decision says; the read is PT-16c's.
 
 ## Context
 
@@ -116,3 +116,5 @@ nothing. `apps/worker/src/production/assembly.test.ts`: the recorder
 required by type and refused when missing, and the same one given to
 I, J and G. `packages/database/src/work-defect-repository.test.ts`:
 the development assembly is the repository's one builder.
+`apps/worker/src/development-pipeline/assembly.test.ts`: one recorder
+built and given to I, J and G.

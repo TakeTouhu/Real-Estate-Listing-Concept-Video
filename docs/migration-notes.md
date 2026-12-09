@@ -6923,7 +6923,7 @@ production start of the worker exists yet, and every one is refused
 for want of a route. In development, the pipeline's three steps now
 record the defects they catch. **Before a production start**, the
 worker job's database role needs `INSERT` on `work_defects` and no
-`UPDATE` or `DELETE`, which the job-declaration row grants (C-17);
+`UPDATE` or `DELETE`, which is the job-declaration row's (C-17);
 without it every record fails, is swallowed, and changes nothing else.
 **Rolling back** is a revert; rows already recorded stay, and the
 previous build ignores them.

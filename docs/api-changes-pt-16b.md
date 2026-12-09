@@ -41,8 +41,8 @@ No change. A failed record writes no line.
 
 ## Tests and CI
 
-The three runners' tests, the production assembly's test and the
-repository's static test (ADR-0244, "Tests"). No new CI check.
+The three runners' tests, both assemblies' tests and the repository's
+static test (ADR-0244, "Tests"). No new CI check.
 
 Not applicable: the architecture and sequence diagrams (no step runs
 in production yet, and the record is one more write in the catch the
