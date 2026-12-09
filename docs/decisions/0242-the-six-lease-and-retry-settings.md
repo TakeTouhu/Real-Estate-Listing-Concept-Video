@@ -110,18 +110,18 @@ merged.
 
 `packages/shared/src/worker-env.test.ts`: the six keys in order,
 required in production only, no default, and every malformed form
-refused by its name alone. `apps/worker/src/production/
-start-check.test.ts`: each setting at its validator's own ceiling
-taken, and at 1, one past that ceiling and past the safe integers
-refused as `WORK_VALUES_INVALID` with its name; at a fixed list of
-probes, each setting refused exactly where its own validator throws,
-which tells apart two validators that share a ceiling but not a
-floor; all six together in order, after the pass size's problem and
-before the route's, and not judged when
-the environment does not parse; each unset one named; the six handed
-on in the assembly's shape and none where one is refused or unset; the
-line's `workSettings` with no value. `assembly.test.ts`: the type of
-`work`, and each runner built with the values the start check
-accepted. `main.test.ts` and `store.test.ts` add the six to their
-complete production environments. The rules listed in
-`docs/migration-notes.md`, section PT-14b3, were checked by mutation.
+refused by its name alone.
+`apps/worker/src/production/start-check.test.ts`: each setting at its
+validator's own ceiling taken, and at 1, one past that ceiling and past
+the safe integers refused as `WORK_VALUES_INVALID` with its name; at a
+fixed list of probes, each setting refused exactly where its own
+validator throws, which tells apart two validators that share a ceiling
+but not a floor; all six together in order, after the pass size's
+problem and before the route's, and not judged when the environment does
+not parse; each unset one named; the six handed on in the assembly's
+shape and none where one is refused or unset; the line's `workSettings`
+with no value. `assembly.test.ts`: the type of `work`, and each runner
+built with the values the start check accepted. `main.test.ts` and
+`store.test.ts` add the six to their complete production environments.
+The rules listed in `docs/migration-notes.md`, section PT-14b3, were
+checked by mutation.
