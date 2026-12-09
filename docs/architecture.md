@@ -42,7 +42,7 @@ flowchart TB
   objects[("Object storage<br/>Google Cloud Storage in production<br/>emulator, folder or memory in development")]
   wavespeed["AI provider API<br/>(adapter only; never called — activation BLOCKED)"]
 
-  worker["apps/worker<br/>bootstrap + self-check<br/>dev pipeline assembly<br/>execution loop (not implemented)"]
+  worker["apps/worker<br/>start file on the production start check<br/>dev pipeline assembly<br/>execution loop (not implemented)"]
 
   browser --> pages
   browser --> authapi

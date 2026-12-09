@@ -1646,6 +1646,9 @@ before the deployment's layout; G1 may amend it. Not measured against
 the image's Node.js by digest. Still open: reporting
 `NODE_EXTRA_CA_CERTS` at a production start, and `OPENSSL_MODULES`
 and `OPENSSL_ENGINES` (`TODO.md`).
+*Amended in PT-14a2: `bootstrap.test.ts` is gone with the bootstrap;
+the worker's loader, `loadWorkerEnv`, refuses those settings on the raw
+environment (ADR-0237 Decision 1), held by `worker-env.test.ts`.*
 
 **PT-7b1 — A request error Next.js answers is logged as one JSON
 line** (ADR-0185, no migration): `instrumentation.ts` exports
@@ -2597,6 +2600,13 @@ gets its own schema, without the web app's secrets, and a start check
 that refuses a production start, with one line of closed codes and
 setting names and exit code 4, until a route exists. Nothing calls it
 yet. Still 13 checks.*
+*Amended in PT-14a2 — the worker starts on its start check (no ADR, no
+migration; `docs/api-changes-pt-14a2.md`): `main.ts` takes one word,
+`pass`, and runs the start check, which refuses every production start
+with exit code 4; no word or any other word is refused with exit code
+2. The Phase 0 bootstrap and its provider self-check, `index.ts` and
+the worker's `dev` and `start` scripts are gone; developers run the
+development pipeline. The image is unchanged. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

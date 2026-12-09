@@ -245,7 +245,7 @@ describe("who uses it", () => {
     // The scan reaches both applications, including where sign-up is wired.
     const scanned = files.map(({ name }) => name);
     expect(scanned).toContain("apps/web/src/lib/identity.ts");
-    expect(scanned).toContain("apps/worker/src/bootstrap.ts");
+    expect(scanned).toContain("apps/worker/src/main.ts");
     const names = ["DevelopmentEmailOutbox", "EMAIL_OUTBOX_DIR", "EmailSender", "outgoingEmail("];
     const users = files.filter(({ text }) => names.some((name) => text.includes(name)));
     // The choice only asks whether the folder is named (ADR-0151 Decision 5).
