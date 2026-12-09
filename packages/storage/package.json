@@ -10,7 +10,8 @@
     "./testing": "./src/testing/index.ts",
     "./google-cloud-storage": "./src/google-cloud-storage/index.ts",
     "./google-cloud-storage/probe": "./src/google-cloud-storage/probe/index.ts",
-    "./smtp": "./src/smtp/index.ts"
+    "./smtp": "./src/smtp/index.ts",
+    "./disclosure-check": "./src/disclosure-check/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -2591,6 +2591,12 @@ the product owner's answer A to Q6 of 2026-12-09 keeps the reset's one
 answer and its timing, and accepts that its delay tells whether an
 active account uses an address, as sign-up's answer already does. Still
 13 checks.*
+*Amended in PT-14a1 — the worker's environment schema and start check
+(ADR-0237, no migration; `docs/api-changes-pt-14a1.md`): the worker
+gets its own schema, without the web app's secrets, and a start check
+that refuses a production start, with one line of closed codes and
+setting names and exit code 4, until a route exists. Nothing calls it
+yet. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

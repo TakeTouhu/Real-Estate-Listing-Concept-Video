@@ -37,6 +37,7 @@
       "@app/storage/google-cloud-storage": ["./packages/storage/src/google-cloud-storage/index.ts"],
       "@app/storage/google-cloud-storage/probe": ["./packages/storage/src/google-cloud-storage/probe/index.ts"],
       "@app/storage/smtp": ["./packages/storage/src/smtp/index.ts"],
+      "@app/storage/disclosure-check": ["./packages/storage/src/disclosure-check/index.ts"],
       "@/*": ["./apps/web/src/*"]
     }
   }

@@ -5975,6 +5975,29 @@ into on 2026-11-17.
       `retry: true` is a wait of ours like any other and needs the
       owner's yes first; review holds it.*
 
+## Open in PT-14a1 — what the worker's start check leaves open
+
+- [ ] **The disclosure images are checked by the composer, through a
+      new subpath.** The plan has the start check read the images'
+      table itself, but the DS-1 guard lets no application read it
+      (ADR-0071, ADR-0075). The check asks the composer's own check
+      through `@app/storage/disclosure-check` instead, so no guard
+      changes (ADR-0237 Decision 6). The other way is a named exception
+      in the guard for the start check. The CTO decides.
+- [ ] **A refusal names the trust-widening settings too.** C-1 says
+      `variables` holds only keys of the worker schema, and that the
+      trust-widening rule runs on the raw environment, whose settings
+      the schema does not name. The closed list is the schema's keys
+      and those five names, so an operator sees which one to unset
+      (ADR-0237 Decision 1). The CTO decides.
+- [ ] **Refused settings may come to light in two rounds.** zod runs
+      the storage and address rules only once every named setting
+      parses, so a setting refused by those rules is named only after
+      a malformed one is fixed, as in the web app's schema; and the
+      database and store rules are judged only when the environment
+      parses (ADR-0237 Decision 2). Running them on the raw values too
+      would name every refusal at once. The CTO decides.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

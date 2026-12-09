@@ -306,6 +306,86 @@ export function trustWideningProblems(
   return problems;
 }
 
+/** One refusal of a setting: the setting's name and why, never its value. */
+export interface EnvIssue {
+  readonly name: string;
+  readonly message: string;
+}
+
+/**
+ * The storage pair's rules (ADR-0159, ADR-0162), in the order they are reported: the web app's schema and the
+ * worker's both run them, so neither copies them (ADR-0237).
+ */
+export function cloudStorageIssues(env: {
+  readonly NODE_ENV: string;
+  readonly GOOGLE_CLOUD_STORAGE_BUCKET?: string | undefined;
+  readonly GOOGLE_CLOUD_STORAGE_ENDPOINT?: string | undefined;
+  readonly SHARED_STORAGE_DIR?: string | undefined;
+}): EnvIssue[] {
+  const bucket = env.GOOGLE_CLOUD_STORAGE_BUCKET;
+  const endpoint = env.GOOGLE_CLOUD_STORAGE_ENDPOINT;
+  const production = env.NODE_ENV === "production";
+  const issues: EnvIssue[] = [];
+  const storageIssue = (name: "BUCKET" | "ENDPOINT", message: string): void => {
+    issues.push({ name: `GOOGLE_CLOUD_STORAGE_${name}`, message });
+  };
+  if (bucket !== undefined) {
+    if (!isCloudStorageBucketName(bucket)) {
+      storageIssue(
+        "BUCKET",
+        "GOOGLE_CLOUD_STORAGE_BUCKET must be 3 to 63 lowercase letters, digits, '.', '-' or '_', " +
+          "beginning and ending with a letter or a digit",
+      );
+    }
+    if (env.SHARED_STORAGE_DIR !== undefined) {
+      storageIssue(
+        "BUCKET",
+        "GOOGLE_CLOUD_STORAGE_BUCKET and SHARED_STORAGE_DIR must not both be set: " +
+          "the web app and the development pipeline keep their objects in one store",
+      );
+    }
+    if (endpoint === undefined && !production) {
+      storageIssue(
+        "ENDPOINT",
+        "GOOGLE_CLOUD_STORAGE_ENDPOINT must name an emulator when GOOGLE_CLOUD_STORAGE_BUCKET is set " +
+          "outside production: only production uses Google's own store",
+      );
+    }
+  }
+  if (endpoint !== undefined) {
+    const problem = baseUrlProblem(endpoint, false);
+    if (problem !== null) storageIssue("ENDPOINT", `GOOGLE_CLOUD_STORAGE_ENDPOINT ${problem}`);
+    if (production) {
+      storageIssue(
+        "ENDPOINT",
+        "GOOGLE_CLOUD_STORAGE_ENDPOINT is for development and CI only; it must not be set in production",
+      );
+    } else if (problem === null && isGoogleApiAddress(endpoint)) {
+      storageIssue(
+        "ENDPOINT",
+        "GOOGLE_CLOUD_STORAGE_ENDPOINT must name an emulator, not Google's own API domain: " +
+          "only production uses Google's own store",
+      );
+    }
+    if (bucket === undefined) {
+      storageIssue("BUCKET", "GOOGLE_CLOUD_STORAGE_BUCKET is required when GOOGLE_CLOUD_STORAGE_ENDPOINT is set");
+    }
+  }
+  return issues;
+}
+
+/**
+ * A production database address must verify the database server (C-10, ADR-0226); no line repeats the address. The
+ * web app's schema and the worker's both run it (ADR-0237).
+ */
+export function databaseAddressIssues(env: {
+  readonly NODE_ENV: string;
+  readonly DATABASE_URL?: string | undefined;
+}): EnvIssue[] {
+  if (env.NODE_ENV !== "production" || env.DATABASE_URL === undefined) return [];
+  return databaseTlsProblems(env.DATABASE_URL).map((message) => ({ name: "DATABASE_URL", message }));
+}
+
 export const serverEnvSchema = z
   .object({
     NODE_ENV: oneOf(["development", "test", "production"]).default("development"),
@@ -536,52 +616,8 @@ export const serverEnvSchema = z
       }
     }
 
-    const bucket = env.GOOGLE_CLOUD_STORAGE_BUCKET;
-    const endpoint = env.GOOGLE_CLOUD_STORAGE_ENDPOINT;
-    const production = env.NODE_ENV === "production";
-    const storageIssue = (name: "BUCKET" | "ENDPOINT", message: string): void =>
-      ctx.addIssue({ code: "custom", path: [`GOOGLE_CLOUD_STORAGE_${name}`], message });
-    if (bucket !== undefined) {
-      if (!isCloudStorageBucketName(bucket)) {
-        storageIssue(
-          "BUCKET",
-          "GOOGLE_CLOUD_STORAGE_BUCKET must be 3 to 63 lowercase letters, digits, '.', '-' or '_', " +
-            "beginning and ending with a letter or a digit",
-        );
-      }
-      if (env.SHARED_STORAGE_DIR !== undefined) {
-        storageIssue(
-          "BUCKET",
-          "GOOGLE_CLOUD_STORAGE_BUCKET and SHARED_STORAGE_DIR must not both be set: " +
-            "the web app and the development pipeline keep their objects in one store",
-        );
-      }
-      if (endpoint === undefined && !production) {
-        storageIssue(
-          "ENDPOINT",
-          "GOOGLE_CLOUD_STORAGE_ENDPOINT must name an emulator when GOOGLE_CLOUD_STORAGE_BUCKET is set " +
-            "outside production: only production uses Google's own store",
-        );
-      }
-    }
-    if (endpoint !== undefined) {
-      const problem = baseUrlProblem(endpoint, false);
-      if (problem !== null) storageIssue("ENDPOINT", `GOOGLE_CLOUD_STORAGE_ENDPOINT ${problem}`);
-      if (production) {
-        storageIssue(
-          "ENDPOINT",
-          "GOOGLE_CLOUD_STORAGE_ENDPOINT is for development and CI only; it must not be set in production",
-        );
-      } else if (problem === null && isGoogleApiAddress(endpoint)) {
-        storageIssue(
-          "ENDPOINT",
-          "GOOGLE_CLOUD_STORAGE_ENDPOINT must name an emulator, not Google's own API domain: " +
-            "only production uses Google's own store",
-        );
-      }
-      if (bucket === undefined) {
-        storageIssue("BUCKET", "GOOGLE_CLOUD_STORAGE_BUCKET is required when GOOGLE_CLOUD_STORAGE_ENDPOINT is set");
-      }
+    for (const issue of cloudStorageIssues(env)) {
+      ctx.addIssue({ code: "custom", path: [issue.name], message: issue.message });
     }
 
     // No ClamAV message repeats a value, which the start check prints (ADR-0164).
@@ -615,11 +651,8 @@ export const serverEnvSchema = z
       ctx.addIssue({ code: "custom", path: [problem.name], message: problem.message });
     }
 
-    // A production address must verify the database server (C-10, ADR-0226); no line repeats the address.
-    if (env.NODE_ENV === "production" && env.DATABASE_URL !== undefined) {
-      for (const message of databaseTlsProblems(env.DATABASE_URL)) {
-        ctx.addIssue({ code: "custom", path: ["DATABASE_URL"], message });
-      }
+    for (const issue of databaseAddressIssues(env)) {
+      ctx.addIssue({ code: "custom", path: [issue.name], message: issue.message });
     }
 
     if (env.APP_BASE_URL !== undefined) {

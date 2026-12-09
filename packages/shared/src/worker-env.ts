@@ -1,0 +1,83 @@
+import { z } from "zod";
+import {
+  cloudStorageIssues,
+  databaseAddressIssues,
+  serverEnvSchema,
+  trustWideningProblems,
+  type TrustWideningSetting,
+} from "./env";
+
+/**
+ * The worker's own environment (ADR-0237): the web app's field definitions for the settings the worker reads, taken
+ * from its schema rather than copied, and the same rules for them. No session, health or signing secret, and nothing
+ * of a provider: the worker is never given what it does not use.
+ */
+const web = serverEnvSchema.shape;
+
+export const workerEnvSchema = z
+  .object({
+    NODE_ENV: web.NODE_ENV,
+    DATABASE_URL: web.DATABASE_URL,
+    GOOGLE_CLOUD_STORAGE_BUCKET: web.GOOGLE_CLOUD_STORAGE_BUCKET,
+    GOOGLE_CLOUD_STORAGE_ENDPOINT: web.GOOGLE_CLOUD_STORAGE_ENDPOINT,
+    LOG_LEVEL: web.LOG_LEVEL,
+  })
+  .superRefine((env, ctx) => {
+    for (const issue of [...cloudStorageIssues(env), ...databaseAddressIssues(env)]) {
+      ctx.addIssue({ code: "custom", path: [issue.name], message: issue.message });
+    }
+  });
+
+export type WorkerEnv = z.infer<typeof workerEnvSchema>;
+
+/**
+ * The settings the trust-widening rule reads (ADR-0184). The worker runs that rule on its raw environment, as the ops
+ * command does (ADR-0205 Decision 4), since its schema does not name them.
+ */
+export const TRUST_WIDENING_SETTINGS = [
+  "NODE_DEBUG",
+  "NODE_TLS_REJECT_UNAUTHORIZED",
+  "NODE_OPTIONS",
+  "NODE_USE_SYSTEM_CA",
+  "OPENSSL_CONF",
+] as const satisfies readonly TrustWideningSetting[];
+
+/** A name a refused worker environment may report: one of the worker schema's keys or of the settings above. */
+export type WorkerEnvVariable = keyof WorkerEnv | (typeof TRUST_WIDENING_SETTINGS)[number];
+
+/** Every name {@link WorkerEnvVariable} allows, in the order a refusal lists them. */
+export const WORKER_ENV_VARIABLES: readonly WorkerEnvVariable[] = [
+  ...(Object.keys(workerEnvSchema.shape) as (keyof WorkerEnv)[]),
+  ...TRUST_WIDENING_SETTINGS,
+];
+
+/**
+ * The worker's environment as read: the parsed settings, or the names of those refused and the configured `NODE_ENV`
+ * when that one alone can be read. Never a value, a message or the schema's text.
+ */
+export type WorkerEnvResult =
+  | { readonly ok: true; readonly env: WorkerEnv }
+  | {
+      readonly ok: false;
+      readonly nodeEnv: WorkerEnv["NODE_ENV"] | null;
+      readonly variables: readonly WorkerEnvVariable[];
+    };
+
+/**
+ * Read the worker's environment from `source`. Nothing is cached and nothing is thrown: a refusal is the names of the
+ * refused settings, only ever names from {@link WORKER_ENV_VARIABLES}.
+ */
+export function loadWorkerEnv(source: Readonly<Record<string, string | undefined>> = process.env): WorkerEnvResult {
+  const parsed = workerEnvSchema.safeParse(source);
+  const refused = new Set<string>(trustWideningProblems(source).map((problem) => problem.name));
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) refused.add(String(issue.path[0]));
+  }
+  if (parsed.success && refused.size === 0) return { ok: true, env: parsed.data };
+  const nodeEnv = web.NODE_ENV.safeParse(source.NODE_ENV);
+  return {
+    ok: false,
+    nodeEnv: nodeEnv.success ? nodeEnv.data : null,
+    variables: WORKER_ENV_VARIABLES.filter((name) => refused.has(name)),
+  };
+}
