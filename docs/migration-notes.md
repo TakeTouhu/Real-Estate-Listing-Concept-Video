@@ -6379,15 +6379,17 @@ so no "Safe with the previous build" line is due, and no ADR;
 changes.
 `tests/integration/abandoned-uploads.db.test.ts` runs ADR-0232's
 statement against PostgreSQL: `PENDING_UPLOAD`, `UPLOADED` and
-`SCANNING` past the age end `FAILED` with their reasons, their keys
-kept and one `asset.failed` entry each, and only they are answered;
+`SCANNING` past the age end `FAILED` with their reasons, their keys kept
+and one `asset.failed` entry each, and only they are answered;
 `PROCESSING`, `READY`, rows under the age, a photo asked to be deleted,
 a deleted Property's and another organization's are left; a UTC and an
 `Asia/Tokyo` session decide the same; two calls at once end each row
 once. POST Complete on a stale `SCANNING` photo, through the web app's
-own composition, ends it and scans its kept original again. The
-Property page's test shows a render ends nothing. The choices it left
-open are in `TODO.md`, "Open in PT-12a3".
+own composition, ends it and scans its kept original again. The Property
+page's test shows a render ends nothing. The choices it left open are in
+`TODO.md`, "Open in PT-12a3": the four for the product owner stay open,
+and the four for the CTO are each ticked with the CTO's call of
+2026-12-09.
 
 **What was run.** `pnpm run typecheck`, `lint` and `test`, and
 `pnpm run test:db` against a local PostgreSQL 16 with the migrations

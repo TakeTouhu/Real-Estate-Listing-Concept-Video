@@ -5833,7 +5833,7 @@ into on 2026-11-17.
       reason the owner's Q2 does not end `PROCESSING`; covering it would
       also let a late write of an old request overwrite a retried
       photo's copies (C-7). The product owner decides.
-- [ ] **One request past Prisma's 5-second transaction.** `abandonStale`
+- [x] **One request past Prisma's 5-second transaction.** `abandonStale`
       runs in an interactive transaction with Prisma's default limit of
       5 s. On a local PostgreSQL 16 (4 CPUs), one organization's 20,000
       stale rows took 1.3 to 1.5 s and 50,000 about 3.4 s (scratch runs,
@@ -5845,25 +5845,42 @@ into on 2026-11-17.
       way. Production's database may be slower. A bound on rows per
       request (left unbounded in "Open in PT-12a2"), a longer limit, or
       neither. The CTO decides.
-- [ ] **POST Complete is tested through the web app against
+      *CTO call, 2026-12-09: it stands, unbounded, with no longer limit.
+      Every upload request ends its organization's rows older than the
+      age, so the rows one request finds are those last written in about
+      the 15 minutes before the upload request before it. Each member
+      may start 1,000 uploads a day (`RATE_LIMIT_UPLOAD`) and a Property
+      holds 20 photos, so 80,000 stuck at once needs some eighty members
+      each starting a whole day's uploads within 15 minutes, across
+      4,000 Properties, all left unfinished; production holds no rows
+      from before PT-12a2. A bound or a longer limit would be a new
+      value for the owner; it is asked for only if this is ever seen.*
+- [x] **POST Complete is tested through the web app against
       PostgreSQL.** The route test for a stale `SCANNING` photo runs in
       the database suite through `getPropertyServices()`, stubbing only
       the session, the environment and the limits' store, as the
       download route's suite does; the in-memory route suite
       (`tests/api/property-reach-routes.test.ts`) is unchanged. The CTO
       decides.
-- [ ] **The page test runs on in-memory rows.** The database suite does
+      *CTO call, 2026-12-09: accepted as built; the download route's
+      suite is the precedent.*
+- [x] **The page test runs on in-memory rows.** The database suite does
       not compile a page's JSX (`vitest.integration.config.ts` takes the
       base `test` block alone), so the Property page is rendered in its
       own test with the real `AssetService` and `StorageStandingService`
       over the in-memory twin, past the age: no abandonment is called,
       and the row and the audit log are unchanged. The CTO decides.
-- [ ] **The age's edge in PostgreSQL.** A row exactly at the age cannot
+      *CTO call, 2026-12-09: accepted as built. The page calls the same
+      services either way, and the database tests hold what the
+      statement ends.*
+- [x] **The age's edge in PostgreSQL.** A row exactly at the age cannot
       be set up, since the statement opens its own transaction after the
       row is aged; the database tests age rows 1 s past and 120 s under,
       and the twin's tests hold the edge itself. The two calls at once
       come from one client's pool, on two connections, not from two
       processes. The CTO decides.
+      *CTO call, 2026-12-09: accepted as built. The twin holds the edge,
+      and the database tests hold the clock, the zones and the locking.*
 
 ## Open in RD-8 — what the work limits leave open
 
