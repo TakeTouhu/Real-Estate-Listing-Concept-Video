@@ -36,14 +36,19 @@ the production worker's one way to its store. It makes one
 under the views' default base, and returns those views with the
 bucket they were built for.
 
-Before anything is built it refuses with `CONFIGURATION_ERROR`, a
-constant message naming no value, unless:
+Before anything is built it refuses, with a constant message naming
+no value, unless:
 
+- no endpoint is set: an endpoint is refused with
+  `NonProductionAdapterError` through `assertNotProduction` where
+  either value says production, as an emulator is (ADR-0159 Decision
+  2), and with `CONFIGURATION_ERROR` elsewhere;
 - both `NODE_ENV` values say production: the configured one through
   the worker's schema, the ambient one read as `process.env.NODE_ENV`
-  inside the factory and never passed in (ADR-0237 Decision 4);
-- no endpoint is set; and
+  inside the factory and never passed in (ADR-0237 Decision 4); and
 - a bucket is set.
+
+Every refusal but an endpoint's is `CONFIGURATION_ERROR`.
 
 There is no emulator, folder or memory branch, and no setting chooses
 one. A shared folder in the environment changes nothing: the worker's
@@ -59,9 +64,11 @@ those loading the adapter's folder.
 The views sign with a secret the factory makes from 32 random bytes
 when it builds them. It is never configured, logged or stored, and is
 kept only inside the views. `STORAGE_SIGNING_SECRET` is not a worker
-setting (ADR-0237 Decision 1). A link these views sign is refused by
-the web app's verifier, so a compromised worker cannot mint a usable
-link. Whether submission needs the web app's secret is PT-25's to
+setting (ADR-0237 Decision 1), so the views sign with no secret but
+this one. A link these views sign is refused by the web app's
+verifier. S4 has the secret made at start; the factory makes one on
+each call, so the production assembly builds the store once (PT-14a3).
+Whether submission needs the web app's secret is PT-25's to
 decide.
 
 ## Decision 3 — Tests build and inspect, never ask (S17)
@@ -69,15 +76,15 @@ decide.
 Building the views asks nothing: the token is asked at a view's first
 request. The tests build the store, read the factory's choice through
 a spy on `createGoogleCloudStorageViews`, and never call a view that
-would send a request. Signing a link is local. No test-wide network
-trap is added, since no test makes a request to trap.
+would send a request. C-9 says the tests never call a view; the
+per-PR entry asks that a link these views sign fail the web app's
+verifier, which needs these views to sign one link. Signing is local
+and sends nothing, and no other method of these views is called. No
+test-wide network trap is added, since no test makes a request to
+trap.
 
 ## Considered and not done
 
-- **`NonProductionAdapterError` for an endpoint** where either value
-  says production, as the web app's emulator branch does. The worker
-  builds no emulator, so every refusal is `CONFIGURATION_ERROR`
-  (`TODO.md`, "Open in PT-14b1").
 - **The web app's secret.** It would let the worker sign links the
   web app honours (S4).
 - **An ambient value passed in.** A caller could vouch for it (F4).
@@ -97,15 +104,9 @@ trap is added, since no test makes a request to trap.
 
 ## Tests
 
-`apps/worker/src/production/store.test.ts`, run in `verify`: one call
-at Google's origin with the bucket and a secret alone where both
-values say production; a 32-byte secret of its own on each build,
-never the web app's; a link signed by the views refused by
-`verifyStorageToken` under the web app's secret, while the same key
-signed under that secret is taken; no view property read when the
-views are built; a refusal before any view is built where only one
-value says production, where neither does, with an endpoint and
-without a bucket; a shared folder, given or ambient, changing nothing;
-and a static test of the file's imports, its one factory call and its
-one read of `process.env`. The construction guard's three lists name
-the file.
+`apps/worker/src/production/store.test.ts`, run in `verify`, pins
+each rule above: the factory's one call and its options, the secret,
+the verifier's refusal, no view read at build, each refusal and its
+error before any view is built, a shared folder changing nothing, and
+the file's imports, its one read of `process.env` and no logging. The
+construction guard's three lists name the file.

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AppError, GOOGLE_CLOUD_STORAGE_ORIGIN, loadWorkerEnv, type WorkerEnv } from "@app/shared";
-import { verifyStorageToken } from "@app/storage";
+import { NonProductionAdapterError, verifyStorageToken } from "@app/storage";
 import type { GoogleCloudStorageOptions, GoogleCloudStorageViews } from "@app/storage/google-cloud-storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkerStore, type WorkerStoreEnv } from "./store";
@@ -43,14 +43,10 @@ function loaded(ambient: string, settings: Record<string, string>): WorkerEnv {
   return result.env;
 }
 
-/** That `build` is refused before any view is built. */
-function refusedBeforeBuilding(build: () => unknown): void {
-  expect(build).toThrow(AppError);
-  try {
-    build();
-  } catch (error) {
-    expect((error as AppError).code).toBe("CONFIGURATION_ERROR");
-  }
+/** That `build` is refused before any view is built: with `CONFIGURATION_ERROR`, or with the error named. */
+function refusedBeforeBuilding(build: () => unknown, refusal?: typeof NonProductionAdapterError): void {
+  expect(build).toThrow(refusal ?? AppError);
+  if (refusal === undefined) expect(build).toThrow(expect.objectContaining({ code: "CONFIGURATION_ERROR" }));
   expect(factory.calls).toEqual([]);
 }
 
@@ -124,14 +120,29 @@ describe("createWorkerStore (ADR-0238)", () => {
     refusedBeforeBuilding(() => createWorkerStore(development));
   });
 
-  it("is refused, before anything is built, with an endpoint or without a bucket, never building another store", () => {
+  it("refuses any endpoint before building, as an emulator where either value says production", () => {
+    const endpoints = [
+      "http://127.0.0.1:4443",
+      GOOGLE_CLOUD_STORAGE_ORIGIN,
+      GOOGLE_CLOUD_STORAGE_ORIGIN.toUpperCase(),
+      `${GOOGLE_CLOUD_STORAGE_ORIGIN}:443`,
+    ];
+    for (const endpoint of endpoints) {
+      const withEndpoint = (NODE_ENV: WorkerStoreEnv["NODE_ENV"]): WorkerStoreEnv =>
+        ({ NODE_ENV, GOOGLE_CLOUD_STORAGE_BUCKET: BUCKET, GOOGLE_CLOUD_STORAGE_ENDPOINT: endpoint });
+      const pairs = [["production", "production"], ["production", "test"], ["test", "production"]] as const;
+      for (const [ambient, configured] of pairs) {
+        vi.stubEnv("NODE_ENV", ambient);
+        refusedBeforeBuilding(() => createWorkerStore(withEndpoint(configured)), NonProductionAdapterError);
+      }
+      vi.stubEnv("NODE_ENV", "development");
+      refusedBeforeBuilding(() => createWorkerStore(withEndpoint("development")));
+    }
+  });
+
+  it("is refused, before anything is built, without a bucket", () => {
     vi.stubEnv("NODE_ENV", "production");
-    const emulator = "http://127.0.0.1:4443";
-    const production = { NODE_ENV: "production" } as const;
-    const bucket = { ...production, GOOGLE_CLOUD_STORAGE_BUCKET: BUCKET };
-    refusedBeforeBuilding(() => createWorkerStore({ ...bucket, GOOGLE_CLOUD_STORAGE_ENDPOINT: emulator }));
-    refusedBeforeBuilding(() => createWorkerStore({ ...production, GOOGLE_CLOUD_STORAGE_ENDPOINT: emulator }));
-    refusedBeforeBuilding(() => createWorkerStore(production));
+    refusedBeforeBuilding(() => createWorkerStore({ NODE_ENV: "production" }));
   });
 
   it("is not changed by a shared folder, given or in the process's environment", () => {
@@ -146,9 +157,11 @@ describe("createWorkerStore (ADR-0238)", () => {
   it("has one way to a store: Google's views, built once, on the process's own NODE_ENV", () => {
     const text = readFileSync(join(__dirname, "store.ts"), "utf8");
     const imports = [...text.matchAll(/^import[\s\S]*?from "([^"]+)";$/gm)].map((match) => match[1]);
-    expect(imports).toEqual(["node:crypto", "@app/shared", "@app/storage/google-cloud-storage"]);
+    expect(imports).toEqual(["node:crypto", "@app/shared", "@app/storage", "@app/storage/google-cloud-storage"]);
     expect(text.match(/createGoogleCloudStorageViews\(/g)).toHaveLength(1);
     expect(text.match(/process\.env\.\w+/g)).toEqual(["process.env.NODE_ENV"]);
     expect(text).not.toMatch(/STORAGE_SIGNING_SECRET|SHARED_STORAGE_DIR|basePath|endpoint: endpoint/);
+    // The secret is never written anywhere: no console, no logger.
+    expect(text).not.toMatch(/console\.|logger|\.(info|warn|error|debug|log)\(/);
   });
 });

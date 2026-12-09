@@ -12,7 +12,7 @@ No route or answer changes.
 
 | Change | Where |
 | --- | --- |
-| `createWorkerStore`, `WorkerStore`, `WorkerStoreEnv`: Google's views at Google's origin, refused with `CONFIGURATION_ERROR` unless a bucket is set, no endpoint is, and both `NODE_ENV` values say production | `apps/worker/src/production/store.ts` |
+| `createWorkerStore`, `WorkerStore`, `WorkerStoreEnv`: Google's views at Google's origin, refused unless a bucket is set, no endpoint is, and both `NODE_ENV` values say production; an endpoint with `NonProductionAdapterError` where either value says production, every other refusal with `CONFIGURATION_ERROR` | `apps/worker/src/production/store.ts` |
 
 The views sign with a random secret made when they are built; a link
 they sign is refused by the web app's verifier.

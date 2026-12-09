@@ -2164,10 +2164,12 @@ into on 2026-11-17.
       *Done in PT-14b1 (ADR-0238 Decision 1): `createWorkerStore` builds
       Google's views at Google's origin only where a bucket is set, no
       endpoint is, and both values say production, and refuses before
-      anything is built otherwise. It has no emulator or folder branch:
-      the development pipeline's store stays the emulator's or the
-      folder's. Nothing calls it until the production assembly
-      (PT-14a3).*
+      anything is built otherwise: an endpoint with
+      `NonProductionAdapterError` where either value says production, as
+      the web app's adapters refuse the emulator. It has no emulator or
+      folder branch: the development pipeline's store stays the
+      emulator's or the folder's. Nothing calls it until the production
+      assembly (PT-14a3).*
 - [x] **Let the development pipeline run beside the emulator.** A bucket is
       refused beside `SHARED_STORAGE_DIR` (ADR-0159 Decision 6), and the
       pipeline reads only the folder, so a development machine that keeps
@@ -6057,21 +6059,6 @@ into on 2026-11-17.
       PT-15a's. The CTO decides. *CTO call, 2026-12-09: it stands. Every
       line the start writes is at error level, which every level of the
       logger writes (ADR-0237 Decision 5).*
-
-## Open in PT-14b1 — what the worker's store leaves open
-
-- [ ] **Every refusal is `CONFIGURATION_ERROR`.** The plan refused an
-      endpoint with `NonProductionAdapterError` where either `NODE_ENV`
-      value says production, as the web app's emulator branch does
-      (ADR-0159 Decision 2). The CTO's split keeps no emulator branch,
-      so the worker's store builds none and refuses an endpoint, like
-      every other refusal, with `CONFIGURATION_ERROR` and a constant
-      message (ADR-0238). The CTO decides.
-- [ ] **The secret is made on each build.** `createWorkerStore` makes
-      its secret from 32 random bytes each time it is called, so two
-      stores in one process sign differently. How often a process
-      builds its store is the production assembly's (PT-14a3). The CTO
-      decides.
 
 ## Open in RD-8 — what the work limits leave open
 

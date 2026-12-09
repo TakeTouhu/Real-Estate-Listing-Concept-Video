@@ -2269,7 +2269,7 @@ describe("the staging sink's upload (ADR-0161)", () => {
 });
 
 describe("where it is constructed", () => {
-  it("is built only by the web app's adapters and the development pipeline, loaded by none from `@app/storage`", () => {
+  it("is built only by the files it names, loaded by none from `@app/storage`", () => {
     // It reaches Google's store with the process's own identity (ADR-0158): anything else that
     // constructs it gets this review (ADR-0159). The development pipeline builds it on an emulator alone (ADR-0162).
     // The first-deployment run builds the views and its probe, the probe's `ask` its own (ADR-0225). The production

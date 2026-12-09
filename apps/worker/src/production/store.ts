@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { AppError, GOOGLE_CLOUD_STORAGE_ORIGIN, type WorkerEnv } from "@app/shared";
+import { assertNotProduction } from "@app/storage";
 import {
   createGoogleCloudStorageViews,
   type GoogleCloudStorageViews,
@@ -21,10 +22,12 @@ export type WorkerStoreEnv = Pick<
 >;
 
 /**
- * Build the production worker's store: one set of Google's views, at Google's origin. Refused with
- * `CONFIGURATION_ERROR`, before anything is built, unless a bucket is set, no endpoint is, and both `NODE_ENV` values
- * say production. The configured value comes through the schema; the ambient one is the process's own, read here and
- * never passed in, so neither vouches for the other (ADR-0159 Decision 2, ADR-0237 Decision 4).
+ * Build the production worker's store: one set of Google's views, at Google's origin. Refused before anything is built
+ * unless a bucket is set, no endpoint is, and both `NODE_ENV` values say production. An endpoint is refused with
+ * `NonProductionAdapterError` where either value says production, as an emulator is (ADR-0159 Decision 2), and with
+ * `CONFIGURATION_ERROR` elsewhere: the production worker has no emulator branch. Every other refusal is
+ * `CONFIGURATION_ERROR`. The configured value comes through the schema; the ambient one is the process's own, read here
+ * and never passed in, so neither vouches for the other (ADR-0237 Decision 4).
  *
  * The views sign with a secret made here at random and kept only inside them, never configured and never written: no
  * step signs a link, and one they signed is refused by the web app's verifier (ADR-0238 Decision 2). Building the
@@ -32,11 +35,18 @@ export type WorkerStoreEnv = Pick<
  */
 export function createWorkerStore(env: WorkerStoreEnv): WorkerStore {
   const { GOOGLE_CLOUD_STORAGE_BUCKET: bucket, GOOGLE_CLOUD_STORAGE_ENDPOINT: endpoint } = env;
-  if (env.NODE_ENV !== "production" || process.env.NODE_ENV !== "production") {
-    throw new AppError("CONFIGURATION_ERROR", "Both NODE_ENV values must say production for the worker's store");
-  }
+  const ambient = process.env.NODE_ENV;
   if (endpoint !== undefined) {
+    assertNotProduction(
+      "GoogleCloudStorageEmulator",
+      "the production worker's store is Google's own, never an emulator",
+      "set GOOGLE_CLOUD_STORAGE_BUCKET alone, for Google's own Cloud Storage",
+      { nodeEnv: ambient === "production" ? "production" : env.NODE_ENV },
+    );
     throw new AppError("CONFIGURATION_ERROR", "The worker's store is Google's own, never an emulator");
+  }
+  if (env.NODE_ENV !== "production" || ambient !== "production") {
+    throw new AppError("CONFIGURATION_ERROR", "Both NODE_ENV values must say production for the worker's store");
   }
   if (bucket === undefined) {
     throw new AppError("CONFIGURATION_ERROR", "The worker's store needs its bucket");
