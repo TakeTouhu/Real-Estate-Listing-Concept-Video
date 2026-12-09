@@ -24,13 +24,13 @@ import { RATE_LIMIT_DEFAULTS } from "@app/shared";
 
 /**
  * Reach through the analysis, video-project and storyboard routes (Phase 6I-2,
- * ADR-0064). Only session resolution is stubbed; the routes run against the
+ * ADR-0064). Session resolution is stubbed, the identity services give the
+ * test's clock, and the rate limiter runs on an in-memory store (ADR-0233,
+ * for the compose route); the routes run against the
  * real AnalysisService and StoryboardService over in-memory repositories. A
  * CREATOR asking about a Property it is not responsible for, or a project
  * under it, gets exactly the response it would get for an id that does not
  * exist.
- *
- * The per-account rate limiter runs on an in-memory store (ADR-0233).
  */
 const PASSWORD = "password-123456";
 

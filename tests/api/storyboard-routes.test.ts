@@ -18,16 +18,15 @@ import type { AssetAnalysis, MediaAsset, StoryboardScene } from "@app/domain";
 import { AppError, RATE_LIMIT_DEFAULTS } from "@app/shared";
 
 /**
- * Route tests for video-project creation. Only session resolution is stubbed;
- * the handler runs against a real StoryboardService over in-memory
- * repositories, so authorization and tenant isolation are exercised rather than
- * mocked away.
+ * Route tests for video-project creation. Session resolution is stubbed, the
+ * identity services give the test's clock, and the rate limiter runs on an
+ * in-memory store (ADR-0233); the handler runs against a real
+ * StoryboardService over in-memory repositories, so authorization and tenant
+ * isolation are exercised rather than mocked away.
  *
  * The storyboard project store is a small local double: nothing in this
  * milestone reads scenes, and a reusable in-memory storyboard repository stays
  * deferred (Phase 3C-4 decision).
- *
- * The per-account rate limiter runs on an in-memory store (ADR-0233).
  */
 const PASSWORD = "password-123456";
 

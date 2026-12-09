@@ -6450,7 +6450,8 @@ rollback, other keys' hits delete them once expired (ADR-0169
 Decision 6). **Rolling back** is a revert.
 
 **What was run.** `pnpm run typecheck`, `lint` and `test`. No database
-code changed, so `pnpm run test:db` was not run. The compose panel's
+code changed; `pnpm run test:db tests/integration/rate-limit-store.db.test.ts`
+was run against a local, migrated PostgreSQL 16 and passed. The compose panel's
 text changed, so `tests/e2e/make-and-download-a-video.spec.ts`, which
 composes a storyboard, was run against a local, migrated PostgreSQL 16
 and passed; the Chromium used was a newer local build than the one
