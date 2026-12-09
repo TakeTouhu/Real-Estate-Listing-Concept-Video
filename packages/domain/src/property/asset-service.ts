@@ -14,10 +14,13 @@ import {
   sniffMimeType,
 } from "./media";
 import type {
+  AbandonedUpload,
+  AbandonedUploadState,
   ImageProcessor,
   MalwareScanner,
   MediaAssetRepository,
   ObjectStorage,
+  PropertyChangeAudit,
   PropertyRepository,
   SignedUrl,
 } from "./ports";
@@ -39,6 +42,11 @@ export interface AssetServiceDeps {
   /** Where a leftover original is logged (ADR-0196). */
   readonly log: AssetServiceLog;
   readonly limits?: UploadLimits;
+  /**
+   * After how many seconds a photo left unfinished is ended by the next upload request (ADR-0232): the web app passes
+   * `UPLOAD_ABANDONED_AFTER_SECONDS`, the owner's 15 minutes by default. Absent, nothing is abandoned.
+   */
+  readonly abandonAfterSeconds?: number;
 }
 
 /** A structured log line: a constant message, a constant code and an asset id, never a key or a URL. */
@@ -68,6 +76,42 @@ export const IMAGE_NOT_PROCESSED_REASON = "Image could not be processed";
 
 /** The reason a photo is `FAILED` with when the scanner could not answer: its original is kept (ADR-0211). */
 export const SCAN_NOT_COMPLETED_REASON = "Malware scan could not be completed";
+
+/** The reason a photo left `PENDING_UPLOAD` past the age is `FAILED` with (ADR-0232, the owner's Q2). */
+export const UPLOAD_NOT_FINISHED_REASON = "Upload did not finish";
+
+/** The code logged once per photo an upload request found left unfinished and ended (ADR-0232). */
+export const UPLOAD_ABANDONED = "UPLOAD_ABANDONED";
+
+/**
+ * The states a photo left unfinished is ended from, each with the reason it is `FAILED` with, its original kept
+ * (ADR-0232, the owner's Q2). Not `PROCESSING`: its processed copies would outlive its deletion (C-7).
+ */
+export const ABANDONED_UPLOAD_REASONS: Readonly<Record<AbandonedUploadState, string>> = Object.freeze({
+  PENDING_UPLOAD: UPLOAD_NOT_FINISHED_REASON,
+  UPLOADED: SCAN_NOT_COMPLETED_REASON,
+  SCANNING: SCAN_NOT_COMPLETED_REASON,
+});
+
+/** Whether a photo at `status` is ended once left unfinished past the age (ADR-0232). */
+export function isAbandonedUploadState(status: MediaAsset["status"]): status is AbandonedUploadState {
+  return Object.hasOwn(ABANDONED_UPLOAD_REASONS, status);
+}
+
+/**
+ * The entry written with an abandoned photo's `FAILED`, in the same transaction (C-3): a system act, so no actor;
+ * the member whose request found it did not fail it, and may not reach its Property.
+ */
+export function abandonedUploadAudit(organizationId: string, abandoned: AbandonedUpload): PropertyChangeAudit {
+  return {
+    organizationId,
+    actorUserId: null,
+    action: PropertyAuditAction.AssetFailed,
+    resourceType: "media_asset",
+    resourceId: abandoned.assetId,
+    metadata: { reason: ABANDONED_UPLOAD_REASONS[abandoned.abandonedFrom], abandonedFrom: abandoned.abandonedFrom },
+  };
+}
 
 /** Why a photo whose image could not be processed is not completed: its file was not kept (ADR-0211). */
 export const SEND_AGAIN_MESSAGE = "This photo's file was not kept, so it must be sent again through a new upload link.";
@@ -174,6 +218,7 @@ export class AssetService {
       input.organizationId,
       "asset.upload",
     );
+    await this.abandonStale(input.organizationId);
     const property = await findReachableProperty(this.deps.identity, this.deps.properties, actor, input.propertyId);
     if (!property || property.status === "DELETED") {
       throw new AppError("NOT_FOUND", "Property not found");
@@ -277,6 +322,7 @@ export class AssetService {
     assetId: string,
   ): Promise<CompleteUploadResult> {
     const actor = await authorizeOrganization(this.deps.identity, actorUserId, organizationId, "asset.upload");
+    await this.abandonStale(organizationId);
     const asset = await this.requireReachableAsset(actor, assetId);
     if (asset.status !== "PENDING_UPLOAD" && asset.status !== "FAILED") {
       throw new AppError("VALIDATION_FAILED", `Asset is not awaiting upload (status ${asset.status})`);
@@ -560,6 +606,7 @@ export class AssetService {
     assetId: string,
   ): Promise<RequestUploadResult> {
     const actor = await authorizeOrganization(this.deps.identity, actorUserId, organizationId, "asset.upload");
+    await this.abandonStale(organizationId);
     const asset = await this.requireReachableAsset(actor, assetId);
     if (asset.status !== "PENDING_UPLOAD" && asset.status !== "FAILED") {
       throw new AppError("VALIDATION_FAILED", "Only pending or failed uploads can be retried");
@@ -915,6 +962,21 @@ export class AssetService {
       metadata: refusedForSpace ? { reason, originalDeleted, code: STORAGE_FULL } : { reason, originalDeleted },
     });
     return updated;
+  }
+
+  /**
+   * Ends the organization's photos left unfinished past the age (ADR-0232), after the request's authorization and
+   * before its first read (C-2): each request admits against the organization's storage, so a stuck photo anywhere
+   * in it would refuse it. A system act: the rows and their audit entries commit together (C-3), and nothing ended
+   * reaches the response. A failure fails the request. One warning per photo, after the commit, by code and id alone.
+   */
+  private async abandonStale(organizationId: string): Promise<void> {
+    if (this.deps.abandonAfterSeconds === undefined) return;
+    const ended = await this.deps.assets.abandonStale(organizationId, this.deps.abandonAfterSeconds);
+    for (const { assetId } of ended) {
+      const fields = { code: UPLOAD_ABANDONED, assetId };
+      this.warnFor(() => this.deps.log.warn("An upload left unfinished was ended", fields));
+    }
   }
 
   /**

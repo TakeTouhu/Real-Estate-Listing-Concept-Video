@@ -96,6 +96,15 @@ export interface PropertyRepository {
 /** A write refused because the organization's photos would pass its storage cap (ADR-0200). Nothing was written. */
 export const STORAGE_FULL = "STORAGE_FULL";
 
+/** The states a photo left unfinished is ended from (ADR-0232, the owner's Q2); `ABANDONED_UPLOAD_REASONS` keys. */
+export type AbandonedUploadState = Extract<MediaAssetStatus, "PENDING_UPLOAD" | "UPLOADED" | "SCANNING">;
+
+/** A photo an upload request found left unfinished and ended `FAILED` (ADR-0232): its id and the state it left. */
+export interface AbandonedUpload {
+  readonly assetId: string;
+  readonly abandonedFrom: AbandonedUploadState;
+}
+
 export interface MediaAssetRepository {
   create(input: Omit<MediaAsset, "createdAt" | "updatedAt">): Promise<MediaAsset>;
   /**
@@ -209,6 +218,15 @@ export interface MediaAssetRepository {
     assetId: string,
     requestedAt: Date,
   ): Promise<MediaAsset | null>;
+
+  /**
+   * Ends the organization's photos left unfinished (ADR-0232, C-3, C-4): each row at a state of
+   * `ABANDONED_UPLOAD_REASONS`, its deletion not requested and its Property not deleted, whose `updatedAt` is more than
+   * `ageSeconds` before the database's clock, becomes `FAILED` with that state's reason, its original kept, and its
+   * `abandonedUploadAudit` entry is written in the same transaction. Rows are locked in id order. Answers the rows
+   * it ended, in id order; a row another writer moved on first is not one.
+   */
+  abandonStale(organizationId: string, ageSeconds: number): Promise<readonly AbandonedUpload[]>;
 
   countActiveByProperty(organizationId: string, propertyId: string): Promise<number>;
   findBySha256(organizationId: string, sha256: string): Promise<MediaAsset[]>;

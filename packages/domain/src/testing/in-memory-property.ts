@@ -1,6 +1,12 @@
-import type { Clock } from "../identity/ports";
-import type { AssetServiceLog } from "../property/asset-service";
+import type { AuditLogRepository, Clock } from "../identity/ports";
+import {
+  ABANDONED_UPLOAD_REASONS,
+  abandonedUploadAudit,
+  isAbandonedUploadState,
+  type AssetServiceLog,
+} from "../property/asset-service";
 import type {
+  AbandonedUpload,
   MediaAssetRepository,
   PropertyAssignment,
   PropertyChangeAudit,
@@ -201,6 +207,51 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
   };
   /** The organization lock's stand-in: capped writes run one at a time, each seeing the one before. */
   private admissions: Promise<unknown> = Promise.resolve();
+
+  /** Where {@link abandonStale} writes its audit entries and reads its Properties; unset, it throws. */
+  private abandonment?: {
+    readonly auditLogs: AuditLogRepository;
+    readonly properties: Pick<PropertyRepository, "findById">;
+  };
+
+  /** Test-only: link {@link abandonStale} to the identity doubles' audit log and to the Properties (ADR-0232). */
+  abandonWith(link: NonNullable<InMemoryMediaAssetRepository["abandonment"]>): void {
+    this.abandonment = link;
+  }
+
+  /**
+   * Mirrors the statement of ADR-0232 against this repository's clock: the Properties are read first, then the rows
+   * are checked and written with no `await` in between, in id order. An audit entry that cannot be written puts every
+   * row back, as the database's one transaction would take its update back (C-3).
+   */
+  async abandonStale(organizationId: string, ageSeconds: number): Promise<readonly AbandonedUpload[]> {
+    const link = this.abandonment;
+    if (link === undefined) throw new Error("abandonStale needs abandonWith(...) first");
+    const live = new Set<string>();
+    for (const propertyId of new Set(this.rowsOf(organizationId).map((a) => a.propertyId))) {
+      const property = await link.properties.findById(organizationId, propertyId);
+      if (property !== null && property.status !== "DELETED") live.add(propertyId);
+    }
+    const before = this.snapshot();
+    const cutoff = this.clock.now().getTime() - ageSeconds * 1000;
+    const ended: AbandonedUpload[] = [];
+    for (const asset of this.rowsOf(organizationId).sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      const { status } = asset;
+      if (!isAbandonedUploadState(status) || asset.deletionRequestedAt !== null) continue;
+      if (!live.has(asset.propertyId)) continue;
+      if (asset.updatedAt.getTime() >= cutoff) continue;
+      const failureReason = ABANDONED_UPLOAD_REASONS[status];
+      this.byId.set(asset.id, { ...asset, status: "FAILED", failureReason, updatedAt: this.clock.now() });
+      ended.push({ assetId: asset.id, abandonedFrom: status });
+    }
+    try {
+      for (const row of ended) await link.auditLogs.append(abandonedUploadAudit(organizationId, row));
+    } catch (error) {
+      this.restore(before);
+      throw error;
+    }
+    return ended;
+  }
 
   /** Test-only: sum usage with `reader` from now on. */
   measureUsageWith(reader: StorageUsageReader): void {

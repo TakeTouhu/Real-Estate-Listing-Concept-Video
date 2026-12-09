@@ -206,6 +206,19 @@ function rateLimitSetting(name: RateLimitSetting) {
 }
 
 /**
+ * After how many seconds an upload left unfinished counts as given up (ADR-0232): the owner's 15 minutes of
+ * 2026-12-09 (Q1). Its floor is the upload link's 600 s (C-6, as `PENDING_UPLOAD` is covered): a link still valid is
+ * not ended, up to the moment between the row's stamp and the link's signing and any lead of the database's clock over
+ * the web host's (ADR-0232 Decision 6). Its ceiling is `isRateLimitValue`'s 999,999 s, a typo guard (S8).
+ */
+export const UPLOAD_ABANDONED_AFTER_SECONDS_DEFAULT = 900;
+
+/** Whether `value` is that setting as it takes it: plain digits, 600 to 999,999, no sign, space or leading zero. */
+export function isUploadAbandonedAfterValue(value: string): boolean {
+  return /^[1-9][0-9]{2,5}$/.test(value) && Number(value) >= 600;
+}
+
+/**
  * Why an address is not an http(s) origin, or null when it is: no user, path,
  * query or fragment, so nothing built on it can lead anywhere else; https in
  * production. An application base address must be one to start an emailed
@@ -416,6 +429,14 @@ export const serverEnvSchema = z
     RATE_LIMIT_DOWNLOAD: rateLimitSetting("RATE_LIMIT_DOWNLOAD"),
     RATE_LIMIT_GENERATION_START: rateLimitSetting("RATE_LIMIT_GENERATION_START"),
     RATE_LIMIT_UNIT_PURCHASE: rateLimitSetting("RATE_LIMIT_UNIT_PURCHASE"),
+
+    // After how many seconds the next upload request ends an upload left
+    // unfinished (ADR-0232); the owner's 15 minutes when unset.
+    UPLOAD_ABANDONED_AFTER_SECONDS: z
+      .string()
+      .refine(isUploadAbandonedAfterValue, "UPLOAD_ABANDONED_AFTER_SECONDS must be a whole number from 600 to 999999")
+      .default(String(UPLOAD_ABANDONED_AFTER_SECONDS_DEFAULT))
+      .transform(Number),
 
     // How many entries at the right end of X-Forwarded-For our own
     // infrastructure writes; the client is the left-most of them (ADR-0170).
