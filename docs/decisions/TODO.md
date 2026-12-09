@@ -6096,7 +6096,7 @@ into on 2026-11-17.
 
 ## Open in PT-14b2 — what the policy and pass-size settings leave open
 
-- [ ] **An unset or malformed setting is `ENVIRONMENT_INVALID`.** The
+- [x] **An unset or malformed setting is `ENVIRONMENT_INVALID`.** The
       CTO's row names two problems, for a policy the validator refuses
       and a pass size past the ceiling. A setting unset in production,
       or not decimal digits alone, is refused by the schema and named in
@@ -6104,19 +6104,33 @@ into on 2026-11-17.
       Decisions 1 and 2). The same code names an unset one where the
       start check would otherwise accept, a case the schema leaves
       unreachable (Decision 4). The CTO decides.
-- [ ] **A number past the safe integers reads as "not positive".** A
+      *CTO call, 2026-12-09: stands. A missing or malformed value is a
+      fault in the environment, which ADR-0237 already reports as
+      `ENVIRONMENT_INVALID` by name; the validator's reasons are for a
+      policy that parses.*
+- [x] **A number past the safe integers reads as "not positive".** A
       digits-only window or threshold that large passes the schema and
       is refused by the validator's own test, whose reason is
       `RECONCILIATION_WINDOW_NOT_POSITIVE` or
       `STALE_THRESHOLD_NOT_POSITIVE`; the reason is the validator's,
       unchanged. The CTO decides.
-- [ ] **The line's `policyReason`.** A refused start's line gains this
+      *CTO call, 2026-12-09: stands. The validator's closed reasons
+      are merged and are not widened for a value no one would set; the
+      line still names the setting's reason, and the value is refused.*
+- [x] **The line's `policyReason`.** A refused start's line gains this
       field only with `RECONCILIATION_POLICY_INVALID`, so every other
       line keeps ADR-0237 Decision 5's keys. The CTO decides.
-- [ ] **The start check's imports.** It now imports `@app/domain`, for
+      *CTO call, 2026-12-09: stands. The field is one of the
+      validator's closed codes, never a value, and an operator needs it
+      to tell which rule refused the policy.*
+- [x] **The start check's imports.** It now imports `@app/domain`, for
       the validator, and `./context`, for the ceiling; the static test
       that pins its imports lists both. Neither builds an adapter or
       asks anything (ADR-0241, Consequences). The CTO decides.
+      *CTO call, 2026-12-09: stands. The validator and the ceilings
+      are the domain's own, as C-10 asks; the static test still pins
+      the file's imports to that list, with no database, store or
+      provider among them.*
 
 ## Open in RD-8 — what the work limits leave open
 

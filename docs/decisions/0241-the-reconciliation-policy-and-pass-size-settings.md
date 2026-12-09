@@ -71,10 +71,11 @@ An accepted start returns `WorkerStartAccepted`: the parsed
 environment, the validated policy, the type the assembly's `policy`
 takes, and the pass size. `acceptedWorkerStart` builds it from a
 parsed environment, and is tested alone, since no start reaches it
-while the routes are empty. Where it finds a setting unset, which the
-schema's production requirement leaves unreachable, the start is
-refused as `ENVIRONMENT_INVALID` naming that setting, so a refusal is
-never reported without a code. Nothing calls the assembly yet:
+while the routes are empty. Where it gives none, which the schema's
+production requirement leaves unreachable, `checkWorkerStart` refuses
+the start as `ENVIRONMENT_INVALID`, naming any setting unset, so a
+refusal is never reported without a code; that branch has no test,
+since no input reaches it. Nothing calls the assembly yet:
 PT-15a's pass gives the policy to the assembly and the pass size to
 each `runOnce` (C-12).
 
@@ -116,8 +117,9 @@ These are recorded, not changed:
 - An operator must set all three settings before a production start;
   until then the start is refused as `ENVIRONMENT_INVALID` with their
   names.
-- `start-check.ts` now imports `@app/domain` and `./context`; the
-  static test lists both. Neither is an adapter.
+- `start-check.ts` now imports `@app/domain` and `./context`, and
+  takes `WORKER_REQUIRED_NUMBERS` from `@app/shared`; the static test
+  lists both new modules. Neither is an adapter.
 - The lease and retry settings are PT-14b3's.
 
 ## Tests

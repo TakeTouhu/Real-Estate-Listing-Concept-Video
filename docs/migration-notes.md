@@ -6777,7 +6777,8 @@ repository, run with `python3` and `origin/main`. No database code changed, so
 Safe with the previous build: yes.
 
 ADR-0241 records the settings; `docs/api-changes-pt-14b2.md` lists the
-internal changes.
+internal changes. TODO "Open in PT-14b2" is ticked with the CTO's
+calls of 2026-12-09.
 
 **What changes at deploy.** Nothing runs differently: no production
 start of the worker exists yet, and every one is refused for want of a
