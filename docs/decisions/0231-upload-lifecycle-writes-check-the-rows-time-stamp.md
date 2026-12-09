@@ -87,7 +87,7 @@ advances it between their writes.
 - A write from an old snapshot loses once another attempt has
   written the row, even at the same status, and its request answers
   the existing refusal, "This asset changed or deletion was requested
-  while the operation was in progress". It deletes nothing.
+  while the operation was in progress". It deletes no original.
 - The new attempt carries on: an infected file is still quarantined
   and its original deleted (ADR-0196).
 - An old request that loses after an `INFECTED` verdict leaves only
