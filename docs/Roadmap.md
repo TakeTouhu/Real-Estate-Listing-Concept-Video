@@ -2644,6 +2644,14 @@ alone, and checked at start by each runner's own validator; the start
 check hands them on in the shape the assembly takes. No value is
 written; the owner's answer to Q2 is set where the job is declared.
 Still 13 checks.*
+*Amended in PT-16a — the work-defects table (ADR-0243, migration 39;
+`docs/api-changes-pt-16a.md`): `work_defects` keeps the organization,
+step, subject, family and closed code of a defect a step saw, once,
+with a CHECK holding each family to its own codes and no free-text
+column. Its repository inserts once and does nothing else; the domain
+holds the code lists, built from the defect classes' unions. Nothing
+records a defect yet (PT-16b) and nothing reads one (PT-16c). Still 13
+checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

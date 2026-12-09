@@ -272,3 +272,14 @@ Assets and outputs use explicit lifecycle states and retention dates. Scheduled 
 Index organization scope first for tenant queries, plus project status, job status, creation time, property ID, request hash, and provider prediction lookup. Add partial indexes for active jobs and pending **source-photo analysis** reviews
 (`analysis.review`; there is no final-video approval queue to index — ADR-0052
 Decision 2).
+
+## WorkDefect
+
+*Added by PT-16a (migration 39, ADR-0243) as `work_defects`: one row
+the first time a step sees one of its closed defect codes on a
+subject, with the organization, the step, the subject's id, the
+defect's family and its code, and when. A `CHECK` holds each family to
+its own codes; there is no free-text column. A row is written once and
+never updated or deleted, held in code; no count or last-seen is kept.
+Nothing writes or reads it until PT-16b and PT-16c, and no retention
+is decided.*

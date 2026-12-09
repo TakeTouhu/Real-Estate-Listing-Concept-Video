@@ -6189,6 +6189,57 @@ into on 2026-11-17.
       are set where the job is declared, so no TODO item needs a value
       now.*
 
+## Open in PT-16a — what the work-defects table leaves open
+
+- [ ] **Decide how long work defects are kept, with organization
+      deletion.** Nothing deletes a record (C-19): any period is a new
+      value and belongs to the data-lifecycle plan. With no foreign
+      key, an organization's records also outlive its deletion (S12);
+      the period chosen must say what happens to them then
+      (ADR-0243).
+- [ ] **PT-22b: add a cycle to the key if recovery reuses a subject's
+      id.** The key `(step, subjectId, family, code)` assumes a
+      recovery cycle works on a new subject (ADR-0243 Decision 4,
+      F11). If PT-22b's recovery reuses a job's or a version's id, the
+      same defect after recovery writes nothing; PT-22b then adds its
+      cycle to the key, by a later migration.
+- [x] **The steps' names.** The plan named two steps; C-20 adds the
+      composition plan, so `step` has three values, named as the
+      worker names its steps: `COMPOSITION_PLAN`, `COMPOSITION`,
+      `DELIVERABLE_VALIDATION` (ADR-0243 Decision 1). The CTO
+      decides.
+      *CTO call, 2026-12-09: The three names stand, as the worker names
+      its steps.*
+- [x] **No CHECK ties a family to a step.** C-20 says which step
+      records which family (composition and the final validation both
+      record the settlement defect); the table does not hold it, and
+      PT-16b's callers hold it in code (ADR-0243, "Considered and not
+      done"). The CTO decides whether the table should hold it too.
+      *CTO call, 2026-12-09: No CHECK is added: which step records which
+      family is C-20's rule, held by PT-16b's callers and their tests.*
+- [x] **One raw `INSERT … ON CONFLICT` on the record's key.**
+      `createMany` with `skipDuplicates` names no key, so a conflict
+      on `id` would pass in silence; the id is the repository's own,
+      `wdf_` and `randomId`, made in code with no database default, as
+      for transition events (ADR-0243). The CTO decides.
+      *CTO call, 2026-12-09: The raw statement and the `wdf_` id stand:
+      the conflict that is dropped is the record's key alone.*
+- [x] **The seed rows are found by their organization.** `check.sql`
+      finds seeded rows by a key column holding `seed35`; the level-39
+      rows carry the PT-8b seed's organizations, so its line keys on
+      `organizationId` and the check's rule is unchanged. The CTO
+      decides.
+      *CTO call, 2026-12-09: The line keyed on `organizationId` stands;
+      the check's own rule is unchanged.*
+- [x] **Whether a record's ids get a bound.** `isWorkDefectRecord`
+      takes any non-empty `organizationId` and `subjectId`, and the
+      `TEXT` columns are unbounded; a length or shape bound would be a
+      new number, so none is added (ADR-0243 Decision 2). The ids come
+      from scoped rows, through an internal port. The CTO decides.
+      *CTO call, 2026-12-09: No bound now: PT-16b's callers pass their
+      own row's organization and id, never outside input, and the
+      non-empty check stands.*
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
@@ -7687,6 +7738,10 @@ them is **built**. Each item below records the settled decision and what remains
       Transaction G refuses is held, unnamed, until an operator acts.* *Since
       GS-1 the same holds for a settlement defect (ADR-0082): the validation
       sweep reports its code, the composition sweep only counts it.*
+      *Since PT-16a (ADR-0243, migration 39) the table exists:
+      `work_defects`, insert-once and kept, closed codes only. Nothing
+      records a defect in it until PT-16b, and nothing reads it until
+      PT-16c.*
 - [x] **Record which plan an organization is on, and renew its periods.**
       *Built in Phase 6B (ADR-0056): one `organization_subscriptions` row per
       organization (plan, channel, anchor, commercial reference; Enterprise

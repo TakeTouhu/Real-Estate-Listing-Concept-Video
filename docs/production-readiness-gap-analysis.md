@@ -79,6 +79,10 @@ settings a production start requires, with no default (ADR-0241).*
 *Amended in PT-14b3: the lease and retry delay of media validation,
 composition and the final validation are settings a production start
 requires, with no default (ADR-0242).*
+*Amended in PT-16a: the table that is to keep the defects of the
+composition plan, composition and the final validation, insert-once
+and kept, is written; nothing records a defect yet (ADR-0243,
+migration 39).*
 
 ## Defaults the product owner approved
 

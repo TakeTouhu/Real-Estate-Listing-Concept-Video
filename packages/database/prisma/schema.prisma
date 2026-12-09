@@ -1940,3 +1940,43 @@ model RateLimitCounter {
   @@index([expiresAt])
   @@map("rate_limit_counters")
 }
+
+/// The step that recorded a work defect, by the worker's step names (ADR-0243).
+enum WorkDefectStep {
+  COMPOSITION_PLAN
+  COMPOSITION
+  DELIVERABLE_VALIDATION
+}
+
+/// The defect class a work defect's code belongs to (ADR-0243).
+enum WorkDefectFamily {
+  COMPOSITION_PLAN
+  COMPOSITION_EXECUTION
+  DELIVERABLE_VALIDATION
+  DELIVERABLE_SETTLEMENT
+}
+
+/// A defect a step saw once, at `createdAt` (PT-16a, ADR-0243). Written once by
+/// INSERT ... ON CONFLICT DO NOTHING on its key and never updated or deleted,
+/// held in code, as for GenerationTransitionEvent. Only closed values: a CHECK
+/// in migration 39 holds each (family, code) pair to its family's own codes,
+/// and there is no free-text column. Nothing records one until PT-16b.
+model WorkDefect {
+  id             String           @id
+  /// Tenant scope, from the scoped candidate the step was given. Deliberately
+  /// not a foreign key, as for GenerationTransitionEvent.
+  organizationId String
+  step           WorkDefectStep
+  /// The step's own row: the job for the composition plan, the deliverable
+  /// version for composition and the final validation.
+  subjectId      String
+  family         WorkDefectFamily
+  /// One of the family's closed codes, which migration 39's CHECK lists.
+  code           String
+  createdAt      DateTime         @default(now())
+
+  @@unique([step, subjectId, family, code])
+  @@index([createdAt])
+  @@index([organizationId, createdAt])
+  @@map("work_defects")
+}

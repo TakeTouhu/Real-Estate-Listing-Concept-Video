@@ -337,8 +337,10 @@ describe("no new durable shape", () => {
     // and by PT-2a (ADR-0195), which is authorized to add migration 36 for the
     // sizes a photo keeps, and by PT-3a2 (ADR-0199), which is authorized to add
     // migration 37 for the storage usage read's index, and by PT-9d1 (ADR-0208),
-    // which is authorized to add migration 38 for the Enterprise agreed amount.
-    expect(dirs.at(-1)).toBe("00000000000038_enterprise_agreed_monthly_amount");
+    // which is authorized to add migration 38 for the Enterprise agreed amount,
+    // and by PT-16a (ADR-0243), which is authorized to add migration 39 for
+    // the work-defects table.
+    expect(dirs.at(-1)).toBe("00000000000039_work_defects");
     // "6a" here means Phase 4C-3B-2H-3B-6A. The top-level Phase 6A's ledger
     // migration shares the substring and is the one authorized exception.
     expect(

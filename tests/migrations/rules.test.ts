@@ -229,6 +229,8 @@ describe("a set of migrations", () => {
     expect(judgedNames(realNames())).toContain("00000000000037_media_asset_usage_index");
     // PT-9d1's column and two CHECKs.
     expect(judgedNames(realNames())).toContain("00000000000038_enterprise_agreed_monthly_amount");
+    // PT-16a's table, two enums, three indexes and a CHECK.
+    expect(judgedNames(realNames())).toContain("00000000000039_work_defects");
     expect(checkMigrations(realNames().map(real), NOTES)).toEqual([]);
   });
 });
