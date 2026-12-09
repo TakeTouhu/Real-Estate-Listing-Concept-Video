@@ -2533,8 +2533,8 @@ upload request (ADR-0232, no migration;
 `docs/api-changes-pt-12a2.md`): an upload link, completion or retry
 first ends the organization's photos left `PENDING_UPLOAD`,
 `UPLOADED` or `SCANNING` for more than `UPLOAD_ABANDONED_AFTER_SECONDS`
-(the owner's 15 minutes) as `FAILED`, original kept, "Upload did not
-finish" for a pending one (the owner's Q2), with one `asset.failed`
+(the owner's 15 minutes) as `FAILED`, any original kept, "Upload did
+not finish" for a pending one (the owner's Q2), with one `asset.failed`
 entry each in the same transaction; no page view writes it and nothing
 runs on its own. PT-12a4 is folded in. Its database tests are PT-12a3's.
 Still 13 checks.*

@@ -120,9 +120,9 @@ export function e2eEnvironment(source: NodeJS.ProcessEnv = process.env): Record<
   if (SMTP_SETTINGS.some((name) => source[name] !== undefined)) {
     throw new Error(`The browser test reads its mail from the outbox: unset ${SMTP_SETTINGS.join(", ")}`);
   }
-  // It runs the limits production starts with, and no client-address key (ADR-0170): a value from the shell
-  // would change what it runs.
-  const limits = [...RATE_LIMIT_SETTINGS, "FORWARDED_FOR_TRUSTED_ENTRIES"];
+  // It runs the limits production starts with, the owner's abandonment age (ADR-0232) and no client-address key
+  // (ADR-0170): a value from the shell would change what it runs.
+  const limits = [...RATE_LIMIT_SETTINGS, "FORWARDED_FOR_TRUSTED_ENTRIES", "UPLOAD_ABANDONED_AFTER_SECONDS"];
   if (limits.some((name) => source[name] !== undefined)) {
     throw new Error(`The browser test runs the default limits: unset ${limits.join(", ")}`);
   }

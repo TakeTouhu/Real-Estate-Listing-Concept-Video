@@ -73,8 +73,9 @@ describe("the browser test's environment", () => {
       expect(() => e2eEnvironment({ DATABASE_URL: LOCAL, [name]: "set" })).toThrow("reads its mail from the outbox");
     }
     expect(() => e2eEnvironment({ DATABASE_URL: LOCAL, SMTP_TLS: "" })).toThrow("reads its mail from the outbox");
-    // Every limit the schema knows, and the client address, each by itself: it runs the defaults (ADR-0170).
-    for (const name of [...RATE_LIMIT_SETTINGS, "FORWARDED_FOR_TRUSTED_ENTRIES"]) {
+    // Every limit the schema knows, the client address and the abandonment age, each by itself: it runs the
+    // defaults (ADR-0170, ADR-0232).
+    for (const name of [...RATE_LIMIT_SETTINGS, "FORWARDED_FOR_TRUSTED_ENTRIES", "UPLOAD_ABANDONED_AFTER_SECONDS"]) {
       expect(() => e2eEnvironment({ DATABASE_URL: LOCAL, [name]: "1" })).toThrow("runs the default limits");
     }
     expect(Object.keys(env).filter((name) => /^RATE_LIMIT_|^FORWARDED_FOR_/.test(name))).toEqual([]);

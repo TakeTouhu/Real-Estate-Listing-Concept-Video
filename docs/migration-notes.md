@@ -6345,8 +6345,8 @@ the previous build" line is due. ADR-0232 records the CTO's calls C-2
 to C-7 and the product owner's answers to Q1 and Q2 of 2026-12-09:
 the three upload requests end the organization's photos left
 `PENDING_UPLOAD`, `UPLOADED` or `SCANNING` for more than
-`UPLOAD_ABANDONED_AFTER_SECONDS` (default 900) as `FAILED`, original
-kept, with one `asset.failed` entry each in the same transaction. The
+`UPLOAD_ABANDONED_AFTER_SECONDS` (default 900) as `FAILED`, any
+original kept, with one `asset.failed` entry each in the same transaction. The
 statement reads `media_assets_organizationId_propertyId_status_idx`,
 which migration 1 made; it needs no new column or index.
 `docs/api-changes-pt-12a2.md` lists what changes; the choices it left
@@ -6367,5 +6367,5 @@ for more than 15 minutes, however old, with one entry and one
 `UPLOAD_ABANDONED` warning each: an organization with many stuck rows
 writes them all in that request. **Rolling back** is a revert,
 allowed because this PR adds no migration; photos already ended stay
-`FAILED` with their files, which the previous build completes and
-retries as any `FAILED` photo, the new text included.
+`FAILED` with any files they have, which the previous build completes
+and retries as any `FAILED` photo, the new text included.

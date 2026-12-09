@@ -23,9 +23,11 @@ crash, an out-of-memory kill, a write that threw) stays `UPLOADED`,
 before its file was sent stays `PENDING_UPLOAD`. Each holds one of its
 Property's places and its declared size of the organization's storage
 until a member deletes it (ADR-0202), and Complete and Retry refuse
-it. A full Property or a full organization then has its file picker
-off. Nothing may sweep for such rows (ADR-0054 Decision 7), and no
-timer may be added without the owner (owner rule 2).
+the `UPLOADED`, `SCANNING` and `PROCESSING` ones. A full Property or a
+full organization then has its file picker off. Nothing may sweep for
+such rows, and no cron, timer or loop may be added without explicit
+authorization (ADR-0054 Decision 7, and the rule of `CLAUDE.md` on
+them).
 
 ## Decision 1 — The owner's answers of 2026-12-09
 
@@ -93,13 +95,19 @@ run; with the anti-join it kept the custom plan, one index scan of
 `media_assets_organizationId_propertyId_status_idx` over the
 organization's range with the states in its condition, 4 to 6 ms.
 Through Prisma, twelve runs on one connection took 53 ms (the first,
-connecting) then 5 to 8 ms. The tests assert results, never a plan.
+connecting) then 5 to 8 ms. Forced onto a generic plan
+(`plan_cache_mode = force_generic_plan`), the anti-join also took
+about 88 ms a run, against 141 to 225 ms for the inner join: the gain
+relies on PostgreSQL keeping the custom plan. The tests assert
+results, never a plan.
 
 ## Decision 5 — The end state (C-5)
 
 `FAILED`, its original kept: it holds no place and counts nothing,
 and is never deleted, quarantined or rejected. Complete scans its
-kept bytes again and Retry gives a new link (ADR-0165); Delete works
+kept bytes again and Retry gives a new link (ADR-0165), through the
+API or the upload panel's Retry in the same browser session; after a
+reload the page offers Delete, as for any `FAILED` photo. Delete works
 as for any photo. A `PENDING_UPLOAD` photo whose file never came reads
 "Upload did not finish"; one whose file came but was never completed
 completes from its kept file.
@@ -146,6 +154,10 @@ and one line each; nothing ends at the age itself, twice, or without
 the setting; a photo asked to be deleted, a deleted Property's photo
 and another organization's photo are left; Complete and Retry run it
 before their read; a list writes nothing; an entry that cannot be
-written ends nothing and fails the request; a member refused the
-permission ends nothing. `packages/shared/src/env.test.ts` holds the
+written ends nothing and fails the request; a photo marked for
+deletion while still `SCANNING` is left; nothing ended reaches the
+three responses; neither a member refused the permission (a `VIEWER`)
+nor a non-member ends anything, in any of the three.
+`tests/e2e/support/environment.test.ts` holds that the browser test
+refuses the setting from the shell. `packages/shared/src/env.test.ts` holds the
 setting's default and bounds. The database tests are PT-12a3's.

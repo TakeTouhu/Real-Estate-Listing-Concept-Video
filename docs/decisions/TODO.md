@@ -5753,8 +5753,10 @@ into on 2026-11-17.
       prepared on one connection moved to PostgreSQL's generic plan
       after five runs and probed every Property, 126 ms a run on an
       organization of 200,000 photos, against 4 to 6 ms (ADR-0232
-      Decision 4). The rows it leaves are the same, since a photo's
-      Property always exists. The CTO decides.
+      Decision 4). Forced onto a generic plan, the anti-join also took
+      about 88 ms, so the gain relies on PostgreSQL keeping the custom
+      plan. The rows it leaves are the same, since a photo's Property
+      always exists. The CTO decides.
 - [ ] **The service's age is optional.** `AssetServiceDeps` takes
       `abandonAfterSeconds`; absent, nothing is ended. Only the web
       app's wiring passes it, from the setting, which always has the
@@ -6078,8 +6080,9 @@ into on 2026-11-17.
       `SCANNING`.*
       *Amended in PT-12a2: an upload left `PENDING_UPLOAD` for more
       than the owner's 15 minutes is ended `FAILED`, "Upload did not
-      finish", its file kept, by the next upload link, completion or
-      retry in the organization (ADR-0232, the owner's Q2).*
+      finish", any file it has kept, by the next upload link,
+      completion or retry in the organization (ADR-0232 Decision 5,
+      the owner's Q2).*
 - [ ] **Make the per-Property photo limit hold under concurrent
       requests.** A request for an upload link, and completing or retrying
       a `FAILED` photo (ADR-0165), each count the Property's photos and

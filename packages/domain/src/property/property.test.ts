@@ -2403,8 +2403,11 @@ describe("an upload left unfinished is ended by the next upload request (ADR-023
     const [uploaded, scanning] = [await leftAt("UPLOADED"), await leftAt("SCANNING")];
     const others = [await leftAt("PROCESSING"), await leftAt("READY"), await leftAt("FAILED")];
     ctx.deps.clock.advanceSeconds(AGE + 1);
-    const { asset } = await link();
-    expect(asset.status).toBe("PENDING_UPLOAD");
+    const answer = await link();
+    expect(answer.asset.status).toBe("PENDING_UPLOAD");
+    // Nothing the write ended reaches the response (F10).
+    expect(Object.keys(answer).sort()).toEqual(["asset", "upload"]);
+    for (const a of [pending, uploaded, scanning]) expect(JSON.stringify(answer)).not.toContain(a.id);
     const after = await Promise.all([pending, uploaded, scanning].map((a) => row(a.id)));
     expect(after.map((a) => [a.status, a.failureReason])).toEqual([
       ["FAILED", UPLOAD_NOT_FINISHED_REASON],
@@ -2445,6 +2448,10 @@ describe("an upload left unfinished is ended by the next upload request (ADR-023
   it("leaves a photo asked to be deleted, a deleted Property's photo and another organization's photo", async () => {
     const asked = await leftAt("UPLOADED");
     await ctx.assets.requestDeletion(ctx.ownerId, ctx.orgId, asked.id);
+    // Still SCANNING, but marked for deletion: only the mark leaves it.
+    const marked = await leftAt("SCANNING");
+    const mark = { ...marked, deletionRequestedAt: ctx.deps.clock.now() };
+    ctx.assetRepo.restore(new Map([...ctx.assetRepo.snapshot(), [marked.id, mark]]));
     const gone = await newProperty(ctx);
     const kept = await leftAt("SCANNING", ctx, gone);
     await ctx.properties.remove(ctx.ownerId, ctx.orgId, gone);
@@ -2455,9 +2462,13 @@ describe("an upload left unfinished is ended by the next upload request (ADR-023
     ctx.deps.clock.advanceSeconds(AGE + 1);
     other.deps.clock.advanceSeconds(AGE + 1);
     await link();
-    expect([(await row(asked.id)).status, (await row(kept.id)).status, (await row(theirs.id, other)).status]).toEqual(
-      ["DELETION_PENDING", "SCANNING", "SCANNING"],
-    );
+    const left = [row(asked.id), row(marked.id), row(kept.id), row(theirs.id, other)];
+    expect((await Promise.all(left)).map((a) => a.status)).toEqual([
+      "DELETION_PENDING",
+      "SCANNING",
+      "SCANNING",
+      "SCANNING",
+    ]);
   });
 
   it("runs in Complete and Retry before their read, so a stale photo goes on from FAILED", async () => {
@@ -2465,9 +2476,20 @@ describe("an upload left unfinished is ended by the next upload request (ADR-023
     const uploaded = await leftAt("UPLOADED");
     ctx.deps.clock.advanceSeconds(AGE + 1);
     // Complete scans the kept original again; Retry gives a new link.
-    expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, scanning.id)).asset.status).toBe("READY");
-    expect((await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, uploaded.id)).asset.status).toBe("PENDING_UPLOAD");
+    const completed = await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, scanning.id);
+    expect(completed.asset.status).toBe("READY");
+    const retried = await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, uploaded.id);
+    expect(retried.asset.status).toBe("PENDING_UPLOAD");
     expect((await ended()).map((a) => a.resourceId)).toEqual([scanning.id, uploaded.id]);
+    // The Complete ended the other photo too; neither response names a photo it did not ask for (F10).
+    expect([Object.keys(completed).sort(), Object.keys(retried).sort()]).toEqual([
+      ["asset", "duplicateOf"],
+      ["asset", "upload"],
+    ]);
+    expect([JSON.stringify(completed).includes(uploaded.id), JSON.stringify(retried).includes(scanning.id)]).toEqual([
+      false,
+      false,
+    ]);
   });
 
   it("writes nothing on a list, and an entry that cannot be written ends nothing and fails the request", async () => {
@@ -2485,12 +2507,23 @@ describe("an upload left unfinished is ended by the next upload request (ADR-023
     expect([rows.map((a) => a.status), ctx.warned]).toEqual([["SCANNING"], []]);
   });
 
-  it("ends nothing for a member refused the upload permission", async () => {
+  it("ends nothing in any of the three for a member refused the upload permission, or a non-member", async () => {
     const scanning = await leftAt("SCANNING");
+    const auth = new AuthService(ctx.deps, { sessionTtlSeconds: 3600 });
+    const viewer = await auth.register({ email: "viewer@example.com", name: "V", password: PASSWORD });
+    await ctx.deps.repos.memberships.create({ organizationId: ctx.orgId, userId: viewer.id, role: "VIEWER" });
     ctx.deps.clock.advanceSeconds(AGE + 1);
-    await expect(ctx.assets.retryUpload("usr_stranger", ctx.orgId, scanning.id)).rejects.toMatchObject({
-      code: "FORBIDDEN",
-    });
-    expect((await row(scanning.id)).status).toBe("SCANNING");
+    const input = { organizationId: ctx.orgId, propertyId, originalFilename: "n.jpg", declaredSizeBytes: 2_048 };
+    const refusals: [string, string][] = [
+      [viewer.id, "Role VIEWER lacks permission 'asset.upload'"],
+      ["usr_stranger", "You do not have access to this organization"],
+    ];
+    for (const [actor, message] of refusals) {
+      const refused = { code: "FORBIDDEN", message };
+      await expect(ctx.assets.requestUpload(actor, input)).rejects.toMatchObject(refused);
+      await expect(ctx.assets.completeUpload(actor, ctx.orgId, scanning.id)).rejects.toMatchObject(refused);
+      await expect(ctx.assets.retryUpload(actor, ctx.orgId, scanning.id)).rejects.toMatchObject(refused);
+    }
+    expect([(await row(scanning.id)).status, await ended()]).toEqual(["SCANNING", []]);
   });
 });

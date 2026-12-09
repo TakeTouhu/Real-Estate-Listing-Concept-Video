@@ -13,8 +13,12 @@ C-7 and the product owner's answers to Q1 and Q2 of 2026-12-09.
   `FAILED` · "Upload did not finish", a **new text** (the owner's
   Q2). It is stored as the photo's `failureReason` and shown where a
   reason is shown today.
-- Either keeps its file, frees its place and counts no storage. Complete
-  scans its kept file again, Retry gives a new link, Delete works.
+- Either keeps any file it has, frees its place and counts no
+  storage. One whose file came completes from it, Complete scanning
+  it again; one whose file never came is sent again through Retry's
+  new link. Complete and Retry work through the API, or the upload
+  panel's Retry in the same browser session; after a reload the page
+  offers Delete, as for any `FAILED` photo. Delete works.
 - This happens at the next upload link, completion or retry by anyone
   in the organization, never when a page is viewed. A `PROCESSING`
   photo is not ended.
@@ -43,6 +47,8 @@ photo's `FAILED`. Then one `WARNING` line per photo, code
 default 900 (the owner's 15 minutes). A value out of form or range
 refuses the start, by a message that repeats no value. `.env.example`
 lists it. No infrastructure change: the deployment takes the default.
+The browser test refuses a value from the shell, as it refuses the
+rate limits.
 
 ## The repository
 
@@ -57,9 +63,10 @@ lists it. No infrastructure change: the deployment takes the default.
 
 ## Tests
 
-`packages/domain/src/property/property.test.ts` (ADR-0232, "Tests")
-and `packages/shared/src/env.test.ts`. The database tests are
-PT-12a3's.
+`packages/domain/src/property/property.test.ts` (ADR-0232, "Tests"),
+`packages/shared/src/env.test.ts` and
+`tests/e2e/support/environment.test.ts`. The database tests, the first
+committed tests to run the statement itself, are PT-12a3's.
 
 ## CI
 
