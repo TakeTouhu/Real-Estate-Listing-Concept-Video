@@ -53,6 +53,11 @@ const PRODUCTION_BUILDS = [
  * programs and gives it to the production assembly alone; it names no child process.
  */
 const PRODUCTION_PASS = "apps/worker/src/production/pass.ts";
+/**
+ * The worker's narrow subpath (ADR-0246): it re-exports the probe's module by its path, so it names the word
+ * `ffprobe` and is admitted for that word alone; it builds and launches nothing.
+ */
+const STEPS_SUBPATH = "packages/storage/src/managed-output-steps/index.ts";
 const CORE_FILES = ["streaming-transfer.ts", "staging.ts", "defect.ts", "index.ts"];
 
 /** Comments stripped, so prose naming a symbol is not mistaken for using it. */
@@ -323,6 +328,7 @@ describe("no production composition", () => {
         }
         // Only the dormant inspector may reference a child process at all.
         for (const banned of ["node:child_process", "execFile", "spawn(", "ffprobe"]) {
+          if (name === STEPS_SUBPATH && banned === "ffprobe") continue;
           expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
         }
       }

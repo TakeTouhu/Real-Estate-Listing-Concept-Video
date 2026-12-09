@@ -168,7 +168,12 @@ describe("createWorkerStore (ADR-0238)", () => {
   it("has one way to a store: Google's views, built once, on the process's own NODE_ENV", () => {
     const text = readFileSync(join(__dirname, "store.ts"), "utf8");
     const imports = [...text.matchAll(/^import[\s\S]*?from "([^"]+)";$/gm)].map((match) => match[1]);
-    expect(imports).toEqual(["node:crypto", "@app/shared", "@app/storage", "@app/storage/google-cloud-storage"]);
+    expect(imports).toEqual([
+      "node:crypto",
+      "@app/shared",
+      "@app/storage/production-refusal",
+      "@app/storage/google-cloud-storage",
+    ]);
     expect(text.match(/createGoogleCloudStorageViews\(/g)).toHaveLength(1);
     expect(text.match(/process\.env\.\w+/g)).toEqual(["process.env.NODE_ENV"]);
     expect(text).not.toMatch(/STORAGE_SIGNING_SECRET|SHARED_STORAGE_DIR|basePath|endpoint: endpoint/);

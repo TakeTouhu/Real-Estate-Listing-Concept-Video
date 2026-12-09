@@ -762,6 +762,16 @@ jobs:
           docker run --rm --network none --entrypoint ffmpeg vtavision-worker-media:ci -hide_banner -version
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges vtavision-worker-media:ci
 
+      - name: Build the worker's bundle
+        # Its own target, since the image's build skips a stage it does not
+        # copy from: the bundle, its text check and one bare run (ADR-0246).
+        timeout-minutes: 10
+        run: >-
+          docker buildx build --provenance=false --load --platform linux/amd64
+          -f apps/worker/Dockerfile --target bundle
+          --label "org.opencontainers.image.revision=$REVISION"
+          --tag vtavision-worker-bundle:ci .
+
       - name: Build the worker image
         timeout-minutes: 10
         run: >-

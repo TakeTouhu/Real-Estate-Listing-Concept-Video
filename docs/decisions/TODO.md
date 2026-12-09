@@ -2709,6 +2709,11 @@ into on 2026-11-17.
       and each guard admits it by name for that call or `.runOnce(`.
       The start check is PT-14's; the code in the image and how it
       runs stay PT-15b1's and PT-15b2's.*
+      *Amended in PT-15b1 (ADR-0246): the code is one esbuild bundle,
+      made and checked in the Dockerfile's `bundle` stage with the
+      client's folder beside it in `/out`; the image is unchanged.
+      Copying `/out` into the runtime stage, the two names,
+      `ca-certificates` and the entrypoint stay PT-15b2's.*
 
 ## Open in RD-9 — what the origin check and the headers leave open
 
@@ -6369,6 +6374,40 @@ into on 2026-11-17.
       runners, and the validator's, in the shape of I's, J's and G's,
       and the guards' note on the development command, which the pass
       made false.*
+
+## Open in PT-15b1 — what the worker's bundle leaves open
+
+- [ ] **The two subpaths' names and contents.** The row says "the
+      narrow storage subpath if needed" and names none. The worker
+      imports storage through `@app/storage/managed-output-steps`
+      (the probe, the composer, the validator, the clean-master store,
+      the composition's I/O, the process runner's builder and types,
+      the two program constants) and `@app/storage/production-refusal`
+      (`assertNotProduction` and its error), each a folder re-exporting
+      named modules, since the test runner resolves a subpath to a
+      folder's `index.ts` (ADR-0246 Decision 1). The CTO decides.
+- [ ] **The refused names go past C-15's words, by derivation.** C-15
+      names provider classes and hosts and "the fake kit's export".
+      The list also holds `FetchHttpClient`, the providers' HTTP
+      client in `packages/video-providers/src/http.ts`;
+      `fake-provider.internal`, the test provider's output host; and
+      every export of `src/fake/`, `fakePredictionIdFor` among them,
+      which the package's root does not re-export. A test derives the
+      list from that package (ADR-0246 Decision 4). The CTO decides.
+- [ ] **The managed-output guard admits the new subpath for one
+      word.** It refuses `ffprobe` in every production file but the
+      probe's and the two existing barrels; the subpath re-exports the
+      probe's module by its path, so it is admitted for that word
+      alone, by name, and every other ban still holds for it. The CTO
+      decides.
+- [ ] **No run in CI loads the pass's code.** The bundle's one run is
+      bare; PT-15b2's runs end at the start check, which refuses every
+      production start for want of a route. The pass's module was
+      loaded once by hand in a bundle (ADR-0246 Decision 6), and its
+      CommonJS dependencies' `require` calls are reached only through a
+      proxy setting the image refuses to bake. A run that loads the
+      pass in the image waits for an accepted start: PT-25, behind A5
+      and A6.
 
 ## Open in RD-8 — what the work limits leave open
 

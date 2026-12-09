@@ -6,7 +6,7 @@ import {
   PRODUCTION_PROBE_PROGRAM,
   createDefaultProcessRunner,
   type ProcessRunner,
-} from "@app/storage";
+} from "@app/storage/managed-output-steps";
 import { FINAL_VALIDATION, MEDIA_VALIDATION, tally, type PassCount } from "../tally";
 import { assembleProductionWorker, type ProductionWorker } from "./assembly";
 import { WORKER_STEPS, workerContext, type WorkerStep } from "./context";

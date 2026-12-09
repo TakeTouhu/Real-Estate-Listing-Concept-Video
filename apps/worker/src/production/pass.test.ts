@@ -7,7 +7,7 @@ import {
   PRODUCTION_PROBE_PROGRAM,
   createDefaultProcessRunner,
   type ProcessRunInput,
-} from "@app/storage";
+} from "@app/storage/managed-output-steps";
 import { assembleProductionWorker } from "./assembly";
 import { WORKER_STEPS, workerContext, type WorkerStep } from "./context";
 import { runProductionPass, runWorkerPass, twoProgramRunner, type WorkerPassSteps } from "./pass";
@@ -27,8 +27,8 @@ vi.mock("@app/database", async (importOriginal) => ({
   getPrismaClient: vi.fn(() => built.prisma),
   createWorkDefectRepository: vi.fn(() => built.recorder),
 }));
-vi.mock("@app/storage", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/storage")>()),
+vi.mock("@app/storage/managed-output-steps", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/storage/managed-output-steps")>()),
   createDefaultProcessRunner: vi.fn(() => built.runner),
 }));
 vi.mock("./assembly", () => ({ assembleProductionWorker: vi.fn() }));

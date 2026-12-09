@@ -23,6 +23,67 @@ COPY . .
 RUN pnpm install --frozen-lockfile --offline
 CMD ["node_modules/.bin/vitest", "run", "--config", "vitest.media.config.ts"]
 
+# The worker's bundle (PT-15b1, ADR-0246), built on the media suites' installed
+# repository, so nothing is installed twice; no image takes it yet. The ops
+# build's two refusals first, word for word.
+FROM media-test AS bundle
+# No .env where Prisma reads one (TODO, "Keep a .env out").
+RUN for f in .env packages/database/.env packages/database/prisma/.env; do \
+      if [ -e "$f" ]; then echo "refusing to build: $f exists" >&2; exit 1; fi; \
+    done
+# Debian 13's OpenSSL 3 decides Prisma's engine; a 1.1 one could not load.
+# The name is amd64's: another platform's engine is refused.
+RUN { find node_modules/.pnpm -path '*/.prisma/client/*' \
+        -name 'libquery_engine-debian-openssl-3.0.x.so.node' | grep -q . \
+   && ! find node_modules/.pnpm -path '*/.prisma/client/*' \
+        -name 'libquery_engine-debian-openssl-1.1.x.so.node' | grep -q . ; } \
+ || { echo "refusing to build: no debian-openssl-3.0.x engine alone (build linux/amd64)" >&2; exit 1; }
+# One file of JavaScript; the client stays outside it, imported at the top, so
+# the bundle loads only beside the client's folder. Not minified.
+RUN pnpm --filter @app/worker exec esbuild src/main.ts \
+      --bundle --platform=node --format=esm --target=node22 \
+      --external:@prisma/client --outfile=/out/worker.mjs
+# The client's one folder, exactly as the ops build assembles it.
+RUN mkdir -p /out/node_modules/.pnpm /out/node_modules/@prisma \
+ && set -- node_modules/.pnpm/@prisma+client@* \
+ && if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then \
+      echo "refusing to build: @prisma+client@* is not one folder" >&2; exit 1; fi \
+ && cp -a "$1" /out/node_modules/.pnpm/ \
+ && test -L "/out/node_modules/.pnpm/${1##*/}/node_modules/prisma" \
+ && rm "/out/node_modules/.pnpm/${1##*/}/node_modules/prisma" \
+ && ln -s "../.pnpm/${1##*/}/node_modules/@prisma/client" /out/node_modules/@prisma/client \
+ && find /out -name '*.ts' -delete
+# The bundle's text (C-15), by exact names, never a bare provider word: no
+# image library, mail sender or S3 client; no provider class (the classes of
+# packages/video-providers' wavespeed/, fal/ and http.ts), provider host
+# (fal/h3-max-mapping.ts, fal/output-url-policy.ts, fake/fake-provider.ts) or
+# export of the test provider's kit (src/fake/). WaveSpeed's host once, as the
+# web schema's default in packages/shared/src/env.ts and nowhere else. NODE_ENV
+# read where the start check and the store decide, never fixed.
+RUN cd /out \
+ && for name in sharp nodemailer @aws-sdk \
+      WaveSpeedVideoProvider FalH3MaxSubmissionProvider FalQueueCompletionStatusSource \
+      FalProviderOutputByteSource FetchHttpClient queue.fal.run fal.media fake-provider.internal \
+      FakeVideoProvider fakePredictionIdFor createFakeRouteKit createFakeClipStudio \
+      FAKE_ROUTE_VERSION FAKE_VIDEO_MODEL_ID FAKE_VIDEO_MODEL_KEY; do \
+      if grep -qF -- "$name" worker.mjs; then echo "refusing to build: the bundle names $name" >&2; exit 1; fi; \
+    done \
+ && { test "$(grep -oF 'api.wavespeed.ai' worker.mjs | wc -l)" -eq 1 \
+   && test "$(grep -F 'api.wavespeed.ai' worker.mjs | sed 's/^ *//')" = \
+        'WAVESPEED_API_BASE_URL: absoluteUrl.default("https://api.wavespeed.ai/api/v3"),' ; } \
+ || { echo "refusing to build: api.wavespeed.ai is not the schema default's alone" >&2; exit 1; } \
+ && { test "$(sed 's/^ *//' worker.mjs | grep -cxF 'const ambient = process.env.NODE_ENV === "production";')" -eq 1 \
+   && test "$(sed 's/^ *//' worker.mjs | grep -cxF 'const ambient = process.env.NODE_ENV;')" -eq 1 \
+   && ! grep -qE 'process\.env\.NODE_ENV *=($|[^=])' worker.mjs ; } \
+ || { echo "refusing to build: the bundle fixes NODE_ENV" >&2; exit 1; }
+# One run, as the image will run it: no argument is the arguments refusal, one
+# constant line and exit code 2.
+RUN cd /out \
+ && { node worker.mjs > /tmp/bare-run.log 2>&1; test "$?" -eq 2; } \
+ && test "$(grep -c . /tmp/bare-run.log)" -eq 1 \
+ && grep -qF '"message":"worker arguments refused"' /tmp/bare-run.log \
+ || { echo "refusing to build: a bare run of the bundle is not the arguments refusal" >&2; exit 1; }
+
 # The image: the six images where the development assembly's relative path
 # lands when /app mirrors the repository, their checksums and the check.
 # check.sh keeps the mode Git gives it (100755); COPY leaves the files root's,

@@ -6973,3 +6973,50 @@ passed, the development pipeline's runs among them on the shared
 folder, now counting from the shared tables; no Cloud Storage emulator
 ran here, so its run on the emulator is CI's. No page changed, so no
 end-to-end spec was run.
+
+## PT-15b1 — The worker's bundle, built in its own stage
+
+**Not applicable: no migration.** No schema changes.
+
+Safe with the previous build: yes.
+
+ADR-0246 records the change; `docs/api-changes-pt-15b1.md` lists it.
+Nothing is read or written in the database.
+
+**What changes at deploy.** Nothing: the worker image is built from the
+same runtime stage, byte for byte, and takes nothing from the new
+`bundle` stage until PT-15b2. CI's `worker-image` job builds that stage
+too, so a bundle that fails its checks fails the job. **Rolling back**
+is a revert.
+
+**What was run.** No Docker daemon was available on the build machine,
+so the stage's six `RUN` lines were taken from the Dockerfile as
+written and run against the workspace with `/out` and `/tmp` moved to
+a scratch folder; all six passed, and the bare run wrote one line,
+`worker arguments refused`, with exit code 2. CI's job is the first
+run of the stage itself. Then each change below was made once on a
+scratch copy and the line that should refuse it run; each failed with
+exit code 1 and its own refusal:
+
+| Change | Refused by |
+|---|---|
+| Each of the 18 refused names appended to the bundle | the bundle names `<name>` |
+| A second `api.wavespeed.ai` on a line of its own | not the schema default's alone |
+| A second one on the schema default's line | not the schema default's alone |
+| The host moved off that line | not the schema default's alone |
+| Built with `--define:process.env.NODE_ENV="production"` | the bundle fixes NODE_ENV |
+| `process.env.NODE_ENV = "production"` at the top | the bundle fixes NODE_ENV |
+| A bundle whose bare run exits 0 | not the arguments refusal |
+| The bundle without the client's folder | not the arguments refusal |
+| Each of the three `.env` files present | `<file>` exists |
+| A 1.1 engine beside the 3.0 one | no 3.0 engine alone |
+| Another platform's engine alone | no 3.0 engine alone |
+
+The F8 measurement (ADR-0246 Decision 6) was made on the stage's own
+bundle. The tests' guards were checked the same way: `store.ts` back on
+the storage root fails the folder guard and the store's import test;
+an `execFile` re-export in the new subpath fails the managed-output
+guard. `pnpm run typecheck`, `pnpm run lint` and `pnpm run test`
+passed, and so did the 80-column Markdown check. No database code
+changed, so `pnpm run test:db` was not run; no page changed, so no
+end-to-end spec was run.

@@ -83,6 +83,26 @@ describe("the production worker's folder", () => {
     }
   });
 
+  it("loads storage through its narrow subpaths alone, never the package's root (ADR-0246)", () => {
+    const bundled = [
+      START_FILE,
+      "apps/worker/src/tally.ts",
+      ...FILES.filter((name) => !name.includes(".test.")).map((name) => `${FOLDER}/${name}`),
+    ];
+    const storage = bundled.flatMap((file) =>
+      imports(readFileSync(join(REPO_ROOT, file), "utf8"))
+        .filter((source) => source.startsWith("@app/storage"))
+        .map((source) => `${file}: ${source}`),
+    );
+    expect(storage).toEqual([
+      `${FOLDER}/assembly.ts: @app/storage/managed-output-steps`,
+      `${FOLDER}/pass.ts: @app/storage/managed-output-steps`,
+      `${FOLDER}/start-check.ts: @app/storage/disclosure-check`,
+      `${FOLDER}/store.ts: @app/storage/production-refusal`,
+      `${FOLDER}/store.ts: @app/storage/google-cloud-storage`,
+    ]);
+  });
+
   it("is imported by the worker's start file alone", () => {
     const importers = [...files(REPO_ROOT, false), ...SCANNED.flatMap((dir) => files(join(REPO_ROOT, dir)))]
       .filter((file) => !file.startsWith(`${FOLDER}/`))
