@@ -6374,8 +6374,9 @@ and retries as any `FAILED` photo, the new text included.
 ## PT-12a3 — Database and route tests for ending uploads left unfinished
 
 **Not applicable: no migration.** No schema or production code changes,
-so no "Safe with the previous build" line is due, and no ADR or
-api-changes file: nothing a client sees changes.
+so no "Safe with the previous build" line is due, and no ADR;
+`docs/api-changes-pt-12a3.md` records that nothing a client sees
+changes.
 `tests/integration/abandoned-uploads.db.test.ts` runs ADR-0232's
 statement against PostgreSQL: `PENDING_UPLOAD`, `UPLOADED` and
 `SCANNING` past the age end `FAILED` with their reasons, their keys
@@ -6390,7 +6391,9 @@ open are in `TODO.md`, "Open in PT-12a3".
 
 **What was run.** `pnpm run typecheck`, `lint` and `test`, and
 `pnpm run test:db` against a local PostgreSQL 16 with the migrations
-applied, as the `database` job runs it. Comparing in the session's zone
+applied, without the Cloud Storage emulator the `database` job also
+starts (the new file stubs the environment, so it uses local storage
+either way). Comparing in the session's zone
 instead fails the `Asia/Tokyo` test, and dropping the row lock and the
 status check fails the two-call test (each tried once, then put back).
 A scratch database test, not committed, timed `abandonStale` on one

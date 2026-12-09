@@ -24,10 +24,10 @@ const OWNER = "usr_itest_abandoned";
 const PROPERTY = "prp_itest_abandoned";
 const GONE = "prp_itest_abandoned_gone";
 const OTHER_PROPERTY = "prp_itest_abandoned_other";
-/** The owner's 15 minutes (ADR-0232); past it by a second, and under it by more than this file takes to run. */
+/** The owner's 15 minutes (ADR-0232); past it by a second, and under it by two minutes, far more than a stall. */
 const AGE = 900;
 const PAST = AGE + 1;
-const UNDER = AGE - 5;
+const UNDER = AGE - 120;
 const PNG = plainPng();
 
 vi.mock("@/lib/env", async () => {

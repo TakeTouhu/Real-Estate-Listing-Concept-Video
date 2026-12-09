@@ -4060,9 +4060,10 @@ into on 2026-11-17.
       upload request in its organization after
       `UPLOAD_ABANDONED_AFTER_SECONDS` (the owner's 15 minutes), with no
       sweep or timer, and logs one `UPLOAD_ABANDONED` warning, by code
-      and the asset's id, once it is ended. Still open: no line while
-      the photo waits, no counter reads that code ("Open in PT-12a2"),
-      and the scan-failure line still names no asset.*
+      and the asset's id, once it is ended. No counter reads that code
+      (the CTO's call in "Open in PT-12a2": none before an owner's
+      threshold). Still open: no line while the photo waits, and the
+      scan-failure line still names no asset.*
 
 ## Open in PT-10b2 — what the monitoring types leave open
 
@@ -5806,10 +5807,11 @@ into on 2026-11-17.
 - [ ] **A page view does not end a stuck photo.** Only an upload link,
       completion or retry ends a photo left unfinished (C-2); the
       Property page, the review and video pages and the storage notices
-      write nothing (ADR-0204 Decision 4, the owner's Q13), as PT-12a3's
-      page test shows. A photo past the age still reads `SCANNING` there
-      and holds its place until the next upload request in its
-      organization. The product owner decides.
+      write nothing (ADR-0204 Decision 4, the owner's Q13); PT-12a3's
+      page test shows it for the Property page and its storage notice.
+      A photo past the age still reads `SCANNING` there and holds its
+      place until the next upload request in its organization. The
+      product owner decides.
 - [ ] **The Units figure and the video start count a stuck photo.** The
       Units page's figure (`standing()`) and the video start's storage
       refusal (ADR-0203) read usage and end nothing, so a photo left
@@ -5824,22 +5826,25 @@ into on 2026-11-17.
       The product owner decides.
 - [ ] **A `PROCESSING` photo's processed copies outlive it.** The copies
       are stored before the row records their keys, and deletion removes
-      only the keys the row holds (S10), so a photo deleted while
-      `PROCESSING` leaves them in storage. For the same reason the
-      owner's Q2 does not end `PROCESSING`; covering it would also let a
-      late write of an old request overwrite a retried photo's copies
-      (C-7). The product owner decides.
+      only the keys the row holds. A request still running discards
+      them itself when its write loses (`discardUnreferencedDerivatives`
+      in `asset-service.ts`), but a photo left `PROCESSING` by a request
+      that stopped, then deleted, leaves them in storage. For the same
+      reason the owner's Q2 does not end `PROCESSING`; covering it would
+      also let a late write of an old request overwrite a retried
+      photo's copies (C-7). The product owner decides.
 - [ ] **One request past Prisma's 5-second transaction.** `abandonStale`
       runs in an interactive transaction with Prisma's default limit of
       5 s. On a local PostgreSQL 16 (4 CPUs), one organization's 20,000
       stale rows took 1.3 to 1.5 s and 50,000 about 3.4 s (scratch runs,
       not committed). 100,000 took about 6 s and failed with `P2028`,
       ending nothing and writing no entry, and the next call failed the
-      same way: past roughly 75,000 here, every upload request in that
-      organization would fail until those rows change some other way.
-      Production's database may be slower. A bound on rows per request
-      (left unbounded in "Open in PT-12a2"), a longer limit, or neither.
-      The CTO decides.
+      same way: somewhere between 50,000 and 100,000 here (about 80,000
+      by straight-line estimate, not measured), every upload request in
+      that organization would fail until those rows change some other
+      way. Production's database may be slower. A bound on rows per
+      request (left unbounded in "Open in PT-12a2"), a longer limit, or
+      neither. The CTO decides.
 - [ ] **POST Complete is tested through the web app against
       PostgreSQL.** The route test for a stale `SCANNING` photo runs in
       the database suite through `getPropertyServices()`, stubbing only
@@ -5855,7 +5860,7 @@ into on 2026-11-17.
       and the row and the audit log are unchanged. The CTO decides.
 - [ ] **The age's edge in PostgreSQL.** A row exactly at the age cannot
       be set up, since the statement opens its own transaction after the
-      row is aged; the database tests age rows 1 s past and 5 s under,
+      row is aged; the database tests age rows 1 s past and 120 s under,
       and the twin's tests hold the edge itself. The two calls at once
       come from one client's pool, on two connections, not from two
       processes. The CTO decides.
