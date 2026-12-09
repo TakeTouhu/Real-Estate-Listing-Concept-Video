@@ -6769,3 +6769,42 @@ another file. After the last change was put back, both guards passed again.
 CTO's 80-column check, `mdcols5.py` in the CTO's tools folder outside the
 repository, run with `python3` and `origin/main`. No database code changed, so
 `pnpm run test:db` was not run; no page changed, so no end-to-end spec was run.
+
+## PT-14b2 — The reconciliation policy and pass-size settings
+
+**Not applicable: no migration.** No schema changes.
+
+Safe with the previous build: yes.
+
+ADR-0241 records the settings; `docs/api-changes-pt-14b2.md` lists the
+internal changes. TODO "Open in PT-14b2" is ticked with the CTO's
+calls of 2026-12-09.
+
+**What changes at deploy.** Nothing runs differently: no production
+start of the worker exists yet, and every one is refused for want of a
+route. **Before a production start**, an operator must set
+`RECONCILIATION_WINDOW_MS`, `STALE_SUBMITTING_AFTER_MS` and
+`WORKER_PASS_ITEMS` in the worker's environment, each a whole number in
+decimal digits alone: a window no longer than the domain's ceiling, a
+threshold strictly less than the window, and a pass size from 1 to the
+smallest of the eight steps' ceilings. None has a default, and no
+production value is written in the repository, whose tests use
+fixtures: the values are the owner's, asked on the
+card of 2026-12-09 (Q1 and Q3), and set where the job is declared. A
+missing or malformed one refuses the start as `ENVIRONMENT_INVALID`
+with its name. **Rolling back** is a revert.
+
+**What was run.** Each change below was made once, the worker's and
+the schema's tests run, and the change put back; each failed one or two
+of the new tests ADR-0241 lists, and no other: the production
+requirement dropped; the digits rule widened to allow a leading zero,
+or padding; the policy refusal skipped; the pass size allowed one past
+the ceiling; the composition step's entry in `WORKER_STEP_CEILINGS`
+swapped for `MAX_COMPOSITION_PLAN_BATCH_SIZE`; the line's reason
+dropped; and, after review, `acceptedWorkerStart` handing on a pass
+size of 1, skipping its pass-size check, or skipping its policy check.
+`pnpm run typecheck`, `pnpm run lint` and `pnpm run test`
+passed, and so did the CTO's 80-column check, `mdcols5.py` in the
+CTO's tools folder outside the repository, run with `python3` and
+`origin/main`. No database code changed, so `pnpm run test:db` was not
+run; no page changed, so no end-to-end spec was run.

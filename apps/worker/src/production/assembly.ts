@@ -69,7 +69,7 @@ export interface ProductionWorkerDeps {
   readonly prisma: PrismaClient;
   /** Launches the composer's and the probe's programs. */
   readonly processes: ProcessRunner;
-  /** The validated policy reconciliation maintenance sweeps on. */
+  /** The validated policy reconciliation maintenance sweeps on: the start check's, from its two settings. */
   readonly policy: ReconciliationPolicy;
   readonly work: WorkerWorkValues;
   /** Milliseconds since the epoch. */

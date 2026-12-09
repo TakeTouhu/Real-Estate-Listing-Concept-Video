@@ -1,13 +1,28 @@
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DISCLOSURE_LAYER_ASSETS } from "@app/domain";
+import {
+  DISCLOSURE_LAYER_ASSETS,
+  isReconciliationPolicy,
+  MAX_RECONCILIATION_WINDOW_MS,
+  validateAttemptFailureSettlementBatchLimit,
+  validateCompositionBatchLimit,
+  validateCompositionPlanBatchLimit,
+  validateDeliverableValidationBatchLimit,
+  validateFailedJobSceneClosureBatchLimit,
+  validateMediaValidationBatchLimit,
+  validateReconciliationMaintenanceLimit,
+  validateSceneDeliveryBatchLimit,
+} from "@app/domain";
 import { createLogger } from "@app/observability";
 import { loadWorkerEnv, workerEnvSchema, type WorkerEnvResult } from "@app/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { disclosureLayersAreReviewed } from "@app/storage/disclosure-check";
+import { WORKER_PASS_ITEMS_CEILING, WORKER_STEP_CEILINGS, WORKER_STEPS, type WorkerStep } from "./context";
 import {
+  acceptedWorkerStart,
   checkWorkerStart,
+  passItemsAccepted,
   reportWorkerStartRefusal,
   setWorkerExitCode,
   WORKER_DISCLOSURE_DIRECTORY,
@@ -19,10 +34,13 @@ import {
 
 const ASSETS = join(__dirname, "..", "..", "..", "..", "assets", "disclosure");
 const TLS = "?sslmode=require&sslaccept=strict&sslcert=/etc/ssl/ca.pem";
+/** The pass's settings, as fixtures: no value here is the owner's (ADR-0241). */
+const PASS = { RECONCILIATION_WINDOW_MS: "3600000", STALE_SUBMITTING_AFTER_MS: "900000", WORKER_PASS_ITEMS: "3" };
 const PRODUCTION = {
   NODE_ENV: "production",
   DATABASE_URL: `postgresql://worker@db.internal:5432/vtv${TLS}`,
   GOOGLE_CLOUD_STORAGE_BUCKET: "vtavision-objects",
+  ...PASS,
 };
 
 /** The problems of a start with `settings`, the process's own NODE_ENV being `ambient`. */
@@ -133,6 +151,126 @@ describe("workerStartProblems (ADR-0237)", () => {
   });
 });
 
+describe("the pass's settings at start (ADR-0241)", () => {
+  const unsafe = String(Number.MAX_SAFE_INTEGER + 2);
+
+  it("refuses each of the policy validator's closed reasons, and names it", () => {
+    const windowMs = String(MAX_RECONCILIATION_WINDOW_MS);
+    const cases = [
+      [{ RECONCILIATION_WINDOW_MS: unsafe }, "RECONCILIATION_WINDOW_NOT_POSITIVE"],
+      [{ RECONCILIATION_WINDOW_MS: String(MAX_RECONCILIATION_WINDOW_MS + 1) }, "RECONCILIATION_WINDOW_TOO_LONG"],
+      [{ STALE_SUBMITTING_AFTER_MS: unsafe }, "STALE_THRESHOLD_NOT_POSITIVE"],
+      [
+        { RECONCILIATION_WINDOW_MS: windowMs, STALE_SUBMITTING_AFTER_MS: windowMs },
+        "STALE_THRESHOLD_NOT_BEFORE_RECONCILIATION_DEADLINE",
+      ],
+    ] as const;
+    for (const [settings, policyReason] of cases) {
+      expect(problemsOf("production", { ...PRODUCTION, ...settings })).toEqual({
+        problems: ["RECONCILIATION_POLICY_INVALID", "NO_PRODUCTION_ROUTE"],
+        variables: [],
+        policyReason,
+      });
+    }
+    const stale = String(MAX_RECONCILIATION_WINDOW_MS - 1);
+    const longest = { RECONCILIATION_WINDOW_MS: windowMs, STALE_SUBMITTING_AFTER_MS: stale };
+    expect(problemsOf("production", { ...PRODUCTION, ...longest }).problems).toEqual(["NO_PRODUCTION_ROUTE"]);
+  });
+
+  it("takes a pass size from 1 to the smallest of the eight steps' own ceilings, and nothing else", () => {
+    for (const items of ["1", String(WORKER_PASS_ITEMS_CEILING)]) {
+      expect(problemsOf("production", { ...PRODUCTION, WORKER_PASS_ITEMS: items }).problems).toEqual([
+        "NO_PRODUCTION_ROUTE",
+      ]);
+    }
+    for (const items of [String(WORKER_PASS_ITEMS_CEILING + 1), unsafe]) {
+      expect(problemsOf("production", { ...PRODUCTION, WORKER_PASS_ITEMS: items })).toEqual({
+        problems: ["PASS_ITEMS_INVALID", "NO_PRODUCTION_ROUTE"],
+        variables: [],
+      });
+    }
+    expect([0, 1.5, Number.NaN].map(passItemsAccepted)).toEqual([false, false, false]);
+  });
+
+  it("refuses each setting unset in production by its name, and needs none outside it", () => {
+    for (const name of Object.keys(PASS)) {
+      const { [name]: _unset, ...rest } = PRODUCTION as Record<string, string>;
+      expect(problemsOf("production", rest)).toEqual({
+        problems: ["ENVIRONMENT_INVALID", "NO_PRODUCTION_ROUTE"],
+        variables: [name],
+      });
+    }
+    expect(problemsOf("test", { NODE_ENV: "test", DATABASE_URL: "postgresql://worker@localhost:5432/vtv" })).toEqual({
+      problems: ["NOT_PRODUCTION", "STORAGE_NOT_GOOGLE", "NO_PRODUCTION_ROUTE"],
+      variables: [],
+    });
+  });
+
+  it("reports both problems together, after the store's and before the route's", () => {
+    const both = { ...PRODUCTION, STALE_SUBMITTING_AFTER_MS: "3600000", WORKER_PASS_ITEMS: unsafe };
+    expect(problemsOf("production", { ...both, GOOGLE_CLOUD_STORAGE_BUCKET: "" }).problems).toEqual([
+      "ENVIRONMENT_INVALID",
+      "NO_PRODUCTION_ROUTE",
+    ]);
+    expect(problemsOf("production", both, false)).toEqual({
+      problems: [
+        "RECONCILIATION_POLICY_INVALID",
+        "PASS_ITEMS_INVALID",
+        "NO_PRODUCTION_ROUTE",
+        "DISCLOSURE_ASSETS_INVALID",
+      ],
+      variables: [],
+      policyReason: "STALE_THRESHOLD_NOT_BEFORE_RECONCILIATION_DEADLINE",
+    });
+  });
+
+  it("hands on the parsed environment, the validated policy and the pass size, and nothing unset or refused", () => {
+    const env = workerEnvSchema.parse(PRODUCTION);
+    const accepted = acceptedWorkerStart(env);
+    expect(accepted?.env).toBe(env);
+    expect(isReconciliationPolicy(accepted?.policy)).toBe(true);
+    const policy = accepted?.policy;
+    expect([policy?.reconciliationWindowMs, policy?.staleSubmittingAfterMs, accepted?.passItems]).toEqual([
+      3_600_000, 900_000, 3,
+    ]);
+    const tooMany = String(WORKER_PASS_ITEMS_CEILING + 1);
+    const refused = [{ WORKER_PASS_ITEMS: tooMany }, { STALE_SUBMITTING_AFTER_MS: unsafe }];
+    for (const settings of refused) {
+      expect(acceptedWorkerStart(workerEnvSchema.parse({ ...PRODUCTION, ...settings }))).toBeNull();
+    }
+    for (const name of Object.keys(PASS)) {
+      const { [name]: _unset, ...rest } = { ...PASS, NODE_ENV: "test" } as Record<string, string>;
+      expect(acceptedWorkerStart(workerEnvSchema.parse(rest))).toBeNull();
+    }
+  });
+
+  it("computes the ceiling from the eight steps' own, each of which takes it", () => {
+    const validators: Record<WorkerStep, (value: number) => number> = {
+      reconciliation: validateReconciliationMaintenanceLimit,
+      attempt_failure_settlement: validateAttemptFailureSettlementBatchLimit,
+      failed_job_scene_closure: validateFailedJobSceneClosureBatchLimit,
+      media_validation: validateMediaValidationBatchLimit,
+      scene_delivery: validateSceneDeliveryBatchLimit,
+      composition_plan: validateCompositionPlanBatchLimit,
+      composition: validateCompositionBatchLimit,
+      deliverable_validation: validateDeliverableValidationBatchLimit,
+    };
+    expect(Object.keys(WORKER_STEP_CEILINGS)).toEqual([...WORKER_STEPS]);
+    expect(WORKER_PASS_ITEMS_CEILING).toBe(Math.min(...Object.values(WORKER_STEP_CEILINGS)));
+    for (const step of WORKER_STEPS) {
+      const validate = validators[step];
+      expect(validate(WORKER_STEP_CEILINGS[step])).toBe(WORKER_STEP_CEILINGS[step]);
+      expect(() => validate(WORKER_STEP_CEILINGS[step] + 1)).toThrow();
+      expect(validate(WORKER_PASS_ITEMS_CEILING)).toBe(WORKER_PASS_ITEMS_CEILING);
+    }
+    const text = readFileSync(join(__dirname, "context.ts"), "utf8");
+    const ceilings = /export const WORKER_STEP_CEILINGS[^=]*= \{([^}]*)\};/.exec(text)?.[1];
+    expect(ceilings?.split("\n").filter((line) => line.trim() !== "")).toHaveLength(WORKER_STEPS.length);
+    expect(ceilings).not.toMatch(/[0-9]/);
+    expect(text).toContain("= Math.min(...WORKER_STEPS.map((step) => WORKER_STEP_CEILINGS[step]));\n");
+  });
+});
+
 describe("disclosureLayersAreReviewed, the composer's check", () => {
   it("takes the committed images, and refuses a missing or changed one", async () => {
     expect(await disclosureLayersAreReviewed(ASSETS)).toBe(true);
@@ -166,6 +304,37 @@ describe("the refused start's line and exit code (ADR-0237)", () => {
         variables: ["DATABASE_URL"],
       }),
     ]);
+  });
+
+  it("adds the policy's closed reason to the line, and no value", () => {
+    const lines: string[] = [];
+    const logger = createLogger({ level: "error", sink: (line) => lines.push(line), now: () => new Date(0) });
+    const policyReason = "RECONCILIATION_WINDOW_TOO_LONG" as const;
+    reportWorkerStartRefusal(logger, { problems: ["RECONCILIATION_POLICY_INVALID"], variables: [], policyReason });
+    expect(JSON.parse(lines[0] ?? "{}")).toEqual({
+      severity: "ERROR",
+      time: "1970-01-01T00:00:00.000Z",
+      message: "worker start refused",
+      problems: ["RECONCILIATION_POLICY_INVALID"],
+      variables: [],
+      policyReason,
+    });
+  });
+
+  it("names a setting that is not plain decimal digits, never its value (S14)", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const lines: string[] = [];
+    const report = (refusal: WorkerStartRefusal) =>
+      reportWorkerStartRefusal(createLogger({ sink: (line) => lines.push(line) }), refusal);
+    const written = { RECONCILIATION_WINDOW_MS: "0x5f5e0ff", STALE_SUBMITTING_AFTER_MS: "9.75e5" };
+    const settings = { ...PRODUCTION, ...written, WORKER_PASS_ITEMS: " 7" };
+    const start = { loadEnv: () => loadWorkerEnv(settings), report, exit: () => {} };
+    expect(await checkWorkerStart(start, ASSETS)).toBeNull();
+    expect(JSON.parse(lines[0] ?? "{}")).toMatchObject({
+      problems: ["ENVIRONMENT_INVALID", "NO_PRODUCTION_ROUTE"],
+      variables: Object.keys(PASS),
+    });
+    expect(lines[0]).not.toMatch(/5f5e0ff|9\.75|e5|" 7"/);
   });
 
   it("reports a refused start once, ends it with 4 and returns nothing, with no value in its line", async () => {
@@ -254,7 +423,13 @@ describe("start-check.ts as written (S1, S2)", () => {
 
   it("asks no database, store or provider and launches nothing", () => {
     const imports = [...text.matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
-    expect(imports).toEqual(["@app/observability", "@app/shared", "@app/storage/disclosure-check"]);
+    expect(imports).toEqual([
+      "@app/domain",
+      "@app/observability",
+      "@app/shared",
+      "@app/storage/disclosure-check",
+      "./context",
+    ]);
     expect(text).not.toMatch(/process\.exit\(|child_process|spawn|execFile/);
   });
 });

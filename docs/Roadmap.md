@@ -2628,6 +2628,14 @@ alone, which run none of it, and the production folder is listed
 exactly, loads nothing of a provider, the development pipeline or a
 test kit, and is imported by `main.ts` alone. Tests only. Still 13
 checks.*
+*Amended in PT-14b2 — the reconciliation policy and pass-size settings
+(ADR-0241, no migration; `docs/api-changes-pt-14b2.md`):
+`RECONCILIATION_WINDOW_MS`, `STALE_SUBMITTING_AFTER_MS` and
+`WORKER_PASS_ITEMS` are required in production, with no default, read
+from decimal digits alone, and checked at start by the domain's policy
+validator and by the smallest of the eight steps' ceilings. No value
+is written; the owner's are set where the job is declared. Still 13
+checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
