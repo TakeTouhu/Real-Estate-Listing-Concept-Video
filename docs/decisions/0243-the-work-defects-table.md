@@ -9,7 +9,7 @@ records a defect yet (PT-16b) and nothing reads one (PT-16c).
 
 Builds on: ADR-0050 (durable composition, whose runner isolates a
 defect per candidate), ADR-0080 (the validation sweep does the same,
-Decision 2), ADR-0082 (the settlement defect), ADR-0052 Decision 20
+Decision 5), ADR-0082 (the settlement defect), ADR-0052 Decision 20
 (terminal evidence is immutable; recovery is a new cycle), ADR-0191
 and ADR-0193 (the upgrade seeds and the migration rules).
 
