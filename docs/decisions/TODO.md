@@ -5850,13 +5850,14 @@ into on 2026-11-17.
       its organization's rows older than the age, so the rows one
       request finds were last written within about the age before the
       last upload request in that organization whose ending committed.
-      Reaching the measured range needs tens of thousands of photos in
-      one organization started within that span, against the per-account
-      upload limit (`RATE_LIMIT_UPLOAD`), and all left unfinished;
-      production holds no rows from before PT-12a2. Once reached, every
-      upload request in that organization fails until those rows change
-      some other way. A bound or a longer limit would be a new value for
-      the owner; it is asked for only if this is ever seen.*
+      Reaching the failing point, somewhere between 50,000 and 100,000
+      rows here, needs that many photos in one organization started
+      within that span, against the per-account upload limit
+      (`RATE_LIMIT_UPLOAD`), and all left unfinished; production holds
+      no rows from before PT-12a2. Past it, every upload request in that
+      organization fails until those rows change some other way. A bound
+      or a longer limit would be a new value for the owner; it is asked
+      for only if this is ever seen.*
 - [x] **POST Complete is tested through the web app against
       PostgreSQL.** The route test for a stale `SCANNING` photo runs in
       the database suite through `getPropertyServices()`, stubbing only
