@@ -6395,14 +6395,14 @@ and the four for the CTO are each ticked with the CTO's call of
 `pnpm run test:db` against a local PostgreSQL 16 with the migrations
 applied, without the Cloud Storage emulator the `database` job also
 starts (the new file stubs the environment, so it uses local storage
-either way). Comparing in the session's zone
-instead fails the `Asia/Tokyo` test, and dropping the row lock and the
-status check fails the two-call test (each tried once, then put back).
-A scratch database test, not committed, timed `abandonStale` on one
-organization of stale rows against Prisma's 5 s interactive transaction
-limit: 20,000 rows took 1.3 to 1.5 s, 50,000 about 3.4 s, and 100,000
-about 6 s, failing with `P2028` and ending nothing, twice. No page
-changes, so no end-to-end spec was run.
+either way). Comparing in the session's zone instead fails the
+`Asia/Tokyo` test, and dropping the row lock and the status check fails
+the two-call test (each tried once, then put back). A scratch database
+test, not committed, timed `abandonStale` on one organization of stale
+rows against Prisma's 5 s interactive transaction limit: 20,000 rows
+took 1.3 to 1.5 s, 50,000 about 3.4 s, and 100,000 about 6 s, failing
+with `P2028` and ending nothing, twice. No page changes, so no
+end-to-end spec was run.
 
 **What changes at deploy.** Nothing: tests and docs only. **Rolling
 back** is a revert.

@@ -5846,15 +5846,17 @@ into on 2026-11-17.
       request (left unbounded in "Open in PT-12a2"), a longer limit, or
       neither. The CTO decides.
       *CTO call, 2026-12-09: it stands, unbounded, with no longer limit.
-      Every upload request ends its organization's rows older than the
-      age, so the rows one request finds are those last written in about
-      the 15 minutes before the upload request before it. Each member
-      may start 1,000 uploads a day (`RATE_LIMIT_UPLOAD`) and a Property
-      holds 20 photos, so 80,000 stuck at once needs some eighty members
-      each starting a whole day's uploads within 15 minutes, across
-      4,000 Properties, all left unfinished; production holds no rows
-      from before PT-12a2. A bound or a longer limit would be a new
-      value for the owner; it is asked for only if this is ever seen.*
+      Only upload requests write the three states, and each first ends
+      its organization's rows older than the age, so the rows one
+      request finds were last written within about the age before the
+      last upload request in that organization whose ending committed.
+      Reaching the measured range needs tens of thousands of photos in
+      one organization started within that span, against the per-account
+      upload limit (`RATE_LIMIT_UPLOAD`), and all left unfinished;
+      production holds no rows from before PT-12a2. Once reached, every
+      upload request in that organization fails until those rows change
+      some other way. A bound or a longer limit would be a new value for
+      the owner; it is asked for only if this is ever seen.*
 - [x] **POST Complete is tested through the web app against
       PostgreSQL.** The route test for a stale `SCANNING` photo runs in
       the database suite through `getPropertyServices()`, stubbing only
