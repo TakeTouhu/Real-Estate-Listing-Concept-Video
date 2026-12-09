@@ -207,8 +207,9 @@ function rateLimitSetting(name: RateLimitSetting) {
 
 /**
  * After how many seconds an upload left unfinished counts as given up (ADR-0232): the owner's 15 minutes of
- * 2026-12-09 (Q1). Its floor is the upload link's 600 s, so a link still valid is never ended (C-6, as `PENDING_UPLOAD`
- * is covered); its ceiling is `isRateLimitValue`'s 999,999 s, a typo guard (S8).
+ * 2026-12-09 (Q1). Its floor is the upload link's 600 s (C-6, as `PENDING_UPLOAD` is covered): a link still valid is
+ * not ended, up to the moment between the row's stamp and the link's signing and any lead of the database's clock over
+ * the web host's (ADR-0232 Decision 6). Its ceiling is `isRateLimitValue`'s 999,999 s, a typo guard (S8).
  */
 export const UPLOAD_ABANDONED_AFTER_SECONDS_DEFAULT = 900;
 

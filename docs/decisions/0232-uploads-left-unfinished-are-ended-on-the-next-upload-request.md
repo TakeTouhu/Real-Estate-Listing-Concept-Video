@@ -115,11 +115,16 @@ completes from its kept file.
 ## Decision 6 — The setting (C-6)
 
 `UPLOAD_ABANDONED_AFTER_SECONDS`, plain digits, default 900 (Q1), so a
-production process always has it. Refused below 600 s, the upload
-link's life, so a link still valid is never ended (C-6, as
-`PENDING_UPLOAD` is covered; above the 300 s request limit, V1), and
-above 999,999 s, copied from `isRateLimitValue` as a typo guard (S8).
-The floor no longer guards a live request; ADR-0231 does. Read in
+production process always has it. Refused below 600 s, the upload link's
+life (C-6, as `PENDING_UPLOAD` is covered; above the 300 s request
+limit, V1), and above 999,999 s, copied from `isRateLimitValue` as a
+typo guard (S8). The floor keeps a link from being ended while it is
+still valid, up to two small gaps: the row's stamp is taken by the web
+host's clock a moment before the link is signed, and the age is measured
+by the database's clock, which may run ahead of the web host's. At
+exactly 600 those can end a link in its last moments; the photo is
+`FAILED` and Retry gives a new link. The default leaves 300 s. The floor
+no longer guards a live request; ADR-0231 does. Read in
 `apps/web/src/lib/property.ts`; the service ends nothing where none is
 passed, as in the tests that do not exercise it.
 
@@ -159,5 +164,6 @@ deletion while still `SCANNING` is left; nothing ended reaches the
 three responses; neither a member refused the permission (a `VIEWER`)
 nor a non-member ends anything, in any of the three.
 `tests/e2e/support/environment.test.ts` holds that the browser test
-refuses the setting from the shell. `packages/shared/src/env.test.ts` holds the
-setting's default and bounds. The database tests are PT-12a3's.
+refuses the setting from the shell. `packages/shared/src/env.test.ts`
+holds the setting's default and bounds. The database tests are
+PT-12a3's.
