@@ -128,6 +128,12 @@ describe("the record check", () => {
     ]) {
       expect([over, isWorkDefectRecord(record(over))]).toEqual([over, false]);
     }
+    for (const value of [null, undefined, "COMPOSITION", 7]) {
+      expect([value, isWorkDefectRecord(value as unknown as WorkDefectRecord)]).toEqual([value, false]);
+      expect(() => assertWorkDefectRecord(value as unknown as WorkDefectRecord)).toThrow(
+        expect.objectContaining({ code: "VALIDATION_FAILED" }),
+      );
+    }
   });
 
   it("throws with a fixed message that names no value", () => {

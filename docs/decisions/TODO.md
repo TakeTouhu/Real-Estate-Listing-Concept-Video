@@ -6216,13 +6216,19 @@ into on 2026-11-17.
 - [ ] **One raw `INSERT … ON CONFLICT` on the record's key.**
       `createMany` with `skipDuplicates` names no key, so a conflict
       on `id` would pass in silence; the id is the repository's own,
-      `wdf_` and a random UUID, with no database default, as for
-      transition events (ADR-0243). The CTO decides.
+      `wdf_` and `randomId`, made in code with no database default, as
+      for transition events (ADR-0243). The CTO decides.
 - [ ] **The seed rows are found by their organization.** `check.sql`
       finds seeded rows by a key column holding `seed35`; the level-39
       rows carry the PT-8b seed's organizations, so its line keys on
       `organizationId` and the check's rule is unchanged. The CTO
       decides.
+- [ ] **Whether a record's ids get a bound.** `isWorkDefectRecord`
+      takes any non-empty `organizationId` and `subjectId`, and the
+      `TEXT` columns are unbounded; a length or shape bound would be a
+      new number, so none is added (ADR-0243 Decision 2). The ids come
+      from scoped rows, through an internal port. The CTO, or PT-16b,
+      decides whether they get a bound or a shape check.
 
 ## Open in RD-8 — what the work limits leave open
 

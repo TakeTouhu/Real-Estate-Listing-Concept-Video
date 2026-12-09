@@ -1,10 +1,10 @@
 -- Seed at migration 00000000000039_work_defects (ADR-0191 Decision 4, PT-16a, ADR-0243). Data only: upgrade.sh
 -- applies the migrations up to this level, runs this file in one transaction, then applies the head's remaining set.
 --
--- Adversarial but valid here: every step and every family, a code two families share on one subject under each of
--- them, two codes on one subject, and two organizations. Closed values only, as the CHECK requires. The subjects name
--- the PT-8b seed's jobs and versions, each in its row's organization, though no foreign key holds them. Each row's
--- organization holds seed35, so check.sql finds these rows by "organizationId".
+-- Adversarial but valid here: every step and every family, a code two families share under each of them (the job's
+-- plan and its version's composition), two codes on one subject, and two organizations. Closed values only, as the
+-- CHECK requires. The subjects name the PT-8b seed's jobs and versions, each in its row's organization, though no
+-- foreign key holds them. Each row's organization holds seed35, so check.sql finds these rows by "organizationId".
 
 INSERT INTO work_defects (id, "organizationId", step, "subjectId", family, code, "createdAt") VALUES
   ('wdf_seed39_1', 'org_seed35_a', 'COMPOSITION_PLAN', 'gj_seed35_09', 'COMPOSITION_PLAN',

@@ -44,7 +44,7 @@ describe("the work-defects table, in code", () => {
   });
 
   it("is never reached through Prisma's model, so nothing updates, deletes, counts or reads it", () => {
-    expect(naming(/\.workDefect\b/)).toEqual([]);
+    expect(naming(/\bworkDefect\b/)).toEqual([]);
   });
 
   it("has no caller yet: its repository is named by its own file and the package index alone", () => {

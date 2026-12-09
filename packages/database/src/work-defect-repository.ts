@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
 import { assertWorkDefectRecord, type WorkDefectRecord, type WorkDefectRecorder } from "@app/domain";
+import { randomId } from "@app/shared";
 import type { PrismaClient } from "@prisma/client";
 
 /**
@@ -20,7 +20,7 @@ export function createWorkDefectRepository(prisma: PrismaClient): WorkDefectReco
       await prisma.$executeRaw`
         INSERT INTO "work_defects" ("id", "organizationId", "step", "subjectId", "family", "code", "createdAt")
         VALUES (
-          ${`wdf_${randomUUID()}`},
+          ${randomId("wdf")},
           ${defect.organizationId},
           ${defect.step}::"WorkDefectStep",
           ${defect.subjectId},

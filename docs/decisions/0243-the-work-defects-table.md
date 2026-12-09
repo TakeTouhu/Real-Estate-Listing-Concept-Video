@@ -36,7 +36,9 @@ them: `COMPOSITION_PLAN`, `COMPOSITION` and `DELIVERABLE_VALIDATION`.
 and `DELIVERABLE_SETTLEMENT`. `subjectId` is the step's own row: the
 job for the composition plan, the deliverable version for J and G.
 `organizationId` is the scoped candidate's, with no foreign key, as
-for `generation_transition_events`.
+for `generation_transition_events`. The three step names are the
+builder's call, not a decision's: the CTO decides them (TODO "Open in
+PT-16a").
 
 `code` is text, held by one `CHECK`, `work_defects_code_check`, to the
 closed codes of its own family: one `IN` list per family. The pair is
@@ -61,7 +63,10 @@ fixed message that names no value.
 `createWorkDefectRepository` (`@app/database`) has one method,
 `record`, which checks the record and runs one `INSERT … ON CONFLICT
 ("step", "subjectId", "family", "code") DO NOTHING`, in its own
-statement, the values bound as parameters. A defect seen again every
+statement, the values bound as parameters. The id is made in code,
+`wdf_` and `randomId`, with no database default, as for transition
+events. The raw statement is the builder's call, open for the CTO in
+TODO "Open in PT-16a". A defect seen again every
 lease period keeps its first row, and two writers racing neither fail
 nor write twice. A record means a defect was seen once, at
 `createdAt`; whether its subject is still held is read from the
@@ -72,7 +77,9 @@ in code only, as for transition events: a role that may write the
 table could change a row. A static test holds that the repository is
 the one production file naming the table, that it inserts and does
 nothing else, that no production file reaches the table through
-Prisma's model, and that the model has the seven fields alone. The
+Prisma's model (no production source names `workDefect`, so neither
+member nor bracket access nor destructuring reaches it), and that the
+model has the seven fields alone. The
 worker job's database role, with no `UPDATE` or `DELETE` on it, is
 the job-declaration row's (C-17).
 
@@ -83,6 +90,12 @@ new cycle, never a re-queue (ADR-0052 Decision 20). If PT-22b reuses a
 subject's id, the same defect after recovery would write nothing, and
 the evidence of its return would be lost; a TODO item asks PT-22b to
 add a cycle to the key in that case.
+
+The key also leaves out `organizationId` (C-19). It relies on subject
+ids being unique across organizations, as job and version ids are: if
+a second organization ever named the same subject, its record would
+write nothing and the first organization's row would stand. A database
+test holds that.
 
 ## Decision 5 — Nothing calls it, nothing reads it
 
@@ -126,6 +139,7 @@ the static rules of Decisions 3 and 5.
 values; a repeat, at once or later, writes nothing; one row per code
 and per family of a shared code; every pair taken; a wrong pair
 refused by the domain and by the `CHECK`, a lower-case or unknown code
-by the `CHECK`; each row keeps its organization.
+by the `CHECK`; each row keeps its organization, and the first
+organization's row stands for a subject a second one names.
 `tests/migrations/seed/00000000000039.sql` and its `check.sql` line
 carry seven rows through the upgrade rehearsal.

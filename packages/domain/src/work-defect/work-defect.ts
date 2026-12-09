@@ -111,8 +111,9 @@ export interface WorkDefectRecorder {
 const isOneOf = (list: readonly string[], value: unknown): boolean => typeof value === "string" && list.includes(value);
 const isId = (value: unknown): boolean => typeof value === "string" && value.length > 0;
 
-/** Whether `value` is a record of closed values, its code one of its family's own; for an untyped caller too. */
+/** Whether `value` is a record of closed values, its code one of its family's own; a non-object is refused too. */
 export function isWorkDefectRecord(value: WorkDefectRecord): boolean {
+  if (typeof value !== "object" || value === null) return false;
   const { organizationId, step, subjectId, family, code } = value as Readonly<Record<keyof WorkDefectRecord, unknown>>;
   if (!isId(organizationId) || !isId(subjectId) || !isOneOf(WORK_DEFECT_STEPS, step)) return false;
   return isOneOf(WORK_DEFECT_FAMILIES, family) && isOneOf(WORK_DEFECT_CODES[family as WorkDefectFamily], code);

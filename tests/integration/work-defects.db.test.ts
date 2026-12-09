@@ -66,7 +66,7 @@ describe("a work defect's record", () => {
       family: "COMPOSITION_EXECUTION",
       code: "CLEAN_MASTER_MISSING",
     });
-    expect(row?.id).toMatch(/^wdf_[0-9a-f-]{36}$/);
+    expect(row?.id).toMatch(/^wdf_[A-Za-z0-9_-]{16}$/);
     expect(row?.createdAt).toBeInstanceOf(Date);
   });
 
@@ -134,5 +134,13 @@ describe("a work defect's record", () => {
       ).map(({ subjectId }) => subjectId);
     expect(await byOrg(ORGS[0])).toEqual(["ver_itest_wdf_1"]);
     expect(await byOrg(ORGS[1])).toEqual(["ver_itest_wdf_b"]);
+  });
+
+  it("keeps the first organization's row when another names the same subject, as subject ids are global", async () => {
+    await recorder.record(defect());
+    await recorder.record(defect({ organizationId: ORGS[1] }));
+    expect((await rows()).map(({ organizationId, subjectId }) => `${organizationId} ${subjectId}`)).toEqual([
+      `${ORGS[0]} ver_itest_wdf_1`,
+    ]);
   });
 });
