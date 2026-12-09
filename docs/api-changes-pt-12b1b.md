@@ -26,7 +26,8 @@ The project page's compose panel shows a 429's own message, which
 names the wait, as the review page shows an analysis refusal
 (ADR-0173 Decision 7). Before, it showed "The storyboard could not be
 composed. Try again." for any status it did not name, which would have
-hidden the wait (`TODO.md`, "Open in PT-12b1b").
+hidden the wait (`TODO.md`, "Open in PT-12b1b", the CTO's call of
+2026-12-09).
 
 ## Environment
 

@@ -6438,8 +6438,8 @@ the previous build" line is due. The new policy name,
 takes any `a.b` name (ADR-0173 Decision 5). ADR-0233, merged in
 PT-12b1, records the product owner's Q3 answer of 2026-12-09 and this
 limit; `docs/api-changes-pt-12b1b.md` the route's new 429 and the
-compose panel's text. The choice left open is in `TODO.md`, "Open in
-PT-12b1b".
+compose panel's text. The choice it left open is in `TODO.md`, "Open
+in PT-12b1b", ticked with the CTO's call of 2026-12-09.
 
 **What changes at deploy.** One optional setting,
 `RATE_LIMIT_STORYBOARD_COMPOSE`, default `30/3600`; infra sets none,

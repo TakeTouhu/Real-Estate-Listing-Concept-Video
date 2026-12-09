@@ -5910,7 +5910,7 @@ into on 2026-11-17.
 
 ## Open in PT-12b1b — what limiting storyboard composition leaves open
 
-- [ ] **The compose panel shows the refusal.** The panel showed its
+- [x] **The compose panel shows the refusal.** The panel showed its
       generic "The storyboard could not be composed. Try again." for any
       status it does not name, so a refused member would not have seen
       the wait. `mapComposeError` now shows a 429's own message, as the
@@ -5918,6 +5918,9 @@ into on 2026-11-17.
       plan named no page change for compose; the alternative is the
       generic text, which hides the owner's approved refusal. The CTO
       decides.
+      *CTO call, 2026-12-09: it stands. The owner approved the refusal's
+      text and its wait for members to read; a refusal the page hides
+      would not be the answer given.*
 
 ## Open in RD-8 — what the work limits leave open
 
