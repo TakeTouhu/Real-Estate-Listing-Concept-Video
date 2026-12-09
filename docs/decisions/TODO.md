@@ -6293,17 +6293,26 @@ into on 2026-11-17.
       Q3 of the card of 2026-12-09: the reconciliation policy, the six
       lease and retry values and the pass size. It has no trigger
       (proposal default 8), and A5 waits on it.
-- [ ] **The pass's lines do not follow `LOG_LEVEL`.** `main.ts` makes
+- [x] **The pass's lines do not follow `LOG_LEVEL`.** `main.ts` makes
       the logger at its default level before the environment is read,
       and the pass writes through it, so `worker pass finished`, at
       the `INFO` level, is always written and `LOG_LEVEL` applies to
       no line of the worker's (ADR-0245 Decision 2). The CTO decides.
-- [ ] **A finished pass exits 0 even when an item failed.** C-5's
+      *CTO call, 2026-12-09: it stands. A pass writes one line, at
+      `INFO` when it finishes and `ERROR` when it stops, so no level
+      a job could set would drop a line it needs. The logger follows
+      `LOG_LEVEL` once a worker line needs a level.*
+- [x] **A finished pass exits 0 even when an item failed.** C-5's
       codes are 0, 2, 3 and 4; a failed item is counted in the line
       and left to its lease or retry delay, and only a step that
       throws makes it 3. The development command's 1 for a failed
       item is not used. The CTO decides.
-- [ ] **A stopped pass's line carries the counts so far, and a build
+      *CTO call, 2026-12-09: it stands. C-5's 0 is a pass that ran
+      every step. A failed item is the next pass's work, by its lease
+      or retry delay; a non-zero exit would have the job's own retry
+      run the pass again, and only the job's declaration decides when
+      a pass runs again.*
+- [x] **A stopped pass's line carries the counts so far, and a build
       that throws names no step.** `worker pass stopped` has `step`,
       `code` and the counts of the steps before the one that threw; a
       throw while the client, runner, recorder or assembly is built
@@ -6313,7 +6322,13 @@ into on 2026-11-17.
       command's (ADR-0108 Decision 4). A pass that cannot be loaded,
       or a throw that escapes it, is refused as a start (exit code 4).
       The CTO decides.
-- [ ] **Media recovery's guard admits the pass for `.runOnce(`.** C-8
+      *CTO call, 2026-12-09: it stands. C-5's "never a value" keeps
+      settings, error text and stacks out of the line; a count of the
+      pass's own work is none of them and names no row, as in the
+      development command's lines. A build that throws is a stopped
+      pass with no step. The exit code 4 for a throw that escapes the
+      pass is reached only when the pass's own error line throws.*
+- [x] **Media recovery's guard admits the pass for `.runOnce(`.** C-8
       and ADR-0239 Decision 4 leave the five route steps' guards
       untouched, but that guard bans any `.runOnce(` in production, as
       a caller of any runner, and admits the development command so;
@@ -6323,22 +6338,34 @@ into on 2026-11-17.
       also bans the process runner's builder everywhere, so it admits
       the pass for `createDefaultProcessRunner(` as the managed-output
       guard does (ADR-0245 Decision 5). The CTO decides.
-- [ ] **Only the count tables moved.** The six sums the development
+      *CTO call, 2026-12-09: accepted. C-8 itself admits the pass for
+      `createDefaultProcessRunner(` and `.runOnce(`, and that named
+      admission wins where a route step's guard bans `.runOnce(` for
+      every caller. "Not touched" holds for what those guards protect:
+      no route step's own call is admitted, and the assembly builds no
+      route step.*
+- [x] **Only the count tables moved.** The six sums the development
       command writes inline for steps that report counts (maintenance,
       K, L, F, I, J) are written again in the pass, so the command is
       unchanged; a later change to one is made in both. The CTO
       decides.
-- [ ] **Four runners and the validator still say production runs
-      none of them.** The comments of `media-validation-lifecycle`,
-      `attempt-failure-settlement`, `scene-delivery` and
-      `failed-job-scene-closure`'s `runner.ts`, and of the storage
-      package's `managed-output/media-validation.ts`, say nothing in
-      production constructs or calls them; the production assembly
-      builds them all (PT-14a3) and the pass calls the four runners'
-      `runOnce`. The PT-16b amendment named only I's, J's and G's
-      runners, which PT-15a rewrote, comment only; these five and
-      their guards' headers wait for a comment-only rewrite in that
-      shape. The CTO decides when.
+      *CTO call, 2026-12-09: it stands. Moving the sums would change
+      the development command, which this row does not need to change;
+      each sum is one line beside its step.*
+- [ ] **Four guards' first claim still says production builds none
+      of it.** The headers of `attempt-failure-settlement`'s,
+      `failed-job-scene-closure`'s, `scene-delivery`'s and
+      `deliverable-composition`'s `dormancy.test.ts` say nothing in
+      production constructs the runner or its repository; the two
+      worker assemblies have, by name, since GS-9b and PT-14a3, and
+      each guard's checks admit them. The checks are right and only
+      the prose is old.
+      *CTO call, 2026-12-09: a comment-only rewrite of each header's
+      first claim, to what its checks admit, rides the next PR that
+      edits that guard, and all four are rewritten before A5. PT-15a
+      rewrote the comments of the media validation, attempt failure
+      settlement, failed job scene closure and scene delivery runners,
+      and the validator's, in the shape of I's, J's and G's.*
 
 ## Open in RD-8 — what the work limits leave open
 

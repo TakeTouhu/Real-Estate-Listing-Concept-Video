@@ -9,9 +9,11 @@
  *
  * ## Dormant
  *
- * Nothing in production constructs this runner, schedules it, or calls it. A
- * `VALID` verdict does **not** automatically deliver in production yet; this
- * phase builds and proves the atomic capability, and turning it on is a
+ * Two assemblies construct this runner, and two commands call its `runOnce`:
+ * the development pipeline command, on the test provider only, and the
+ * production worker's one pass (ADR-0245), which no production start reaches
+ * until a route exists (ADR-0237). Nothing schedules it. A `VALID` verdict does
+ * **not** automatically deliver in production yet; turning that on is a
  * separate reviewed decision with its own operational questions.
  */
 

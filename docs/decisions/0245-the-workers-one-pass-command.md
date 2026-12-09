@@ -18,7 +18,10 @@ the six work values) and ADR-0244 (the defect recorder).
 
 Supersedes in part: ADR-0244 Decision 4's "the repository's static
 test now names the development assembly as its one builder"; the
-production pass is the second, named in that test.
+production pass is the second, named in that test. ADR-0239 Decision
+4's "the tests of the route steps ... are not touched", for media
+recovery's guard alone, which now admits the pass for `.runOnce(`
+(Decision 5).
 
 ## Context
 
@@ -112,10 +115,11 @@ development command; its recovery calls stay banned everywhere, and
 the assembly builds no recovery. This departs from C-8's "the five
 route steps' guards are not touched" and from ADR-0239 Decision 4,
 which leaves the route steps' tests untouched: without it no
-production file can call a runner, so C-12 cannot be built. It is
-open for the CTO (TODO "Open in PT-15a"). The other guards of the
-eight steps ban no `.runOnce(` caller. The reconciliation guard needs
-nothing: the pass names no builder.
+production file can call a runner, so C-12 cannot be built. The CTO
+accepted it on 2026-12-09: C-8 names the pass's `.runOnce(` itself,
+and no route step's own call is admitted (TODO "Open in PT-15a").
+The other guards of the eight steps ban no `.runOnce(` caller. The
+reconciliation guard needs nothing: the pass names no builder.
 
 The folder guard (ADR-0240) lists `pass.ts` and `pass.test.ts`, and
 over the folder's code, comments removed, refuses `while`, `do {`,
