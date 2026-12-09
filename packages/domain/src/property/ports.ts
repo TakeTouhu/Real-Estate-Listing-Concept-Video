@@ -111,11 +111,13 @@ export interface MediaAssetRepository {
   /**
    * {@link updateIfCurrent}, admitted as {@link createWithinCap} is: under the same lock, only while usage plus
    * `admittedBytes` stays at or below `capBytes`. For a write that makes a row counted that counted 0. A row no longer
-   * at `expectedStatus` once the lock is held is `null`, the lost race, before any sum (ADR-0200).
+   * at `expectedStatus`, or whose `updatedAt` is no longer `expectedUpdatedAt` (ADR-0231), once the lock is held is
+   * `null`, the lost race, before any sum (ADR-0200).
    */
   updateIfCurrentWithinCap(
     asset: MediaAsset,
     expectedStatus: MediaAssetStatus,
+    expectedUpdatedAt: Date,
     admittedBytes: number,
     capBytes: number,
   ): Promise<MediaAsset | null | typeof STORAGE_FULL>;
@@ -124,9 +126,14 @@ export interface MediaAssetRepository {
    * under the lock of {@link createWithinCap}, only while usage without this photo's row plus what `ready` counts as
    * `READY` (original + normalized + thumbnail, `countedPhotoBytes`) stays at or below `capBytes`. The row is left out
    * of the sum by its id, so its own declared size is not counted beside its final size. A row no longer
-   * `PROCESSING`, or whose deletion is requested, once the lock is held is `null`, before any sum.
+   * `PROCESSING`, or whose deletion is requested, or whose `updatedAt` is no longer `expectedUpdatedAt` (ADR-0231),
+   * once the lock is held is `null`, before any sum.
    */
-  readyWithinCap(ready: MediaAsset, capBytes: number): Promise<MediaAsset | null | typeof STORAGE_FULL>;
+  readyWithinCap(
+    ready: MediaAsset,
+    expectedUpdatedAt: Date,
+    capBytes: number,
+  ): Promise<MediaAsset | null | typeof STORAGE_FULL>;
   findById(organizationId: string, id: string): Promise<MediaAsset | null>;
   /** The row whose `storageKey` is `storageKey` (unique), WITHIN an organization scope (ADR-0197). */
   findByStorageKey(organizationId: string, storageKey: string): Promise<MediaAsset | null>;
@@ -153,6 +160,15 @@ export interface MediaAssetRepository {
    *   state it believes it is replacing, so a stale snapshot cannot overwrite a
    *   row another writer already moved.
    *
+   * A third, where `expectedUpdatedAt` is passed (ADR-0231): the durable
+   * `updatedAt` must still equal it. A status alone cannot tell two attempts
+   * apart, since a photo can leave a state and come back to it, and an old
+   * attempt's write must then lose. The stamp is the row's as the caller last
+   * read or won it, passed on its own because the caller has already replaced
+   * the entity's `updatedAt`. Every write of the upload path passes it;
+   * analysis review's `READY` to `REJECTED`, which no second attempt reaches,
+   * does not.
+   *
    * `deletionRequestedAt` is **not** in the written columns at all, so a stale
    * `null` on the passed entity is not merely rejected — it is unwritable.
    * Nor is `declaredSizeBytes`: it is written once, by {@link create}
@@ -170,6 +186,7 @@ export interface MediaAssetRepository {
   updateIfCurrent(
     asset: MediaAsset,
     expectedStatus: MediaAssetStatus,
+    expectedUpdatedAt?: Date,
   ): Promise<MediaAsset | null>;
 
   /**

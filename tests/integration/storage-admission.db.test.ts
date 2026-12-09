@@ -149,7 +149,13 @@ describe.skipIf(!HAS_DB)("admitting a photo against the storage cap under the or
     const results = await contend([
       () => assets.createWithinCap(photo(2_000), CAP),
       () =>
-        assets.updateIfCurrentWithinCap({ ...retried, status: "PENDING_UPLOAD" }, "FAILED", 2_000, CAP),
+        assets.updateIfCurrentWithinCap(
+          { ...retried, status: "PENDING_UPLOAD" },
+          "FAILED",
+          retried.updatedAt,
+          2_000,
+          CAP,
+        ),
     ]);
     const values = results.map((r) => (r.status === "fulfilled" ? r.value : r.reason));
     expect(values.filter((v) => v === STORAGE_FULL)).toHaveLength(1);
@@ -162,7 +168,13 @@ describe.skipIf(!HAS_DB)("admitting a photo against the storage cap under the or
     await ready(7_000, [5_000, 1_980, 20]);
     const retried = await failed(2_000);
     const retry = () =>
-      assets.updateIfCurrentWithinCap({ ...retried, status: "PENDING_UPLOAD" }, "FAILED", 2_000, CAP);
+      assets.updateIfCurrentWithinCap(
+        { ...retried, status: "PENDING_UPLOAD" },
+        "FAILED",
+        retried.updatedAt,
+        2_000,
+        CAP,
+      );
     // One retry fits (9,000 of 10,000); summed again after it, the second would make 11,000 and be refused as full.
     const results = await contend([retry, retry]);
     const values = results.map((r) => (r.status === "fulfilled" ? r.value : r.reason));
@@ -174,7 +186,7 @@ describe.skipIf(!HAS_DB)("admitting a photo against the storage cap under the or
   it("answers a retry whose row moved on as lost, writing nothing", async () => {
     const retried = await failed(2_000);
     await prisma.mediaAsset.update({ where: { id: retried.id }, data: { status: "PENDING_UPLOAD" } });
-    expect(await assets.updateIfCurrentWithinCap(retried, "FAILED", 2_000, CAP)).toBeNull();
+    expect(await assets.updateIfCurrentWithinCap(retried, "FAILED", retried.updatedAt, 2_000, CAP)).toBeNull();
   });
 
   it("counts only its own organization: another's full figure refuses nothing here", async () => {
@@ -256,11 +268,13 @@ describe.skipIf(!HAS_DB)("admitting a photo against the storage cap under the or
     const photo = await seeded("PROCESSING", 2_500);
     expect(await usage()).toBe(9_500);
     // 7,000 + 3,001 passes the cap, writing nothing; 7,000 + 3,000 meets it. Summed beside its own 2,500, it would not.
-    expect(await assets.readyWithinCap(final(photo, [2_000, 990, 11]), CAP)).toBe(STORAGE_FULL);
+    expect(await assets.readyWithinCap(final(photo, [2_000, 990, 11]), photo.updatedAt, CAP)).toBe(STORAGE_FULL);
     expect((await rows()).find((r) => r.id === photo.id)?.status).toBe("PROCESSING");
-    expect(await assets.readyWithinCap(final(photo, [2_000, 990, 10]), CAP)).toMatchObject({ status: "READY" });
+    expect(await assets.readyWithinCap(final(photo, [2_000, 990, 10]), photo.updatedAt, CAP)).toMatchObject({
+      status: "READY",
+    });
     expect(await usage()).toBe(CAP);
-    expect(await assets.readyWithinCap(final(photo, [1, 1, 1]), CAP)).toBeNull();
+    expect(await assets.readyWithinCap(final(photo, [1, 1, 1]), photo.updatedAt, CAP)).toBeNull();
   });
 
   it("answers a READY write whose deletion was requested as the lost race, not as full", async () => {
@@ -268,7 +282,7 @@ describe.skipIf(!HAS_DB)("admitting a photo against the storage cap under the or
     const photo = await seeded("PROCESSING", 2_500);
     await prisma.mediaAsset.update({ where: { id: photo.id }, data: { deletionRequestedAt: new Date() } });
     // Past the cap whatever the sum: only the check before it answers null.
-    expect(await assets.readyWithinCap(final(photo, [2_000, 990, 11]), CAP)).toBeNull();
+    expect(await assets.readyWithinCap(final(photo, [2_000, 990, 11]), photo.updatedAt, CAP)).toBeNull();
     expect((await rows()).find((r) => r.id === photo.id)?.status).toBe("PROCESSING");
   });
 
@@ -282,7 +296,7 @@ describe.skipIf(!HAS_DB)("admitting a photo against the storage cap under the or
   it("leaves a REJECTED row written from its PROCESSING snapshot with no thumbnail key, uncounted", async () => {
     await ready(7_000, [5_000, 1_980, 20]);
     const photo = await seeded("PROCESSING", 2_000);
-    expect(await assets.readyWithinCap(final(photo, [2_000, 1_500, 100]), CAP)).toBe(STORAGE_FULL);
+    expect(await assets.readyWithinCap(final(photo, [2_000, 1_500, 100]), photo.updatedAt, CAP)).toBe(STORAGE_FULL);
     // The service's rejection: `{ ...current, status: "REJECTED", failureReason }`, the snapshot taken at PROCESSING.
     const rejected = await assets.updateIfCurrent(
       { ...photo, status: "REJECTED", failureReason: "full" },
@@ -297,8 +311,8 @@ describe.skipIf(!HAS_DB)("admitting a photo against the storage cap under the or
     const [a, b] = [await seeded("PROCESSING", 1_000), await seeded("PROCESSING", 1_000)];
     // Each fits alone (8,000 + 2,000); after one, the other makes 7,000 + 2,000 + 2,000.
     const results = await contend([
-      () => assets.readyWithinCap(final(a, [1_000, 900, 100]), CAP),
-      () => assets.readyWithinCap(final(b, [1_000, 900, 100]), CAP),
+      () => assets.readyWithinCap(final(a, [1_000, 900, 100]), a.updatedAt, CAP),
+      () => assets.readyWithinCap(final(b, [1_000, 900, 100]), b.updatedAt, CAP),
     ]);
     const values = results.map((r) => (r.status === "fulfilled" ? r.value : r.reason));
     expect(values.filter((v) => v === STORAGE_FULL)).toHaveLength(1);

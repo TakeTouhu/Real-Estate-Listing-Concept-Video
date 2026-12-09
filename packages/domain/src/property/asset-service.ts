@@ -306,7 +306,9 @@ export class AssetService {
     // The backstop for bytes past the declared size (CTO call C6, ADR-0201), before the first write: the photo is
     // rejected from where it stands, so no row is admitted or counted at a size larger than it declared.
     if (asset.declaredSizeBytes !== null && data.byteLength > asset.declaredSizeBytes) {
-      return { asset: await this.reject(actorUserId, stored, LARGER_THAN_DECLARED_REASON), duplicateOf: [] };
+      // The stamp is the row's as read: `stored` already carries a new one.
+      const rejected = await this.reject(actorUserId, stored, asset.updatedAt, LARGER_THAN_DECLARED_REASON);
+      return { asset: rejected, duplicateOf: [] };
     }
     // A failed photo counts nothing, and goes on counted, so it is admitted under the lock first (CTO call C7,
     // ADR-0201) by the larger of its declared size and its bytes: its declared size after the backstop above, its
@@ -317,10 +319,11 @@ export class AssetService {
         ? await this.deps.assets.updateIfCurrentWithinCap(
             uploaded,
             "FAILED",
+            asset.updatedAt,
             Math.max(asset.declaredSizeBytes ?? 0, data.byteLength),
             cap,
           )
-        : await this.deps.assets.updateIfCurrent(uploaded, asset.status);
+        : await this.deps.assets.updateIfCurrent(uploaded, asset.status, asset.updatedAt);
     if (admitted === STORAGE_FULL) {
       return this.refuseStorageFull(actorUserId, organizationId, asset.propertyId, asset.declaredSizeBytes, {
         resourceType: "media_asset",
@@ -331,14 +334,15 @@ export class AssetService {
 
     // Size limit re-checked against the actual bytes, not the client's claim.
     if (data.byteLength > this.limits.maxFileSizeBytes) {
-      return { asset: await this.reject(actorUserId, current, "File exceeds the maximum size"), duplicateOf: [] };
+      const rejected = await this.reject(actorUserId, current, current.updatedAt, "File exceeds the maximum size");
+      return { asset: rejected, duplicateOf: [] };
     }
 
     // Content-based MIME validation.
     const sniffed = sniffMimeType(data);
     if (!sniffed || !this.limits.allowedMimeTypes.includes(sniffed)) {
       return {
-        asset: await this.reject(actorUserId, current, "Unsupported or mismatched file type"),
+        asset: await this.reject(actorUserId, current, current.updatedAt, "Unsupported or mismatched file type"),
         duplicateOf: [],
       };
     }
@@ -348,6 +352,7 @@ export class AssetService {
       await this.deps.assets.updateIfCurrent(
         { ...current, status: "SCANNING", mimeType: sniffed, updatedAt: this.deps.clock.now() },
         "UPLOADED",
+        current.updatedAt,
       ),
     );
     // Only CLEAN goes on: a scanner that throws, or answers anything else, fails the photo, so it is never
@@ -366,11 +371,11 @@ export class AssetService {
           assetId: current.id,
         }),
       );
-      return { asset: await this.quarantine(actorUserId, current), duplicateOf: [] };
+      return { asset: await this.quarantine(actorUserId, current, current.updatedAt), duplicateOf: [] };
     }
     if (verdict !== "CLEAN") {
       return {
-        asset: await this.fail(actorUserId, current, SCAN_NOT_COMPLETED_REASON, false),
+        asset: await this.fail(actorUserId, current, current.updatedAt, SCAN_NOT_COMPLETED_REASON, false),
         duplicateOf: [],
       };
     }
@@ -380,6 +385,7 @@ export class AssetService {
       await this.deps.assets.updateIfCurrent(
         { ...current, status: "PROCESSING", updatedAt: this.deps.clock.now() },
         "SCANNING",
+        current.updatedAt,
       ),
     );
     let processed;
@@ -391,7 +397,7 @@ export class AssetService {
         this.deps.log.warn("A photo could not be processed", { code: IMAGE_NOT_PROCESSED, assetId: current.id }),
       );
       return {
-        asset: await this.fail(actorUserId, current, IMAGE_NOT_PROCESSED_REASON, true),
+        asset: await this.fail(actorUserId, current, current.updatedAt, IMAGE_NOT_PROCESSED_REASON, true),
         duplicateOf: [],
       };
     }
@@ -403,6 +409,7 @@ export class AssetService {
         asset: await this.reject(
           actorUserId,
           current,
+          current.updatedAt,
           `Image is too small (minimum ${this.limits.minImageDimensionPx}px on the shorter side)`,
         ),
         duplicateOf: [],
@@ -410,7 +417,7 @@ export class AssetService {
     }
     if (largestSide > this.limits.maxImageDimensionPx) {
       return {
-        asset: await this.reject(actorUserId, current, "Image dimensions are too large"),
+        asset: await this.reject(actorUserId, current, current.updatedAt, "Image dimensions are too large"),
         duplicateOf: [],
       };
     }
@@ -458,11 +465,12 @@ export class AssetService {
         failureReason: null,
         updatedAt: this.deps.clock.now(),
       },
+      current.updatedAt,
       cap,
     );
     if (readyOrLost === STORAGE_FULL) {
       // Past the cap: rejected with no thumbnail key, so never counted (ADR-0198), its files discarded and deleted.
-      const rejected = await this.reject(actorUserId, current, STORAGE_FULL_READY_REASON, [
+      const rejected = await this.reject(actorUserId, current, current.updatedAt, STORAGE_FULL_READY_REASON, [
         normalizedKey,
         thumbnailKey,
       ]);
@@ -587,10 +595,11 @@ export class AssetService {
         ? await this.deps.assets.updateIfCurrentWithinCap(
             pending,
             "FAILED",
+            asset.updatedAt,
             asset.declaredSizeBytes ?? this.limits.maxFileSizeBytes,
             capBytes(plan),
           )
-        : await this.deps.assets.updateIfCurrent(pending, asset.status);
+        : await this.deps.assets.updateIfCurrent(pending, asset.status, asset.updatedAt);
     if (admitted === STORAGE_FULL) {
       return this.refuseStorageFull(actorUserId, organizationId, asset.propertyId, asset.declaredSizeBytes, {
         resourceType: "media_asset",
@@ -875,6 +884,7 @@ export class AssetService {
   private async reject(
     actorUserId: string,
     asset: MediaAsset,
+    expectedUpdatedAt: Date,
     reason: string,
     storageFullDerivatives?: readonly string[],
   ): Promise<MediaAsset> {
@@ -886,6 +896,7 @@ export class AssetService {
         updatedAt: this.deps.clock.now(),
       },
       asset.status,
+      expectedUpdatedAt,
     );
     const refusedForSpace = storageFullDerivatives !== undefined;
     if (refusedForSpace) {
@@ -917,7 +928,7 @@ export class AssetService {
     }
   }
 
-  private async quarantine(actorUserId: string, asset: MediaAsset): Promise<MediaAsset> {
+  private async quarantine(actorUserId: string, asset: MediaAsset, expectedUpdatedAt: Date): Promise<MediaAsset> {
     const updated = this.mustOwnLifecycle(
       await this.deps.assets.updateIfCurrent(
         {
@@ -927,6 +938,7 @@ export class AssetService {
           updatedAt: this.deps.clock.now(),
         },
         asset.status,
+        expectedUpdatedAt,
       ),
     );
     const originalDeleted = await this.deleteOriginal(updated);
@@ -1042,6 +1054,7 @@ export class AssetService {
   private async fail(
     actorUserId: string,
     asset: MediaAsset,
+    expectedUpdatedAt: Date,
     reason: string,
     deleteOriginal: boolean,
   ): Promise<MediaAsset> {
@@ -1054,6 +1067,7 @@ export class AssetService {
           updatedAt: this.deps.clock.now(),
         },
         asset.status,
+        expectedUpdatedAt,
       ),
     );
     const originalDeleted = deleteOriginal && (await this.deleteOriginal(updated, true));

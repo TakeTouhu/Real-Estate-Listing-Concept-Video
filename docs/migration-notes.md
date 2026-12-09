@@ -6306,3 +6306,26 @@ refused by the engine as by OpenTofu; a check job given `vpc_access`
 is refused. PT-11a9 writes which input file holds what. **Rolling
 back** is a revert, allowed because this PR adds no migration and
 nothing is applied.
+
+## PT-12a1 — Upload lifecycle writes check the row's time stamp
+
+**Not applicable: no migration.** No schema or stored value changes,
+so no "Safe with the previous build" line is due. ADR-0231 records
+the CTO's call C-1: every write of the upload path matches the row's
+`updatedAt`, passed as its own argument, as well as its status. The
+column is `timestamp(3)` and Prisma already writes it on every update,
+so the compare needs no new column or index;
+`docs/api-changes-pt-12a1.md` lists the changed signatures.
+
+**What was run.** `pnpm run typecheck`, `lint` and `test`, and
+`pnpm run test:db` against a local PostgreSQL 16 with the migrations
+applied, as the `database` job runs it, the new
+`tests/integration/lifecycle-stamp.db.test.ts` included. With the
+stamp taken out of the repository's `where` and of the check under the
+lock, each of its seven tests failed. No page changes, so no
+end-to-end spec was run.
+
+**What changes at deploy.** Nothing a customer sees: no row is
+abandoned before PT-12a2, so only the request that owns a row writes
+it. **Rolling back** is a revert, allowed because this PR adds no
+migration.
