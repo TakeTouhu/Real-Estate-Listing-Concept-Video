@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   DISCLOSURE_LAYER_ASSETS,
+  isReconciliationPolicy,
   MAX_RECONCILIATION_WINDOW_MS,
   validateAttemptFailureSettlementBatchLimit,
   validateCompositionBatchLimit,
@@ -19,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { disclosureLayersAreReviewed } from "@app/storage/disclosure-check";
 import { WORKER_PASS_ITEMS_CEILING, WORKER_STEP_CEILINGS, WORKER_STEPS, type WorkerStep } from "./context";
 import {
+  acceptedWorkerStart,
   checkWorkerStart,
   passItemsAccepted,
   reportWorkerStartRefusal,
@@ -220,6 +222,26 @@ describe("the pass's settings at start (ADR-0241)", () => {
       variables: [],
       policyReason: "STALE_THRESHOLD_NOT_BEFORE_RECONCILIATION_DEADLINE",
     });
+  });
+
+  it("hands on the parsed environment, the validated policy and the pass size, and nothing unset or refused", () => {
+    const env = workerEnvSchema.parse(PRODUCTION);
+    const accepted = acceptedWorkerStart(env);
+    expect(accepted?.env).toBe(env);
+    expect(isReconciliationPolicy(accepted?.policy)).toBe(true);
+    const policy = accepted?.policy;
+    expect([policy?.reconciliationWindowMs, policy?.staleSubmittingAfterMs, accepted?.passItems]).toEqual([
+      3_600_000, 900_000, 3,
+    ]);
+    const tooMany = String(WORKER_PASS_ITEMS_CEILING + 1);
+    const refused = [{ WORKER_PASS_ITEMS: tooMany }, { STALE_SUBMITTING_AFTER_MS: unsafe }];
+    for (const settings of refused) {
+      expect(acceptedWorkerStart(workerEnvSchema.parse({ ...PRODUCTION, ...settings }))).toBeNull();
+    }
+    for (const name of Object.keys(PASS)) {
+      const { [name]: _unset, ...rest } = { ...PASS, NODE_ENV: "test" } as Record<string, string>;
+      expect(acceptedWorkerStart(workerEnvSchema.parse(rest))).toBeNull();
+    }
   });
 
   it("computes the ceiling from the eight steps' own, each of which takes it", () => {

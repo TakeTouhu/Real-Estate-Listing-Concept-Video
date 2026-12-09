@@ -1016,7 +1016,8 @@ from two settings, `RECONCILIATION_WINDOW_MS` and
 `STALE_SUBMITTING_AFTER_MS`, required in production with no default,
 and its start check refuses a policy `validateReconciliationPolicy`
 refuses, as `RECONCILIATION_POLICY_INVALID` with the validator's
-reason. No value is written in the repository: the threshold stays
+reason. No production value is written in the repository, whose tests
+use fixtures: the threshold stays
 unresolved, put to the product owner as Q1 on the card of 2026-12-09,
 and is set where the worker's job is declared.*
 
@@ -6100,7 +6101,9 @@ into on 2026-11-17.
       and a pass size past the ceiling. A setting unset in production,
       or not decimal digits alone, is refused by the schema and named in
       `variables`, since the validator has no reason for it (ADR-0241
-      Decisions 1 and 2). The CTO decides.
+      Decisions 1 and 2). The same code names an unset one where the
+      start check would otherwise accept, a case the schema leaves
+      unreachable (Decision 4). The CTO decides.
 - [ ] **A number past the safe integers reads as "not positive".** A
       digits-only window or threshold that large passes the schema and
       is refused by the validator's own test, whose reason is

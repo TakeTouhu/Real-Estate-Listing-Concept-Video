@@ -5,7 +5,7 @@ import {
   type ReconciliationPolicyResult,
 } from "@app/domain";
 import type { Logger } from "@app/observability";
-import type { WorkerEnv, WorkerEnvResult, WorkerEnvVariable } from "@app/shared";
+import { WORKER_REQUIRED_NUMBERS, type WorkerEnv, type WorkerEnvResult, type WorkerEnvVariable } from "@app/shared";
 import { disclosureLayersAreReviewed } from "@app/storage/disclosure-check";
 import { WORKER_PASS_ITEMS_CEILING } from "./context";
 
@@ -72,6 +72,17 @@ function policyOf(env: WorkerEnv): ReconciliationPolicyResult | null {
 /** Whether every one of the eight steps takes `items` in one call: from 1 to the smallest of their own ceilings. */
 export function passItemsAccepted(items: number): boolean {
   return Number.isSafeInteger(items) && items >= 1 && items <= WORKER_PASS_ITEMS_CEILING;
+}
+
+/**
+ * What a start with no problem is given (ADR-0241 Decision 4): its parsed environment, the policy the domain's
+ * validator takes and the pass size; `null` where either setting is unset or refused.
+ */
+export function acceptedWorkerStart(env: WorkerEnv): WorkerStartAccepted | null {
+  const policy = policyOf(env);
+  const passItems = env.WORKER_PASS_ITEMS;
+  if (policy?.ok !== true || passItems === undefined || !passItemsAccepted(passItems)) return null;
+  return { env, policy: policy.policy, passItems };
 }
 
 /**
@@ -142,11 +153,13 @@ export async function checkWorkerStart(
   disclosureDirectory: string = WORKER_DISCLOSURE_DIRECTORY,
 ): Promise<WorkerStartAccepted | null> {
   const loaded = start.loadEnv();
-  const refusal = workerStartProblems(loaded, await disclosureLayersAreReviewed(disclosureDirectory));
+  let refusal = workerStartProblems(loaded, await disclosureLayersAreReviewed(disclosureDirectory));
   if (refusal.problems.length === 0 && loaded.ok) {
-    const policy = policyOf(loaded.env);
-    const passItems = loaded.env.WORKER_PASS_ITEMS;
-    if (policy?.ok === true && passItems !== undefined) return { env: loaded.env, policy: policy.policy, passItems };
+    const accepted = acceptedWorkerStart(loaded.env);
+    if (accepted !== null) return accepted;
+    // Not reached while the schema requires the three in production; an unset one is named, never left unsaid.
+    const unset = WORKER_REQUIRED_NUMBERS.filter((name) => loaded.env[name] === undefined);
+    refusal = { problems: ["ENVIRONMENT_INVALID"], variables: unset };
   }
   start.report(refusal);
   start.exit(WORKER_EXIT_CODES.notStarted);

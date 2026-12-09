@@ -57,8 +57,9 @@ keeps ADR-0237 Decision 5's keys.
 `WORKER_STEP_CEILINGS` in `apps/worker/src/production/context.ts`
 names each of the eight steps' own batch ceiling, the constant its
 `runOnce` checks, and writes no number. `WORKER_PASS_ITEMS_CEILING` is
-the smallest of them. A pass size from 1 to that ceiling is taken; any
-other, or one beyond the safe integers, adds `PASS_ITEMS_INVALID`.
+the smallest of them. A digits-only pass size above that ceiling, or
+beyond the safe integers, adds `PASS_ITEMS_INVALID`; anything the
+schema refuses, `0` among them, is `ENVIRONMENT_INVALID` (Decision 1).
 
 The two problems sit after `STORAGE_NOT_GOOGLE` and before
 `NO_PRODUCTION_ROUTE`. Like the database and store rules, they are
@@ -68,9 +69,14 @@ judged only when the environment parses (ADR-0237 Decision 2).
 
 An accepted start returns `WorkerStartAccepted`: the parsed
 environment, the validated policy, the type the assembly's `policy`
-takes, and the pass size. Nothing reaches it while the routes are
-empty, and nothing calls the assembly yet: PT-15a's pass gives the
-policy to the assembly and the pass size to each `runOnce` (C-12).
+takes, and the pass size. `acceptedWorkerStart` builds it from a
+parsed environment, and is tested alone, since no start reaches it
+while the routes are empty. Where it finds a setting unset, which the
+schema's production requirement leaves unreachable, the start is
+refused as `ENVIRONMENT_INVALID` naming that setting, so a refusal is
+never reported without a code. Nothing calls the assembly yet:
+PT-15a's pass gives the policy to the assembly and the pass size to
+each `runOnce` (C-12).
 
 ## Decision 5 — Limits that need no question (C-11)
 
@@ -87,8 +93,9 @@ These are recorded, not changed:
   `MAX_RECONCILIATION_WINDOW_MS`, and the strictly-less rule; the
   composition byte caps; the eight steps' batch ceilings; and the
   runners' own validators' ranges.
-- **Transfers.** A put, a delete and an object's read get no limit in
-  the repository's code. That the job's own time limit alone ends a
+- **Transfers.** A put, a delete and a whole object's read (ADR-0156
+  Decision 3), and a streamed read's bytes (ADR-0157 Decision 4), get
+  no limit in the repository's code. That the job's own time limit alone ends a
   stalled pass is the CTO's proposal, put to the owner as Q4 and not
   yet answered, so the TODO item on transfers stays open (S6).
 
@@ -118,10 +125,12 @@ These are recorded, not changed:
 `packages/shared/src/worker-env.test.ts`: the three keys, required in
 production only, no default, and every malformed form refused by its
 name alone. `apps/worker/src/production/start-check.test.ts`: each of
-the validator's four reasons, on the problem and in the line; the pass
-size at 1, at the ceiling, past it and past the safe integers; both
-problems with the others, in order; the ceiling the smallest of the
-eight, each step's own validator taking it; no number in the ceilings'
-list; a malformed value named, never shown. `assembly.test.ts`: the
-accepted start's policy is the assembly's type. Each rule was checked
-by mutation (`docs/migration-notes.md`, section PT-14b2).
+the validator's four reasons on the problem, and the reason in the
+line; the pass size at 1, at the ceiling, past it and past the safe
+integers; both problems with the others, in order; the ceiling the
+smallest of the eight, each step's own validator taking it; no number
+in the ceilings' list; a malformed value named, never shown; what
+`acceptedWorkerStart` hands on, and its `null` for a setting refused or
+unset. `assembly.test.ts`: the accepted start's policy is the
+assembly's type. The rules listed in `docs/migration-notes.md`,
+section PT-14b2, were checked by mutation.

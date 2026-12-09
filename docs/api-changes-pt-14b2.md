@@ -14,8 +14,9 @@ The worker's schema gains three settings, each required where the
 configured `NODE_ENV` is production, with no default, read from
 decimal digits alone: `RECONCILIATION_WINDOW_MS`,
 `STALE_SUBMITTING_AFTER_MS` and `WORKER_PASS_ITEMS`. The web app's
-schema is unchanged. No value is written anywhere in the repository;
-the owner's are set where the worker's job is declared.
+schema is unchanged. No production value is written in the
+repository, whose tests use fixtures; the owner's are set where the
+worker's job is declared.
 
 ## Internal API
 
@@ -26,9 +27,10 @@ the owner's are set where the worker's job is declared.
 - `apps/worker/src/production/start-check.ts`: `WORKER_START_PROBLEMS`
   gains `RECONCILIATION_POLICY_INVALID` and `PASS_ITEMS_INVALID`;
   `WorkerStartRefusal` gains an optional `policyReason`;
-  `passItemsAccepted`; `checkWorkerStart` returns
-  `WorkerStartAccepted` (environment, validated policy, pass size) in
-  place of the environment alone.
+  `passItemsAccepted`; `acceptedWorkerStart`, which builds
+  `WorkerStartAccepted` (environment, validated policy, pass size)
+  from a parsed environment; `checkWorkerStart` returns it in place of
+  the environment alone.
 
 ## Logs and exit codes
 
