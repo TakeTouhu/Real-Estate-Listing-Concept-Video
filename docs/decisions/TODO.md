@@ -5977,20 +5977,27 @@ into on 2026-11-17.
 
 ## Open in PT-14a1 — what the worker's start check leaves open
 
-- [ ] **A refused trust-widening setting is not named.** C-1 keeps
+- [x] **A refused trust-widening setting is not named.** C-1 keeps
       `variables` to the worker schema's keys, and the trust-widening
       rule reads settings the schema does not name, so such a start is
       refused as `ENVIRONMENT_INVALID` with no name (ADR-0237 Decision
       1). Adding the five names to the closed list would tell an
       operator which one to unset, still without a value. The CTO
       decides.
-- [ ] **Refused settings may come to light in two rounds.** zod runs
+      *CTO call, 2026-12-09: it stays as C-1 says. The line names only
+      the worker schema's settings; the trust-widening settings are
+      named in ADR-0237 Decision 1, where an operator looks for an
+      `ENVIRONMENT_INVALID` with no name.*
+- [x] **Refused settings may come to light in two rounds.** zod runs
       the storage and address rules only once every named setting
       parses, so a setting refused by those rules is named only after
       a malformed one is fixed, as in the web app's schema; and the
       database and store rules are judged only when the environment
       parses (ADR-0237 Decision 2). Running them on the raw values too
       would name every refusal at once. The CTO decides.
+      *CTO call, 2026-12-09: it stands, as in the web app's schema.
+      Every round refuses the start and starts no work, so a second
+      round costs one more start and nothing else.*
 
 ## Open in RD-8 — what the work limits leave open
 
