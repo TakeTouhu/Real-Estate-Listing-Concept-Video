@@ -92,6 +92,12 @@ describe("a refusal's text", () => {
     expect(refusalMessage("STORYBOARD_COMPOSE", after(7201), NOW)).toBe(
       "Too many storyboard requests. Try again in 3 hours.",
     );
+    expect(refusalMessage("INVITATION_CANCEL", after(86400), NOW)).toBe(
+      "Too many invitation cancellations. Try again in 24 hours.",
+    );
+    expect(refusalMessage("INVITATION_CANCEL", after(840), NOW)).toBe(
+      "Too many invitation cancellations. Try again in 14 minutes.",
+    );
     expect(refusalMessage("SIGN_IN", after(7201), NOW)).toBe("Too many sign-in attempts. Try again in 121 minutes.");
   });
 });

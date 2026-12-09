@@ -2561,6 +2561,15 @@ and before the service; a request past the limit answers 429, "Too
 many storyboard requests.", which the compose panel shows as it is,
 and a limiter that fails answers the route's own 500. Invitation
 cancel is PT-12b2's. Still 13 checks.*
+*Amended in PT-12b2 — cancelling an invitation is limited per account
+(ADR-0233, no migration; `docs/api-changes-pt-12b2.md`): the product
+owner's Q3 of 2026-12-09 sets 50 per day, sending one's value, on a
+policy of its own, counted after the origin and the sign-in and before
+the membership service; a request past the limit returns to the members
+page, "Too many invitation cancellations. Try again in …", and a
+limiter that fails answers its existing `cancel-failed`, cancelling
+nothing. PT-12b is complete: all three actions ADR-0233 names are
+limited. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

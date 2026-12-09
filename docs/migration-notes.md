@@ -6457,3 +6457,35 @@ composes a storyboard, was run against a local, migrated PostgreSQL 16
 and passed; the Chromium used was a newer local build than the one
 this Playwright version names, as the pinned build is not installed
 here.
+
+## PT-12b2 — Cancelling an invitation is limited per account
+
+**Not applicable: no migration.** No schema changes, so no "Safe with
+the previous build" line is due. The new policy name,
+`invitation-cancel.user`, passes the counter table's CHECK, which takes
+any `a.b` name (ADR-0173 Decision 5). ADR-0233, merged in PT-12b1,
+records the product owner's Q3 answer of 2026-12-09 and this limit;
+`docs/api-changes-pt-12b2.md` the route's new answer and the members
+page's text. The choice it leaves open is in `TODO.md`, "Open in
+PT-12b2".
+
+**What changes at deploy.** One optional setting,
+`RATE_LIMIT_INVITATION_CANCEL`, default `50/86400`; infra sets none,
+so the default runs. Counts start at zero at the deploy; from then on
+an account past the limit within the day is refused until its window
+ends. The previous build never writes the new policy's rows; after a
+rollback, other keys' hits delete them once expired (ADR-0169
+Decision 6). **Rolling back** is a revert.
+
+**What was run.** `pnpm run typecheck`, `lint` and `test`. No database
+code changed, so `pnpm run test:db` was not run. The members page's
+text changed and the cancel route now counts on the database, so
+`tests/e2e/sign-up-and-upload.spec.ts`, which invites and then cancels,
+was started four times, each against a fresh local, migrated
+PostgreSQL 16. The first launched no browser (the pinned build's path
+was missing) and ran no step. The second failed at the invite step,
+before any cancel, after `next dev` reported "Fast Refresh had to
+perform a full reload due to a runtime error". The third and fourth
+passed, with no code changed after the second. The Chromium used was
+the local headless shell of build 1243, newer than the 1194 this
+Playwright version names, as the pinned build is not installed here.
