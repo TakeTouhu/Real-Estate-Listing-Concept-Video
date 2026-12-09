@@ -18,12 +18,14 @@ succeed; one that still gets no token fails as before.
 | --- | --- |
 | `GOOGLE_CLOUD_STORAGE_TOKEN_RETRIES` (3) and `GOOGLE_CLOUD_STORAGE_TOKEN_RETRY_FIRST_WAIT_MS` (100) | `@app/storage` `google-cloud-storage/access-token.ts` |
 | `metadataAccessToken` takes an optional fourth argument, `{ retries }`, defaulting to the count above | the same |
-| With no usable token held, the token request fails on `429` and `503` alone and gives gaxios a retry option for those two statuses, with no retry on no answer; a renewal while the held token lasts is asked once | the same |
+| The token request fails on `429` and `503` alone and gives gaxios a retry option for those two statuses, with no retry on no answer; with no usable token held it may ask again up to the count, and a renewal while the held token lasts asks once | the same |
 | The probe passes `{ retries: 0 }` | `google-cloud-storage/probe/probe.ts` |
 | The scheduler guard counts `retryConfig` and `retryBackoff`, and allows the one `retryConfig` above | `packages/video-providers/src/fal/queue-status-dormancy.test.ts` |
 
-Neither `index.ts` of the folder exports `access-token.ts`; its
-callers are still the adapter and the probe alone.
+Neither `index.ts` exports `metadataAccessToken`, its options or the
+new constants; the probe's `index.ts` still re-exports only the types
+`TokenFacts` and `TokenScopeWord`. Its callers are still the adapter
+and the probe alone.
 
 ## Logs
 

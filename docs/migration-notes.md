@@ -6542,13 +6542,24 @@ the probe and every store request are asked once, as before.
 
 **What was run.** `pnpm run typecheck` (the first run failed on a
 spread of a union type in the new test, fixed; then passed), `pnpm run
-lint`, `pnpm run test` and `python3 mdcols5.py origin/main`, the CTO's
-80-column check. The new token tests were also run three at once,
-each passing. Each of these was run once with one line changed, then
-put back: `noResponseRetries` set to 2 failed the test of failures
-asked once; the probe without `{ retries: 0 }` failed the probe's
-single-ask test; a `retryBackoff` comment added to `client.ts` failed
-the guard. No database code changed, so `pnpm run test:db` was not
-run; no page changed, so no end-to-end spec was run. No metadata
-server or Google endpoint was reached and no credential was used: the
-tests speak to stand-ins on `127.0.0.1`.
+lint`, `pnpm run test` and the CTO's 80-column check, `mdcols5.py` in
+the CTO's tools folder outside the repository, run with `python3` and
+`origin/main`. The new token tests were also run three at once, each
+passing. Each of these was run once with one line changed, then put
+back: `noResponseRetries` set to 2 failed the test of failures asked
+once; the probe without `{ retries: 0 }` failed the probe's single-ask
+test; a `retryBackoff` comment added to `client.ts` failed the guard;
+and `statusCodesToRetry` changed still passed, since the request's own
+status check, which fails only on `429` and `503`, is what lets gaxios
+ask again, and the list is a second guard. No database code changed,
+so `pnpm run test:db` was not run; no page changed, so no end-to-end
+spec was run. No metadata server or Google endpoint was reached and no
+credential was used: the tests speak to stand-ins on `127.0.0.1`.
+
+After review, the late `503` of the fresh-limit test came earlier, and
+docs changed. Run again: `pnpm run typecheck`, `pnpm run lint`,
+`pnpm run test` and the same 80-column check. The new token tests were
+run three at once again, each passing. Before the test changed,
+`google-cloud-storage.test.ts` was run with `statusCodesToRetry`'s
+`503` range widened to `500` to `503`, and passed, for the reason
+above; the file was put back after.

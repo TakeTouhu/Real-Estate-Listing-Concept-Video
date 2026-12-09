@@ -9,7 +9,8 @@ to the product owner, and adds a second counted list to the scheduler
 guard of ADR-0153 Decision 3. No migration; CI still runs 13 checks.
 
 Builds on: ADR-0156 (the adapter's client, which reads every status
-itself and asks nothing twice), ADR-0158 (the token: when it is asked
+itself and asks nothing twice; the token request, as this ADR decides,
+is the one exception), ADR-0158 (the token: when it is asked
 for, how long it is kept, and gaxios's 3 s limit on its request) and
 ADR-0153 Decision 3 (the guard reads every app's and package's
 sources as text, comments included, and skips test files).
@@ -69,12 +70,13 @@ of a failure is kept, and the next request asks afresh.
   that fails sends the held token, as ADR-0158 Decision 3 says.
 - **A caller joins the ask in flight** and takes its answer. A caller
   with no usable token that joins a renewal already in flight, asked
-  once, gets no retry (F16). It is rare, as the held token must end
-  while its own renewal is in flight; this is stated, not coded.
+  once, gets no retry (F16). It is rare, as the held token must end,
+  or be dropped after a `401`, while its own renewal is in flight; this
+  is stated, not coded.
 - **The count is the caller's.** `metadataAccessToken` takes it as an
-  option, `retries`, defaulting to Q5's count. The web app's adapter
-  and the views of the first-deployment run take the default. The probe
-  passes 0, so each of its checks measures one ask. The TK checks' own
+  option, `retries`, defaulting to Q5's count. Every view the adapter
+  builds passes no count, so takes the default; only the probe passes
+  0, so each of its checks measures one ask. The TK checks' own
   questions to the metadata server are unchanged and asked once.
 - **Nothing else is asked again.** Every store request is still sent
   once (ADR-0156), and readiness's question is one store request.
@@ -132,7 +134,7 @@ and the next request asks again; `500`, `502`, `504`, `408`, `404`,
 `403`, a cut connection and a port where nothing listens are each asked
 once; a count of 0 asks once. A `503` answered at about 1 s leaves the
 next try only the rest of the first limit, so a silent server ends the
-request at about 3 s. A `503` answered at about 2.5 s is followed by a
+request at about 3 s. A `503` answered at about 2.2 s is followed by a
 1.5 s wait, so the next try starts after the first limit ended and
 takes a token answered 2 s later. The probe, against a busy stand-in,
 asks once (`probe/probe.test.ts`). The guard test holds the one named

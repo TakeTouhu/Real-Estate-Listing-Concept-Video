@@ -5940,12 +5940,27 @@ into on 2026-11-17.
       Decision 3). The probe alone passes 0. Keeping them to one ask
       would need a count of their own through the adapter, outside this
       milestone's files. The CTO decides.
-- [ ] **The late `503` of the fresh-limit test comes at about 2.5 s,
-      not 2.9 s.** C-13 names a `503` answered at about 2.9 s. Followed
-      by gaxios's 0.1 s or 0.5 s wait, the next try would start within
-      0.1 s of the first limit's end, which a loaded CI machine can
-      cross either way; at about 2.5 s, followed by the 1.5 s wait, each
-      side keeps 0.5 s or more (ADR-0235, Tests). The CTO decides.
+- [ ] **The late `503` of the fresh-limit test comes at about 2.2 s,
+      not 2.9 s.** C-13 names a `503` answered at about 2.9 s. That
+      answer would come within 0.1 s of the first limit's end, so a
+      loaded CI machine may see that try cut off by the limit instead,
+      and a try with no answer is not asked again. At about 2.2 s the
+      answer keeps 0.8 s from that end, and the 1.5 s wait after it
+      starts the next try past it, as load only delays it (ADR-0235,
+      Tests). The CTO decides.
+- [ ] **Two comments still say the adapter's client asks nothing
+      twice.** `googleCloudStorageClient`'s comment in `client.ts`, and
+      the one on its use in `createGoogleCloudStorageViews`, were true
+      of every request; since ADR-0235 the token request is the one
+      exception. Both files are outside this milestone's files, so they
+      are left as they are. The CTO decides when they are narrowed.
+- [ ] **The scheduler guard does not count gaxios's `retry: true`.**
+      A gaxios request or client given it, with no retry option, also
+      asks again after waits of its own. The guard counts the option's
+      names alone (C-11); the adapter's client sets `retry: false`, and
+      no request of ours sets `retry` outside the token's retry option.
+      Whether the guard should count it too is not decided. The CTO
+      decides.
 
 ## Open in RD-8 — what the work limits leave open
 

@@ -1153,9 +1153,9 @@ describe("the first token, asked again on 429 and 503 (ADR-0235)", () => {
   }, 15_000);
 
   it("gives a try that starts after the first try's limit has ended a full limit of its own", async () => {
-    // The third 503 comes at about 2.5 s and the wait after it is 1.5 s, so the fourth try starts at about 4 s,
-    // after the first limit ended; it is answered 2 s later, past any limit counted from the first ask.
-    const late = { ...BUSY, afterMs: 1_900 };
+    // The third 503 comes at about 2.2 s, well inside the first limit, and the wait after it is 1.5 s, so the fourth
+    // try starts at about 3.7 s, after that limit ended; it is answered 2 s later, past any limit from the first ask.
+    const late = { ...BUSY, afterMs: 1_600 };
     const slowToken = { status: 200, headers: FLAVOR, body: tokenBody(), afterMs: 2_000 } as const;
     const { server, at } = await inTurn([BUSY, BUSY, late, slowToken]);
     const started = performance.now();
