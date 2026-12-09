@@ -6386,9 +6386,9 @@ into on 2026-11-17.
       (`assertNotProduction` and its error), each a folder re-exporting
       named modules, since the test runner resolves a subpath to a
       folder's `index.ts` (ADR-0246 Decision 1). The CTO decides.
-      *CTO call, 2026-12-09: accepted. Each subpath holds only what
-      the worker's production files import, named by module; the root
-      stays as it is for every other importer.*
+      *CTO call, 2026-12-09: accepted. Each subpath re-exports named
+      modules and nothing else, as ADR-0246 Decision 1 lists them; the
+      root stays as it is for every other importer.*
 - [x] **The refused names go past C-15's words, by derivation.** C-15
       names provider classes and hosts and "the fake kit's export".
       The list also holds `FetchHttpClient`, the providers' HTTP
@@ -6399,8 +6399,9 @@ into on 2026-11-17.
       list from that package (ADR-0246 Decision 4). The CTO decides.
       *CTO call, 2026-12-09: accepted. C-15 refuses code that can
       call a provider; the providers' HTTP client, the test provider's
-      host and its kit are that code, and a list derived from the
-      package cannot fall behind it.*
+      host and its kit are that code, and the derived list fails a
+      test when the package adds a name in the forms the test reads
+      (ADR-0246, Consequences).*
 - [x] **The managed-output guard admits the new subpath for one
       word.** It refuses `ffprobe` in every production file but the
       probe's and the two existing barrels; the subpath re-exports the

@@ -2,8 +2,9 @@
 
 Status: Accepted (PT-15b1, 2026-12-09). The CTO's decisions for PT-14
 to PT-16 of 2026-12-09, calls C-2 and C-15 with findings F8, F16, F17,
-S8 and S15, and the CTO's amendments "PT-15b1 (PR to be opened)" and
-"PT-15b1 (C-15 reachability)" of the same day. A milestone of
+S8 and S15, and the CTO's amendments "PT-15b1 (PR to be opened)",
+"PT-15b1 (C-15 reachability)" and "PT-15b1 (size and calls)" of the
+same day. A milestone of
 production readiness, part 2, approved by the product owner on
 2026-11-26. No migration, setting, number or production value; CI
 still runs 13 checks. The worker image is unchanged: no image takes
@@ -11,9 +12,10 @@ the bundle yet, and the start check still refuses every production
 start.
 
 Builds on: ADR-0176 (the worker image: its FFmpeg stage, the media
-suites' stage and the runtime layer), ADR-0205 and ADR-0206 (the ops
-image's bundle, its two build refusals and its client folder), ADR-0213
-(no npm, npx or corepack at run time), ADR-0237 (the start file and
+suites' stage and the runtime layer), ADR-0206 Decision 2 (the ops
+image's bundle, its engine refusal and its client folder), ADR-0205
+Decision 3 (not minified, so a failed run's class name survives),
+ADR-0213 (no npm, npx or corepack at run time), ADR-0237 (the start file and
 the start check, and the worker schema built beside the web schema),
 ADR-0240 (the production folder's guard) and ADR-0245 (the one-pass
 command).
@@ -45,8 +47,9 @@ folder whose `index.ts` re-exports named modules and nothing else:
   materializer and output publisher, the two absolute program
   constants, `createDefaultProcessRunner` and the process runner's
   types. `assembly.ts` and `pass.ts` import them here.
-- `@app/storage/production-refusal`: `assertNotProduction` and
-  `NonProductionAdapterError`. `store.ts` imports it here.
+- `@app/storage/production-refusal`: `assertNotProduction`,
+  `NonProductionAdapterError` and the type `ProductionGuardOptions`.
+  `store.ts` imports the first here.
 
 With `start-check.ts`'s `@app/storage/disclosure-check` (ADR-0237)
 and `store.ts`'s `@app/storage/google-cloud-storage`, the production
@@ -202,12 +205,13 @@ reaches it, since every production start is refused.
 
 BuildKit builds only what the target needs, so the image's build skips
 the `bundle` stage. The `worker-image` job gains one step, "Build the
-worker's bundle", after the media suites and before the image, with
-the revision's label, tagged `vtavision-worker-bundle:ci`:
+worker's bundle", after the media suites and before the image:
 
 ```sh
 docker buildx build --provenance=false --load --platform linux/amd64 \
-  -f apps/worker/Dockerfile --target bundle
+  -f apps/worker/Dockerfile --target bundle \
+  --label "org.opencontainers.image.revision=$REVISION" \
+  --tag vtavision-worker-bundle:ci .
 ```
 
 Nothing is pushed; no new job.
@@ -228,9 +232,12 @@ Nothing is pushed; no new job.
 
 - The worker's bundle is built and checked in CI on every run; the
   image is unchanged until PT-15b2 copies `/out` into it.
-- A new provider class, host or kit export fails
-  `tests/container-images.test.ts` until it joins the Dockerfile's
-  list; a new storage import through the root fails the folder guard.
+- A provider class declared `export class` in `wavespeed/`, `fal/`,
+  `fake/` or `http.ts`, a kit export declared `export class`,
+  `function` or `const` in `fake/`, or a host written with its scheme
+  or held in a `*_HOST` constant fails `tests/container-images.test.ts`
+  until it joins the Dockerfile's list; other forms are not read. A
+  new storage import through the root fails the folder guard.
 
 ## Tests
 
