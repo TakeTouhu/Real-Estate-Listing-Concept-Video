@@ -6492,3 +6492,29 @@ Playwright version names, as the pinned build is not installed here.
 After review, only `tests/api/invitation-routes.test.ts` and docs
 changed: `pnpm run typecheck`, `lint` and `test` were run again; the
 browser test was not, as no page or route code changed.
+
+## PT-13a1 — One email send has a deadline of 30 seconds
+
+**Not applicable: no migration.** No schema changes, so no "Safe with
+the previous build" line is due. ADR-0234 records the product owner's
+Q4 answer of 2026-12-09 (yes, 30 seconds) and the deadline;
+`docs/api-changes-pt-13a1.md` the sender's new limit and failure code.
+The choice left open is in `TODO.md`, "Open in PT-13a1".
+
+**What changes at deploy.** No setting. Each SMTP send not accepted
+within 30 seconds of its start is ended and fails with the code
+`SMTP_SEND_DEADLINE`, which M6 counts as an outage; every flow answers
+it as it answers any failed send. **Rolling back** is a revert; the
+previous build has no deadline for a whole send.
+
+**What was run.** `pnpm run typecheck`, `lint` and `test`. The first
+`test` run failed one test outside this change,
+`tests/production/metadata-server.test.ts`, whose last expected log
+line of its stand-in was not yet read; that file then passed alone, and
+a second whole `test` run passed. The two deadline tests were also run
+with the `signal` line taken out, and each failed at Vitest's 5 s
+limit. No database code changed, so `pnpm run test:db` was not run; no
+page changed, so no end-to-end spec was run. After the last edit, to
+ADR-0234's text, the tests that read docs, the migrations and infra
+suites, the sender's test and the guard were run again with Vitest. No
+mail left the machine: the tests speak to a stand-in on `127.0.0.1`.

@@ -5922,6 +5922,18 @@ into on 2026-11-17.
       text and its wait for members to read; a refusal the page hides
       would not be the answer given.*
 
+## Open in PT-13a1 — what the email send's deadline leaves open
+
+- [ ] **The stand-in stalls rather than trickles.** The sender's test
+      proves the deadline with a server that begins its answer to the
+      email and never ends it, and one that never finishes its
+      greeting. Each sends one line and then nothing, with the
+      library's limits far above the test's deadline, so neither keeps
+      resetting the quiet limit as a server sending a byte now and then
+      would. Such a server needs a paced stand-in, and pacing it needs a
+      timer in the test file, which the scheduler guard does not read
+      but this milestone's brief bars. The CTO decides.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
@@ -6151,7 +6163,7 @@ into on 2026-11-17.
 
 ## Open in RD-6a — what the SMTP email sender leaves open
 
-- [ ] **Decide whether a send has a deadline of its own** (ADR-0166
+- [x] **Decide whether a send has a deadline of its own** (ADR-0166
       Decision 5): the product owner's. The library's limits end a
       connection that cannot connect, is not greeted or goes quiet for
       30 s, but a server that answers each step just inside that holds a
@@ -6161,6 +6173,11 @@ into on 2026-11-17.
       *Amended in RD-6d (ADR-0168): put to the product owner on
       2026-11-25, who chose to decide it in part 2; there is none in our
       code, and a production start may now choose SMTP.*
+      *Amended in PT-13a1 (ADR-0234): answered. The product owner said
+      yes, 30 seconds, to Q4 on 2026-12-09 at 01:41:50Z. Each send now
+      ends by that deadline, kept in our code as the scheduler guard's
+      second named timer; one it ends fails as any failed send does,
+      with the code `SMTP_SEND_DEADLINE`.*
 - [ ] **Decide what a password reset answers while its email is sent**
       (ADR-0166 Decision 5): the product owner's. The send now costs a
       round trip to the mail server, so the delay of the answer can tell
@@ -6177,6 +6194,8 @@ into on 2026-11-17.
 - [ ] **Set the library's limits from the chosen service's numbers**
       (ADR-0166 Decision 5): 10 s to connect, 10 s for the greeting and
       for DNS, 30 s idle are provisional, part 2's.
+      *Amended in PT-13a1 (ADR-0234 Decision 5): unchanged, waiting on
+      the service's choice (T2); the whole send's deadline is separate.*
 - [x] **Refuse `NODE_TLS_REJECT_UNAUTHORIZED` in production** (RD-6c):
       set to `0`, it turns off the certificate check of every connection
       that does not set its own; the SMTP sender sets its own, but the

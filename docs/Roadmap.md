@@ -2570,6 +2570,14 @@ page, "Too many invitation cancellations. Try again in …", and a
 limiter that fails answers its existing `cancel-failed`, cancelling
 nothing. PT-12b is complete: all three actions ADR-0233 names are
 limited. Still 13 checks.*
+*Amended in PT-13a1 — one email send has a deadline of 30 seconds
+(ADR-0234, no migration; `docs/api-changes-pt-13a1.md`): the product
+owner's yes to Q4 of 2026-12-09 lets the SMTP sender end each send that
+has not been accepted within 30 seconds, from the call through the
+server's answer to the email, by a timer in our code that the scheduler
+guard names as its second exception; the send fails as any failed send
+does, with the code `SMTP_SEND_DEADLINE`, and nothing is tried again.
+The library's own limits are unchanged. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

@@ -81,7 +81,7 @@
       "line": {"file": "apps/web/src/lib/adapters.ts", "component": "email", "severity": "WARNING",
         "messages": ["An email was not accepted for delivery"]},
       "outage": ["EAUTH", "ECONFIG", "ECONNECTION", "EDNS", "EMESSAGE", "ENOAUTH", "EPROTOCOL", "ESOCKET",
-        "ETIMEDOUT", "ETLS", "UNEXPECTED", "UNKNOWN"],
+        "ETIMEDOUT", "ETLS", "SMTP_SEND_DEADLINE", "UNEXPECTED", "UNKNOWN"],
       "content": ["EENVELOPE"]
     }
   },

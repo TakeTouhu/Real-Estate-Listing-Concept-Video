@@ -4,12 +4,20 @@ import { outgoingEmail, type EmailSender, type OutgoingEmail } from "@app/domain
 import { AppError, isDnsName, isNetworkHost, isPlainEmailAddress } from "@app/shared";
 
 /**
- * The library's own limits, in milliseconds, each of which ends the one connection of one send (ADR-0166; allowed
- * without asking, ADR-0153): reaching the server, its greeting, a DNS answer, and the quiet allowed while waiting
- * for any later reply. Nothing here keeps a deadline of its own, so a server that answers each step just inside the
- * idle limit can hold a send for minutes; a deadline for the whole send is the product owner's (TODO).
+ * The limits of one send, in milliseconds. The first four are the library's own, each ending the send's one
+ * connection (ADR-0166; allowed without asking, ADR-0153): reaching the server, its greeting, a DNS answer, and the
+ * quiet allowed while waiting for any later reply. `send` is the whole send's deadline, kept by this file, from the
+ * call through the server's answer to the message, so a server that answers each step slowly, or sends a byte now
+ * and then, cannot hold a sign-up, a reset or an invitation beyond it: the product owner's own yes and value
+ * (ADR-0234), named in the scheduler guard as this file's one exception.
  */
-export const SMTP_LIMITS_MS = Object.freeze({ connection: 10_000, greeting: 10_000, dns: 10_000, idle: 30_000 });
+export const SMTP_LIMITS_MS = Object.freeze({
+  connection: 10_000,
+  greeting: 10_000,
+  dns: 10_000,
+  idle: 30_000,
+  send: 30_000,
+});
 
 /** How the connection is encrypted: TLS from its first byte (port 465), or STARTTLS, required (port 587). */
 export type SmtpTls = "implicit" | "starttls";
@@ -29,7 +37,7 @@ export interface SmtpEmailSenderOptions {
   readonly ehloName: string;
   /** For tests: the only certificate authority trusted. */
   readonly ca?: string;
-  /** For tests: the library's limits, {@link SMTP_LIMITS_MS} unless given. */
+  /** For tests: the limits of one send, {@link SMTP_LIMITS_MS} unless given. */
   readonly limitsMs?: Partial<Record<keyof typeof SMTP_LIMITS_MS, number>>;
 }
 
@@ -48,9 +56,16 @@ const LOGGED_CODES = new Set([
   "ECONFIG",
 ]);
 
-/** Why a send failed, as one word: the library's code when it is on the list, `UNKNOWN` otherwise. */
+/** The library's code for a send its signal ended: here only the whole send's deadline, the one signal given. */
+const CANCELLED = "EABORT";
+
+/**
+ * Why a send failed, as one word: `SMTP_SEND_DEADLINE` when the whole send's deadline ended it, the library's code
+ * when it is on the list, `UNKNOWN` otherwise. Read from the error's code alone, never from its text (ADR-0234).
+ */
 export function smtpFailureCode(error: unknown): string {
   const code = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
+  if (code === CANCELLED) return "SMTP_SEND_DEADLINE";
   return typeof code === "string" && LOGGED_CODES.has(code) ? code : "UNKNOWN";
 }
 
@@ -64,7 +79,8 @@ const nonEmpty = (value: unknown): value is string => typeof value === "string" 
  * Email delivered by an SMTP server (ADR-0166), through nodemailer. Each send opens one connection, encrypted from
  * its first byte or upgraded by STARTTLS before logging in or naming anyone, with the server's certificate checked
  * whatever the process's environment says, logs in, hands over the one email and closes. No send is pooled or
- * retried, the library's logger is off, and no file or address is read for content.
+ * retried, none outlasts the whole send's deadline, the library's logger is off, and no file or address is read for
+ * content.
  *
  * The email is checked again before anything is sent. A failure rejects with `PROVIDER_ERROR` and a fixed message
  * naming only {@link smtpFailureCode}, which its `details.smtpCode` repeats as data (ADR-0168): never the server's
@@ -148,6 +164,8 @@ export function createSmtpEmailSender(options: SmtpEmailSenderOptions): EmailSen
           to: checked.to,
           subject: checked.subject,
           text: checked.text,
+          // The library closes the connection when it fires; the email may still have been accepted (ADR-0234).
+          signal: AbortSignal.timeout(limits.send),
         });
       } catch (error) {
         const code = smtpFailureCode(error);
