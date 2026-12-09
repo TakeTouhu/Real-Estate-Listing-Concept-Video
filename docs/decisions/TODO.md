@@ -5894,8 +5894,8 @@ into on 2026-11-17.
       CTO decides.
       *CTO call, 2026-12-09: it stands. A missing key is the
       deployment's fault, not a member's request, and answers the same
-      500 to everyone; counting it would only spend members' attempts on
-      an outage.*
+      500 to every signed-in member; counting it would only spend
+      members' attempts on an outage.*
 - [x] **An account without MFA on is counted.** Its request reaches the
       hit and is then refused by the service: 403 `FORBIDDEN`, "Enter a
       code from your authenticator app first", for an account that never
@@ -5904,9 +5904,9 @@ into on 2026-11-17.
       request is counted under ADR-0173 Decision 3; a check before the
       count would read the factor first. The CTO decides.
       *CTO call, 2026-12-09: it stands. Counting before the service,
-      failures included, is RD-8's rule (ADR-0173 Decision 3, C-8), and
-      five refusals in 15 minutes cost such an account nothing it can
-      use.*
+      failures included, is RD-8's rule (ADR-0173 Decision 3, C-8).
+      Such an account has no codes to replace, and turning MFA on shows
+      a fresh set without this route.*
 
 ## Open in RD-8 — what the work limits leave open
 
