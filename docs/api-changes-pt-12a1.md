@@ -53,5 +53,5 @@ the signature requires it.
 No workflow change. Still 13 checks. No `CHANGELOG.md` entry, as for
 the other PT milestones.
 
-Not here: the setting and the abandonment (PT-12a2), its database
-tests (PT-12a3), and the owner's age, states and text (PT-12a4).
+Not here: the setting, the abandonment and the owner's age, states
+and text (PT-12a2), and its database tests (PT-12a3).

@@ -2526,7 +2526,7 @@ own argument, as well as its status, in PostgreSQL and in the
 in-memory twin, so a request still running on an old snapshot loses
 once its photo has been tried again, and an infected new upload is
 still quarantined and its original deleted. Nothing abandons a row
-yet: that is PT-12a2's, and the owner's age and states PT-12a4's.
+yet: that is PT-12a2's, and the owner's age and states too.
 Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler

@@ -3,10 +3,11 @@
 Status: Accepted (PT-12a1, 2026-12-09). The CTO's decisions for PT-12
 to PT-13c of 2026-12-09, call C-1, on the feasibility review's F1 and
 the security review's S1. No owner value is involved: the race is
-closed within the CTO's authority, and the owner's questions Q1 to Q6
-stay unanswered. A milestone of production readiness, part 2,
-approved by the product owner on 2026-11-26. No migration, route,
-stored value or audit entry changes, and CI still runs 13 checks.
+closed within the CTO's authority. The owner's answers of 2026-12-09
+to Q1 to Q6 concern later milestones. A milestone of production
+readiness, part 2, approved by the product owner on 2026-11-26. No
+migration, route, stored value or audit entry changes, and CI still
+runs 13 checks.
 
 Builds on: ADR-0163 (the scan inside the request), ADR-0165 (Retry
 completes a `FAILED` photo), ADR-0196 (an upload's quarantined original
@@ -92,8 +93,11 @@ advances it between their writes.
   and its original deleted (ADR-0196).
 - An old request that loses after an `INFECTED` verdict leaves only
   its `MALWARE_FOUND` warning line: it quarantines nothing and writes
-  no `asset.quarantined` entry. The quarantine and its entry come from
-  the new attempt's own scan of the same file.
+  no `asset.quarantined` entry. In a Complete revival, the quarantine
+  and its entry come from the new attempt's own scan of the same file.
+  In a Retry revival, Retry has already deleted that file before
+  signing the new link, so it is gone without a quarantine entry, and
+  the new attempt scans the member's new bytes.
 - Nothing abandons a row before PT-12a2, but one second writer exists
   today: Retry accepts a `PENDING_UPLOAD` photo and writes it again at
   `PENDING_UPLOAD`, with a new stamp. A Complete, or a second Retry,
@@ -121,6 +125,6 @@ photo's Complete makes the Complete answer the refusal.
 
 ## Not here
 
-The setting and the abandonment itself, in the three upload requests
-alone (PT-12a2, C-2 to C-6), its database tests (PT-12a3), and the
-owner's age, states and text (PT-12a4, Q1 and Q2).
+The setting, the abandonment itself in the three upload requests alone
+and the owner's age, states and text (PT-12a2; C-2 to C-6, Q1 and Q2),
+and its database tests (PT-12a3).

@@ -6315,7 +6315,9 @@ the CTO's call C-1: every write of the upload path matches the row's
 `updatedAt`, passed as its own argument, as well as its status. The
 column is `timestamp(3)` and Prisma already writes it on every update,
 so the compare needs no new column or index;
-`docs/api-changes-pt-12a1.md` lists the changed signatures.
+`docs/api-changes-pt-12a1.md` lists the changed signatures. The
+choices it left open are in `TODO.md`, "Open in PT-12a1", each ticked
+with the CTO's call of 2026-12-09.
 
 **What was run.** `pnpm run typecheck`, `lint` and `test`, and
 `pnpm run test:db` against a local PostgreSQL 16 with the migrations
