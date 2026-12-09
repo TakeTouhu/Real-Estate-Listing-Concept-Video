@@ -10,8 +10,9 @@ an active account uses an address.
 ## HTTP
 
 No route or answer changes. `POST /api/auth/reset-password/request`
-still answers `sent`, or `limited` with its wait, in the same words for
-every address, after the email is sent when an active account uses the
+still refuses a post from another site (ADR-0174) and otherwise answers
+`sent`, or `limited` with its wait, in the same words for every
+address, after the email is sent when an active account uses the
 address.
 
 ## Internal API

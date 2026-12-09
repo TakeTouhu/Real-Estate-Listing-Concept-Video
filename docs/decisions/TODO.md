@@ -6064,11 +6064,11 @@ into on 2026-11-17.
       *Amended in RD-8a (ADR-0173): sign-up is counted per client address
       before the account is made; with no client address it is not counted
       at all. The answer itself stays the product owner's.*
-      *Amended in PT-13c1 (ADR-0236): a reset's delay tells the same
-      thing, and the product owner kept it on 2026-12-09 (Q6, A) because
-      this answer stays; the two signals go together, so changing this
-      answer puts the reset's timing to the product owner again. Still
-      open.*
+      *Amended in PT-13c1 (ADR-0236): a reset's delay tells it too, for
+      an active account, and the product owner kept that on 2026-12-09
+      (Q6, A, as recommended because this answer stays); the two signals
+      go together, so changing this answer puts the reset's timing to the
+      product owner again. Still open.*
 
 ## Open in RD-7d — what limiting sign-in leaves open
 
