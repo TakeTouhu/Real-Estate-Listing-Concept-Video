@@ -5742,8 +5742,8 @@ into on 2026-11-17.
       of the four cases in one table with the Complete revival, so they
       stay in PT-12a1. The CTO decides.
       *CTO call, 2026-12-09: they stay here, and the PR's size of about
-      760 changed lines is accepted: its production code is about 130
-      lines, the rest tests and docs.*
+      780 changed lines is accepted: about 100 of them are production
+      code, the rest tests and docs.*
 
 ## Open in RD-8 — what the work limits leave open
 

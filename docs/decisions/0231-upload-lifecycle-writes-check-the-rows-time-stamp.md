@@ -98,16 +98,20 @@ advances it between their writes.
   In a Retry revival, Retry has already deleted that file before
   signing the new link, so it is gone without a quarantine entry, and
   the new attempt scans the member's new bytes.
-- Nothing abandons a row before PT-12a2, but one second writer exists
-  today: Retry accepts a `PENDING_UPLOAD` photo and writes it again at
-  `PENDING_UPLOAD`, with a new stamp. A Complete, or a second Retry,
-  that read the pending row before that write now answers the
-  existing refusal above instead of going on from its old snapshot.
-  Before, its write matched the status and won: a Complete then went
-  on with the bytes it had read, after the Retry had deleted the
-  original and signed a new link. This change is intended, as C-1
-  asks for the check even at the same status. Every other answer is
-  unchanged.
+- Nothing abandons a row before PT-12a2, but two races already bring a
+  row back to the status a request read. First, Retry accepts a
+  `PENDING_UPLOAD` photo and writes it again at `PENDING_UPLOAD`, with a
+  new stamp. A Complete, or a second Retry, that read the pending row
+  before that write now answers the existing refusal above instead of
+  going on from its old snapshot. Before, its write matched the status
+  and won: a Complete then went on with the bytes it had read, after the
+  Retry had deleted the original and signed a new link. Second, a
+  Complete or a Retry that read a `FAILED` photo now answers the same
+  refusal if another attempt took that photo and failed it again in the
+  meantime (on a scanner outage, for one), where before it went on with
+  the bytes it had read. Both changes are intended, as C-1 asks for the
+  check even at the same status; only the pending case has its own test.
+  Every other answer is unchanged.
 
 ## Tests
 

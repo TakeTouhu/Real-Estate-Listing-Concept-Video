@@ -6327,10 +6327,12 @@ stamp taken out of the repository's `where` and of the check under the
 lock, each of its seven tests failed. No page changes, so no
 end-to-end spec was run.
 
-**What changes at deploy.** No row is abandoned before PT-12a2. The
-one answer that changes is a race on a still-pending photo: a
-Complete, or a second Retry, that read the row before a Retry wrote
-it again now answers the existing refusal, "This asset changed or
-deletion was requested while the operation was in progress", instead
-of going on from its old snapshot. **Rolling back** is a revert,
+**What changes at deploy.** No row is abandoned before PT-12a2. Two
+races change their answer. A Complete, or a second Retry, that read a
+still-pending photo before a Retry wrote it again now answers the
+existing refusal, "This asset changed or deletion was requested while
+the operation was in progress", instead of going on from its old
+snapshot; and a Complete or a Retry that read a `FAILED` photo now
+answers it if another attempt took that photo and failed it again in
+the meantime. **Rolling back** is a revert,
 allowed because this PR adds no migration.
