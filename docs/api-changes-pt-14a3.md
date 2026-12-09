@@ -13,7 +13,7 @@ No route or answer changes.
 
 | Change | Where |
 | --- | --- |
-| `assembleProductionWorker`, `ProductionWorker`, `ProductionWorkerDeps`, `WorkerWorkValues`, `WorkerWorkValue`: the eight provider-neutral steps (maintenance, K, L, media validation, F, I, J, G) built on one worker store, every runner value given with no default; a missing dependency or work value refused by name with `CONFIGURATION_ERROR` before anything is built | `apps/worker/src/production/assembly.ts` |
+| `assembleProductionWorker`, `ProductionWorker`, `ProductionWorkerDeps`, `WorkerWorkValues`, `WorkerWorkValue`: the eight provider-neutral steps (maintenance, K, L, media validation, F, I, J, G) built on one worker store, every value its runners are built with given, with no default (the pass size is the pass's); a missing dependency or work value refused by name with `CONFIGURATION_ERROR` before anything is built | `apps/worker/src/production/assembly.ts` |
 | `WORKER_STEPS`, `WorkerStep`, `workerContext`: the eight steps in order, and a transition context `worker.<step>` | `apps/worker/src/production/context.ts` |
 | `PRODUCTION_COMPOSE_PROGRAM` (`/usr/bin/ffmpeg`) | `packages/storage/src/managed-output/ffmpeg-composer.ts`, exported by `@app/storage` |
 | `PRODUCTION_PROBE_PROGRAM` (`/usr/bin/ffprobe`) | `packages/storage/src/managed-output/ffprobe.ts`, exported by `@app/storage` |

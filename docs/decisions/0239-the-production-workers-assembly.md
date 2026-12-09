@@ -31,7 +31,7 @@ file would admit more than it builds (S3). Reconciliation maintenance
 has no such test at all (F12), and nothing stops another file
 importing the production folder (S10); both guards come in PT-14a3b.
 
-## Decision 1 — Eight steps, every runner value given (C-7)
+## Decision 1 — Eight steps, every build value given (C-7)
 
 `assembleProductionWorker(env, deps)` in
 `apps/worker/src/production/assembly.ts` builds eight steps, in
@@ -42,18 +42,21 @@ provider's route, and it imports nothing of the development pipeline
 or `@app/video-providers`. It runs no step and returns them. The
 production routes stay empty (C-3).
 
-Every runner value is a dependency, with no default: the database
-client, the process runner, the reconciliation policy, a
-lease and a retry delay for each of media validation, J and G, the
-clock and the id source. A missing dependency or work value is refused
-by its name with `CONFIGURATION_ERROR` before anything is built, since
-a runner would put its own default in a missing value's place. Each
+Every value its runners are built with is a dependency, with no
+default: the database client, the process runner, the reconciliation
+policy, a lease and a retry delay for each of media validation, J and
+G, the clock and the id source. The pass size, C-10's other runner
+value, is not the assembly's: PT-15a's pass gives it to each
+`runOnce`. A missing dependency or work value is refused by its name
+with `CONFIGURATION_ERROR` before anything is built, since a runner
+would put its own default in a missing value's place. Each
 value's range is its runner's own validator's. The policy and the work
 values come from PT-14b2's and PT-14b3's settings; the process runner
 from PT-15a's pass (C-12). PT-16b adds the defect recorder. The
-composer's and the probes' own limits, a time limit for each process
-and the probe's output cap, keep their merged defaults, which C-11
-records as limits that need no question.
+composer's, the probes' and the validator's own limits, a time limit
+for each process, each probe's output cap and the validator's byte
+ceiling, keep their merged defaults, which C-11 records as limits that
+need no question.
 
 Its own constants are the two programs and the disclosure directory.
 `PRODUCTION_COMPOSE_PROGRAM` (`/usr/bin/ffmpeg`) in
