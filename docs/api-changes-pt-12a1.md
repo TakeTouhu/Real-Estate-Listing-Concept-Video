@@ -31,11 +31,12 @@ deletion was requested while the operation was in progress", and
 deletes nothing. Nothing abandons a row yet (PT-12a2), but other
 attempts can already write a photo while a request on it runs, back to
 the status that request read: a Retry writes it at `PENDING_UPLOAD`
-again, and a Complete or a Retry from `FAILED` can end at `FAILED`
-again. Any request whose photo another attempt wrote after its read now
-answers this refusal even when the row is back at the status it read,
-where before it went on from its old snapshot. A request whose photo no
-other attempt wrote in between answers as before.
+again, and a Complete can end it at `FAILED` again. A request whose
+photo another attempt wrote between its read and its next write now
+answers this refusal at that write, even when the row is back at the
+status it read, where before it went on from its old snapshot, unless
+the two writes fell in the same millisecond (ADR-0231 Decision 3). A
+request whose photo no other attempt wrote in between answers as before.
 
 ## Tests
 

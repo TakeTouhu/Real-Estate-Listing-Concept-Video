@@ -6328,10 +6328,11 @@ lock, each of its seven tests failed. No page changes, so no
 end-to-end spec was run.
 
 **What changes at deploy.** No row is abandoned before PT-12a2. A
-request whose photo another attempt wrote after its read (a Retry
-writing it at `PENDING_UPLOAD` again, or a Complete or a Retry from
-`FAILED` ending at `FAILED` again) now answers the existing refusal,
-"This asset changed or deletion was requested while the operation was in
-progress", even when the row is back at the status it read, instead of
-going on from its old snapshot. **Rolling back** is a revert, allowed
-because this PR adds no migration.
+request whose photo another attempt wrote between its read and its next
+write (a Retry writing it at `PENDING_UPLOAD` again, or a Complete
+ending it at `FAILED` again) now answers the existing refusal, "This
+asset changed or deletion was requested while the operation was in
+progress", at that write, even when the row is back at the status it
+read, instead of going on from its old snapshot, unless the two writes
+fell in the same millisecond (ADR-0231 Decision 3). **Rolling back** is
+a revert, allowed because this PR adds no migration.

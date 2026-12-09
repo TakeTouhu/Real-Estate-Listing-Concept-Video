@@ -41,10 +41,9 @@ the row it passes.
 
 ## Decision 1 — The expected stamp, as its own argument
 
-`updateIfCurrent(asset, expectedStatus, expectedUpdatedAt?)`,
-`updateIfCurrentWithinCap(asset, expectedStatus, expectedUpdatedAt,
-admittedBytes, capBytes)` and `readyWithinCap(ready, expectedUpdatedAt,
-capBytes)` put the stamp in the `where` beside the status; the check
+`updateIfCurrent`, `updateIfCurrentWithinCap` and `readyWithinCap`
+take the expected stamp, after the expected status (after the row for
+`readyWithinCap`), and put it in the `where` beside the status; the check
 under the lock (`stillAt`) reads it too, so a stale stamp is the lost
 race, `null`, before any sum. The two admitted writes require it, as
 every caller is the upload path; `updateIfCurrent`'s is optional,
@@ -102,10 +101,11 @@ advances it between their writes.
   write a photo while a request on it runs, and can bring the row back
   to the status that request read: a Retry writes a photo at
   `PENDING_UPLOAD` again, whether it found it pending or failed, and a
-  Complete or a Retry from `FAILED` can end at `FAILED` again (on a
-  scanner outage, for one). Any request whose photo another attempt
-  wrote after its read now answers the existing refusal above, even when
-  the row is back at the status it read. Before, its write then matched
+  Complete can end it at `FAILED` again (on a scanner outage, for one).
+  A request whose photo another attempt wrote between its read and its
+  next write now answers the existing refusal above at that write, even
+  when the row is back at the status it read, unless the two writes fell
+  in the same millisecond (Decision 3). Before, its write then matched
   the status and won: a Complete went on with the bytes it had read, and
   a Retry deleted the original and signed a new link. This change is
   intended, as C-1 asks for the check even at the same status; only a
