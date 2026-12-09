@@ -6612,3 +6612,15 @@ tests: the ambient `NODE_ENV` taken from the parsed environment, the
 route refusal read from `VIDEO_PROVIDER`, and the trust-widening rule
 left out of the loader. No database code changed, so `pnpm run
 test:db` was not run; no page changed, so no end-to-end spec was run.
+
+**What was run after review.** The refusal's names were cut to the
+worker schema's keys (C-1), and tests were added for an unset address
+alone, an emulator's endpoint, a complete start through
+`checkWorkerStart`, and an empty images directory. Four changes were
+each made once and put back, and each failed the tests: the endpoint
+left out of the store rule, the address rule judged only without a
+bucket, a start accepted with the route refusal alone, and the default
+directory read in place of the given one. Then `pnpm run typecheck`,
+`pnpm run lint` and `pnpm run test` passed, and `mdcols5.py`, run with
+`python3` and `origin/main`, passed. No database code or page changed,
+so `pnpm run test:db` and the end-to-end specs were not run.

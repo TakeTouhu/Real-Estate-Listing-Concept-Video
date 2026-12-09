@@ -5977,19 +5977,13 @@ into on 2026-11-17.
 
 ## Open in PT-14a1 — what the worker's start check leaves open
 
-- [ ] **The disclosure images are checked by the composer, through a
-      new subpath.** The plan has the start check read the images'
-      table itself, but the DS-1 guard lets no application read it
-      (ADR-0071, ADR-0075). The check asks the composer's own check
-      through `@app/storage/disclosure-check` instead, so no guard
-      changes (ADR-0237 Decision 6). The other way is a named exception
-      in the guard for the start check. The CTO decides.
-- [ ] **A refusal names the trust-widening settings too.** C-1 says
-      `variables` holds only keys of the worker schema, and that the
-      trust-widening rule runs on the raw environment, whose settings
-      the schema does not name. The closed list is the schema's keys
-      and those five names, so an operator sees which one to unset
-      (ADR-0237 Decision 1). The CTO decides.
+- [ ] **A refused trust-widening setting is not named.** C-1 keeps
+      `variables` to the worker schema's keys, and the trust-widening
+      rule reads settings the schema does not name, so such a start is
+      refused as `ENVIRONMENT_INVALID` with no name (ADR-0237 Decision
+      1). Adding the five names to the closed list would tell an
+      operator which one to unset, still without a value. The CTO
+      decides.
 - [ ] **Refused settings may come to light in two rounds.** zod runs
       the storage and address rules only once every named setting
       parses, so a setting refused by those rules is named only after

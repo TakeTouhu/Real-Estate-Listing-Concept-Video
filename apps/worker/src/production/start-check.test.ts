@@ -3,13 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DISCLOSURE_LAYER_ASSETS } from "@app/domain";
 import { createLogger } from "@app/observability";
-import { loadWorkerEnv, WORKER_ENV_VARIABLES, type WorkerEnvResult } from "@app/shared";
+import { loadWorkerEnv, workerEnvSchema, type WorkerEnvResult } from "@app/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { disclosureLayersAreReviewed } from "@app/storage/disclosure-check";
 import {
   checkWorkerStart,
   reportWorkerStartRefusal,
   setWorkerExitCode,
+  WORKER_DISCLOSURE_DIRECTORY,
   WORKER_EXIT_CODES,
   workerStartProblems,
   type WorkerExitCode,
@@ -75,19 +76,30 @@ describe("workerStartProblems (ADR-0237)", () => {
     ]);
   });
 
-  it("names the settings an invalid environment refuses, and only the worker's", () => {
+  it("names the settings an invalid environment refuses, and only the worker schema's keys", () => {
     const invalid = { ...PRODUCTION, DATABASE_URL: "postgresql://worker@db.internal:5432/vtv", NODE_DEBUG: "https" };
     const refusal = problemsOf("production", { ...invalid, SESSION_SECRET: "x", UNKNOWN_SETTING: "y" });
-    expect(refusal).toEqual({
+    expect(refusal).toEqual({ problems: ["ENVIRONMENT_INVALID", "NO_PRODUCTION_ROUTE"], variables: ["DATABASE_URL"] });
+    const keys: readonly string[] = Object.keys(workerEnvSchema.shape);
+    expect(refusal.variables.every((name) => keys.includes(name))).toBe(true);
+    expect(problemsOf("production", { ...PRODUCTION, NODE_DEBUG: "https" })).toEqual({
       problems: ["ENVIRONMENT_INVALID", "NO_PRODUCTION_ROUTE"],
-      variables: ["DATABASE_URL", "NODE_DEBUG"],
+      variables: [],
     });
-    expect(refusal.variables.every((name) => WORKER_ENV_VARIABLES.includes(name))).toBe(true);
   });
 
-  it("refuses an unset database address and a store that is not Google's own", () => {
+  it("refuses an unset database address and a store that is not Google's own, each alone and together", () => {
     const { DATABASE_URL: _address, GOOGLE_CLOUD_STORAGE_BUCKET: _bucket, ...neither } = PRODUCTION;
     expect(problemsOf("production", { ...PRODUCTION, DATABASE_URL: "" }).variables).toEqual(["DATABASE_URL"]);
+    const noAddress = { ...neither, GOOGLE_CLOUD_STORAGE_BUCKET: PRODUCTION.GOOGLE_CLOUD_STORAGE_BUCKET };
+    expect(problemsOf("production", noAddress).problems).toEqual(["DATABASE_URL_UNSET", "NO_PRODUCTION_ROUTE"]);
+    const emulator = { GOOGLE_CLOUD_STORAGE_BUCKET: "b-1", GOOGLE_CLOUD_STORAGE_ENDPOINT: "http://127.0.0.1:4443" };
+    const local = { NODE_ENV: "test", DATABASE_URL: "postgresql://worker@localhost:5432/vtv", ...emulator };
+    expect(problemsOf("production", local).problems).toEqual([
+      "NODE_ENV_MISMATCH",
+      "STORAGE_NOT_GOOGLE",
+      "NO_PRODUCTION_ROUTE",
+    ]);
     expect(problemsOf("production", { ...neither, DATABASE_URL: PRODUCTION.DATABASE_URL }).problems).toEqual([
       "STORAGE_NOT_GOOGLE",
       "NO_PRODUCTION_ROUTE",
@@ -182,12 +194,34 @@ describe("the refused start's line and exit code (ADR-0237)", () => {
     expect(lines[0]).not.toMatch(/never-shown|db\.internal|sslmode|stack|Error/);
   });
 
-  it("refuses with the image's own directory where no image is", async () => {
+  it("refuses a complete production start with the committed images for want of a route alone (S1)", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const refusals: WorkerStartRefusal[] = [];
+    const exits: WorkerExitCode[] = [];
+    const route = { VIDEO_PROVIDER: "wavespeed", WAVESPEED_API_KEY: "stand-in-key" };
+    const start = {
+      loadEnv: () => loadWorkerEnv({ ...PRODUCTION, ...route }),
+      report: (refusal: WorkerStartRefusal) => refusals.push(refusal),
+      exit: (code: WorkerExitCode) => exits.push(code),
+    };
+    expect(await checkWorkerStart(start, ASSETS)).toBeNull();
+    expect([refusals, exits]).toEqual([[{ problems: ["NO_PRODUCTION_ROUTE"], variables: [] }], [4]]);
+  });
+
+  it("refuses where the directory holds no image, and looks in the image's own directory by default", async () => {
     vi.stubEnv("NODE_ENV", "production");
     const refusals: WorkerStartRefusal[] = [];
     const report = (refusal: WorkerStartRefusal) => refusals.push(refusal);
-    await checkWorkerStart({ loadEnv: () => loadWorkerEnv(PRODUCTION), report, exit: () => {} });
+    const empty = mkdtempSync(join(tmpdir(), "worker-start-"));
+    try {
+      await checkWorkerStart({ loadEnv: () => loadWorkerEnv(PRODUCTION), report, exit: () => {} }, empty);
+    } finally {
+      rmSync(empty, { recursive: true, force: true });
+    }
     expect(refusals).toEqual([{ problems: ["NO_PRODUCTION_ROUTE", "DISCLOSURE_ASSETS_INVALID"], variables: [] }]);
+    expect(WORKER_DISCLOSURE_DIRECTORY).toBe("/app/assets/disclosure");
+    const text = readFileSync(join(__dirname, "start-check.ts"), "utf8");
+    expect(text).toContain("  disclosureDirectory: string = WORKER_DISCLOSURE_DIRECTORY,\n");
   });
 
   it("sets the exit code and never ends the process itself", () => {

@@ -36,7 +36,7 @@ refused start sets 4.
 ## Tests and CI
 
 `packages/shared/src/worker-env.test.ts`,
-`apps/worker/src/production/start-check.test.ts` and one new test in
+`apps/worker/src/production/start-check.test.ts` and two new tests in
 `packages/shared/src/env.test.ts`, run in `verify`. No new CI check.
 
 Migration: none.

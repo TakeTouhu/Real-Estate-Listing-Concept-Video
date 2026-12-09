@@ -14,7 +14,7 @@ describe("workerEnvSchema (ADR-0237)", () => {
       "GOOGLE_CLOUD_STORAGE_ENDPOINT",
       "LOG_LEVEL",
     ]);
-    expect(WORKER_ENV_VARIABLES).toEqual([...Object.keys(workerEnvSchema.shape), ...TRUST_WIDENING_SETTINGS]);
+    expect(WORKER_ENV_VARIABLES).toEqual(Object.keys(workerEnvSchema.shape));
   });
 
   it("needs no web secret and keeps nothing it does not name", () => {
@@ -43,7 +43,7 @@ describe("workerEnvSchema (ADR-0237)", () => {
 });
 
 describe("loadWorkerEnv", () => {
-  it("runs the trust-widening rule on the raw environment, in production alone", () => {
+  it("runs the trust-widening rule on the raw environment, in production alone, naming none of its settings", () => {
     const widening = Object.fromEntries(TRUST_WIDENING_SETTINGS.map((name) => [name, "x"]));
     expect(trustWideningProblems({ NODE_ENV: "production", ...widening }).map((p) => p.name)).toEqual([
       ...TRUST_WIDENING_SETTINGS,
@@ -51,7 +51,7 @@ describe("loadWorkerEnv", () => {
     expect(loadWorkerEnv({ ...production, ...widening })).toEqual({
       ok: false,
       nodeEnv: "production",
-      variables: TRUST_WIDENING_SETTINGS,
+      variables: [],
     });
     expect(loadWorkerEnv({ ...widening }).ok).toBe(true);
   });
@@ -66,7 +66,7 @@ describe("loadWorkerEnv", () => {
     expect(loaded).toEqual({
       ok: false,
       nodeEnv: "production",
-      variables: ["DATABASE_URL", "GOOGLE_CLOUD_STORAGE_ENDPOINT", "NODE_OPTIONS"],
+      variables: ["DATABASE_URL", "GOOGLE_CLOUD_STORAGE_ENDPOINT"],
     });
     expect(JSON.stringify(loaded)).not.toMatch(/never-shown|127\.0\.0\.1|require/);
   });

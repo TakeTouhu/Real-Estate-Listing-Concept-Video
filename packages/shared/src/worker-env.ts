@@ -32,7 +32,7 @@ export type WorkerEnv = z.infer<typeof workerEnvSchema>;
 
 /**
  * The settings the trust-widening rule reads (ADR-0184). The worker runs that rule on its raw environment, as the ops
- * command does (ADR-0205 Decision 4), since its schema does not name them.
+ * command does (ADR-0205 Decision 4), since its schema does not name them; a refusal never names them either.
  */
 export const TRUST_WIDENING_SETTINGS = [
   "NODE_DEBUG",
@@ -42,14 +42,16 @@ export const TRUST_WIDENING_SETTINGS = [
   "OPENSSL_CONF",
 ] as const satisfies readonly TrustWideningSetting[];
 
-/** A name a refused worker environment may report: one of the worker schema's keys or of the settings above. */
-export type WorkerEnvVariable = keyof WorkerEnv | (typeof TRUST_WIDENING_SETTINGS)[number];
+/**
+ * A name a refused worker environment may report: one of the worker schema's keys, and nothing else (C-1). A refused
+ * trust-widening setting refuses the environment without being named.
+ */
+export type WorkerEnvVariable = keyof WorkerEnv;
 
 /** Every name {@link WorkerEnvVariable} allows, in the order a refusal lists them. */
-export const WORKER_ENV_VARIABLES: readonly WorkerEnvVariable[] = [
-  ...(Object.keys(workerEnvSchema.shape) as (keyof WorkerEnv)[]),
-  ...TRUST_WIDENING_SETTINGS,
-];
+export const WORKER_ENV_VARIABLES: readonly WorkerEnvVariable[] = Object.keys(
+  workerEnvSchema.shape,
+) as (keyof WorkerEnv)[];
 
 /**
  * The worker's environment as read: the parsed settings, or the names of those refused and the configured `NODE_ENV`

@@ -50,10 +50,11 @@ command's start check does, since the worker's schema does not name
 those settings.
 
 `loadWorkerEnv` never throws and caches nothing. A refusal carries the
-names of the refused settings, drawn only from a closed list: the
-schema's keys and the five trust-widening names. It carries no value,
-no message and none of the schema's text. It also carries the
-configured `NODE_ENV` when that one setting can be read alone.
+names of the refused settings, drawn only from the schema's keys (C-1):
+a refused trust-widening setting refuses the environment unnamed. It
+carries no value, no message and none of the schema's text. It also
+carries the configured `NODE_ENV` when that one setting can be read
+alone.
 
 ## Decision 2 — The start check's rules (C-2)
 
@@ -61,7 +62,7 @@ configured `NODE_ENV` when that one setting can be read alone.
 reads the worker's configuration and the image's disclosure images,
 and nothing else: no database, store or provider is asked, no process
 is launched and no adapter is built. Each rule is a closed code, and
-every rule is judged on every start, so one line names every problem:
+the line names every problem the rules find on that start:
 
 - **`NOT_PRODUCTION`, `NODE_ENV_MISMATCH`.** The production worker
   starts only where both `NODE_ENV` values say production. Neither
@@ -74,8 +75,10 @@ every rule is judged on every start, so one line names every problem:
 - **`NO_PRODUCTION_ROUTE`** (Decision 3).
 - **`DISCLOSURE_ASSETS_INVALID`** (Decision 6).
 
-A rule that needs a parsed setting is judged only when the environment
-parses.
+A rule that needs no parsed setting is judged on every start. The
+database and store rules need one, so they are judged only when the
+environment parses; a start refused as `ENVIRONMENT_INVALID` may
+reveal them once it is fixed.
 
 ## Decision 3 — No route, no start (C-3, S1)
 
@@ -120,7 +123,8 @@ The DS-1 guard (ADR-0071, ADR-0075) lets no application read the
 images' table, so the start check does not read it. It asks the
 composer's own check instead, `disclosureLayersAreReviewed`, which
 reads and hashes each image as a run does; any image that cannot be
-read counts as not reviewed.
+read counts as not reviewed. The plan named this option. The check
+compares each image's SHA-256, which fixes its size too.
 
 The check is reached through a narrow subpath,
 `@app/storage/disclosure-check`, so the start check loads no other
@@ -154,14 +158,17 @@ image before every use.
 `packages/shared/src/worker-env.test.ts`: the schema's keys, no web
 secret needed or kept, the storage and TLS rules, the trust-widening
 rule on the raw environment, names without values, and the configured
-`NODE_ENV` read alone. `packages/shared/src/env.test.ts` gains a test
-that the web app's schema refuses and accepts as before, in the same
-order; its other tests pass unchanged.
+`NODE_ENV` read alone. `packages/shared/src/env.test.ts` gains two
+tests that the web app's schema refuses and accepts as before, in the
+same order; its other tests pass unchanged.
 
-`apps/worker/src/production/start-check.test.ts`: each rule alone and
-together, with the ambient value stubbed; a complete production
-environment with provider settings beside it gives exactly
-`NO_PRODUCTION_ROUTE`; the composer's check takes the committed images
+`apps/worker/src/production/start-check.test.ts`: each rule alone
+where it can occur alone, and together, with the ambient value
+stubbed; `variables` only the schema's keys; a complete production
+environment with provider settings beside it and the committed images
+gives exactly `NO_PRODUCTION_ROUTE` and exit 4, by the rules and by
+`checkWorkerStart`; the composer's check takes the committed images
 and refuses a changed or missing one; the line's exact keys and no
 value in it; exit 4 set, never forced; and a static test of the file's
-text: the route constant, one read of `process.env`, and its imports.
+text: the route constant, one read of `process.env`, its imports, and
+the images' default directory.
