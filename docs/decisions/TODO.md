@@ -2146,7 +2146,7 @@ into on 2026-11-17.
       with no way out, and `FORWARDED_FOR_TRUSTED_ENTRIES` 1 behind one TLS
       front that appends one entry. Reading Next.js's raw lines (ADR-0178
       Decision 10) and stopping the database are RD-11b's.*
-- [ ] **Give the worker the same construction rules.** RD-4 gives the
+- [x] **Give the worker the same construction rules.** RD-4 gives the
       worker Cloud Storage. It is to build Google's store only where both
       `NODE_ENV` values say production, and refuse the emulator where
       either does, as the web app's adapters do (ADR-0159 Decision 2).
@@ -2161,6 +2161,15 @@ into on 2026-11-17.
       endpoint or an endpoint at Google's API domain, before anything is
       opened. Building Google's store only where both values say
       production stays part 2's.*
+      *Done in PT-14b1 (ADR-0238 Decision 1): `createWorkerStore` builds
+      Google's views at Google's origin only where a bucket is set, no
+      endpoint is, and both values say production, and refuses before
+      anything is built otherwise: an endpoint with
+      `NonProductionAdapterError` where either value says production, as
+      the web app's adapters refuse the emulator. It has no emulator or
+      folder branch: the development pipeline's store stays the
+      emulator's or the folder's. Nothing calls it until the production
+      assembly (PT-14a3).*
 - [x] **Let the development pipeline run beside the emulator.** A bucket is
       refused beside `SHARED_STORAGE_DIR` (ADR-0159 Decision 6), and the
       pipeline reads only the folder, so a development machine that keeps

@@ -6661,3 +6661,35 @@ the images as reviewed, it failed. The import pin now also counts bare
 `import` statements; a copy of `main.ts` with one more was caught.
 `pnpm run typecheck`, `pnpm run lint` and `pnpm run test` passed again,
 and so did the 80-column check.
+
+## PT-14b1 — The worker's store
+
+**Not applicable: no migration.** No schema changes, so no "Safe with
+the previous build" line is due. ADR-0238 records the worker's store,
+its refusals and its random signing secret;
+`docs/api-changes-pt-14b1.md` the new exports.
+
+**What changes at deploy.** Nothing: no file calls `createWorkerStore`
+until the production assembly (PT-14a3), the worker image still
+refuses by default, and no setting is added. **Rolling back** is a
+revert.
+
+**What was run.** `pnpm run typecheck`, `pnpm run lint` and
+`pnpm run test` passed, and the CTO's 80-column check, `mdcols5.py` in
+the CTO's tools folder outside the repository, run with `python3` and
+`origin/main`, passed. Four changes to `store.ts` were each made once
+and put back, and each failed the new tests: the ambient `NODE_ENV`
+left out of the refusal, an endpoint let through, a fixed secret in
+place of the random one, and a base path passed to the views. No
+database code changed, so `pnpm run test:db` was not run; no page
+changed, so no end-to-end spec was run.
+
+After review, an endpoint is refused with `NonProductionAdapterError`
+where either `NODE_ENV` value says production, as the plan said, and
+with `CONFIGURATION_ERROR` elsewhere. Five changes to `store.ts` were
+each made once and put back, and each failed the tests: Google's
+origin let through as an endpoint, the secret written to the console,
+the endpoint's refusal reading the configured value alone, and the
+ambient one alone, and an endpoint refused with `CONFIGURATION_ERROR`
+alone. `pnpm run typecheck`, `pnpm run lint` and `pnpm run test`
+passed again, and so did the 80-column check.
