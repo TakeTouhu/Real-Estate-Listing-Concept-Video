@@ -6571,3 +6571,19 @@ PostgreSQL 16 on `127.0.0.1`; both passed.
 With the CTO's calls, two code comments were narrowed. Run again:
 `pnpm run typecheck`, `pnpm run lint`, the storage and guard test
 files, and the same 80-column check.
+
+## PT-13c1 — The password reset's answer timing is kept as it is
+
+**Not applicable: no migration.** No schema changes, so no "Safe with
+the previous build" line is due. ADR-0236 records the product owner's
+Q6 answer of 2026-12-09 (A) and the risk it accepts;
+`docs/api-changes-pt-13c1.md` says nothing in the API changes.
+
+**What changes at deploy.** Nothing: no code, setting or infrastructure
+value changes. **Rolling back** is a revert of documents alone.
+
+**What was run.** `pnpm run typecheck`, `pnpm run lint`, `pnpm run
+test` and the CTO's 80-column check, `mdcols5.py` in the CTO's tools
+folder outside the repository, run with `python3` and `origin/main`;
+each passed. No source file changed, so `pnpm run test:db` and the
+end-to-end specs were not run.
