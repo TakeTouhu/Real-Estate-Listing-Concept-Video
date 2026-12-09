@@ -5258,8 +5258,9 @@ into on 2026-11-17.
       existing refusals; the worker's image runs no Node.js.*
       *Amended in PT-14a2: the worker's start file now runs its start
       check (ADR-0237), which refuses a production start with no
-      address as `DATABASE_URL_UNSET`. Its image still runs no Node.js
-      (ADR-0151 Decision 4), so nothing deployed changes.*
+      address as `DATABASE_URL_UNSET`. Its image still holds none of
+      the worker's code (ADR-0176 Decision 1) and refuses every start
+      by default (ADR-0151 Decision 4), so nothing deployed changes.*
 - [x] **The stand-in `sslcert` is the image's own CA bundle.**
       `web-image` and `ops-image` name the bundle each Dockerfile
       tests exists, `/etc/ssl/certs/ca-certificates.crt`, so
@@ -6040,15 +6041,15 @@ into on 2026-11-17.
       did, `main.ts` would end with no line and exit code 0, the plan's
       "end there" (section 3.5), until PT-15a adds the pass. The CTO
       decides. *CTO call, 2026-12-09: it stands. Nothing reaches it
-      until a route exists, and PT-15a, which comes first, puts the pass
-      in its place.*
+      until a route exists, which only PT-25 adds (C-3); the pass that
+      takes its place is PT-15a's.*
 - [x] **The logger is made at its default level.** It is made before the
       environment is read, so `LOG_LEVEL` does not apply to the start's
       lines; each is at error level, which every level writes (ADR-0237
       Decision 5). Whether the pass's own lines follow `LOG_LEVEL` is
       PT-15a's. The CTO decides. *CTO call, 2026-12-09: it stands. Every
-      line the start writes is at error level, so `LOG_LEVEL` would
-      change none of them.*
+      line the start writes is at error level, which every level of the
+      logger writes (ADR-0237 Decision 5).*
 
 ## Open in RD-8 — what the work limits leave open
 

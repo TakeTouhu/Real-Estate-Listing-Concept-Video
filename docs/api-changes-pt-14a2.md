@@ -50,7 +50,8 @@ developers move work locally (`docs/local-setup.md` section 4a).
 
 `docs/local-setup.md` section 4, `README.md`'s layout line and the
 worker's node in `docs/architecture.md` no longer describe the
-bootstrap. The worker's node and row are otherwise PT-14a3's.
+bootstrap. The worker's node and row are otherwise PT-14a3's and
+PT-15a's.
 
 ## Tests and CI
 
