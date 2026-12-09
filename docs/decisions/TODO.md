@@ -5885,6 +5885,18 @@ into on 2026-11-17.
       *CTO call, 2026-12-09: accepted as built. The twin holds the edge,
       and the database tests hold the clock, the zones and the locking.*
 
+## Open in PT-12b1 — what limiting recovery code replacement leaves open
+
+- [ ] **The MFA key is checked before the count.** `mfaRoute` builds the
+      MFA service before its handler runs, so without `MFA_SECRET_KEY`
+      the route answers its 500 `CONFIGURATION_ERROR` and counts
+      nothing; the decisions say only "counted before the service". The
+      CTO decides.
+- [ ] **An account without MFA on is counted.** Its request reaches the
+      hit and is then refused by the service ("not enabled"), as a
+      failed request is counted under ADR-0173 Decision 3; a check
+      before the count would read the factor first. The CTO decides.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
@@ -5938,6 +5950,11 @@ into on 2026-11-17.
       serves a start (GS-10c, ADR-0111 Decision 5).
 - [ ] **Not limited, by name:** `POST /api/mfa/recovery-codes` (ADR-0054
       "MFA recovery"), invitation cancel, the storyboard compose route.
+      *Amended in PT-12b1 (ADR-0233): answered in part. The product owner
+      answered Q3 on 2026-12-09: `POST /api/mfa/recovery-codes` is now
+      limited per account, 5 per 15 minutes (sign-in's value). Compose,
+      30 per hour, is PT-12b1b's; invitation cancel, 50 per day,
+      PT-12b2's, which ticks this item.*
 
 ## Open in RD-4c — what the development pipeline beside the emulator leaves open
 

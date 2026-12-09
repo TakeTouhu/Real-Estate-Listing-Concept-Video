@@ -80,6 +80,12 @@ describe("a refusal's text", () => {
     expect(refusalMessage("UNIT_PURCHASE", after(7201), NOW)).toBe(
       "Too many purchase approvals. Nothing new was bought. Try again in 3 hours.",
     );
+    expect(refusalMessage("MFA_RECOVERY_CODES", after(900), NOW)).toBe(
+      "Too many recovery code changes. Try again in 15 minutes.",
+    );
+    expect(refusalMessage("MFA_RECOVERY_CODES", after(7201), NOW)).toBe(
+      "Too many recovery code changes. Try again in 3 hours.",
+    );
     expect(refusalMessage("SIGN_IN", after(7201), NOW)).toBe("Too many sign-in attempts. Try again in 121 minutes.");
   });
 });
