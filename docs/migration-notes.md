@@ -6726,3 +6726,43 @@ banned list without its admission (G's guard). `pnpm run test:db` was
 run once, by a reviewer on a local PostgreSQL before the split and the
 review fixes, and passed; no database code changed after it. No page
 changed, so no end-to-end spec was run.
+
+## PT-14a3b — The worker's two guards
+
+**Not applicable: no migration.** No schema changes.
+
+Safe with the previous build: yes.
+
+ADR-0240 records the two guards; `docs/api-changes-pt-14a3b.md` says
+there is no API change.
+
+**What changes at deploy.** Nothing: the PR adds two test files and
+docs, and nothing in `src` changes. **Rolling back** is a revert.
+
+**What was run.** Both guards passed on the merged tree before any
+change (5 tests). Each change below was made once, the two guard files
+run, and the change put back; each failed only the test named.
+Reconciliation guard, "nowhere else in production": the production
+assembly's admission removed; a new file in `apps/worker/src` naming
+`createReconciliationMaintenance`; that builder imported under another
+name in a package; an `.mjs` file calling
+`createSubmissionOutcomeService(`. "Which runs none of it": `.runOnce(`
+added to the production assembly. Folder guard, "is imported by the
+worker's start file alone": a single-quoted re-export of the assembly
+from a new file in `apps/worker/src`; a `require(` of the folder from
+a `.cjs` file there; a backtick `import(` from an `.mjs` file there; a
+side-effect import by `@app/worker/src/production/…` from a package; a
+relative import from `tests`; an import from a new file at the
+repository's root; `main.ts`'s admission removed. "Holds exactly its
+files": an unlisted file added to the folder; a listed file removed
+from the list. "Loads no provider": `@app/video-providers` or the
+development pipeline loaded in the folder, or the test provider's kit
+named there. Two controls passed, as the rules say they should: a
+builder named only in a comment, and a `typeof import()` of the folder
+from another file. After the last change was put back, both guards
+passed again. `pnpm run typecheck`, `pnpm run lint` and
+`pnpm run test` passed, and so did the CTO's 80-column check,
+`mdcols5.py` in the CTO's tools folder outside the repository, run
+with `python3` and `origin/main`. No database code changed, so
+`pnpm run test:db` was not run; no page changed, so no end-to-end spec
+was run.

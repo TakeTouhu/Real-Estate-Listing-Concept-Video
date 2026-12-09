@@ -1,0 +1,74 @@
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+/**
+ * The production worker's folder (ADR-0240): its files listed exactly, nothing of a provider's route, the development
+ * pipeline or the test provider's kit in it, and nothing outside it importing it but the worker's start file.
+ */
+const REPO_ROOT = join(__dirname, "..", "..", "..", "..");
+const FOLDER = "apps/worker/src/production";
+const FILES = [
+  "assembly.test.ts",
+  "assembly.ts",
+  "context.ts",
+  "dormancy.test.ts",
+  "start-check.test.ts",
+  "start-check.ts",
+  "store.test.ts",
+  "store.ts",
+];
+const START_FILE = "apps/worker/src/main.ts";
+
+/** Every module a file loads, in any quotes: `typeof import(…)` is a type and loads nothing. */
+function imports(text: string): string[] {
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
+  const loads = /(?:\bfrom\s*|(?<!typeof )\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s*)(["'`])([^"'`]+)\1/gm;
+  return [...code.matchAll(loads)].map((m) => m[2] ?? "");
+}
+
+/** Every TypeScript or JavaScript file under `dir`, by its path from the repository's root; `deep` false: its own. */
+function files(dir: string, deep = true): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      return deep && !["node_modules", ".next", "dist"].includes(entry.name) ? files(full) : [];
+    }
+    return /\.[cm]?[jt]sx?$/.test(entry.name) ? [relative(REPO_ROOT, full)] : [];
+  });
+}
+
+/** The repository's own files and its code folders. */
+const SCANNED = ["apps", "packages", "tests", "infra", "prisma", ".github"];
+
+describe("the production worker's folder", () => {
+  it("holds exactly its files", () => {
+    expect(readdirSync(join(REPO_ROOT, FOLDER)).sort()).toEqual(FILES);
+  });
+
+  it("loads no provider, development pipeline or test kit", () => {
+    for (const file of FILES.filter((name) => name !== "dormancy.test.ts")) {
+      const text = readFileSync(join(REPO_ROOT, FOLDER, file), "utf8");
+      for (const source of imports(text)) {
+        expect(`${file}: ${source}`).not.toMatch(/video-providers|development-pipeline|\/testing\b|@app\/worker/);
+      }
+      for (const banned of ["createFakeRouteKit", "FakeVideoProvider", "createFakeClipStudio"]) {
+        expect(`${file}: ${banned} ${text.includes(banned)}`).toBe(`${file}: ${banned} false`);
+      }
+    }
+  });
+
+  it("is imported by the worker's start file alone", () => {
+    const importers = [...files(REPO_ROOT, false), ...SCANNED.flatMap((dir) => files(join(REPO_ROOT, dir)))]
+      .filter((file) => !file.startsWith(`${FOLDER}/`))
+      .filter((file) =>
+        imports(readFileSync(join(REPO_ROOT, file), "utf8")).some((source) =>
+          source.startsWith(".")
+            ? relative(REPO_ROOT, resolve(REPO_ROOT, dirname(file), source)).startsWith(FOLDER)
+            : /^@app\/worker\/.*production/.test(source),
+        ),
+      );
+    expect(importers).toEqual([START_FILE]);
+  });
+});
