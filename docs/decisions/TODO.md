@@ -6132,6 +6132,63 @@ into on 2026-11-17.
       the file's imports to that list, with no database, store or
       provider among them.*
 
+## Open in PT-14b3 — what the lease and retry settings leave open
+
+- [x] **The six settings' names.** The CTO's row names no setting.
+      They are the runners' default constants' names without
+      `DEFAULT_`: `MEDIA_VALIDATION_LEASE_MS`,
+      `MEDIA_VALIDATION_RETRY_DELAY_MS`, `COMPOSITION_LEASE_MS`,
+      `COMPOSITION_RETRY_DELAY_MS`, `DELIVERABLE_VALIDATION_LEASE_MS`
+      and `DELIVERABLE_VALIDATION_RETRY_DELAY_MS` (ADR-0242 Decision
+      1). The CTO decides.
+      *CTO call, 2026-12-09: stands. Each name says which runner's value
+      it is, and matches the constant it replaces in production.*
+- [x] **The line names the refused settings, as `workSettings`.** The
+      runners' validators throw, with no closed reason, so the line
+      carries the names of the settings refused, only with
+      `WORK_VALUES_INVALID`, and nothing of what was thrown (ADR-0242
+      Decision 2). Leaving the names out would leave an operator to
+      find which of six was out of range. The CTO decides.
+      *CTO call, 2026-12-09: stands. The names are the schema's own
+      keys, never a value, as `variables` already carries for
+      `ENVIRONMENT_INVALID`.*
+- [x] **The check takes anything a validator throws as a refusal.**
+      The validators throw `AppError`, with `VALIDATION_FAILED` or
+      `CONFIGURATION_ERROR`; the check does not tell them apart, and
+      keeps nothing of either (ADR-0242 Decision 2). The CTO decides.
+      *CTO call, 2026-12-09: stands. Either code means the runner would
+      refuse to be built with that value, which is what the start check
+      is for.*
+- [x] **The shape is the start check's own type, pinned to the
+      assembly's.** `WorkerStartWork` is written in `start-check.ts`
+      and a type test holds it equal to the assembly's `work`, so the
+      start check imports nothing from `assembly.ts` and its static
+      test's list of imports is unchanged (ADR-0242 Decision 3). The
+      CTO decides.
+      *CTO call, 2026-12-09: stands. The type test fails if the two ever
+      differ, and the start check stays free of the assembly's imports.*
+- [x] **How the test reads what a runner is given.** The runners keep
+      their values private, so the test loads the start check and the
+      assembly again with the three runner classes replaced by
+      subclasses that note their arguments; a policy is recognised
+      only by the module that made it, so both are loaded together
+      (ADR-0242 Decision 3). The CTO decides.
+      *CTO call, 2026-12-09: stands. It reads what each runner is built
+      with and changes no runner; widening a runner to expose its values
+      was not worth it.*
+- [x] **No earlier item names the lease and retry values.** Searched
+      by text (`lease`, `retry delay`, `timing values`): the item "Set
+      the production scheduler's timing values from measurement" names
+      the stale threshold, the URL lifetime, cadence, batch size and
+      concurrency, not a lease or a retry delay, so it is not amended.
+      Every other item that names a lease names it as a mechanism,
+      never its value, so none is amended either.
+      The values wait on the owner's Q2 of 2026-12-09, unanswered, and
+      are set where the worker's job is declared. The CTO decides.
+      *CTO call, 2026-12-09: stands. The values are the owner's (Q2) and
+      are set where the job is declared, so no TODO item needs a value
+      now.*
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

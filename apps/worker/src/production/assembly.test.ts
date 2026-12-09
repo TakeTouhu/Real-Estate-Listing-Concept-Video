@@ -152,6 +152,73 @@ describe("the production worker's assembly", () => {
     expectTypeOf<WorkerStartAccepted["env"]>().toMatchTypeOf<WorkerStoreEnv>();
   });
 
+  it("takes the lease and retry values the start check accepts, in the shape of its work (ADR-0242)", () => {
+    expectTypeOf<WorkerStartAccepted["work"]>().toEqualTypeOf<ProductionWorkerDeps["work"]>();
+  });
+
+  it("gives each runner the lease and retry values the start check accepted, and no default", async () => {
+    /** Fixtures, none a runner's own default: no value here is the owner's (ADR-0242). */
+    const settings = {
+      NODE_ENV: "production",
+      RECONCILIATION_WINDOW_MS: "3600000",
+      STALE_SUBMITTING_AFTER_MS: "900000",
+      WORKER_PASS_ITEMS: "3",
+      MEDIA_VALIDATION_LEASE_MS: "600000",
+      MEDIA_VALIDATION_RETRY_DELAY_MS: "60000",
+      COMPOSITION_LEASE_MS: "3600000",
+      COMPOSITION_RETRY_DELAY_MS: "120000",
+      DELIVERABLE_VALIDATION_LEASE_MS: "1200000",
+      DELIVERABLE_VALIDATION_RETRY_DELAY_MS: "180000",
+    };
+    const given: Record<string, unknown> = {};
+    let work: unknown = null;
+    vi.resetModules();
+    vi.doMock("@app/domain", async (importOriginal) => {
+      const real = await importOriginal<typeof import("@app/domain")>();
+      type Media = ConstructorParameters<typeof real.MediaValidationLifecycleRunner>;
+      type Composition = ConstructorParameters<typeof real.DeliverableCompositionRunner>;
+      type Validation = ConstructorParameters<typeof real.DeliverableValidationRunner>;
+      return {
+        ...real,
+        MediaValidationLifecycleRunner: class extends real.MediaValidationLifecycleRunner {
+          constructor(...args: Media) {
+            super(...args);
+            given.mediaValidation = args[0];
+          }
+        },
+        DeliverableCompositionRunner: class extends real.DeliverableCompositionRunner {
+          constructor(...args: Composition) {
+            super(...args);
+            given.composition = { leaseMs: args[0].leaseMs, retryDelayMs: args[0].retryDelayMs };
+          }
+        },
+        DeliverableValidationRunner: class extends real.DeliverableValidationRunner {
+          constructor(...args: Validation) {
+            super(...args);
+            given.deliverableValidation = args[0];
+          }
+        },
+      };
+    });
+    try {
+      // The start check and the assembly loaded again together, so the policy is the domain's own as loaded here.
+      const { workerEnvSchema } = await import("@app/shared");
+      const accepted = (await import("./start-check")).acceptedWorkerStart(workerEnvSchema.parse(settings));
+      if (accepted === null) throw new Error("the test's settings are refused");
+      work = accepted.work;
+      (await import("./assembly")).assembleProductionWorker(ENV, deps({ policy: accepted.policy, work }));
+    } finally {
+      vi.doUnmock("@app/domain");
+      vi.resetModules();
+    }
+    expect(given).toEqual(work);
+    expect(given).toEqual({
+      mediaValidation: { leaseMs: 600_000, retryDelayMs: 60_000 },
+      composition: { leaseMs: 3_600_000, retryDelayMs: 120_000 },
+      deliverableValidation: { leaseMs: 1_200_000, retryDelayMs: 180_000 },
+    });
+  });
+
   it("gives the composer and both probes the absolute programs, and loads no route, launcher or kit", () => {
     const text = readFileSync(join(__dirname, "assembly.ts"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, " ")

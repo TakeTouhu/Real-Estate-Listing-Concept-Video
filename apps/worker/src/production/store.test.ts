@@ -32,10 +32,17 @@ const PRODUCTION = {
   NODE_ENV: "production",
   DATABASE_URL: `postgresql://worker@db.internal:5432/vtv${TLS}`,
   GOOGLE_CLOUD_STORAGE_BUCKET: BUCKET,
-  // The pass's settings, as fixtures: no value here is the owner's (ADR-0241).
+  // The pass's settings and the lease and retry settings, as fixtures: no value here is the owner's (ADR-0241,
+  // ADR-0242).
   RECONCILIATION_WINDOW_MS: "3600000",
   STALE_SUBMITTING_AFTER_MS: "900000",
   WORKER_PASS_ITEMS: "3",
+  MEDIA_VALIDATION_LEASE_MS: "600000",
+  MEDIA_VALIDATION_RETRY_DELAY_MS: "60000",
+  COMPOSITION_LEASE_MS: "3600000",
+  COMPOSITION_RETRY_DELAY_MS: "120000",
+  DELIVERABLE_VALIDATION_LEASE_MS: "1200000",
+  DELIVERABLE_VALIDATION_RETRY_DELAY_MS: "180000",
 };
 const ASSET = "org/org_1/properties/prp_1/assets/ast_1/normalized.jpg";
 

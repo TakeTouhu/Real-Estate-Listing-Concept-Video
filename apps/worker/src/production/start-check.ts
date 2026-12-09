@@ -1,11 +1,23 @@
 import {
+  validateCompositionLeaseMs,
+  validateCompositionRetryDelayMs,
+  validateDeliverableValidationLeaseMs,
+  validateDeliverableValidationRetryDelayMs,
+  validateMediaValidationLeaseMs,
+  validateMediaValidationRetryDelayMs,
   validateReconciliationPolicy,
   type ReconciliationPolicy,
   type ReconciliationPolicyFailure,
   type ReconciliationPolicyResult,
 } from "@app/domain";
 import type { Logger } from "@app/observability";
-import { WORKER_REQUIRED_NUMBERS, type WorkerEnv, type WorkerEnvResult, type WorkerEnvVariable } from "@app/shared";
+import {
+  WORKER_REQUIRED_NUMBERS,
+  type WorkerEnv,
+  type WorkerEnvResult,
+  type WorkerEnvVariable,
+  type WorkerWorkSetting,
+} from "@app/shared";
 import { disclosureLayersAreReviewed } from "@app/storage/disclosure-check";
 import { WORKER_PASS_ITEMS_CEILING } from "./context";
 
@@ -24,6 +36,7 @@ export const WORKER_START_PROBLEMS = [
   "STORAGE_NOT_GOOGLE",
   "RECONCILIATION_POLICY_INVALID",
   "PASS_ITEMS_INVALID",
+  "WORK_VALUES_INVALID",
   "NO_PRODUCTION_ROUTE",
   "DISCLOSURE_ASSETS_INVALID",
 ] as const;
@@ -44,19 +57,89 @@ export const WORKER_DISCLOSURE_DIRECTORY = "/app/assets/disclosure";
 
 /**
  * What a refused start reports: closed codes, the names of the settings refused and, with
- * `RECONCILIATION_POLICY_INVALID` alone, the domain validator's closed reason; never a value.
+ * `RECONCILIATION_POLICY_INVALID` alone, the domain validator's closed reason, and with `WORK_VALUES_INVALID` alone,
+ * the names of the lease and retry settings their runners' validators refuse; never a value.
  */
 export interface WorkerStartRefusal {
   readonly problems: readonly WorkerStartProblem[];
   readonly variables: readonly WorkerEnvVariable[];
   readonly policyReason?: ReconciliationPolicyFailure;
+  readonly workSettings?: readonly WorkerWorkSetting[];
 }
 
-/** A start the check accepts: its parsed environment, the validated policy and the pass size (ADR-0241). */
+/** A lease and a retry delay, in milliseconds, each as its runner's own validator took it (ADR-0242). */
+export interface WorkerStartWorkValue {
+  readonly leaseMs: number;
+  readonly retryDelayMs: number;
+}
+
+/** The three steps that hold a lease, by the names the assembly's `work` takes. */
+const WORK_STEPS = ["mediaValidation", "composition", "deliverableValidation"] as const;
+
+/** The lease and retry values of the three steps that hold a lease, in the shape the assembly's `work` takes. */
+export type WorkerStartWork = { readonly [step in (typeof WORK_STEPS)[number]]: WorkerStartWorkValue };
+
+/**
+ * A start the check accepts: its parsed environment, the validated policy and the pass size (ADR-0241), and the six
+ * lease and retry values (ADR-0242).
+ */
 export interface WorkerStartAccepted {
   readonly env: WorkerEnv;
   readonly policy: ReconciliationPolicy;
   readonly passItems: number;
+  readonly work: WorkerStartWork;
+}
+
+/** A lease or retry setting, and the validator of the runner it is given to: imported, its range never copied. */
+type WorkSetting = readonly [WorkerWorkSetting, (value: number) => number];
+
+/** Where each of the six settings goes in the assembly's `work`, and which runner's validator judges it. */
+const WORK_SETTINGS: { readonly [step in keyof WorkerStartWork]: Record<keyof WorkerStartWorkValue, WorkSetting> } = {
+  mediaValidation: {
+    leaseMs: ["MEDIA_VALIDATION_LEASE_MS", validateMediaValidationLeaseMs],
+    retryDelayMs: ["MEDIA_VALIDATION_RETRY_DELAY_MS", validateMediaValidationRetryDelayMs],
+  },
+  composition: {
+    leaseMs: ["COMPOSITION_LEASE_MS", validateCompositionLeaseMs],
+    retryDelayMs: ["COMPOSITION_RETRY_DELAY_MS", validateCompositionRetryDelayMs],
+  },
+  deliverableValidation: {
+    leaseMs: ["DELIVERABLE_VALIDATION_LEASE_MS", validateDeliverableValidationLeaseMs],
+    retryDelayMs: ["DELIVERABLE_VALIDATION_RETRY_DELAY_MS", validateDeliverableValidationRetryDelayMs],
+  },
+};
+
+/**
+ * A lease or retry value as its runner's validator takes it, never defaulted or clamped; `null` where it is unset,
+ * which the schema refuses in production, or refused. Nothing of the validator's error is kept.
+ */
+function workValueOf(env: WorkerEnv, [name, validate]: WorkSetting): number | null {
+  const value = env[name];
+  if (value === undefined) return null;
+  try {
+    return validate(value);
+  } catch {
+    return null;
+  }
+}
+
+/** The six settings set but refused by their runners' own validators, in the order the schema lists them. */
+function refusedWorkSettings(env: WorkerEnv): WorkerWorkSetting[] {
+  const settings = WORK_STEPS.flatMap((step) => [WORK_SETTINGS[step].leaseMs, WORK_SETTINGS[step].retryDelayMs]);
+  const refused = settings.filter((setting) => env[setting[0]] !== undefined && workValueOf(env, setting) === null);
+  return refused.map(([name]) => name);
+}
+
+/** The six values in the assembly's shape, each taken by its runner's validator; `null` where any is not. */
+function workOf(env: WorkerEnv): WorkerStartWork | null {
+  const step = (name: keyof WorkerStartWork): WorkerStartWorkValue | null => {
+    const leaseMs = workValueOf(env, WORK_SETTINGS[name].leaseMs);
+    const retryDelayMs = workValueOf(env, WORK_SETTINGS[name].retryDelayMs);
+    return leaseMs === null || retryDelayMs === null ? null : { leaseMs, retryDelayMs };
+  };
+  const [mediaValidation, composition, deliverableValidation] = WORK_STEPS.map(step);
+  if (!mediaValidation || !composition || !deliverableValidation) return null;
+  return { mediaValidation, composition, deliverableValidation };
 }
 
 /**
@@ -75,14 +158,16 @@ export function passItemsAccepted(items: number): boolean {
 }
 
 /**
- * What a start with no problem is given (ADR-0241 Decision 4): its parsed environment, the policy the domain's
- * validator takes and the pass size; `null` where either setting is unset or refused.
+ * What a start with no problem is given (ADR-0241 Decision 4, ADR-0242): its parsed environment, the policy the
+ * domain's validator takes, the pass size and the six lease and retry values; `null` where any setting is unset or
+ * refused.
  */
 export function acceptedWorkerStart(env: WorkerEnv): WorkerStartAccepted | null {
   const policy = policyOf(env);
   const passItems = env.WORKER_PASS_ITEMS;
-  if (policy?.ok !== true || passItems === undefined || !passItemsAccepted(passItems)) return null;
-  return { env, policy: policy.policy, passItems };
+  const work = workOf(env);
+  if (policy?.ok !== true || passItems === undefined || !passItemsAccepted(passItems) || work === null) return null;
+  return { env, policy: policy.policy, passItems, work };
 }
 
 /**
@@ -94,6 +179,7 @@ export function acceptedWorkerStart(env: WorkerEnv): WorkerStartAccepted | null 
 export function workerStartProblems(loaded: WorkerEnvResult, disclosureAssetsReviewed: boolean): WorkerStartRefusal {
   const problems: WorkerStartProblem[] = [];
   let policyReason: ReconciliationPolicyFailure | undefined;
+  let workSettings: WorkerWorkSetting[] = [];
   const ambient = process.env.NODE_ENV === "production";
   const configuredNodeEnv = loaded.ok ? loaded.env.NODE_ENV : loaded.nodeEnv;
   const configured = configuredNodeEnv === null ? null : configuredNodeEnv === "production";
@@ -111,11 +197,14 @@ export function workerStartProblems(loaded: WorkerEnvResult, disclosureAssetsRev
     }
     const items = loaded.env.WORKER_PASS_ITEMS;
     if (items !== undefined && !passItemsAccepted(items)) problems.push("PASS_ITEMS_INVALID");
+    workSettings = refusedWorkSettings(loaded.env);
+    if (workSettings.length > 0) problems.push("WORK_VALUES_INVALID");
   }
   if (PRODUCTION_ROUTES.length === 0) problems.push("NO_PRODUCTION_ROUTE");
   if (!disclosureAssetsReviewed) problems.push("DISCLOSURE_ASSETS_INVALID");
   const variables = loaded.ok ? [] : loaded.variables;
-  return policyReason === undefined ? { problems, variables } : { problems, variables, policyReason };
+  const reason = policyReason === undefined ? {} : { policyReason };
+  return { problems, variables, ...reason, ...(workSettings.length === 0 ? {} : { workSettings }) };
 }
 
 /** The worker's exit codes, as the ops command's (ADR-0205 Decision 2). */
@@ -130,9 +219,11 @@ export function setWorkerExitCode(code: WorkerExitCode): void {
 
 /** Writes a refused start's one line through `logger`, its message a constant (ADR-0182): codes and names alone. */
 export function reportWorkerStartRefusal(logger: Pick<Logger, "error">, refusal: WorkerStartRefusal): void {
-  const { problems, variables, policyReason } = refusal;
+  const { problems, variables, policyReason, workSettings } = refusal;
   const reason = policyReason === undefined ? {} : { policyReason };
-  logger.error("worker start refused", { problems: [...problems], variables: [...variables], ...reason });
+  const work = workSettings === undefined ? {} : { workSettings: [...workSettings] };
+  const names = { problems: [...problems], variables: [...variables] };
+  logger.error("worker start refused", { ...names, ...reason, ...work });
 }
 
 /** How the start check reads its environment, and how a refused start is reported and ended. */
@@ -145,8 +236,8 @@ export interface WorkerStart {
 /**
  * Check this start of the production worker. A refused start is reported once and ended with exit code 4, and
  * nothing is returned; an accepted one returns its parsed environment, the validated reconciliation policy the
- * production assembly takes and the pass size. The disclosure images are checked by the composer's own check
- * (ADR-0075). The directory is for tests.
+ * production assembly takes, the pass size and the six lease and retry values in the shape its `work` takes. The
+ * disclosure images are checked by the composer's own check (ADR-0075). The directory is for tests.
  */
 export async function checkWorkerStart(
   start: WorkerStart,
@@ -157,7 +248,8 @@ export async function checkWorkerStart(
   if (refusal.problems.length === 0 && loaded.ok) {
     const accepted = acceptedWorkerStart(loaded.env);
     if (accepted !== null) return accepted;
-    // Not reached while the schema requires the three in production; an unset one is named, never left unsaid.
+    // Not reached while the schema requires every WORKER_REQUIRED_NUMBERS setting in production; an unset one is
+    // named, never left unsaid.
     const unset = WORKER_REQUIRED_NUMBERS.filter((name) => loaded.env[name] === undefined);
     refusal = { problems: ["ENVIRONMENT_INVALID"], variables: unset };
   }

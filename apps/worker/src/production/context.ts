@@ -28,7 +28,10 @@ export const WORKER_STEPS = [
 
 export type WorkerStep = (typeof WORKER_STEPS)[number];
 
-/** The most items each step's own `runOnce` takes in one call, its own merged ceiling, named and never copied. */
+/**
+ * Each step's own merged ceiling, named and never copied: the limit its `runOnce` checks on the items it is given,
+ * reconciliation's per category.
+ */
 export const WORKER_STEP_CEILINGS: Readonly<Record<WorkerStep, number>> = {
   reconciliation: MAX_RECONCILIATION_MAINTENANCE_BATCH_SIZE,
   attempt_failure_settlement: MAX_ATTEMPT_FAILURE_SETTLEMENT_BATCH_SIZE,

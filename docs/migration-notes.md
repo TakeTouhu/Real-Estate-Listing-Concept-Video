@@ -6808,3 +6808,49 @@ passed, and so did the CTO's 80-column check, `mdcols5.py` in the
 CTO's tools folder outside the repository, run with `python3` and
 `origin/main`. No database code changed, so `pnpm run test:db` was not
 run; no page changed, so no end-to-end spec was run.
+
+## PT-14b3 — The six lease and retry settings
+
+**Not applicable: no migration.** No schema changes.
+
+Safe with the previous build: yes.
+
+ADR-0242 records the settings; `docs/api-changes-pt-14b3.md` lists the
+internal changes. TODO "Open in PT-14b3" is ticked with the CTO's
+calls of 2026-12-09.
+
+**What changes at deploy.** Nothing runs differently: no production
+start of the worker exists yet, and every one is refused for want of a
+route. **Before a production start**, an operator must set, beside
+PT-14b2's three, `MEDIA_VALIDATION_LEASE_MS`,
+`MEDIA_VALIDATION_RETRY_DELAY_MS`, `COMPOSITION_LEASE_MS`,
+`COMPOSITION_RETRY_DELAY_MS`, `DELIVERABLE_VALIDATION_LEASE_MS` and
+`DELIVERABLE_VALIDATION_RETRY_DELAY_MS` in the worker's environment,
+each a whole number of milliseconds in decimal digits alone, within
+the range of the validator of the runner it is given to. None has a
+default, and no production value is written in the repository, whose
+tests use fixtures: the values are the owner's, asked on the card of
+2026-12-09 as Q2 and not yet answered, and set where the job is
+declared. A missing or malformed one refuses the start as
+`ENVIRONMENT_INVALID` with its name; one out of its range, as
+`WORK_VALUES_INVALID` with its name in `workSettings`. **Rolling
+back** is a revert.
+
+**What was run.** Each change below was made once, the schema's and the
+worker's tests run, and the change put back; each failed one to three of
+the tests ADR-0242 lists: the six dropped from the production
+requirement; one of them read by coercion in place of the digits rule;
+composition's lease judged by media validation's validator;
+`WORK_VALUES_INVALID` never added; the lease and the retry delay swapped
+in the shape handed on; `acceptedWorkerStart` skipping its check of the
+six; the line dropping `workSettings`; the problem judged before the
+pass size's; an unset value given a value by the check; and the assembly
+giving composition the final validation's lease. Beyond those, no other
+test failed, save two of PT-14a3's, which also caught the last. In
+review, the final validation's lease judged by media validation's
+validator passed every test; the fixed-probe test was added, and fails
+on it alone. `pnpm run typecheck`, `pnpm run lint` and `pnpm run test`
+passed, and so did the CTO's 80-column check, `mdcols5.py` in the CTO's
+tools folder outside the repository, run with `python3` and
+`origin/main`. No database code changed, so `pnpm run test:db` was not
+run; no page changed, so no end-to-end spec was run.

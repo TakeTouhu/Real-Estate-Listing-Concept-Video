@@ -76,6 +76,9 @@ called (ADR-0238).*
 provider-neutral steps is written, not yet called (ADR-0239).*
 *Amended in PT-14b2: the reconciliation policy and the pass size are
 settings a production start requires, with no default (ADR-0241).*
+*Amended in PT-14b3: the lease and retry delay of media validation,
+composition and the final validation are settings a production start
+requires, with no default (ADR-0242).*
 
 ## Defaults the product owner approved
 
