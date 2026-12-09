@@ -75,7 +75,7 @@ RUN cd /out \
  || { echo "refusing to build: api.wavespeed.ai is not the schema default's alone" >&2; exit 1; } \
  && { test "$(sed 's/^ *//' worker.mjs | grep -cxF 'const ambient = process.env.NODE_ENV === "production";')" -eq 1 \
    && test "$(sed 's/^ *//' worker.mjs | grep -cxF 'const ambient = process.env.NODE_ENV;')" -eq 1 \
-   && ! grep -qE 'process\.env(\.NODE_ENV|\[[^]]*NODE_ENV[^]]*\]) *=($|[^=])' worker.mjs ; } \
+   && ! grep -qE 'process\.env(\.NODE_ENV|\[[^]]*NODE_ENV[^]]*\]) *(\|\||\?\?|&&)?=($|[^=])' worker.mjs ; } \
  || { echo "refusing to build: the bundle fixes NODE_ENV" >&2; exit 1; }
 # One run, as the image will run it: no argument is the arguments refusal, one
 # constant line and exit code 2.

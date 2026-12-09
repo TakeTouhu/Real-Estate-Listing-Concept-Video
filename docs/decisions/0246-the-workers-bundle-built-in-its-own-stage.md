@@ -76,10 +76,15 @@ order:
    `prisma generate` ran, not precedes it as in the ops build; the
    worker's ignore file, which leaves out `**/.env` and `**/.env.*`,
    is what keeps a `.env` from that install.
-2. `pnpm --filter @app/worker exec esbuild src/main.ts --bundle
-   --platform=node --format=esm --target=node22
-   --external:@prisma/client --outfile=/out/worker.mjs`: not minified,
-   nothing defined, injected or added as a banner.
+2. The worker's esbuild, not minified, with nothing defined, injected
+   or added as a banner:
+
+   ~~~sh
+   pnpm --filter @app/worker exec esbuild src/main.ts --bundle \
+     --platform=node --format=esm --target=node22 \
+     --external:@prisma/client --outfile=/out/worker.mjs
+   ~~~
+
 3. The client's one folder copied into `/out` exactly as the ops build
    does, so `/out` is what PT-15b2 copies into the image.
 4. The text check (Decision 4).
@@ -105,21 +110,31 @@ The build fails on a hit, by exact names, never a bare provider word:
 
 `api.wavespeed.ai` is admitted once, by name, as C-8 admits named
 files for named calls: the bundle must hold it exactly once, on a line
-that is, without its indent, `WAVESPEED_API_BASE_URL:
-absoluteUrl.default("https://api.wavespeed.ai/api/v3"),`, the web
-schema's default in `packages/shared/src/env.ts`. It is there because
-the worker schema is built from the web schema's fields (ADR-0237), so
-the web schema is built when that module loads; no worker code reads
-it and the worker schema has no provider field. A second occurrence
-anywhere fails the build. `env.ts` is unchanged.
+that is, without its indent, the web schema's default in
+`packages/shared/src/env.ts`:
 
-`NODE_ENV` is not fixed (C-4): the start check's line `const ambient =
-process.env.NODE_ENV === "production";` and the store's `const
-ambient = process.env.NODE_ENV;` must each be in the text once, and no
-assignment to `process.env.NODE_ENV`, dotted or bracketed
-(`process.env["NODE_ENV"] =`), may be. A bundler's `--define` removes
-the two lines, so it is refused too. An assignment through
-`Object.assign` or `Object.defineProperty` is not matched.
+```js
+WAVESPEED_API_BASE_URL: absoluteUrl.default("https://api.wavespeed.ai/api/v3"),
+```
+
+It is there because the worker schema is built from the web schema's
+fields (ADR-0237), so the web schema is built when that module loads;
+no worker code reads it and the worker schema has no provider field.
+A second occurrence anywhere fails the build. `env.ts` is unchanged.
+
+`NODE_ENV` is not fixed (C-4): the start check's line and the store's
+must each be in the text once:
+
+```js
+const ambient = process.env.NODE_ENV === "production";
+const ambient = process.env.NODE_ENV;
+```
+
+No assignment to `process.env.NODE_ENV`, dotted or bracketed
+(`process.env["NODE_ENV"] =`), plain or logical (`||=`, `??=`, `&&=`),
+may be in it. A bundler's `--define` removes the two lines, so it is
+refused too. An assignment through `Object.assign` or
+`Object.defineProperty` is not matched.
 
 **What remains in the text, and why it is allowed.** The words
 `wavespeed` (on 10 lines), `WaveSpeed` (4) and `fal` as a word (9):
@@ -180,18 +195,22 @@ node-fetch loads, which gaxios does on the first Cloud Storage request,
 since the storage client passes no `fetchImplementation`: it throws
 inside fetch-blob's own `try`, which ignores it, and nothing is lost,
 since Node.js 22's `Blob` already has `stream()`. Loading the pass's
-module in a
-bundle was tried once by hand and loaded; no CI run reaches it, since
-every production start is refused.
+module in a bundle was tried once by hand and loaded; no CI run
+reaches it, since every production start is refused.
 
 ## Decision 7 — CI builds the stage
 
 BuildKit builds only what the target needs, so the image's build skips
 the `bundle` stage. The `worker-image` job gains one step, "Build the
-worker's bundle", after the media suites and before the image:
-`docker buildx build --provenance=false --load --platform linux/amd64
--f apps/worker/Dockerfile --target bundle` with the revision's label,
-tagged `vtavision-worker-bundle:ci`. Nothing is pushed; no new job.
+worker's bundle", after the media suites and before the image, with
+the revision's label, tagged `vtavision-worker-bundle:ci`:
+
+```sh
+docker buildx build --provenance=false --load --platform linux/amd64 \
+  -f apps/worker/Dockerfile --target bundle
+```
+
+Nothing is pushed; no new job.
 
 ## Considered and not done
 

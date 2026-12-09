@@ -6377,7 +6377,7 @@ into on 2026-11-17.
 
 ## Open in PT-15b1 — what the worker's bundle leaves open
 
-- [ ] **The two subpaths' names and contents.** The row says "the
+- [x] **The two subpaths' names and contents.** The row says "the
       narrow storage subpath if needed" and names none. The worker
       imports storage through `@app/storage/managed-output-steps`
       (the probe, the composer, the validator, the clean-master store,
@@ -6386,7 +6386,10 @@ into on 2026-11-17.
       (`assertNotProduction` and its error), each a folder re-exporting
       named modules, since the test runner resolves a subpath to a
       folder's `index.ts` (ADR-0246 Decision 1). The CTO decides.
-- [ ] **The refused names go past C-15's words, by derivation.** C-15
+      *CTO call, 2026-12-09: accepted. Each subpath holds only what
+      the worker's production files import, named by module; the root
+      stays as it is for every other importer.*
+- [x] **The refused names go past C-15's words, by derivation.** C-15
       names provider classes and hosts and "the fake kit's export".
       The list also holds `FetchHttpClient`, the providers' HTTP
       client in `packages/video-providers/src/http.ts`;
@@ -6394,12 +6397,19 @@ into on 2026-11-17.
       every export of `src/fake/`, `fakePredictionIdFor` among them,
       which the package's root does not re-export. A test derives the
       list from that package (ADR-0246 Decision 4). The CTO decides.
-- [ ] **The managed-output guard admits the new subpath for one
+      *CTO call, 2026-12-09: accepted. C-15 refuses code that can
+      call a provider; the providers' HTTP client, the test provider's
+      host and its kit are that code, and a list derived from the
+      package cannot fall behind it.*
+- [x] **The managed-output guard admits the new subpath for one
       word.** It refuses `ffprobe` in every production file but the
       probe's and the two existing barrels; the subpath re-exports the
       probe's module by its path, so it is admitted for that word
       alone, by name, and every other ban still holds for it. The CTO
       decides.
+      *CTO call, 2026-12-09: accepted, as C-8 admits named files for
+      named calls: the subpath names the probe's module and runs no
+      process, and the probe itself stays the one file that may.*
 - [ ] **No run in CI loads the pass's code.** The bundle's one run is
       bare; PT-15b2's runs end at the start check, which refuses every
       production start for want of a route. The pass's module was

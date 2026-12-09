@@ -7007,6 +7007,7 @@ exit code 1 and its own refusal:
 | Built with `--define:process.env.NODE_ENV="production"` | the bundle fixes NODE_ENV |
 | `process.env.NODE_ENV = "production"` at the top | the bundle fixes NODE_ENV |
 | `process.env["NODE_ENV"] = "production"`, and with `'` quotes | the bundle fixes NODE_ENV |
+| `process.env.NODE_ENV ??= "production"`, and the `&&=` and or-assign forms | the bundle fixes NODE_ENV |
 | A bundle whose bare run exits 0 | not the arguments refusal |
 | The bundle without the client's folder | not the arguments refusal |
 | Each of the three `.env` files present | `<file>` exists |
