@@ -6341,16 +6341,17 @@ allowed because this PR adds no migration.
 ## PT-12a2 — Uploads left unfinished are ended on the next upload request
 
 **Not applicable: no migration.** No schema changes, so no "Safe with
-the previous build" line is due. ADR-0232 records the CTO's calls C-2
-to C-7 and the product owner's answers to Q1 and Q2 of 2026-12-09:
-the three upload requests end the organization's photos left
+the previous build" line is due. ADR-0232 records the CTO's calls C-2 to
+C-7 and the product owner's answers to Q1 and Q2 of 2026-12-09: the
+three upload requests end the organization's photos left
 `PENDING_UPLOAD`, `UPLOADED` or `SCANNING` for more than
-`UPLOAD_ABANDONED_AFTER_SECONDS` (default 900) as `FAILED`, any
-original kept, with one `asset.failed` entry each in the same transaction. The
+`UPLOAD_ABANDONED_AFTER_SECONDS` (default 900) as `FAILED`, any original
+kept, with one `asset.failed` entry each in the same transaction. The
 statement reads `media_assets_organizationId_propertyId_status_idx`,
 which migration 1 made; it needs no new column or index.
 `docs/api-changes-pt-12a2.md` lists what changes; the choices it left
-open are in `TODO.md`, "Open in PT-12a2".
+open are in `TODO.md`, "Open in PT-12a2", each ticked with the CTO's
+call of 2026-12-09.
 
 **What was run.** `pnpm run typecheck`, `lint` and `test`, and
 `pnpm run test:db` against a local PostgreSQL 16 with the migrations

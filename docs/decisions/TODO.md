@@ -5747,7 +5747,7 @@ into on 2026-11-17.
 
 ## Open in PT-12a2 — what ending uploads left unfinished leaves open
 
-- [ ] **An anti-join where C-4 says "joins `properties`".** The
+- [x] **An anti-join where C-4 says "joins `properties`".** The
       statement leaves a deleted Property's rows by `NOT EXISTS` a
       deleted Property of the row: with the inner join, a statement
       prepared on one connection moved to PostgreSQL's generic plan
@@ -5757,28 +5757,41 @@ into on 2026-11-17.
       about 88 ms, so the gain relies on PostgreSQL keeping the custom
       plan. The rows it leaves are the same, since a photo's Property
       always exists. The CTO decides.
-- [ ] **The service's age is optional.** `AssetServiceDeps` takes
+      *CTO call, 2026-12-09: accepted. The anti-join leaves the same
+      rows as the join and is faster on the plan PostgreSQL keeps;
+      ADR-0232 Decision 4 records both measurements.*
+- [x] **The service's age is optional.** `AssetServiceDeps` takes
       `abandonAfterSeconds`; absent, nothing is ended. Only the web
       app's wiring passes it, from the setting, which always has the
       owner's default; the suites that do not exercise it pass none.
       The CTO decides.
-- [ ] **No bound on how many rows one request ends.** The first upload
+      *CTO call, 2026-12-09: it stands as built.*
+- [x] **No bound on how many rows one request ends.** The first upload
       request after the deploy, or after a long outage, ends every
       stale row of its organization, with one entry each, in its own
       transaction. The CTO decides.
-- [ ] **Two lockers of the same photos.** A Property's deletion marks
+      *CTO call, 2026-12-09: accepted. The rows are the organization's
+      own stuck photos, ended once with one entry each.*
+- [x] **Two lockers of the same photos.** A Property's deletion marks
       its photos in the order its update reads them, and this statement
       locks them in id order; where both hold several of the same rows,
       PostgreSQL may end one of them as a deadlock, failing that one
       request once. The CTO decides.
-- [ ] **The twin's audit failure.** The in-memory twin puts every row
+      *CTO call, 2026-12-09: accepted. PostgreSQL ends one of the two,
+      that request answers an error once and may be sent again, and no
+      row is changed by the one that ends.*
+- [x] **The twin's audit failure.** The in-memory twin puts every row
       back when an entry cannot be written, but cannot take back the
       entries written before it; its test fails the first entry. The
       CTO decides.
-- [ ] **No counter reads `UPLOAD_ABANDONED`.** The warning is written
+      *CTO call, 2026-12-09: accepted. The database ends rows and writes
+      entries in one transaction; the twin is a test double.*
+- [x] **No counter reads `UPLOAD_ABANDONED`.** The warning is written
       on `component` `assets`, but none of PT-10b4's counters names its
       code, so no metric or alert sees it; one would be PT-10b's kind of
       work, with the owner's threshold. The CTO decides.
+      *CTO call, 2026-12-09: it stands. No counter or alert reads the
+      code before an owner's threshold is asked for one.*
 
 ## Open in RD-8 — what the work limits leave open
 

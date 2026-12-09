@@ -65,8 +65,9 @@ rate limits.
 
 `packages/domain/src/property/property.test.ts` (ADR-0232, "Tests"),
 `packages/shared/src/env.test.ts` and
-`tests/e2e/support/environment.test.ts`. The database tests, the first
-committed tests to run the statement itself, are PT-12a3's.
+`tests/e2e/support/environment.test.ts`. The browser tests run the
+statement on every upload, ending nothing; the database tests, the
+first committed tests to check what it ends, are PT-12a3's.
 
 ## CI
 
