@@ -2538,6 +2538,13 @@ not finish" for a pending one (the owner's Q2), with one `asset.failed`
 entry each in the same transaction; no page view writes it and nothing
 runs on its own. PT-12a4 is folded in. Its database tests are PT-12a3's.
 Still 13 checks.*
+*Amended in PT-12a3 — database and route tests for ending uploads left
+unfinished (no ADR, no migration): PT-12a2's statement holds against
+PostgreSQL in a UTC and an `Asia/Tokyo` session and with two calls at
+once; POST Complete on a stale `SCANNING` photo scans its kept original
+again; a render of the Property page ends nothing. A page view, the
+Units figure and the video start still count a stuck photo until the
+next upload request (`TODO.md`, "Open in PT-12a3"). Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

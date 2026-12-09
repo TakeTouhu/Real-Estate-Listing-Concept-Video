@@ -6370,3 +6370,39 @@ writes them all in that request. **Rolling back** is a revert,
 allowed because this PR adds no migration; photos already ended stay
 `FAILED` with any files they have, which the previous build completes
 and retries as any `FAILED` photo, the new text included.
+
+## PT-12a3 — Database and route tests for ending uploads left unfinished
+
+**Not applicable: no migration.** No schema or production code changes,
+so no "Safe with the previous build" line is due, and no ADR;
+`docs/api-changes-pt-12a3.md` records that nothing a client sees
+changes.
+`tests/integration/abandoned-uploads.db.test.ts` runs ADR-0232's
+statement against PostgreSQL: `PENDING_UPLOAD`, `UPLOADED` and
+`SCANNING` past the age end `FAILED` with their reasons, their keys kept
+and one `asset.failed` entry each, and only they are answered;
+`PROCESSING`, `READY`, rows under the age, a photo asked to be deleted,
+a deleted Property's and another organization's are left; a UTC and an
+`Asia/Tokyo` session decide the same; two calls at once end each row
+once. POST Complete on a stale `SCANNING` photo, through the web app's
+own composition, ends it and scans its kept original again. The Property
+page's test shows a render ends nothing. The choices it left open are in
+`TODO.md`, "Open in PT-12a3": the four for the product owner stay open,
+and the four for the CTO are each ticked with the CTO's call of
+2026-12-09.
+
+**What was run.** `pnpm run typecheck`, `lint` and `test`, and
+`pnpm run test:db` against a local PostgreSQL 16 with the migrations
+applied, without the Cloud Storage emulator the `database` job also
+starts (the new file stubs the environment, so it uses local storage
+either way). Comparing in the session's zone instead fails the
+`Asia/Tokyo` test, and dropping the row lock and the status check fails
+the two-call test (each tried once, then put back). A scratch database
+test, not committed, timed `abandonStale` on one organization of stale
+rows against Prisma's 5 s interactive transaction limit: 20,000 rows
+took 1.3 to 1.5 s, 50,000 about 3.4 s, and 100,000 about 6 s, failing
+with `P2028` and ending nothing, twice. No page changes, so no
+end-to-end spec was run.
+
+**What changes at deploy.** Nothing: tests and docs only. **Rolling
+back** is a revert.

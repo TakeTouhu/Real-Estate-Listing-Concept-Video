@@ -2,7 +2,28 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
-import type { MediaAsset, Permission, Property, PropertyAssignmentChoices, StorageNoticeView } from "@app/domain";
+import {
+  AssetService,
+  AuthService,
+  DEFAULT_UPLOAD_LIMITS,
+  OrganizationService,
+  PropertyService,
+  StorageStandingService,
+  type MediaAsset,
+  type Permission,
+  type Property,
+  type PropertyAssignmentChoices,
+  type StorageNoticeView,
+} from "@app/domain";
+import {
+  createTestDeps,
+  everyOrganizationHasAPlan,
+  InMemoryMediaAssetRepository,
+  InMemoryPropertyRepository,
+  InMemoryStorageUsageReader,
+  noLeftoverOriginal,
+} from "@app/domain/testing";
+import { LocalObjectStorage } from "@app/storage";
 
 /**
  * The Property page's assignment (AT-10a, ADR-0144): an `OWNER` or `ADMIN`
@@ -12,6 +33,7 @@ import type { MediaAsset, Permission, Property, PropertyAssignmentChoices, Stora
  * stubbed: what they decide is tested with them and through the route. A
  * member holding `asset.delete` or `property.delete` sees the closed forms
  * that delete each photo, in any status, or the Property (PT-3c, ADR-0202).
+ * Rendering it ends no upload left unfinished (ADR-0232, C-2), shown with the real services over in-memory rows.
  */
 const ORG = "org_kanda";
 const PROPERTY = "prp_harbor";
@@ -22,18 +44,25 @@ const storage = vi.hoisted(() => ({
   value: { notice: null, uploadBlocked: null } as StorageNoticeView,
   asked: [] as string[][],
 }));
+/** The signed-in member and organization, and the real services a test puts in place of the stubs. */
+const live = vi.hoisted(() => ({
+  userId: "usr_viewer",
+  orgId: "org_kanda",
+  assets: null as unknown,
+  notices: null as unknown,
+}));
 
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
     throw new Error(`redirect ${path}`);
   },
 }));
-vi.mock("@/lib/auth", () => ({ getCurrentUser: () => Promise.resolve({ user: { id: "usr_viewer" } }) }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: () => Promise.resolve({ user: { id: live.userId } }) }));
 vi.mock("@/lib/identity", () => ({
   getIdentityServices: () => ({
     organizations: {
       listForUser: () =>
-        Promise.resolve([{ organization: { id: ORG, name: "Studio Kanda" }, permissions: member.permissions }]),
+        Promise.resolve([{ organization: { id: live.orgId, name: "Studio Kanda" }, permissions: member.permissions }]),
     },
   }),
 }));
@@ -47,19 +76,22 @@ vi.mock("@/lib/property", () => ({
         return Promise.resolve(choices.value);
       },
     },
-    assets: { list: () => Promise.resolve(member.assets), countsTowardLimit: () => false },
+    assets: live.assets ?? { list: () => Promise.resolve(member.assets), countsTowardLimit: () => false },
   }),
 }));
 vi.mock("@/lib/units", () => ({
-  getStorageStandingService: () => ({
-    notice: (...asked: string[]) => {
-      storage.asked.push(asked);
-      return Promise.resolve(storage.value);
+  getStorageStandingService: () =>
+    live.notices ?? {
+      notice: (...asked: string[]) => {
+        storage.asked.push(asked);
+        return Promise.resolve(storage.value);
+      },
     },
-  }),
 }));
 vi.mock("./upload-panel", () => ({
-  UploadPanel: ({ blocked }: { blocked: string | null }) => <div data-upload-panel={String(blocked)} />,
+  UploadPanel: ({ blocked, remainingSlots }: { blocked: string | null; remainingSlots: number }) => (
+    <div data-upload-panel={String(blocked)} data-remaining={remainingSlots} />
+  ),
 }));
 
 const { default: PropertyPage } = await import("./page");
@@ -84,6 +116,7 @@ beforeEach(() => {
   member.assets = [];
   storage.value = { notice: null, uploadBlocked: null };
   storage.asked = [];
+  Object.assign(live, { userId: "usr_viewer", orgId: ORG, assets: null, notices: null });
 });
 
 afterEach(() => {
@@ -306,5 +339,53 @@ describe("the Property page's storage notice", () => {
     storage.value = { notice: null, uploadBlocked: "NO_PLAN" };
     await show();
     expect(shown()).toEqual(["panel blocked NO_PLAN"]);
+  });
+});
+
+/** A photo left `SCANNING` past the age stays as it is on a render; only an upload request ends it (C-2, C-7). */
+describe("the Property page and a photo left unfinished (ADR-0232)", () => {
+  it("writes nothing: no abandonment, the row unchanged, no entry, and the photo still holds its place", async () => {
+    const deps = createTestDeps();
+    const owner = await new AuthService(deps, { sessionTtlSeconds: 3600 }).register({
+      ...{ email: "o@e.com", password: "password-123456", name: "Owner" },
+    });
+    const { organization } = await new OrganizationService(deps).createOrganization(owner.id, { name: "Kanda" });
+    const assetRepo = new InMemoryMediaAssetRepository(deps.clock);
+    const propertyRepo = new InMemoryPropertyRepository(deps.clock, deps.repos, assetRepo);
+    assetRepo.abandonWith({ auditLogs: deps.repos.auditLogs, properties: propertyRepo });
+    const assets = new AssetService({
+      ...{ identity: deps, properties: propertyRepo, assets: assetRepo, clock: deps.clock, ids: deps.ids },
+      storage: new LocalObjectStorage({ secret: "property-page-test-signing-secret" }),
+      scanner: { scan: () => Promise.reject(new Error("a render scans nothing")) },
+      images: { process: () => Promise.reject(new Error("a render processes nothing")) },
+      ...{ subscriptions: everyOrganizationHasAPlan(), log: noLeftoverOriginal, abandonAfterSeconds: 900 },
+    });
+    const usage = new InMemoryStorageUsageReader(assetRepo, propertyRepo);
+    const notices = new StorageStandingService({ identity: deps, subscriptions: everyOrganizationHasAPlan(), usage });
+    const { clock, ids } = deps;
+    const properties = new PropertyService({ identity: deps, properties: propertyRepo, clock, ids });
+    const property = await properties.create(owner.id, {
+      ...{ organizationId: organization.id, name: "Harbor View", propertyType: "APARTMENT", rightsConfirmed: true },
+    });
+    const input = { organizationId: organization.id, propertyId: property.id, declaredSizeBytes: 2_048 };
+    const { asset } = await assets.requestUpload(owner.id, { ...input, originalFilename: "left.jpg" });
+    assetRepo.restore(new Map([...assetRepo.snapshot(), [asset.id, { ...asset, status: "SCANNING" as const }]]));
+    deps.clock.advanceSeconds(900 + 60);
+    const before = await assetRepo.findById(organization.id, asset.id);
+    const abandon = vi.spyOn(assetRepo, "abandonStale");
+    Object.assign(live, { userId: owner.id, orgId: organization.id, assets, notices });
+    member.permissions = ["property.view", "asset.upload"];
+
+    await show({}, property.id);
+
+    expect(abandon).not.toHaveBeenCalled();
+    expect(await assetRepo.findById(organization.id, asset.id)).toEqual(before);
+    expect((await deps.repos.auditLogs.listByOrganization(organization.id)).map((e) => e.action)).not.toContain(
+      "asset.failed",
+    );
+    expect(screen.getByText("left.jpg", { exact: false }).closest("li")?.textContent).toContain("SCANNING");
+    const places = DEFAULT_UPLOAD_LIMITS.maxAssetsPerProperty;
+    expect(screen.getByText(`(1/${places})`)).toBeTruthy();
+    expect(document.querySelector("[data-upload-panel]")?.getAttribute("data-remaining")).toBe(String(places - 1));
   });
 });

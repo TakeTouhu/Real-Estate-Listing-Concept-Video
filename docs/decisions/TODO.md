@@ -4055,6 +4055,15 @@ into on 2026-11-17.
       adapter does not see (`adapters.ts`), and AL1 needs only the
       count. Neither is built in PT-10b (ADR-0222, "Not decided
       here").
+      *Amended in PT-12a3: the first half is answered in part. PT-12a2
+      (ADR-0232) ends a photo left `SCANNING` `FAILED` on the next
+      upload request in its organization after
+      `UPLOAD_ABANDONED_AFTER_SECONDS` (the owner's 15 minutes), with no
+      sweep or timer, and logs one `UPLOAD_ABANDONED` warning, by code
+      and the asset's id, once it is ended. No counter reads that code
+      (the CTO's call in "Open in PT-12a2": none before an owner's
+      threshold). Still open: no line while the photo waits, and the
+      scan-failure line still names no asset.*
 
 ## Open in PT-10b2 — what the monitoring types leave open
 
@@ -5793,6 +5802,89 @@ into on 2026-11-17.
       *CTO call, 2026-12-09: it stands. No counter or alert reads the
       code before an owner's threshold is asked for one.*
 
+## Open in PT-12a3 — what ending uploads left unfinished still leaves open
+
+- [ ] **A page view does not end a stuck photo.** Only an upload link,
+      completion or retry ends a photo left unfinished (C-2); the
+      Property page, the review and video pages and the storage notices
+      write nothing (ADR-0204 Decision 4, the owner's Q13); PT-12a3's
+      page test shows it for the Property page and its storage notice.
+      A photo past the age still reads `SCANNING` there and holds its
+      place until the next upload request in its organization. The
+      product owner decides.
+- [ ] **The Units figure and the video start count a stuck photo.** The
+      Units page's figure (`standing()`) and the video start's storage
+      refusal (ADR-0203) read usage and end nothing, so a photo left
+      unfinished counts toward both until the next upload request in its
+      organization; the refusal has no production caller until G5. The
+      product owner decides.
+- [ ] **A throw in processing leaves a photo `PROCESSING`.** Storing the
+      processed copies or the look-alike search (`findDuplicates`) can
+      throw after the row is `PROCESSING` (`asset-service.ts`), and the
+      owner's Q2 does not end that state, so the photo holds its place
+      until deleted. Failing the photo on such a throw would free it.
+      The product owner decides.
+- [ ] **A `PROCESSING` photo's processed copies outlive it.** The copies
+      are stored before the row records their keys, and deletion removes
+      only the keys the row holds. A request still running discards
+      them itself when its write loses (`discardUnreferencedDerivatives`
+      in `asset-service.ts`), but a photo left `PROCESSING` by a request
+      that stopped, then deleted, leaves them in storage. For the same
+      reason the owner's Q2 does not end `PROCESSING`; covering it would
+      also let a late write of an old request overwrite a retried
+      photo's copies (C-7). The product owner decides.
+- [x] **One request past Prisma's 5-second transaction.** `abandonStale`
+      runs in an interactive transaction with Prisma's default limit of
+      5 s. On a local PostgreSQL 16 (4 CPUs), one organization's 20,000
+      stale rows took 1.3 to 1.5 s and 50,000 about 3.4 s (scratch runs,
+      not committed). 100,000 took about 6 s and failed with `P2028`,
+      ending nothing and writing no entry, and the next call failed the
+      same way: somewhere between 50,000 and 100,000 here (about 80,000
+      by straight-line estimate, not measured), every upload request in
+      that organization would fail until those rows change some other
+      way. Production's database may be slower. A bound on rows per
+      request (left unbounded in "Open in PT-12a2"), a longer limit, or
+      neither. The CTO decides.
+      *CTO call, 2026-12-09: it stands, unbounded, with no longer limit.
+      Only upload requests write the three states, and each first ends
+      its organization's rows older than the age, so the rows one
+      request finds were last written within about the age before the
+      last upload request in that organization whose ending committed.
+      Reaching the failing point, somewhere between 50,000 and 100,000
+      rows here, needs that many photos in one organization started
+      within that span, against the per-account upload limit
+      (`RATE_LIMIT_UPLOAD`), and all left unfinished; production holds
+      no rows from before PT-12a2. Past it, every upload request in that
+      organization fails until those rows change some other way. A bound
+      or a longer limit would be a new value for the owner; it is asked
+      for only if this is ever seen.*
+- [x] **POST Complete is tested through the web app against
+      PostgreSQL.** The route test for a stale `SCANNING` photo runs in
+      the database suite through `getPropertyServices()`, stubbing only
+      the session, the environment and the limits' store, as the
+      download route's suite does; the in-memory route suite
+      (`tests/api/property-reach-routes.test.ts`) is unchanged. The CTO
+      decides.
+      *CTO call, 2026-12-09: accepted as built; the download route's
+      suite is the precedent.*
+- [x] **The page test runs on in-memory rows.** The database suite does
+      not compile a page's JSX (`vitest.integration.config.ts` takes the
+      base `test` block alone), so the Property page is rendered in its
+      own test with the real `AssetService` and `StorageStandingService`
+      over the in-memory twin, past the age: no abandonment is called,
+      and the row and the audit log are unchanged. The CTO decides.
+      *CTO call, 2026-12-09: accepted as built. The page calls the same
+      services either way, and the database tests hold what the
+      statement ends.*
+- [x] **The age's edge in PostgreSQL.** A row exactly at the age cannot
+      be set up, since the statement opens its own transaction after the
+      row is aged; the database tests age rows 1 s past and 120 s under,
+      and the twin's tests hold the edge itself. The two calls at once
+      come from one client's pool, on two connections, not from two
+      processes. The CTO decides.
+      *CTO call, 2026-12-09: accepted as built. The twin holds the edge,
+      and the database tests hold the clock, the zones and the locking.*
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
@@ -6078,6 +6170,16 @@ into on 2026-11-17.
       *Amended in PT-3c: a member can now delete such a photo, which
       frees its place and its count (ADR-0202, CTO call C18). The sweep
       is still open.*
+      *Amended in PT-12a3: such a photo is now freed without a sweep.
+      PT-12a2 (ADR-0232) ends it `FAILED`, "Malware scan could not be
+      completed", its original kept, on the next upload link, completion
+      or retry in its organization after
+      `UPLOAD_ABANDONED_AFTER_SECONDS` (the owner's 15 minutes), so it
+      frees its place and its count; no sweep, loop or timer runs, and
+      PT-12a3's database tests hold it. The box stays open: until an
+      upload request runs in the organization, a page view leaves the
+      photo as it is, and the Units figure and the video start's storage
+      refusal count it ("Open in PT-12a3").*
 - [x] **Fix the upload panel's Retry before production.** Retry on a
       `FAILED` photo resets it to wait for its file, and choosing the file
       again makes a new asset, so the reset row keeps its place; with a
