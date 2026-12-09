@@ -53,6 +53,8 @@ import { managedGenerationOutputKey, safePositiveByteCount, sha256Digest } from 
 import { managedCleanMasterKey } from "../clean-master/key";
 import type { ManagedCleanMasterKey } from "../clean-master/key";
 import type { TransitionContext } from "../orchestration/ports";
+import { DeliverableSettlementDefect } from "../deliverable-settlement/settlement";
+import type { WorkDefectRecord, WorkDefectRecorder } from "../work-defect/work-defect";
 
 const ORG = "org_1";
 const JOB = "job_1";
@@ -381,6 +383,7 @@ function harness(parts: {
   publisher?: FakePublisher;
   store?: FakeCleanMasterStore;
   inspector?: FakeInspector;
+  recorder?: WorkDefectRecorder;
 } = {}): Harness {
   const log: Log = [];
   const clock = new TickingClock();
@@ -401,6 +404,7 @@ function harness(parts: {
     cleanMasterInspector: inspector,
     clock: clock.read,
     context: CONTEXT,
+    ...(parts.recorder === undefined ? {} : { recorder: parts.recorder }),
   });
   return {
     repository,
@@ -1259,5 +1263,121 @@ describe("P — the report is counts only", () => {
       await expect(runner.runOnce(bad)).rejects.toThrow();
     }
     expect(h.repository.claims).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Q. A defect is recorded in its own write, after its transaction rolled back
+// ---------------------------------------------------------------------------
+
+describe("Q — the defects it records (ADR-0244)", () => {
+  const STORED = {
+    kind: "PUBLISHED" as const,
+    sha256: sha256Digest("7".repeat(64)),
+    sizeBytes: safePositiveByteCount(123_456),
+  };
+
+  /** Its block's settlement refuses the reservation, as the repository's would, in the block's own commit. */
+  class UnsettleableBlock extends FakeRepository {
+    override async blockComposition(input: BlockCompositionInput): Promise<BlockCompositionOutcome> {
+      this.log.push(`block ${input.blockCode}`);
+      throw new DeliverableSettlementDefect("RESERVATION_NOT_SETTLEABLE");
+    }
+  }
+
+  /** Each scenario's harness: a stored video without its master, a block that cannot settle, and another error. */
+  function scenarios(recorder?: WorkDefectRecorder): Harness[] {
+    const candidates = (organizationId: string, deliverableVersionId: string) => [
+      { organizationId, deliverableVersionId, generationJobId: JOB },
+    ];
+    const mismatch = claimOf({ scenes: [scene(1, 5), scene(2, 5)], requestedDurationSeconds: 1 });
+    const missing = new FakeRepository({ candidates: candidates("org_a", "gdv_a") });
+    const unsettleable = new UnsettleableBlock({
+      candidates: candidates("org_b", "gdv_b"),
+      claim: { kind: "CLAIMED", claim: mismatch },
+    });
+    class Unreachable extends FakeRepository {
+      override async claimCompositionWork(): Promise<ClaimCompositionWorkOutcome> {
+        throw new Error("connection to db.internal:5432 reset");
+      }
+    }
+    return [
+      harness({
+        repository: missing,
+        publisher: new FakePublisher(undefined, STORED),
+        store: new FakeCleanMasterStore({ probe: { kind: "ABSENT" } }),
+        ...(recorder === undefined ? {} : { recorder }),
+      }),
+      harness({ repository: unsettleable, ...(recorder === undefined ? {} : { recorder }) }),
+      harness({
+        repository: new Unreachable({ candidates: candidates("org_c", "gdv_c") }),
+        ...(recorder === undefined ? {} : { recorder }),
+      }),
+    ];
+  }
+
+  /** A recorder that keeps what it is offered, in its scenario's log too when `logOf` names one. */
+  function recording(fail?: () => Promise<void>, logOf?: (subjectId: string) => Log | undefined) {
+    const records: WorkDefectRecord[] = [];
+    const recorder: WorkDefectRecorder = {
+      record: (defect) => {
+        logOf?.(defect.subjectId)?.push(`record ${defect.subjectId}`);
+        records.push(defect);
+        return fail === undefined ? Promise.resolve() : fail();
+      },
+    };
+    return { records, recorder };
+  }
+
+  /** One pass per harness, in turn. */
+  async function reports(harnesses: Harness[]): Promise<DeliverableCompositionReport[]> {
+    const got: DeliverableCompositionReport[] = [];
+    for (const h of harnesses) got.push(await h.run());
+    return got;
+  }
+
+  it("records its own defect and the settlement's, naming its step, the version and its organization", async () => {
+    let harnesses: Harness[] = [];
+    const { records, recorder } = recording(undefined, (id) => harnesses[["gdv_a", "gdv_b"].indexOf(id)]?.log);
+    harnesses = scenarios(recorder);
+    const got = await reports(harnesses);
+
+    expect(records).toEqual([
+      {
+        organizationId: "org_a",
+        step: "COMPOSITION",
+        subjectId: "gdv_a",
+        family: "COMPOSITION_EXECUTION",
+        code: "CLEAN_MASTER_MISSING",
+      },
+      {
+        organizationId: "org_b",
+        step: "COMPOSITION",
+        subjectId: "gdv_b",
+        family: "DELIVERABLE_SETTLEMENT",
+        code: "RESERVATION_NOT_SETTLEABLE",
+      },
+    ]);
+    // Each after the call that threw, and never for another error.
+    expect(harnesses[0]?.log.at(-1)).toBe("record gdv_a");
+    expect(harnesses[1]?.log).toEqual(["block DURATION_INVARIANT_MISMATCH", "record gdv_b"]);
+    expect(harnesses[2]?.log).toEqual([]);
+    // Nothing else in the sweep changes: the same counts as with no recorder.
+    expect(got).toEqual(await reports(scenarios()));
+    expect(got.map((report) => report.failed)).toEqual([1, 1, 1]);
+  });
+
+  it("changes nothing when the recorder throws, and keeps nothing of its error", async () => {
+    const expected = await reports(scenarios());
+    for (const fail of [
+      () => Promise.reject(new Error("INSERT failed: org_a secret")),
+      () => {
+        throw new Error("INSERT failed before a promise: org_a secret");
+      },
+    ]) {
+      const got = await reports(scenarios(recording(fail).recorder));
+      expect(got).toEqual(expected);
+      expect(JSON.stringify(got)).not.toMatch(/INSERT|secret/);
+    }
   });
 });

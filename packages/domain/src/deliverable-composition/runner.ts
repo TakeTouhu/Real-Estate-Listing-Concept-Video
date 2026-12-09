@@ -8,7 +8,9 @@
  *
  * An admission that throws is that job's `FAILED` outcome and the pass goes on,
  * as in the other sweeps (ADR-0083 Decision 1): one bad row never stops the
- * others.
+ * others. A `DeliverableCompositionDefect` or a `DeliverableSettlementDefect` is
+ * also offered to the recorder, if one is given, in its own write, with the job
+ * as its subject (ADR-0244).
  *
  * ## Dormant
  *
@@ -18,6 +20,8 @@
  */
 
 import type { TransitionContext } from "../orchestration/ports";
+import { DeliverableSettlementDefect } from "../deliverable-settlement/settlement";
+import { offerWorkDefect, type WorkDefect, type WorkDefectRecorder } from "../work-defect/work-defect";
 import {
   DeliverableCompositionDefect,
   validateCompositionPlanBatchLimit,
@@ -53,17 +57,21 @@ export interface CompositionPlanRunnerDeps {
   readonly ids: CompositionPlanIds;
   /** Built per admission so each carries its own correlation. */
   readonly context: () => TransitionContext;
+  /** Records a defect this step caught (ADR-0244); without one, nothing is recorded. */
+  readonly recorder?: WorkDefectRecorder;
 }
 
 export class CompositionPlanRunner {
   readonly #repository: DeliverableCompositionPlanRepository;
   readonly #ids: CompositionPlanIds;
   readonly #context: () => TransitionContext;
+  readonly #recorder: WorkDefectRecorder | undefined;
 
   constructor(deps: CompositionPlanRunnerDeps) {
     this.#repository = deps.repository;
     this.#ids = deps.ids;
     this.#context = deps.context;
+    this.#recorder = deps.recorder;
   }
 
   /** One bounded pass. Each job is offered to Transaction I at most once. */
@@ -96,6 +104,12 @@ export class CompositionPlanRunner {
           kind: "FAILED",
           code: error instanceof DeliverableCompositionDefect ? error.code : null,
         };
+        // The admission's transaction rolled back; the record is its own write.
+        await offerWorkDefect(
+          this.#recorder,
+          { organizationId: candidate.organizationId, step: "COMPOSITION_PLAN", subjectId: candidate.generationJobId },
+          planDefectOf(error),
+        );
       }
       if (outcome.kind === "PLANNED") planned += 1;
       if (outcome.kind === "FAILED") failed += 1;
@@ -104,4 +118,11 @@ export class CompositionPlanRunner {
 
     return { planned, failed, outcomes };
   }
+}
+
+/** The family and code of an error the composition plan records: its own defect or the settlement's; else none. */
+function planDefectOf(error: unknown): WorkDefect | null {
+  if (error instanceof DeliverableCompositionDefect) return { family: "COMPOSITION_PLAN", code: error.code };
+  if (error instanceof DeliverableSettlementDefect) return { family: "DELIVERABLE_SETTLEMENT", code: error.code };
+  return null;
 }

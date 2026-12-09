@@ -11,7 +11,8 @@ import type { PrismaClient } from "@prisma/client";
  * values are bound as parameters by Prisma's tagged template; nothing is interpolated. Migration 39's CHECK refuses a
  * code outside its family even if the domain's check were passed by.
  *
- * Nothing calls it yet: the runners' catches are PT-16b's, and the read is the operator command of PT-16c.
+ * The composition plan's, composition's and the final validation's catches call it (PT-16b, ADR-0244): the
+ * development assembly builds it and the production assembly requires one. The read is the operator command of PT-16c.
  */
 export function createWorkDefectRepository(prisma: PrismaClient): WorkDefectRecorder {
   return {

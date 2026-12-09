@@ -239,6 +239,17 @@ describe("assembling the development pipeline", () => {
     expect([existsSync(shared), existsSync(join(provider, "clips"))]).toEqual([true, true]);
   });
 
+  it("builds one work-defect recorder and gives it to I, J and G (ADR-0244)", () => {
+    const text = readFileSync(join(__dirname, "assembly.ts"), "utf8").replace(/\/\/[^\n]*/g, " ");
+    expect(text.match(/\bcreateWorkDefectRepository\(prisma\)/g)).toHaveLength(1);
+    const passed = (step: string) =>
+      new RegExp(`${step}: new \\w+\\([\\s\\S]*?\\n {4}\\}?\\),\\n`).exec(text)?.[0] ?? "";
+    for (const step of ["compositionPlan", "composition", "deliverableValidation"]) {
+      expect(`${step}: ${/^ +recorder,$/m.test(passed(step))}`).toBe(`${step}: true`);
+    }
+    expect(text.match(/^ +recorder,$/gm)).toHaveLength(3);
+  });
+
   it("composes with the repository's own disclosure images", () => {
     const repository = join(__dirname, "..", "..", "..", "..");
     expect(DEVELOPMENT_DISCLOSURE_LAYER_DIRECTORY).toBe(join(repository, "assets", "disclosure"));

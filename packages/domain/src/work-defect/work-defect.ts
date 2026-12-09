@@ -6,8 +6,8 @@ import type { DeliverableValidationDefectCode } from "../deliverable-validation/
 
 /**
  * A work defect's record (ADR-0243): a step saw one of its closed defect codes on a subject, once, at `createdAt`.
- * Only closed values are kept; no message, key, URL, payload or customer text exists to keep. Nothing records one
- * yet (PT-16b) and nothing reads one (PT-16c).
+ * Only closed values are kept; no message, key, URL, payload or customer text exists to keep. The composition plan,
+ * composition and the final validation record theirs (PT-16b, ADR-0244); nothing reads one yet (PT-16c).
  */
 
 /** The steps that record, by the worker's step names: the composition plan (I), composition (J), validation (G). */
@@ -123,5 +123,25 @@ export function isWorkDefectRecord(value: WorkDefectRecord): boolean {
 export function assertWorkDefectRecord(value: WorkDefectRecord): void {
   if (!isWorkDefectRecord(value)) {
     throw new AppError("VALIDATION_FAILED", "A work defect record must hold closed values and a non-empty scope");
+  }
+}
+
+/**
+ * Offers a defect a step caught to the recorder, in its own write once any transaction of the failed step has ended
+ * (ADR-0244). Nothing is written without a recorder or a defect. A recorder that throws is swallowed with nothing of
+ * its error kept, since a database error can carry the statement's values (S13); the step's sweep goes on unchanged,
+ * and the same defect is offered again when its subject is next taken up: on a later pass, or a lease or retry period
+ * later.
+ */
+export async function offerWorkDefect(
+  recorder: WorkDefectRecorder | undefined,
+  scope: Pick<WorkDefectRecord, "organizationId" | "step" | "subjectId">,
+  defect: WorkDefect | null,
+): Promise<void> {
+  if (recorder === undefined || defect === null) return;
+  try {
+    await recorder.record({ ...scope, ...defect });
+  } catch {
+    // Swallowed on purpose, and nothing of it is kept.
   }
 }

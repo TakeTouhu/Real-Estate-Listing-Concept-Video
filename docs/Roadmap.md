@@ -2652,6 +2652,15 @@ column. Its repository inserts once and does nothing else; the domain
 holds the code lists, built from the defect classes' unions. Nothing
 records a defect yet (PT-16b) and nothing reads one (PT-16c). Still 13
 checks.*
+*Amended in PT-16b — defects recorded by the composition plan,
+composition and the final validation (ADR-0244, no migration;
+`docs/api-changes-pt-16b.md`): each runner's sweep records the defect
+it caught, under its own step, in its own write once any transaction
+of the failed step has ended, with the scoped candidate's
+organization; a failed record changes nothing and is offered again
+when its subject is next taken up. The production assembly requires
+the recorder; the development assembly builds it. Nothing reads a
+record yet (PT-16c). Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

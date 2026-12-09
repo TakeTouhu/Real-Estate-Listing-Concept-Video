@@ -6906,3 +6906,39 @@ run.
 **TODO.** "Open in PT-16a" holds seven items: five ticked with the CTO's calls
 of 2026-12-09, and two left open, how long records are kept and the recovery
 cycle in the key, which is PT-22b's.
+
+## PT-16b — Defects recorded by the composition plan, composition and the final validation
+
+**Not applicable: no migration.** No schema changes.
+
+Safe with the previous build: yes.
+
+ADR-0244 records the change; `docs/api-changes-pt-16b.md` lists the
+internal changes. The composition plan, composition and the final
+validation write to `work_defects`, migration 39's table (PT-16a),
+which the previous build has and does not read.
+
+**What changes at deploy.** Nothing runs differently in production: no
+production start of the worker exists yet, and every one is refused
+for want of a route. In development, the pipeline's three steps now
+record the defects they catch. **Before a production start**, the
+worker job's database role needs `INSERT` on `work_defects` and no
+`UPDATE` or `DELETE`, which is the job-declaration row's (C-17);
+without it every record fails, is swallowed, and changes nothing else.
+**Rolling back** is a revert; rows already recorded stay, and the
+previous build ignores them.
+
+**What was run.** Each change below was made once, the tests run, and
+the change put back; each failed one to three of the tests ADR-0244
+lists: composition recording nothing; composition recording any error as
+a settlement defect; the final validation naming composition's step; the
+final validation naming the job for the version; the composition plan
+naming another subject; a recorder's error not swallowed; the recorder
+dropped from the production assembly's required dependencies; the final
+validation not given it in the production assembly; and composition not
+given it in the development assembly. `pnpm run typecheck`,
+`pnpm run lint` and `pnpm run test` passed, and so did the 80-column
+Markdown check. Against a local PostgreSQL 16, the migrations applied to
+an empty database and `pnpm run test:db` passed, the development
+pipeline's runs among them, now with the recorder. No page changed, so
+no end-to-end spec was run.

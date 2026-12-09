@@ -105,6 +105,8 @@ import type {
   LocalCleanMasterCopy,
 } from "./ports";
 import type { TransitionContext } from "../orchestration/ports";
+import { DeliverableSettlementDefect } from "../deliverable-settlement/settlement";
+import { offerWorkDefect, type WorkDefect, type WorkDefectRecorder } from "../work-defect/work-defect";
 import type { SafePositiveByteCount, Sha256Digest } from "../completion/output";
 
 export interface DeliverableCompositionDeps {
@@ -121,6 +123,8 @@ export interface DeliverableCompositionDeps {
   readonly context: (organizationId: string) => TransitionContext;
   readonly leaseMs?: number;
   readonly retryDelayMs?: number;
+  /** Records a defect this step caught (ADR-0244); without one, nothing is recorded. */
+  readonly recorder?: WorkDefectRecorder;
 }
 
 /** What one bounded pass did. Counts only — no ids, no keys, no receipts. */
@@ -191,11 +195,18 @@ export class DeliverableCompositionRunner {
       let outcome: ExecutionOutcome | "FAILED";
       try {
         outcome = await this.#execute(candidate.organizationId, candidate.deliverableVersionId);
-      } catch {
+      } catch (error: unknown) {
         // Isolated on purpose. A defect on one deliverable is recorded and the
         // sweep continues; the alternative is that one inconsistent plan stops
-        // every other deliverable in the batch from ever being composed.
+        // every other deliverable in the batch from ever being composed. Any
+        // transaction of the failed step has ended; the record is its own write
+        // (ADR-0244).
         outcome = "FAILED";
+        await offerWorkDefect(
+          this.#deps.recorder,
+          { organizationId: candidate.organizationId, step: "COMPOSITION", subjectId: candidate.deliverableVersionId },
+          compositionDefectOf(error),
+        );
       }
       switch (outcome) {
         case "FINALIZED":
@@ -544,6 +555,15 @@ export class DeliverableCompositionRunner {
     // code, and reporting it as a lost lease would misdescribe a settled row.
     return outcome.kind === "LEASE_LOST" ? "LEASE_LOST" : "BLOCKED";
   }
+}
+
+/** The family and code of an error composition records: its own defect or the settlement's; anything else, none. */
+function compositionDefectOf(error: unknown): WorkDefect | null {
+  if (error instanceof DeliverableCompositionExecutionDefect) {
+    return { family: "COMPOSITION_EXECUTION", code: error.code };
+  }
+  if (error instanceof DeliverableSettlementDefect) return { family: "DELIVERABLE_SETTLEMENT", code: error.code };
+  return null;
 }
 
 /**

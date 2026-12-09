@@ -23,6 +23,7 @@ import {
   createSubmissionOutcomeService,
   epochMillis,
   type ReconciliationPolicy,
+  type WorkDefectRecorder,
 } from "@app/domain";
 import { AppError } from "@app/shared";
 import {
@@ -49,7 +50,8 @@ import { createWorkerStore, type WorkerStoreEnv } from "./store";
  * reconciliation policy, each lease and retry delay, the clock and the id source; the pass size is the pass's.
  * The composer's, the probes' and the validator's own limits keep their merged defaults (C-11). Its own constants
  * are the two programs' absolute paths and the image's disclosure directory.
- * The store is built here, once (ADR-0238 Decision 2).
+ * The store is built here, once (ADR-0238 Decision 2). The defect recorder is required: the composition plan,
+ * composition and the final validation each record the defects they catch through it (ADR-0244).
  */
 
 /** A lease and a retry delay, in milliseconds, each checked by its runner's own validator. */
@@ -76,12 +78,14 @@ export interface ProductionWorkerDeps {
   readonly clock: () => number;
   /** A new id under `prefix`. */
   readonly nextId: (prefix: string) => string;
+  /** Records the defects of the composition plan, composition and the final validation (ADR-0244). */
+  readonly recorder: WorkDefectRecorder;
 }
 
 /** The eight steps, in the order work flows; deliverable validation and maintenance take their context per pass. */
 export type ProductionWorker = ReturnType<typeof assembleProductionWorker>;
 
-const DEPENDENCIES = ["prisma", "processes", "policy", "work", "clock", "nextId"] as const;
+const DEPENDENCIES = ["prisma", "processes", "policy", "work", "clock", "nextId", "recorder"] as const;
 const WORK_STEPS = ["mediaValidation", "composition", "deliverableValidation"] as const;
 
 /** Refuses a missing dependency or work value by its name: a runner would put its own default in its place. */
@@ -101,7 +105,7 @@ function refuseMissing(deps: ProductionWorkerDeps): void {
  */
 export function assembleProductionWorker(env: WorkerStoreEnv, deps: ProductionWorkerDeps) {
   refuseMissing(deps);
-  const { prisma, processes: runner, policy, work, clock, nextId } = deps;
+  const { prisma, processes: runner, policy, work, clock, nextId, recorder } = deps;
   const store = createWorkerStore(env);
   const context = (step: WorkerStep) => () => workerContext(step, nextId("corr"));
   const submissionClock = { now: () => epochMillis(clock()) };
@@ -153,6 +157,7 @@ export function assembleProductionWorker(env: WorkerStoreEnv, deps: ProductionWo
       repository: createDeliverableCompositionPlanRepository(prisma),
       ids: { nextDeliverableVersionId: () => nextId("gdv") },
       context: context("composition_plan"),
+      recorder,
     }),
     composition: new DeliverableCompositionRunner({
       repository: createDeliverableCompositionExecutionRepository(prisma),
@@ -168,6 +173,7 @@ export function assembleProductionWorker(env: WorkerStoreEnv, deps: ProductionWo
       context: context("composition"),
       leaseMs: work.composition.leaseMs,
       retryDelayMs: work.composition.retryDelayMs,
+      recorder,
     }),
     deliverableValidation: new DeliverableValidationRunner(
       { leaseMs: work.deliverableValidation.leaseMs, retryDelayMs: work.deliverableValidation.retryDelayMs },
@@ -176,6 +182,7 @@ export function assembleProductionWorker(env: WorkerStoreEnv, deps: ProductionWo
         validator,
         clock,
         leaseTokens: { next: () => nextId("dvlease") },
+        recorder,
       },
     ),
   };

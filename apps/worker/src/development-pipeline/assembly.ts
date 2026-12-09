@@ -20,6 +20,7 @@ import {
   createSubmissionOutcomeRepository,
   createUnlaunchableJobEndingRepository,
   createValidatedSceneDeliveryRepository,
+  createWorkDefectRepository,
   type PrismaClient,
 } from "@app/database";
 import {
@@ -295,6 +296,8 @@ export function assembleDevelopmentPipeline(
   );
   const io = { client: storage.objectClient, tempFiles: nodeManagedOutputTempFileFactory };
   const bucket = { bucket: storage.bucket };
+  // The composition plan, composition and the final validation record the defects they catch (ADR-0244).
+  const recorder = createWorkDefectRepository(prisma);
 
   return {
     launch: new JobLaunchRunner({
@@ -392,6 +395,7 @@ export function assembleDevelopmentPipeline(
       repository: createDeliverableCompositionPlanRepository(prisma),
       ids: { nextDeliverableVersionId: () => randomId("gdv") },
       context: () => developmentPipelineContext("composition_plan"),
+      recorder,
     }),
     composition: new DeliverableCompositionRunner({
       repository: createDeliverableCompositionExecutionRepository(prisma),
@@ -405,6 +409,7 @@ export function assembleDevelopmentPipeline(
       cleanMasterInspector: new FfprobeCleanMasterInspector({}, { runner: processes }),
       clock: now,
       context: () => developmentPipelineContext("composition"),
+      recorder,
     }),
     deliverableValidation: new DeliverableValidationRunner(
       {},
@@ -413,6 +418,7 @@ export function assembleDevelopmentPipeline(
         validator,
         clock: now,
         leaseTokens: { next: () => randomId("dvlease") },
+        recorder,
       },
     ),
   };

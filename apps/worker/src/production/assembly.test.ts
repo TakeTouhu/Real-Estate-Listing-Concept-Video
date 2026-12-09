@@ -17,6 +17,7 @@ import {
   MediaValidationLifecycleRunner,
   ValidatedSceneDeliveryRunner,
   validateReconciliationPolicy,
+  type WorkDefectRecorder,
 } from "@app/domain";
 import { AppError } from "@app/shared";
 import { NonProductionAdapterError } from "@app/storage";
@@ -37,7 +38,8 @@ vi.mock("./store", async (importOriginal) => {
 /** Never connected to: building the steps queries nothing. */
 const prisma = new PrismaClient({ datasourceUrl: "postgresql://unused:unused@localhost:1/unused" });
 const ENV: WorkerStoreEnv = { NODE_ENV: "production", GOOGLE_CLOUD_STORAGE_BUCKET: "vtavision-objects" };
-const policy = validateReconciliationPolicy({ reconciliationWindowMs: 3_600_000, staleSubmittingAfterMs: 900_000 });
+const POLICY_VALUES = { reconciliationWindowMs: 3_600_000, staleSubmittingAfterMs: 900_000 };
+const policy = validateReconciliationPolicy(POLICY_VALUES);
 if (!policy.ok) throw new Error("the test's policy is invalid");
 /** Stand-ins: the runners' own development values, which the production worker never takes by default. */
 const WORK: WorkerWorkValues = {
@@ -52,6 +54,8 @@ const WORK: WorkerWorkValues = {
   },
 };
 const run = vi.fn();
+/** Never called: building the steps records nothing. */
+const recorder: WorkDefectRecorder = { record: vi.fn() };
 
 function deps(overrides: Partial<Record<keyof ProductionWorkerDeps, unknown>> = {}): ProductionWorkerDeps {
   const given = {
@@ -61,6 +65,7 @@ function deps(overrides: Partial<Record<keyof ProductionWorkerDeps, unknown>> = 
     work: WORK,
     clock: () => 0,
     nextId: (prefix: string) => `${prefix}_1`,
+    recorder,
     ...overrides,
   };
   return given as ProductionWorkerDeps;
@@ -95,6 +100,7 @@ describe("the production worker's assembly", () => {
     expect(typeof worker.reconciliation.runOnce).toBe("function");
     expect(vi.mocked(createWorkerStore).mock.calls).toEqual([[ENV]]);
     expect(run).not.toHaveBeenCalled();
+    expect(recorder.record).not.toHaveBeenCalled();
   });
 
   it("is refused by the store unless both NODE_ENV values say production and Google's bucket alone is set", () => {
@@ -106,7 +112,7 @@ describe("the production worker's assembly", () => {
     expect(() => assembleProductionWorker(ENV, deps())).toThrow(refused);
   });
 
-  it.each(["prisma", "processes", "policy", "work", "clock", "nextId"] as const)(
+  it.each(["prisma", "processes", "policy", "work", "clock", "nextId", "recorder"] as const)(
     "refuses a missing %s before anything is built",
     (name) => {
       for (const missing of [undefined, null]) {
@@ -217,6 +223,52 @@ describe("the production worker's assembly", () => {
       composition: { leaseMs: 3_600_000, retryDelayMs: 120_000 },
       deliverableValidation: { leaseMs: 1_200_000, retryDelayMs: 180_000 },
     });
+  });
+
+  it("requires the defect recorder by its type, and gives that one to I, J and G alone (ADR-0244)", async () => {
+    expectTypeOf<Pick<ProductionWorkerDeps, "recorder">>().toEqualTypeOf<{ readonly recorder: WorkDefectRecorder }>();
+    const given: Record<string, unknown> = {};
+    vi.resetModules();
+    vi.doMock("@app/domain", async (importOriginal) => {
+      const real = await importOriginal<typeof import("@app/domain")>();
+      type Plan = ConstructorParameters<typeof real.CompositionPlanRunner>;
+      type Composition = ConstructorParameters<typeof real.DeliverableCompositionRunner>;
+      type Validation = ConstructorParameters<typeof real.DeliverableValidationRunner>;
+      return {
+        ...real,
+        CompositionPlanRunner: class extends real.CompositionPlanRunner {
+          constructor(...args: Plan) {
+            super(...args);
+            given.compositionPlan = args[0].recorder;
+          }
+        },
+        DeliverableCompositionRunner: class extends real.DeliverableCompositionRunner {
+          constructor(...args: Composition) {
+            super(...args);
+            given.composition = args[0].recorder;
+          }
+        },
+        DeliverableValidationRunner: class extends real.DeliverableValidationRunner {
+          constructor(...args: Validation) {
+            super(...args);
+            given.deliverableValidation = args[1].recorder;
+          }
+        },
+      };
+    });
+    try {
+      // The policy validated by the domain as loaded here, which is the one the assembly checks it against.
+      const reloaded = (await import("@app/domain")).validateReconciliationPolicy(POLICY_VALUES);
+      const policyHere = reloaded.ok ? reloaded.policy : null;
+      (await import("./assembly")).assembleProductionWorker(ENV, deps({ policy: policyHere }));
+    } finally {
+      vi.doUnmock("@app/domain");
+      vi.resetModules();
+    }
+    expect(given).toEqual({ compositionPlan: recorder, composition: recorder, deliverableValidation: recorder });
+    for (const step of Object.values(given)) expect(step).toBe(recorder);
+    const text = readFileSync(join(__dirname, "assembly.ts"), "utf8").replace(/\/\/[^\n]*/g, " ");
+    expect(text.match(/^ +recorder,$/gm)).toHaveLength(3);
   });
 
   it("gives the composer and both probes the absolute programs, and loads no route, launcher or kit", () => {

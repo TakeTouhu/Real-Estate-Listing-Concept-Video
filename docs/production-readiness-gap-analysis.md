@@ -83,6 +83,10 @@ requires, with no default (ADR-0242).*
 composition plan, composition and the final validation, insert-once
 and kept, is written; nothing records a defect yet (ADR-0243,
 migration 39).*
+*Amended in PT-16b: the composition plan, composition and the final
+validation record the defects they catch in that table, and the
+production assembly requires the recorder; nothing reads a record yet
+(ADR-0244).*
 
 ## Defaults the product owner approved
 

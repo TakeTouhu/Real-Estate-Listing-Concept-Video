@@ -47,8 +47,12 @@ describe("the work-defects table, in code", () => {
     expect(naming(/\bworkDefect\b/)).toEqual([]);
   });
 
-  it("has no caller yet: its repository is named by its own file and the package index alone", () => {
-    expect(naming(/\bcreateWorkDefectRepository\b/)).toEqual(["packages/database/src/index.ts", REPOSITORY]);
+  it("is built by the development assembly alone; the production assembly is given one (PT-16b, ADR-0244)", () => {
+    expect(naming(/\bcreateWorkDefectRepository\b/)).toEqual([
+      "apps/worker/src/development-pipeline/assembly.ts",
+      "packages/database/src/index.ts",
+      REPOSITORY,
+    ]);
   });
 
   it("is named nowhere in the web app", () => {
