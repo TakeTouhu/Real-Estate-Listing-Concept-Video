@@ -6076,7 +6076,8 @@ into on 2026-11-17.
       reconciliation guard matches each builder's name, not only its
       call, so an import under another name is caught; the folder
       guard counts what a file imports itself, so `main.test.ts`'s
-      `vi.doMock` and `typeof import()` type are not imports.*
+      `vi.doMock` and `typeof import()` type argument are not counted
+      as imports.*
 
 ## Open in RD-8 — what the work limits leave open
 

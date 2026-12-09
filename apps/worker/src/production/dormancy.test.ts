@@ -20,10 +20,17 @@ const FILES = [
 ];
 const START_FILE = "apps/worker/src/main.ts";
 
-/** Every module a file loads, in any quotes: `typeof import(…)` is a type and loads nothing. */
+/** Comments removed, quoted text kept whole, so a `//` inside quotes is not taken for a comment. */
+const COMMENT_OR_QUOTED = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+
+/**
+ * Every module a file names after `from`, `import`, `import(` or `require(`, in any quotes. A `typeof import(…)` that
+ * is a type argument, `<typeof import(…)>`, is a type and is not counted; anywhere else it is.
+ */
 function imports(text: string): string[] {
-  const code = text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
-  const loads = /(?:\bfrom\s*|(?<!typeof )\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s*)(["'`])([^"'`]+)\1/gm;
+  const code = text.replace(COMMENT_OR_QUOTED, (match) => (/^["'`]/.test(match) ? match : " "));
+  const loads =
+    /(?:\bfrom\s*|(?<!<\s*typeof\s+)\bimport\s*\(\s*|\brequire\s*\(\s*|(?<![\w$.])import\s*)(["'`])([^"'`]+)\1/g;
   return [...code.matchAll(loads)].map((m) => m[2] ?? "");
 }
 
@@ -37,6 +44,13 @@ function files(dir: string, deep = true): string[] {
     }
     return /\.[cm]?[jt]sx?$/.test(entry.name) ? [relative(REPO_ROOT, full)] : [];
   });
+}
+
+/** Whether `source`, imported by `file`, is in the folder: a bare path resolves from the root, where `baseUrl` is. */
+function namesTheFolder(file: string, source: string): boolean {
+  const from = source.startsWith(".") ? dirname(file) : "";
+  const resolved = relative(REPO_ROOT, resolve(REPO_ROOT, from, source));
+  return resolved.startsWith(FOLDER) || /^@app\/worker\/.*production/.test(source);
 }
 
 /** The repository's own files and its code folders. */
@@ -63,11 +77,7 @@ describe("the production worker's folder", () => {
     const importers = [...files(REPO_ROOT, false), ...SCANNED.flatMap((dir) => files(join(REPO_ROOT, dir)))]
       .filter((file) => !file.startsWith(`${FOLDER}/`))
       .filter((file) =>
-        imports(readFileSync(join(REPO_ROOT, file), "utf8")).some((source) =>
-          source.startsWith(".")
-            ? relative(REPO_ROOT, resolve(REPO_ROOT, dirname(file), source)).startsWith(FOLDER)
-            : /^@app\/worker\/.*production/.test(source),
-        ),
+        imports(readFileSync(join(REPO_ROOT, file), "utf8")).some((source) => namesTheFolder(file, source)),
       );
     expect(importers).toEqual([START_FILE]);
   });

@@ -6746,19 +6746,26 @@ Reconciliation guard, "nowhere else in production": the production
 assembly's admission removed; a new file in `apps/worker/src` naming
 `createReconciliationMaintenance`; that builder imported under another
 name in a package; an `.mjs` file calling
-`createSubmissionOutcomeService(`. "Which runs none of it": `.runOnce(`
-added to the production assembly. Folder guard, "is imported by the
-worker's start file alone": a single-quoted re-export of the assembly
-from a new file in `apps/worker/src`; a `require(` of the folder from
-a `.cjs` file there; a backtick `import(` from an `.mjs` file there; a
-side-effect import by `@app/worker/src/production/…` from a package; a
-relative import from `tests`; an import from a new file at the
-repository's root; `main.ts`'s admission removed. "Holds exactly its
-files": an unlisted file added to the folder; a listed file removed
-from the list. "Loads no provider": `@app/video-providers` or the
-development pipeline loaded in the folder, or the test provider's kit
-named there. Two controls passed, as the rules say they should: a
-builder named only in a comment, and a `typeof import()` of the folder
+`createSubmissionOutcomeService(`; a builder named after a quoted `//`
+on the same line; a builder called in `apps/web/next.config.mjs`.
+"Which runs none of it": `.runOnce(`, `?.runOnce?.(` or a destructured
+`runOnce` added to the production assembly. Folder guard, "is imported
+by the worker's start file alone": a single-quoted re-export of the
+assembly from a new file in `apps/worker/src`; a `require(` of the
+folder from a `.cjs` file there; a backtick `import(` from an `.mjs`
+file there; a side-effect import by `@app/worker/src/production/…`
+from a package; a relative import from `tests`; an import from a new
+file at the repository's root; an import and a re-export by the bare
+path `apps/worker/src/production/…`, from `apps/worker/src` and from a
+package; a side-effect import not at the start of its line; an import
+after a quoted `//` on the same line; a `typeof import(` of the folder
+as a value; `main.ts`'s admission removed. "Holds exactly its files":
+an unlisted file added to the folder; a listed file removed from the
+list. "Loads no provider": a provider class that is not the test kit
+imported from `@app/video-providers` in the folder, the development
+pipeline loaded there, or the test provider's kit named there. Two
+controls passed, as the rules say they should: a builder named only in
+a comment, and a `typeof import()` of the folder as a type argument
 from another file. After the last change was put back, both guards
 passed again. `pnpm run typecheck`, `pnpm run lint` and
 `pnpm run test` passed, and so did the CTO's 80-column check,

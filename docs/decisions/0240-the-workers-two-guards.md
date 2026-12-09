@@ -24,13 +24,13 @@ guard, and for the folder to be listed exactly and imported only by
 ## Decision 1 — Who builds reconciliation maintenance (F12, C-8)
 
 `packages/domain/src/reconciliation/dormancy.test.ts` reads every
-TypeScript and JavaScript source of the web, worker and ops apps and
-of every package, outside test files and `testing` folders, with
-comments stripped. The rule: `createReconciliationMaintenance`,
+TypeScript and JavaScript file under `apps` and `packages`, outside
+test files, `testing` folders, `node_modules`, `.next` and `dist`,
+with comments stripped. The rule: `createReconciliationMaintenance`,
 `createReconciliationService` and `createSubmissionOutcomeService` are
 named, at all, only by the three files that define them and the two
 assemblies, the development pipeline's and the production worker's.
-Each assembly calls all three, and neither calls `.runOnce(`. Matching
+Each assembly calls all three, and neither names `runOnce`. Matching
 the name rather than its call catches an import under another name in
 the file that imports it.
 
@@ -46,20 +46,25 @@ the file that imports it.
 - The only file outside the folder that imports it is `main.ts`.
 
 An import, for the third rule, is a module path written as a literal
-in single, double or backtick quotes after `from`, after `import` or
-`import(`, or after `require(`, that resolves into the folder or
-names `@app/worker/…production…`. The scan reads every TypeScript and
-JavaScript file of the repository's root and of `apps`, `packages`,
-`tests`, `infra`, `prisma` and `.github`, skipping `node_modules`,
-`.next` and `dist`. `main.test.ts` mocks the start check through
-`vi.doMock` and a `typeof import()` type; neither is counted as an
-import, since a mock names a path without loading it there and a type
-loads nothing.
+in single, double or backtick quotes after `from`, `import`, `import(`
+or `require(` that resolves into the folder, or that names
+`@app/worker/…production…`. A path starting with `.` resolves from the
+importing file's folder and any other from the repository's root,
+where the root `tsconfig`'s `baseUrl` points. A `typeof import(…)`
+written as a type argument, `<typeof import(…)>`, is not counted;
+anywhere else it is. The scan reads every TypeScript and JavaScript
+file of the repository's root and of `apps`, `packages`, `tests`,
+`infra`, `prisma` and `.github`, skipping `node_modules`, `.next` and
+`dist`. `main.test.ts` mocks the start check through `vi.doMock` and a
+`typeof import()` type argument, and the scan counts neither as an
+import: the mock's path follows none of those words, and the type
+argument is skipped.
 
 ## Considered and not done
 
-- **The reconciliation guard matching calls alone**, as F12 proposed.
-  It would miss a builder imported under another name.
+- **The reconciliation guard matching calls alone** (`name(`), as its
+  first draft did. It would miss a builder imported under another
+  name.
 - **Counting what a file loads through another file.** `main.test.ts`
   loads the start check through `main.ts` and the mock's original;
   the rule is about what a file imports itself.
@@ -73,8 +78,10 @@ loads nothing.
   lists it in the folder guard. It is to take maintenance from the
   assembly and name no builder, so the reconciliation guard would need
   no admission for it.
-- A module path that is not a literal is not seen by either scan; the
-  review reads it.
+- Both scans read text, not a parsed program: comments are stripped
+  and quoted text kept by pattern. A module path that is not a
+  literal is not seen, and code the patterns misread, such as a quote
+  inside a regular expression, may not be; the review reads both.
 
 ## Tests
 

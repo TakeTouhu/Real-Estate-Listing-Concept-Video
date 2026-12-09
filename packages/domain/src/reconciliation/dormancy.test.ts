@@ -18,7 +18,10 @@ const DEFINITIONS = [
   "packages/domain/src/submission/service.ts",
 ];
 
-/** Every production source, comments stripped, so prose naming a builder is not mistaken for a call. */
+/** Comments removed, quoted text kept whole, so a `//` inside quotes is not taken for a comment. */
+const COMMENT_OR_QUOTED = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+
+/** Every production source of the apps and packages, comments stripped, so prose naming a builder is not counted. */
 function productionSources(): { name: string; text: string }[] {
   const found: { name: string; text: string }[] = [];
   const walk = (dir: string): void => {
@@ -27,12 +30,12 @@ function productionSources(): { name: string; text: string }[] {
       if (entry.isDirectory()) {
         if (!["testing", "node_modules", ".next", "dist"].includes(entry.name)) walk(full);
       } else if (/\.[cm]?[jt]sx?$/.test(entry.name) && !entry.name.includes(".test.")) {
-        const text = readFileSync(full, "utf8").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
+        const text = readFileSync(full, "utf8").replace(COMMENT_OR_QUOTED, (m) => (/^["'`]/.test(m) ? m : " "));
         found.push({ name: full.slice(REPO_ROOT.length + 1), text });
       }
     }
   };
-  for (const dir of ["apps/web/src", "apps/worker/src", "apps/ops/src", "packages"]) {
+  for (const dir of ["apps", "packages"]) {
     if (existsSync(join(REPO_ROOT, dir))) walk(join(REPO_ROOT, dir));
   }
   return found;
@@ -53,7 +56,7 @@ describe("reconciliation maintenance is built by the two assemblies alone", () =
       for (const builder of BUILDERS) {
         expect(`${name}: ${builder}( ${text.includes(`${builder}(`)}`).toBe(`${name}: ${builder}( true`);
       }
-      expect(`${name}: .runOnce( ${text.includes(".runOnce(")}`).toBe(`${name}: .runOnce( false`);
+      expect(`${name}: runOnce ${/\brunOnce\b/.test(text)}`).toBe(`${name}: runOnce false`);
     }
   });
 });

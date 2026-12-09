@@ -23,7 +23,7 @@ New, run in `verify`:
 - `packages/domain/src/reconciliation/dormancy.test.ts`: reconciliation
   maintenance and its two services are named in production code only
   by the files that define them and the two assemblies, each of which
-  calls all three and calls no `.runOnce(` (F12).
+  calls all three and names no `runOnce` (F12).
 - `apps/worker/src/production/dormancy.test.ts`: the production folder
   holds exactly its listed files, loads nothing of a provider, the
   development pipeline or a test kit, and is imported by `main.ts`
