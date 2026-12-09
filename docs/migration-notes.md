@@ -6525,3 +6525,30 @@ failed at Vitest's 5 s limit; and with one line in place of the
 trickle, and failed as `ETIMEDOUT`, the idle limit's code. Each file
 was put back after. A Node.js 22 process holding only
 `AbortSignal.timeout(30_000)` was run, and exited at once.
+
+## PT-13b1 — The first storage token is asked again on 429 and 503
+
+**Not applicable: no migration.** No schema changes, so no "Safe with
+the previous build" line is due. ADR-0235 records the product owner's
+Q5 answer of 2026-12-09 (yes) and the rule;
+`docs/api-changes-pt-13b1.md` the token's new option and constants.
+
+**What changes at deploy.** No setting. A request that needs a first
+Cloud Storage token while the metadata server answers `429` or `503`
+asks again, by gaxios, up to 3 times, and may wait up to about 14 s
+instead of failing at about 3 s. A renewal while the held token lasts,
+the probe and every store request are asked once, as before.
+**Rolling back** is a revert; the previous build asks once.
+
+**What was run.** `pnpm run typecheck` (the first run failed on a
+spread of a union type in the new test, fixed; then passed), `pnpm run
+lint`, `pnpm run test` and `python3 mdcols5.py origin/main`, the CTO's
+80-column check. The new token tests were also run three at once,
+each passing. Each of these was run once with one line changed, then
+put back: `noResponseRetries` set to 2 failed the test of failures
+asked once; the probe without `{ retries: 0 }` failed the probe's
+single-ask test; a `retryBackoff` comment added to `client.ts` failed
+the guard. No database code changed, so `pnpm run test:db` was not
+run; no page changed, so no end-to-end spec was run. No metadata
+server or Google endpoint was reached and no credential was used: the
+tests speak to stand-ins on `127.0.0.1`.

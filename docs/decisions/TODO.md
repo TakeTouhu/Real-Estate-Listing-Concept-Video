@@ -2094,13 +2094,19 @@ into on 2026-11-17.
       would answer `401`. It bears on the choice of region, the product
       owner's, and on whether data must stay in one place, which no document
       states.
-- [ ] **Decide whether the metadata server's `429` and `503` are asked
+- [x] **Decide whether the metadata server's `429` and `503` are asked
       again.** Google says the server routinely answers them, and advises
       asking again after a wait. A wait is a deadline in the repository's
       code, which goes to the product owner first, and nothing is asked
       again (ADR-0156). Until then a request that needs a first token during
       such an answer fails with `STORAGE_CREDENTIAL_UNAVAILABLE`; at a
       renewal, the held token is sent while it lasts (ADR-0158 Decision 3).
+      *Amended in PT-13b1 (ADR-0235): answered. The product owner said
+      yes to Q5 on 2026-12-09 at 01:41:47Z. With no usable token held,
+      a `429` or `503` is asked again up to 3 times after gaxios's own
+      waits, an option the scheduler guard names; a renewal while the
+      held token lasts, the probe and every store request are asked
+      once.*
 - [x] **Keep `NODE_DEBUG` off in production.** Naming `https`, it makes
       Node.js write each new connection's request to Google's store, the
       token's `Authorization` header and the object's path included, to the
@@ -5921,6 +5927,25 @@ into on 2026-11-17.
       *CTO call, 2026-12-09: it stands. The owner approved the refusal's
       text and its wait for members to read; a refusal the page hides
       would not be the answer given.*
+
+## Open in PT-13b1 — what asking the first token again leaves open
+
+- [ ] **Readiness and the first-deployment run's views wait for the
+      asks made again.** Q5 says the retry never applies to readiness or
+      the G1 checks, and none of their own requests is asked again. But
+      readiness's store question goes through the web app's adapter,
+      and the first-deployment run's views are the adapter's: when
+      either is the request that needs a first token, it waits for that
+      token's asks, up to about 14 s, as any request does (ADR-0235
+      Decision 3). The probe alone passes 0. Keeping them to one ask
+      would need a count of their own through the adapter, outside this
+      milestone's files. The CTO decides.
+- [ ] **The late `503` of the fresh-limit test comes at about 2.5 s,
+      not 2.9 s.** C-13 names a `503` answered at about 2.9 s. Followed
+      by gaxios's 0.1 s or 0.5 s wait, the next try would start within
+      0.1 s of the first limit's end, which a loaded CI machine can
+      cross either way; at about 2.5 s, followed by the 1.5 s wait, each
+      side keeps 0.5 s or more (ADR-0235, Tests). The CTO decides.
 
 ## Open in RD-8 — what the work limits leave open
 

@@ -371,7 +371,8 @@ export function createGoogleCloudStorageProbe(options: GoogleCloudStorageProbeOp
   const now = options.now ?? (() => new Date());
   const http = googleCloudStorageClient();
   const metadata = origin === GOOGLE_CLOUD_STORAGE_ORIGIN ? METADATA_SERVER_ORIGIN : null;
-  const credential = metadata === null ? null : metadataAccessToken(http, metadata, now);
+  // A check measures one ask: the probe's token is never asked again (ADR-0235 Decision 3).
+  const credential = metadata === null ? null : metadataAccessToken(http, metadata, now, { retries: 0 });
 
   const ask = async (request: GaxiosOptions): Promise<GaxiosResponse<unknown>> => {
     const token = credential === null ? undefined : await credential.get();
