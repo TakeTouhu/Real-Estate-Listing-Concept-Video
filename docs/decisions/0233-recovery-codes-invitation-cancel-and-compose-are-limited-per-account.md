@@ -75,8 +75,8 @@ The recovery-codes route reads no body. `mfaRoute` checks the origin,
 a full sign-in (not one owing a code or set-up) and the MFA key before
 its handler runs, so none of those refusals counts; a signed-in account
 without MFA on is counted and then refused by the service, as any
-failed request is. Both are open for the CTO in `TODO.md`, "Open in
-PT-12b1".
+failed request is. The CTO's calls on both are in `TODO.md`, "Open
+in PT-12b1".
 
 ## Decision 4 — The answers
 

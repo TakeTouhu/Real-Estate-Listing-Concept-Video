@@ -6415,7 +6415,8 @@ the previous build" line is due. The new policy name,
 takes any `a.b` name (ADR-0173 Decision 5). ADR-0233 records the
 product owner's Q3 answer of 2026-12-09 and the three limits;
 `docs/api-changes-pt-12b1.md` the route's new 429. The choices left
-open are in `TODO.md`, "Open in PT-12b1".
+open are in `TODO.md`, "Open in PT-12b1", each ticked with the CTO's
+call of 2026-12-09.
 
 **What changes at deploy.** One optional setting,
 `RATE_LIMIT_MFA_RECOVERY_CODES`, default `5/900`; infra sets none, so

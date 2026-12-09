@@ -5887,18 +5887,26 @@ into on 2026-11-17.
 
 ## Open in PT-12b1 — what limiting recovery code replacement leaves open
 
-- [ ] **The MFA key is checked before the count.** `mfaRoute` builds the
+- [x] **The MFA key is checked before the count.** `mfaRoute` builds the
       MFA service before its handler runs, so without `MFA_SECRET_KEY`
       the route answers its 500 `CONFIGURATION_ERROR` and counts
       nothing; the decisions say only "counted before the service". The
       CTO decides.
-- [ ] **An account without MFA on is counted.** Its request reaches the
+      *CTO call, 2026-12-09: it stands. A missing key is the
+      deployment's fault, not a member's request, and answers the same
+      500 to everyone; counting it would only spend members' attempts on
+      an outage.*
+- [x] **An account without MFA on is counted.** Its request reaches the
       hit and is then refused by the service: 403 `FORBIDDEN`, "Enter a
       code from your authenticator app first", for an account that never
       turned MFA on, or 422 `VALIDATION_FAILED`, "MFA is not turned on",
       for a sign-in that passed MFA and then turned it off. A failed
       request is counted under ADR-0173 Decision 3; a check before the
       count would read the factor first. The CTO decides.
+      *CTO call, 2026-12-09: it stands. Counting before the service,
+      failures included, is RD-8's rule (ADR-0173 Decision 3, C-8), and
+      five refusals in 15 minutes cost such an account nothing it can
+      use.*
 
 ## Open in RD-8 — what the work limits leave open
 
