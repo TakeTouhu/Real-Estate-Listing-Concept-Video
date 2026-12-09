@@ -61,15 +61,14 @@ not audited.
 
 `tests/api/invitation-routes.test.ts` gains the limit: 50 cancellations
 a day pass, failed ones counted, and the next answers `cancel-limited`
-with `retry=1440`, cancelling and auditing nothing; the wait rounds
-up to whole minutes, and the window's end lets the account through
-again; sending still
-works; no count before the origin or the sign-in; an invitation not
-found counted, on the action's own policy alone; another account has
-its own count; a limiter that fails answers `cancel-failed`, logged
-once by its code, and cancels nothing. The members page's test shows
-the refusal with its wait in minutes and hours, the text without one,
-and `cancel-failed` ignoring `retry`. The setting, policy and text
+with `retry=1440`, cancelling and auditing nothing; the wait rounds up
+to whole minutes, and the window's end lets the account through again;
+sending still works; no count before the origin or the sign-in; an
+invitation not found counted, on the action's own policy alone; another
+account has its own count; a limiter that fails answers `cancel-failed`,
+logged once by its code, and cancels nothing. The members page's test
+shows the refusal with its wait in minutes and hours, the text without
+one, and `cancel-failed` ignoring `retry`. The setting, policy and text
 tests gain the new entry. No new CI check.
 
 Migration: none. The counter table's CHECK takes the new policy name.
