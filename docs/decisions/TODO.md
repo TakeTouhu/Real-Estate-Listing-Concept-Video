@@ -5930,37 +5930,48 @@ into on 2026-11-17.
 
 ## Open in PT-13b1 — what asking the first token again leaves open
 
-- [ ] **Readiness and the first-deployment run's views wait for the
-      asks made again.** Q5 says the retry never applies to readiness or
-      the G1 checks, and none of their own requests is asked again. But
-      readiness's store question goes through the web app's adapter,
-      and the first-deployment run's views are the adapter's: when
-      either is the request that needs a first token, it waits for that
-      token's asks, up to about 14 s, as any request does (ADR-0235
-      Decision 3). The probe alone passes 0. Keeping them to one ask
-      would need a count of their own through the adapter, outside this
-      milestone's files. The CTO decides.
-- [ ] **The late `503` of the fresh-limit test comes at about 2.2 s,
-      not 2.9 s.** C-13 names a `503` answered at about 2.9 s. That
-      answer would come within 0.1 s of the first limit's end, so a
-      loaded CI machine may see that try cut off by the limit instead,
-      and a try with no answer is not asked again. At about 2.2 s the
-      answer keeps 0.8 s from that end, and the 1.5 s wait after it
-      starts the next try past it, as load only delays it (ADR-0235,
-      Tests). The CTO decides.
-- [ ] **Two comments still say the adapter's client asks nothing
+- [x] **Readiness and the first-deployment run's views wait for the asks
+      made again.** Q5 says the retry never applies to readiness or the
+      G1 checks, and none of their own requests is asked again. But
+      readiness's store question goes through the web app's adapter, and
+      the first-deployment run's views are the adapter's: when either is
+      the request that needs a first token, it waits for that token's
+      asks, up to about 14 s, as any request does (ADR-0235 Decision 3).
+      The probe alone passes 0. Keeping them to one ask would need a
+      count of their own through the adapter, outside this milestone's
+      files. The CTO decides.
+      *CTO call, 2026-12-09: it stands. Q5's answer names what is asked
+      again: the first token, by whatever request needs it. A store,
+      readiness or check request of its own is asked once, and the token
+      checks of the first-deployment run ask once through the probe.*
+- [x] **The late `503` of the fresh-limit test comes at about 2.2 s, not
+      2.9 s.** C-13 names a `503` answered at about 2.9 s. That answer
+      would come within 0.1 s of the first limit's end, so a loaded CI
+      machine may see that try cut off by the limit instead, and a try
+      with no answer is not asked again. At about 2.2 s the answer keeps
+      0.8 s from that end, and the 1.5 s wait after it starts the next
+      try past it, as load only delays it (ADR-0235, Tests). The CTO
+      decides.
+      *CTO call, 2026-12-09: accepted. The test pins C-13's rule, that a
+      try before the first limit's end shares it and a try after it gets
+      a fresh one, with margins that CI load does not cross.*
+- [x] **Two comments still say the adapter's client asks nothing
       twice.** `googleCloudStorageClient`'s comment in `client.ts`, and
       the one on its use in `createGoogleCloudStorageViews`, were true
       of every request; since ADR-0235 the token request is the one
-      exception. Both files are outside this milestone's files, so they
-      are left as they are. The CTO decides when they are narrowed.
-- [ ] **The scheduler guard does not count gaxios's `retry: true`.**
-      A gaxios request or client given it, with no retry option, also
-      asks again after waits of its own. The guard counts the option's
-      names alone (C-11); the adapter's client sets `retry: false`, and
-      no request of ours sets `retry` outside the token's retry option.
+      exception. The CTO decides when they are narrowed.
+      *CTO call, 2026-12-09: narrowed in this milestone. Both comments
+      now name the first token as the one exception (ADR-0235).*
+- [x] **The scheduler guard does not count gaxios's `retry: true`.** A
+      gaxios request or client given it, with no retry option, also asks
+      again after waits of its own. The guard counts the option's names
+      alone (C-11); the adapter's client sets `retry: false`, and no
+      request of ours sets `retry` outside the token's retry option.
       Whether the guard should count it too is not decided. The CTO
       decides.
+      *CTO call, 2026-12-09: the guard stays as C-11 says. A gaxios
+      `retry: true` is a wait of ours like any other and needs the
+      owner's yes first; review holds it.*
 
 ## Open in RD-8 — what the work limits leave open
 

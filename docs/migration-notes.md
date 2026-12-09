@@ -6532,6 +6532,8 @@ was put back after. A Node.js 22 process holding only
 the previous build" line is due. ADR-0235 records the product owner's
 Q5 answer of 2026-12-09 (yes) and the rule;
 `docs/api-changes-pt-13b1.md` the token's new option and constants.
+The choices it left open are in `TODO.md`, "Open in PT-13b1", ticked
+with the CTO's call of 2026-12-09.
 
 **What changes at deploy.** No setting. A request that needs a first
 Cloud Storage token while the metadata server answers `429` or `503`
@@ -6562,4 +6564,10 @@ docs changed. Run again: `pnpm run typecheck`, `pnpm run lint`,
 run three at once again, each passing. Before the test changed,
 `google-cloud-storage.test.ts` was run with `statusCodesToRetry`'s
 `503` range widened to `500` to `503`, and passed, for the reason
-above; the file was put back after.
+above; the file was put back after. A reviewer also ran the database
+package's `db:migrate`, then `pnpm run test:db`, against a scratch
+PostgreSQL 16 on `127.0.0.1`; both passed.
+
+With the CTO's calls, two code comments were narrowed. Run again:
+`pnpm run typecheck`, `pnpm run lint`, the storage and guard test
+files, and the same 80-column check.

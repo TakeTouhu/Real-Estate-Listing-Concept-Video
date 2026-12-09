@@ -120,8 +120,9 @@ it on is what the guard counts.
 - A busy metadata server costs a request seconds instead of failing
   it. Within Cloud Run's 300 s request limit.
 - Readiness, or a first-deployment check through the adapter's views,
-  that needs a first token waits for the same asks (`TODO.md`, "Open
-  in PT-13b1").
+  that needs a first token waits for the same asks; its own request
+  is asked once (`TODO.md`, "Open in PT-13b1", ticked with the CTO's
+  call of 2026-12-09).
 
 ## Tests
 

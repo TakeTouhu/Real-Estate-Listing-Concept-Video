@@ -22,7 +22,10 @@ export const googleCloudStorageAgents = {
   https: new HttpsAgent(CONNECTIONS),
 } as const;
 
-/** The adapter's client: every status is read by the caller, nothing is asked twice, and no redirect is followed. */
+/**
+ * The adapter's client: every status is read by the caller, nothing is asked twice but a first token on a busy
+ * answer (ADR-0235), and no redirect is followed.
+ */
 export function googleCloudStorageClient(): Gaxios {
   return new Gaxios({
     retry: false,

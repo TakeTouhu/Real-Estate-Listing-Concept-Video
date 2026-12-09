@@ -549,7 +549,8 @@ export function createGoogleCloudStorageViews(options: GoogleCloudStorageOptions
   const now = options.now ?? (() => new Date());
   const secret = options.secret;
 
-  // Every status is read here, nothing is asked twice, and a redirect is a refusal, never followed.
+  // Every status is read here, nothing is asked twice but a first token on a busy answer (ADR-0235), and a
+  // redirect is a refusal, never followed.
   const http = googleCloudStorageClient();
   const credential =
     origin === GOOGLE_CLOUD_STORAGE_ORIGIN ? metadataAccessToken(http, METADATA_SERVER_ORIGIN, now) : null;
