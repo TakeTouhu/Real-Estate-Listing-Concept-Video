@@ -2621,6 +2621,13 @@ value its runners are built with given, with no default. It builds
 nothing of a route and runs nothing; nothing calls it yet. Each step's
 guard admits it for its constructors by name; the reconciliation and
 production folder guards follow in PT-14a3b. Still 13 checks.*
+*Amended in PT-14a3b — the worker's two guards (ADR-0240, no
+migration; `docs/api-changes-pt-14a3b.md`): reconciliation
+maintenance and its two services are built by the two assemblies
+alone, which run none of it, and the production folder is listed
+exactly, loads nothing of a provider, the development pipeline or a
+test kit, and is imported by `main.ts` alone. Tests only. Still 13
+checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

@@ -6062,7 +6062,7 @@ into on 2026-11-17.
 
 ## Open in PT-14a3 — what the production worker's assembly leaves open
 
-- [ ] **The reconciliation guard and the production folder's guard
+- [x] **The reconciliation guard and the production folder's guard
       are PT-14a3b's.** The CTO's split names them as PT-14a3's seam
       for a follow-up PR, and PT-14a3 stops there. PT-14a3b adds
       `packages/domain/src/reconciliation/dormancy.test.ts` (F12: the
@@ -6072,6 +6072,13 @@ into on 2026-11-17.
       listed exactly, nothing of a provider's route, the development
       pipeline or the test provider's kit in it, and imported only by
       `main.ts`). ADR-0239 Decision 4 names the follow-up.
+      *Done in PT-14a3b (ADR-0240): both guards are in, as named. The
+      reconciliation guard matches each builder's name, not only its
+      call, so an import under another name is caught; the folder
+      guard reads only paths after `from`, `import`, `import(` and
+      `require(`, and skips a `typeof import()` type argument, so
+      `main.test.ts`'s `vi.doMock` path and its type argument are not
+      counted as imports.*
 
 ## Open in RD-8 — what the work limits leave open
 
