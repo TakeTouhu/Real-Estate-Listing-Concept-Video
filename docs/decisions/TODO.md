@@ -6248,10 +6248,9 @@ into on 2026-11-17.
       settlement, Transaction L's scene closure, media validation,
       Transaction K's scene delivery, media failure resolution and
       automatic media recovery keep at most a code in one pass's
-      report. PT-21, which records a defect when the recovery budget is
-      exhausted, adds their families and codes to `work_defects` by a
-      later migration and has their catches record them as ADR-0244
-      does.
+      report. PT-21 or a later milestone decides whether and how these
+      are recorded; recording them in `work_defects` would need a later
+      migration to add their families.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -7709,9 +7708,14 @@ them is **built**. Each item below records the settled decision and what remains
       (ADR-0081 Decision 4) a composer mistake would reach it too: a video
       that is not its planned size or length is an `INVALID_MEDIA` verdict,
       whose reservation stays `RESERVED` until this is built.
-      *Amended in PT-16b (ADR-0244): such a defect of Transaction G, its
-      own or the settlement's, is now recorded once in `work_defects`
-      with its version, organization and code; the hold is unchanged.*
+      *Amended in PT-16b (ADR-0244): a defect Transaction G throws while
+      a validation pass works on a version, its own or the
+      settlement's, is now recorded once in `work_defects` with the
+      version, its organization and the code. A version refused with
+      `DISCLOSURE_NOT_DRAWN` or `CLEAN_MASTER_NOT_RECORDED` is not
+      offered by discovery, so it is never caught, leaves no record and
+      stays held and unnamed; a verdict such as `INVALID_MEDIA` is not
+      a defect and records nothing. The hold is unchanged.*
 - [ ] **Build operator recovery tooling.** ADR-0052 Decision 20 plus ADR-0054
       Decision 6: an internal-only privilege reachable by no customer role, the
       original `BLOCKED` row and terminal verdict left immutable, a **new**
@@ -7746,8 +7750,9 @@ them is **built**. Each item below records the settled decision and what remains
       *Amended in PT-16b (ADR-0244): a defect repeated every lease
       period, such as `CLEAN_MASTER_MISSING` or
       `RESERVATION_NOT_SETTLEABLE`, now leaves one record in
-      `work_defects` naming its step, subject and code, so the work this
-      tooling must reach can be found; the repetition is unchanged.*
+      `work_defects` naming its step, subject and code, so that work
+      can be found; work or a version discovery no longer offers is
+      never caught and leaves none. The repetition is unchanged.*
 - [x] **Make a composition defect findable before composition is activated.**
       The runner isolates a defect per candidate and reports only a `failed`
       count (ADR-0050); nothing durable names the row or the defect's code, so
@@ -7766,7 +7771,9 @@ them is **built**. Each item below records the settled decision and what remains
       *Done in PT-16b (ADR-0244): the composition plan, composition and
       the final validation record each defect they catch, their own or
       the settlement's, once, with the job or version, its organization
-      and the code, and no key, URL or payload. The operator's listing
+      and the code, and no key, URL or payload. A version or work that
+      discovery no longer offers is never caught, leaves no record and
+      stays unnamed until an operator acts. The operator's listing
       command is PT-16c's.*
 - [x] **Record which plan an organization is on, and renew its periods.**
       *Built in Phase 6B (ADR-0056): one `organization_subscriptions` row per

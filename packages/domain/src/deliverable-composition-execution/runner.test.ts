@@ -1316,10 +1316,12 @@ describe("Q — the defects it records (ADR-0244)", () => {
     ];
   }
 
-  function recording(fail?: () => Promise<void>) {
+  /** A recorder that keeps what it is offered, in its scenario's log too when `logOf` names one. */
+  function recording(fail?: () => Promise<void>, logOf?: (subjectId: string) => Log | undefined) {
     const records: WorkDefectRecord[] = [];
     const recorder: WorkDefectRecorder = {
       record: (defect) => {
+        logOf?.(defect.subjectId)?.push(`record ${defect.subjectId}`);
         records.push(defect);
         return fail === undefined ? Promise.resolve() : fail();
       },
@@ -1335,8 +1337,9 @@ describe("Q — the defects it records (ADR-0244)", () => {
   }
 
   it("records its own defect and the settlement's, naming its step, the version and its organization", async () => {
-    const { records, recorder } = recording();
-    const harnesses = scenarios(recorder);
+    let harnesses: Harness[] = [];
+    const { records, recorder } = recording(undefined, (id) => harnesses[["gdv_a", "gdv_b"].indexOf(id)]?.log);
+    harnesses = scenarios(recorder);
     const got = await reports(harnesses);
 
     expect(records).toEqual([
@@ -1355,7 +1358,10 @@ describe("Q — the defects it records (ADR-0244)", () => {
         code: "RESERVATION_NOT_SETTLEABLE",
       },
     ]);
-    expect(harnesses[1]?.log).toEqual(["block DURATION_INVARIANT_MISMATCH"]);
+    // Each after the call that threw, and never for another error.
+    expect(harnesses[0]?.log.at(-1)).toBe("record gdv_a");
+    expect(harnesses[1]?.log).toEqual(["block DURATION_INVARIANT_MISMATCH", "record gdv_b"]);
+    expect(harnesses[2]?.log).toEqual([]);
     // Nothing else in the sweep changes: the same counts as with no recorder.
     expect(got).toEqual(await reports(scenarios()));
     expect(got.map((report) => report.failed)).toEqual([1, 1, 1]);

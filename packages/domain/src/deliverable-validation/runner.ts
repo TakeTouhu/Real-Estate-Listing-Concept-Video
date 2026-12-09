@@ -230,7 +230,7 @@ export class DeliverableValidationRunner {
               ? error.code
               : null,
         };
-        // The failed transaction rolled back; the record is its own write (ADR-0244).
+        // Any transaction of the failed step has ended; the record is its own write (ADR-0244).
         await offerWorkDefect(
           this.#recorder,
           {

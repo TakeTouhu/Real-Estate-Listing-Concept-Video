@@ -14,6 +14,10 @@ Decision 5 (the validation sweep does the same), ADR-0082 (the
 settlement defect), ADR-0104 (the composition plan runner), ADR-0239
 (the production assembly).
 
+Supersedes in part: ADR-0243 Decision 5, whose recorder had no
+caller; the three runners now call it. Nothing reads a record until
+PT-16c, as that decision says.
+
 ## Context
 
 The composition plan (I), composition (J) and the final validation
@@ -30,16 +34,16 @@ of the defect it caught:
 
 | Runner | Step | Families | Subject |
 |---|---|---|---|
-| `CompositionPlanRunner` (I) | `COMPOSITION_PLAN` | `COMPOSITION_PLAN` | the job |
+| `CompositionPlanRunner` (I) | `COMPOSITION_PLAN` | `COMPOSITION_PLAN`, `DELIVERABLE_SETTLEMENT` | the job |
 | `DeliverableCompositionRunner` (J) | `COMPOSITION` | `COMPOSITION_EXECUTION`, `DELIVERABLE_SETTLEMENT` | the version |
 | `DeliverableValidationRunner` (G) | `DELIVERABLE_VALIDATION` | `DELIVERABLE_VALIDATION`, `DELIVERABLE_SETTLEMENT` | the version |
 
 The organization is the scoped candidate's, never read from the
-defect. I records its own class alone: its admission settles nothing,
-so it cannot meet the settlement defect, and C-20's settlement defect
-is the one J's block and G's verdict raise (TODO "Open in PT-16a").
-Every code of a family is recorded (F9): `VALIDATOR_FAILED` too,
-though it is not evidence about the media, since a record means a
+defect. I records the settlement defect too, as C-20 names it for
+all three, though its admission settles nothing today, so the
+mapping holds for a path that does not yet raise one. Every code of
+a family is recorded (F9): `VALIDATOR_FAILED` too, though it is not
+evidence about the media, since a record means a
 defect was seen once, at `createdAt`, never that it still holds;
 whether the subject is held is read from the subject. A test per
 runner holds every family it can record, with its step, subject and
@@ -51,7 +55,12 @@ The record is made in the runner's `runOnce` catch, so the failed
 transaction has already rolled back, and by `offerWorkDefect`
 (`@app/domain`), which calls the recorder in its own write. G's
 `runOne` records nothing: it throws its defect to its caller, as
-before. A non-defect error records nothing.
+before. A non-defect error records nothing, and a verdict is not a
+defect. Only what a pass works on can be recorded: a version
+validation discovery no longer offers, refused for its disclosure or
+its Clean Master (ADR-0080 Decisions 4 and 5), and composition work
+under a profile or mode the build does not carry (ADR-0077 Decision
+4) are never caught, leave no record and stay held as before.
 
 ## Decision 3 — A failed record changes nothing (C-20, S13)
 
@@ -60,9 +69,11 @@ with, and keeps nothing of it, since a database error can carry the
 statement's values. The item still counts as failed and the sweep goes
 on; outcomes, counts and reports are what they were without a
 recorder. The defect is offered again when its subject is next taken
-up, a lease period later for J and G and on a later pass for I, whose
-job stays where it was, and the table's key drops a repeat (ADR-0243
-Decision 3), so a record lost once is made then.
+up: on a later pass (I's job stays where it was, and a defect thrown
+inside J's or G's claim rolls the claim back), or a lease or retry
+period later, the lease period being the longest wait. The table's
+key drops a repeat (ADR-0243 Decision 3), so a record lost once is
+made then.
 
 ## Decision 4 — Optional in the runners, required in production (S12)
 
@@ -81,11 +92,10 @@ one builder.
 
 ## Considered and not done
 
-- **Recording settlement defects in I.** Nothing I calls raises one;
-  the code would be for a path that does not exist.
 - **Recording in `runOne`.** Its caller is given the defect itself.
 - **Logging a failed record.** A line would be a new output path for
-  values S13 closes; the next lease period offers the defect again.
+  values S13 closes; the defect is offered again when its subject is
+  next taken up.
 - **The other runners' defects.** They keep their report codes; a
   TODO item hands them to PT-21.
 

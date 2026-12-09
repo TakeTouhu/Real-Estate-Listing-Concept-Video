@@ -242,7 +242,8 @@ describe("assembling the development pipeline", () => {
   it("builds one work-defect recorder and gives it to I, J and G (ADR-0244)", () => {
     const text = readFileSync(join(__dirname, "assembly.ts"), "utf8").replace(/\/\/[^\n]*/g, " ");
     expect(text.match(/\bcreateWorkDefectRepository\(prisma\)/g)).toHaveLength(1);
-    const passed = (step: string) => new RegExp(`${step}: new \\w+\\([\\s\\S]*?\\n {4}\\}?\\),\\n`).exec(text)?.[0] ?? "";
+    const passed = (step: string) =>
+      new RegExp(`${step}: new \\w+\\([\\s\\S]*?\\n {4}\\}?\\),\\n`).exec(text)?.[0] ?? "";
     for (const step of ["compositionPlan", "composition", "deliverableValidation"]) {
       expect(`${step}: ${/^ +recorder,$/m.test(passed(step))}`).toBe(`${step}: true`);
     }

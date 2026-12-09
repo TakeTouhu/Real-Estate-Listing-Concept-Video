@@ -130,8 +130,8 @@ export function assertWorkDefectRecord(value: WorkDefectRecord): void {
  * Offers a defect a step caught to the recorder, in its own write after the step's failed transaction rolled back
  * (ADR-0244). Nothing is written without a recorder or a defect. A recorder that throws is swallowed with nothing of
  * its error kept, since a database error can carry the statement's values (S13); the step's sweep goes on unchanged,
- * and the same defect is offered again when its subject is next taken up: the composition plan's on a later pass,
- * composition's and the final validation's a lease period later.
+ * and the same defect is offered again when its subject is next taken up: on a later pass, or a lease or retry period
+ * later, the lease period being the longest wait.
  */
 export async function offerWorkDefect(
   recorder: WorkDefectRecorder | undefined,

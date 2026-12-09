@@ -198,8 +198,9 @@ export class DeliverableCompositionRunner {
       } catch (error: unknown) {
         // Isolated on purpose. A defect on one deliverable is recorded and the
         // sweep continues; the alternative is that one inconsistent plan stops
-        // every other deliverable in the batch from ever being composed. The
-        // failed transaction rolled back; the record is its own write (ADR-0244).
+        // every other deliverable in the batch from ever being composed. Any
+        // transaction of the failed step has ended; the record is its own write
+        // (ADR-0244).
         outcome = "FAILED";
         await offerWorkDefect(
           this.#deps.recorder,

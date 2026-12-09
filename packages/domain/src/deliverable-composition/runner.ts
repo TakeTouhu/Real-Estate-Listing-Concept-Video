@@ -8,8 +8,9 @@
  *
  * An admission that throws is that job's `FAILED` outcome and the pass goes on,
  * as in the other sweeps (ADR-0083 Decision 1): one bad row never stops the
- * others. A `DeliverableCompositionDefect` is also offered to the recorder, if
- * one is given, in its own write, with the job as its subject (ADR-0244).
+ * others. A `DeliverableCompositionDefect` or a `DeliverableSettlementDefect` is
+ * also offered to the recorder, if one is given, in its own write, with the job
+ * as its subject (ADR-0244).
  *
  * ## Dormant
  *
@@ -19,7 +20,8 @@
  */
 
 import type { TransitionContext } from "../orchestration/ports";
-import { offerWorkDefect, type WorkDefectRecorder } from "../work-defect/work-defect";
+import { DeliverableSettlementDefect } from "../deliverable-settlement/settlement";
+import { offerWorkDefect, type WorkDefect, type WorkDefectRecorder } from "../work-defect/work-defect";
 import {
   DeliverableCompositionDefect,
   validateCompositionPlanBatchLimit,
@@ -106,7 +108,7 @@ export class CompositionPlanRunner {
         await offerWorkDefect(
           this.#recorder,
           { organizationId: candidate.organizationId, step: "COMPOSITION_PLAN", subjectId: candidate.generationJobId },
-          error instanceof DeliverableCompositionDefect ? { family: "COMPOSITION_PLAN", code: error.code } : null,
+          planDefectOf(error),
         );
       }
       if (outcome.kind === "PLANNED") planned += 1;
@@ -116,4 +118,11 @@ export class CompositionPlanRunner {
 
     return { planned, failed, outcomes };
   }
+}
+
+/** The family and code of an error the composition plan records: its own defect or the settlement's; else none. */
+function planDefectOf(error: unknown): WorkDefect | null {
+  if (error instanceof DeliverableCompositionDefect) return { family: "COMPOSITION_PLAN", code: error.code };
+  if (error instanceof DeliverableSettlementDefect) return { family: "DELIVERABLE_SETTLEMENT", code: error.code };
+  return null;
 }

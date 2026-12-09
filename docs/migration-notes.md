@@ -6938,8 +6938,7 @@ recorder dropped from the production assembly's required dependencies;
 the final validation not given it in the production assembly; and
 composition not given it in the development assembly. `pnpm run
 typecheck`, `pnpm run lint` and `pnpm run test` passed, and so did the
-CTO's 80-column check, `mdcols5.py` in the CTO's tools folder outside
-the repository, run with `python3` and `origin/main`. Against a local
+80-column Markdown check. Against a local
 PostgreSQL 16, the migrations applied to an empty database and `pnpm
 run test:db` passed, the development pipeline's runs among them, now
 with the recorder. No page changed, so no end-to-end spec was run.

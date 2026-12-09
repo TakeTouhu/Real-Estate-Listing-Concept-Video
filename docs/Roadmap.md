@@ -2657,8 +2657,8 @@ composition and the final validation (ADR-0244, no migration;
 `docs/api-changes-pt-16b.md`): each runner's sweep records the defect
 it caught, under its own step, in its own write after the failed
 transaction rolled back, with the scoped candidate's organization; a
-failed record changes nothing and is offered again a lease period
-later. The production assembly requires the recorder; the development
+failed record changes nothing and is offered again when its subject
+is next taken up. The production assembly requires the recorder; the development
 assembly builds it. Nothing reads a record yet (PT-16c). Still 13
 checks.*
 

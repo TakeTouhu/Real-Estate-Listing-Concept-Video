@@ -603,7 +603,8 @@ describe("one bounded pass", () => {
 });
 
 describe("one bad candidate never poisons the batch", () => {
-  function sweepWith(throwOnPublish: (call: number) => unknown, recorder?: WorkDefectRecorder) {
+  /** gdv_3 is another organization's; a recorder, if any, is built on the call log. */
+  function sweepWith(throwOnPublish: (call: number) => unknown, recorderOn?: (calls: string[]) => WorkDefectRecorder) {
     const { repository, calls } = fakeRepository({ candidates: ["gdv_1", "gdv_2", "gdv_3"] });
     let publishes = 0;
     const runner = new DeliverableValidationRunner(
@@ -611,10 +612,17 @@ describe("one bad candidate never poisons the batch", () => {
       {
         repository: {
           ...repository,
+          async findValidationCandidates(query) {
+            const found = await repository.findValidationCandidates(query);
+            return found.map((c) => (c.deliverableVersionId === "gdv_3" ? { ...c, organizationId: "org_3" } : c));
+          },
           async publishDeliverable(input) {
             publishes += 1;
             const thrown = throwOnPublish(publishes);
-            if (thrown !== undefined) throw thrown;
+            if (thrown !== undefined) {
+              calls.push("publish threw");
+              throw thrown;
+            }
             return repository.publishDeliverable(input);
           },
         },
@@ -625,7 +633,7 @@ describe("one bad candidate never poisons the batch", () => {
         },
         clock: () => 1_000,
         leaseTokens: { next: () => "vlease_next" },
-        ...(recorder === undefined ? {} : { recorder }),
+        ...(recorderOn === undefined ? {} : { recorder: recorderOn(calls) }),
       },
     );
     return { runner, calls };
@@ -691,30 +699,49 @@ describe("one bad candidate never poisons the batch", () => {
         new DeliverableSettlementDefect("SETTLEMENT_INCOMPLETE"),
       ][call - 1];
 
-    function recording(calls: string[], fail?: () => Promise<void>) {
+    /** A recorder that keeps what it is offered, in the sweep's call log too. */
+    function recording(fail?: () => Promise<void>) {
       const records: WorkDefectRecord[] = [];
-      const recorder: WorkDefectRecorder = {
+      const recorderOn = (calls: string[]): WorkDefectRecorder => ({
         record: (defect) => {
           calls.push(`record ${defect.subjectId}`);
           records.push(defect);
           return fail === undefined ? Promise.resolve() : fail();
         },
-      };
-      return { records, recorder };
+      });
+      return { records, recorderOn };
     }
 
     it("records its own defect and the settlement's, naming its step, the version and its organization", async () => {
-      const log: string[] = [];
-      const { records, recorder } = recording(log);
-      const { runner, calls } = sweepWith(thrown, recorder);
+      const { records, recorderOn } = recording();
+      const { runner, calls } = sweepWith(thrown, recorderOn);
       const report = await runner.runOnce(3, CONTEXT);
 
-      const scope = { organizationId: "org_1", step: "DELIVERABLE_VALIDATION" };
+      const step = "DELIVERABLE_VALIDATION";
       expect(records).toEqual([
-        { ...scope, subjectId: "gdv_1", family: "DELIVERABLE_VALIDATION", code: "VALIDATOR_FAILED" },
-        { ...scope, subjectId: "gdv_3", family: "DELIVERABLE_SETTLEMENT", code: "SETTLEMENT_INCOMPLETE" },
+        {
+          organizationId: "org_1",
+          step,
+          subjectId: "gdv_1",
+          family: "DELIVERABLE_VALIDATION",
+          code: "VALIDATOR_FAILED",
+        },
+        {
+          organizationId: "org_3",
+          step,
+          subjectId: "gdv_3",
+          family: "DELIVERABLE_SETTLEMENT",
+          code: "SETTLEMENT_INCOMPLETE",
+        },
       ]);
-      expect(log).toEqual(["record gdv_1", "record gdv_3"]);
+      // Each after the call that threw, and never for another error.
+      expect(calls.filter((call) => call.startsWith("publish") || call.startsWith("record"))).toEqual([
+        "publish threw",
+        "record gdv_1",
+        "publish threw",
+        "publish threw",
+        "record gdv_3",
+      ]);
       expect(calls.filter((call) => call === "claim")).toHaveLength(3);
       // Nothing else in the sweep changes: the same report as with no recorder.
       expect(report).toEqual(await sweepWith(thrown).runner.runOnce(3, CONTEXT));
@@ -728,15 +755,15 @@ describe("one bad candidate never poisons the batch", () => {
           throw new Error("INSERT failed before a promise: org_1 secret");
         },
       ]) {
-        const report = await sweepWith(thrown, recording([], fail).recorder).runner.runOnce(3, CONTEXT);
+        const report = await sweepWith(thrown, recording(fail).recorderOn).runner.runOnce(3, CONTEXT);
         expect(report).toEqual(expected);
         expect(JSON.stringify(report)).not.toMatch(/INSERT|secret/);
       }
     });
 
     it("records nothing from runOne, which throws its defect to its caller", async () => {
-      const { records, recorder } = recording([]);
-      const { runner } = sweepWith(thrown, recorder);
+      const { records, recorderOn } = recording();
+      const { runner } = sweepWith(thrown, recorderOn);
       await expect(runner.runOne("org_1", "gdv_1", CONTEXT)).rejects.toBeInstanceOf(DeliverableValidationDefect);
       expect(records).toEqual([]);
     });

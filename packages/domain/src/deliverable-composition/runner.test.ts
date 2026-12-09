@@ -222,7 +222,7 @@ describe("the defects it records (ADR-0244)", () => {
       },
     );
 
-  it("records its own defect once it was caught, naming its step, the job and the job's organization", async () => {
+  it("records its own defect and the settlement's, naming its step, the job and the job's organization", async () => {
     const repository = scripted();
     const { records, recorder } = recording(repository);
     const report = await runner(repository, recorder).runOnce(5);
@@ -235,9 +235,23 @@ describe("the defects it records (ADR-0244)", () => {
         family: "COMPOSITION_PLAN",
         code: "SOURCE_RECEIPT_BINDING_CONFLICT",
       },
+      {
+        organizationId: "org_c",
+        step: "COMPOSITION_PLAN",
+        subjectId: "job_settlement",
+        family: "DELIVERABLE_SETTLEMENT",
+        code: "RESERVATION_NOT_SETTLEABLE",
+      },
     ]);
-    // After the admission threw, and never for another error or a defect not its own (C-20).
-    expect(repository.calls.slice(1, 3)).toEqual(["admit:org_a:job_defect", "record:job_defect"]);
+    // Each after the admission that threw, and never for another error (C-20).
+    expect(repository.calls.slice(1)).toEqual([
+      "admit:org_a:job_defect",
+      "record:job_defect",
+      "admit:org_b:job_error",
+      "admit:org_c:job_settlement",
+      "record:job_settlement",
+      "admit:org_a:job_1",
+    ]);
     expect(report).toEqual(await runner(scripted()).runOnce(5));
   });
 
@@ -246,7 +260,12 @@ describe("the defects it records (ADR-0244)", () => {
     const { records, recorder } = recording(repository);
     await runner(repository, recorder).runOnce(5);
     await runner(repository, recorder).runOnce(5);
-    expect(records.map((record) => record.subjectId)).toEqual(["job_defect", "job_defect"]);
+    expect(records.map((record) => record.subjectId)).toEqual([
+      "job_defect",
+      "job_settlement",
+      "job_defect",
+      "job_settlement",
+    ]);
   });
 
   it("changes nothing when the recorder throws, and keeps nothing of its error", async () => {
