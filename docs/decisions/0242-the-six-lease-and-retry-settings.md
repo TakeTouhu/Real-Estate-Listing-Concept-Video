@@ -20,8 +20,10 @@ size).
 
 The assembly refuses a missing lease or retry value by its name, since
 a runner would put its own default in its place (ADR-0239 Decision 1).
-Those defaults are not production decisions: media validation's retry
-delay says this dormant phase has no authority to make them
+The comment above media validation's retry delay calls its fixed
+thirty seconds enough to stop a tight loop, and says a production
+backoff curve and a dead-letter policy are decisions this dormant phase
+has no authority to make
 (`packages/domain/src/media-validation-lifecycle/durable.ts`). The
 CTO's call C-10 makes every runner value a required setting with no
 default, checked at start by the domain's own validators, with no
@@ -111,8 +113,11 @@ required in production only, no default, and every malformed form
 refused by its name alone. `apps/worker/src/production/
 start-check.test.ts`: each setting at its validator's own ceiling
 taken, and at 1, one past that ceiling and past the safe integers
-refused as `WORK_VALUES_INVALID` with its name; all six together in order, after
-the pass size's problem and before the route's, and not judged when
+refused as `WORK_VALUES_INVALID` with its name; at a fixed list of
+probes, each setting refused exactly where its own validator throws,
+which tells apart two validators that share a ceiling but not a
+floor; all six together in order, after the pass size's problem and
+before the route's, and not judged when
 the environment does not parse; each unset one named; the six handed
 on in the assembly's shape and none where one is refused or unset; the
 line's `workSettings` with no value. `assembly.test.ts`: the type of

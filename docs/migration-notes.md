@@ -6844,8 +6844,11 @@ composition's lease judged by media validation's validator;
 swapped in the shape handed on; `acceptedWorkerStart` skipping its
 check of the six; the line dropping `workSettings`; the problem judged
 before the pass size's; an unset value given a value by the check; and
-the assembly giving composition the final validation's lease, which
-two of PT-14a3's tests also caught. No other test failed. `pnpm run
+the assembly giving composition the final validation's lease. Beyond
+those, no other test failed, save two of PT-14a3's, which also caught
+the last. In review, the final validation's lease judged by media
+validation's validator passed every test; the fixed-probe test was
+added, and fails on it alone. `pnpm run
 typecheck`, `pnpm run lint` and `pnpm run test` passed, and so did the
 CTO's 80-column check, `mdcols5.py` in the CTO's tools folder outside
 the repository, run with `python3` and `origin/main`. No database code

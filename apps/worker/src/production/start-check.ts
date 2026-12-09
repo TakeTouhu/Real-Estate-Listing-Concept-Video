@@ -248,7 +248,8 @@ export async function checkWorkerStart(
   if (refusal.problems.length === 0 && loaded.ok) {
     const accepted = acceptedWorkerStart(loaded.env);
     if (accepted !== null) return accepted;
-    // Not reached while the schema requires the three in production; an unset one is named, never left unsaid.
+    // Not reached while the schema requires every WORKER_REQUIRED_NUMBERS setting in production; an unset one is
+    // named, never left unsaid.
     const unset = WORKER_REQUIRED_NUMBERS.filter((name) => loaded.env[name] === undefined);
     refusal = { problems: ["ENVIRONMENT_INVALID"], variables: unset };
   }

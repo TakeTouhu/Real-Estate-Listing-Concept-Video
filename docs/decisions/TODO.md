@@ -6168,6 +6168,11 @@ into on 2026-11-17.
       the production scheduler's timing values from measurement" names
       the stale threshold, the URL lifetime, cadence, batch size and
       concurrency, not a lease or a retry delay, so it is not amended.
+      Other items match `lease` only as a mechanism, never its value:
+      the transfer-limit item ("taken over after its lease", the
+      owner's Q4), the analysis and source leases, the `SUBMITTING`
+      claim with none, the resume path's lack of one and the claims'
+      `leaseExpiresAt`; none is amended either.
       The values wait on the owner's Q2 of 2026-12-09, unanswered, and
       are set where the worker's job is declared. The CTO decides.
 

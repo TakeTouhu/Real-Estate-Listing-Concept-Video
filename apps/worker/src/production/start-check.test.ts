@@ -328,6 +328,24 @@ describe("the lease and retry settings at start (ADR-0242)", () => {
     }
   });
 
+  it("refuses a setting at each fixed probe exactly when its own runner's validator throws there", () => {
+    // Fixed probes, no runner's range: they tell apart validators that share a ceiling but not a floor.
+    const ceilings = SETTINGS.map(([, , ceiling]) => ceiling);
+    const probes = [1, 999, 1000, 1001, 59_999, 60_000, 60_001, ...ceilings, ...ceilings.map((value) => value + 1)];
+    for (const [name, validate] of SETTINGS) {
+      for (const probe of probes) {
+        let throws = false;
+        try {
+          validate(probe);
+        } catch {
+          throws = true;
+        }
+        const refused = problemsOf("production", { ...PRODUCTION, [name]: String(probe) }).workSettings ?? [];
+        expect([name, probe, refused.includes(name)]).toEqual([name, probe, throws]);
+      }
+    }
+  });
+
   it("names every refused setting in the schema's order, after the pass size's problem and before the route's", () => {
     const refused = Object.fromEntries(WORKER_WORK_SETTINGS.map((name) => [name, "1"]));
     const all = { ...PRODUCTION, ...refused, WORKER_PASS_ITEMS: unsafe };
