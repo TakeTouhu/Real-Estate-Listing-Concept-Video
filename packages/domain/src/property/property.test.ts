@@ -23,6 +23,8 @@ import {
   SEND_AGAIN_MESSAGE,
   STORAGE_FULL_READY_REASON,
   STORAGE_FULL_UPLOAD_MESSAGE,
+  UPLOAD_ABANDONED,
+  UPLOAD_NOT_FINISHED_REASON,
   mustSendAgain,
   type AssetServiceLog,
 } from "./asset-service";
@@ -148,12 +150,13 @@ interface Ctx {
   orgId: string;
 }
 
-async function setup(): Promise<Ctx> {
+async function setup(abandonAfterSeconds?: number): Promise<Ctx> {
   const deps = createTestDeps();
   const auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
   const orgs = new OrganizationService(deps);
   const assetRepo = new InMemoryMediaAssetRepository(deps.clock);
   const propertyRepo = new InMemoryPropertyRepository(deps.clock, deps.repos, assetRepo);
+  assetRepo.abandonWith({ auditLogs: deps.repos.auditLogs, properties: propertyRepo });
   const storage = new FakeStorage();
   const scanner = new FakeScanner();
   const images = new FakeImageProcessor();
@@ -199,6 +202,7 @@ async function setup(): Promise<Ctx> {
       ids: deps.ids,
       subscriptions: plans,
       log,
+      abandonAfterSeconds,
     }),
   };
 }
@@ -2356,5 +2360,137 @@ describe("a lifecycle write checks the row's stamp as well as its status (ADR-02
       PENDING,
       0,
     ]);
+  });
+});
+
+describe("an upload left unfinished is ended by the next upload request (ADR-0232)", () => {
+  const AGE = 900;
+  let ctx: Ctx;
+  let propertyId: string;
+  beforeEach(async () => {
+    ctx = await setup(AGE);
+    propertyId = await newProperty(ctx);
+  });
+
+  async function newProperty(on: Ctx): Promise<string> {
+    const input = { organizationId: on.orgId, name: "Listing", propertyType: "APARTMENT" as const };
+    return (await on.properties.create(on.ownerId, { ...input, rightsConfirmed: true })).id;
+  }
+
+  /** A photo whose file was sent, its row put at `status`, as a request that stopped there leaves it. */
+  async function leftAt(status: MediaAsset["status"], on = ctx, at = propertyId): Promise<MediaAsset> {
+    const input = { organizationId: on.orgId, propertyId: at, originalFilename: "p.jpg", declaredSizeBytes: 2_048 };
+    const { asset } = await on.assets.requestUpload(on.ownerId, input);
+    await on.storage.putObject(asset.storageKey, jpegBytes());
+    const row = { ...asset, status };
+    on.assetRepo.restore(new Map([...on.assetRepo.snapshot(), [asset.id, row]]));
+    return row;
+  }
+
+  const link = (on = ctx) =>
+    on.assets.requestUpload(on.ownerId, {
+      organizationId: on.orgId,
+      propertyId,
+      originalFilename: "next.jpg",
+      declaredSizeBytes: 2_048,
+    });
+  const row = async (id: string, on = ctx) => (await on.assetRepo.findById(on.orgId, id))!;
+  const ended = async (on = ctx) =>
+    (await on.deps.repos.auditLogs.listByOrganization(on.orgId)).filter((a) => a.action === "asset.failed");
+
+  it("ends PENDING_UPLOAD, UPLOADED and SCANNING past the age, original kept, with an entry and a line", async () => {
+    const pending = await leftAt("PENDING_UPLOAD");
+    const [uploaded, scanning] = [await leftAt("UPLOADED"), await leftAt("SCANNING")];
+    const others = [await leftAt("PROCESSING"), await leftAt("READY"), await leftAt("FAILED")];
+    ctx.deps.clock.advanceSeconds(AGE + 1);
+    const { asset } = await link();
+    expect(asset.status).toBe("PENDING_UPLOAD");
+    const after = await Promise.all([pending, uploaded, scanning].map((a) => row(a.id)));
+    expect(after.map((a) => [a.status, a.failureReason])).toEqual([
+      ["FAILED", UPLOAD_NOT_FINISHED_REASON],
+      ["FAILED", SCAN_NOT_COMPLETED_REASON],
+      ["FAILED", SCAN_NOT_COMPLETED_REASON],
+    ]);
+    expect(await Promise.all(after.map((a) => ctx.storage.exists(a.storageKey)))).toEqual([true, true, true]);
+    const untouched = await Promise.all(others.map((a) => row(a.id)));
+    expect(untouched.map((a) => a.status)).toEqual(["PROCESSING", "READY", "FAILED"]);
+    const entries = (await ended()).map(({ actorUserId, resourceId, metadata }) => [actorUserId, resourceId, metadata]);
+    expect(entries).toEqual([
+      [null, pending.id, { reason: UPLOAD_NOT_FINISHED_REASON, abandonedFrom: "PENDING_UPLOAD" }],
+      [null, uploaded.id, { reason: SCAN_NOT_COMPLETED_REASON, abandonedFrom: "UPLOADED" }],
+      [null, scanning.id, { reason: SCAN_NOT_COMPLETED_REASON, abandonedFrom: "SCANNING" }],
+    ]);
+    expect(ctx.warned.map((line) => line.fields)).toEqual(
+      [pending, uploaded, scanning].map((a) => ({ code: UPLOAD_ABANDONED, assetId: a.id })),
+    );
+  });
+
+  it("ends nothing at the age itself, a second time, or where the setting is absent", async () => {
+    const scanning = await leftAt("SCANNING");
+    ctx.deps.clock.advanceSeconds(AGE);
+    await link();
+    expect((await row(scanning.id)).status).toBe("SCANNING");
+    ctx.deps.clock.advanceSeconds(1);
+    await link();
+    await link();
+    expect([(await row(scanning.id)).status, (await ended()).length]).toEqual(["FAILED", 1]);
+    const unset = await setup();
+    propertyId = await newProperty(unset);
+    const stuck = await leftAt("SCANNING", unset);
+    unset.deps.clock.advanceSeconds(10 * AGE);
+    await link(unset);
+    expect((await row(stuck.id, unset)).status).toBe("SCANNING");
+  });
+
+  it("leaves a photo asked to be deleted, a deleted Property's photo and another organization's photo", async () => {
+    const asked = await leftAt("UPLOADED");
+    await ctx.assets.requestDeletion(ctx.ownerId, ctx.orgId, asked.id);
+    const gone = await newProperty(ctx);
+    const kept = await leftAt("SCANNING", ctx, gone);
+    await ctx.properties.remove(ctx.ownerId, ctx.orgId, gone);
+    // The Property deleted, its photo's request not written, as a delete stopped half-way would leave it.
+    ctx.assetRepo.restore(new Map([...ctx.assetRepo.snapshot(), [kept.id, kept]]));
+    const other = await setup(AGE);
+    const theirs = await leftAt("SCANNING", other, await newProperty(other));
+    ctx.deps.clock.advanceSeconds(AGE + 1);
+    other.deps.clock.advanceSeconds(AGE + 1);
+    await link();
+    expect([(await row(asked.id)).status, (await row(kept.id)).status, (await row(theirs.id, other)).status]).toEqual(
+      ["DELETION_PENDING", "SCANNING", "SCANNING"],
+    );
+  });
+
+  it("runs in Complete and Retry before their read, so a stale photo goes on from FAILED", async () => {
+    const scanning = await leftAt("SCANNING");
+    const uploaded = await leftAt("UPLOADED");
+    ctx.deps.clock.advanceSeconds(AGE + 1);
+    // Complete scans the kept original again; Retry gives a new link.
+    expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, scanning.id)).asset.status).toBe("READY");
+    expect((await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, uploaded.id)).asset.status).toBe("PENDING_UPLOAD");
+    expect((await ended()).map((a) => a.resourceId)).toEqual([scanning.id, uploaded.id]);
+  });
+
+  it("writes nothing on a list, and an entry that cannot be written ends nothing and fails the request", async () => {
+    const scanning = await leftAt("SCANNING");
+    ctx.deps.clock.advanceSeconds(AGE + 1);
+    await ctx.assets.list(ctx.ownerId, ctx.orgId, propertyId);
+    expect((await row(scanning.id)).status).toBe("SCANNING");
+    const { auditLogs } = ctx.deps.repos;
+    const append = auditLogs.append.bind(auditLogs);
+    vi.spyOn(auditLogs, "append").mockImplementation((entry) =>
+      entry.action === "asset.failed" ? Promise.reject(new Error("audit down")) : append(entry),
+    );
+    await expect(link()).rejects.toThrow("audit down");
+    const rows = await ctx.assetRepo.listByProperty(ctx.orgId, propertyId);
+    expect([rows.map((a) => a.status), ctx.warned]).toEqual([["SCANNING"], []]);
+  });
+
+  it("ends nothing for a member refused the upload permission", async () => {
+    const scanning = await leftAt("SCANNING");
+    ctx.deps.clock.advanceSeconds(AGE + 1);
+    await expect(ctx.assets.retryUpload("usr_stranger", ctx.orgId, scanning.id)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect((await row(scanning.id)).status).toBe("SCANNING");
   });
 });

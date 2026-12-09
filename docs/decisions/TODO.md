@@ -5745,6 +5745,39 @@ into on 2026-11-17.
       780 changed lines is accepted: about 100 of them are production
       code, the rest tests and docs.*
 
+## Open in PT-12a2 — what ending uploads left unfinished leaves open
+
+- [ ] **An anti-join where C-4 says "joins `properties`".** The
+      statement leaves a deleted Property's rows by `NOT EXISTS` a
+      deleted Property of the row: with the inner join, a statement
+      prepared on one connection moved to PostgreSQL's generic plan
+      after five runs and probed every Property, 126 ms a run on an
+      organization of 200,000 photos, against 4 to 6 ms (ADR-0232
+      Decision 4). The rows it leaves are the same, since a photo's
+      Property always exists. The CTO decides.
+- [ ] **The service's age is optional.** `AssetServiceDeps` takes
+      `abandonAfterSeconds`; absent, nothing is ended. Only the web
+      app's wiring passes it, from the setting, which always has the
+      owner's default; the suites that do not exercise it pass none.
+      The CTO decides.
+- [ ] **No bound on how many rows one request ends.** The first upload
+      request after the deploy, or after a long outage, ends every
+      stale row of its organization, with one entry each, in its own
+      transaction. The CTO decides.
+- [ ] **Two lockers of the same photos.** A Property's deletion marks
+      its photos in the order its update reads them, and this statement
+      locks them in id order; where both hold several of the same rows,
+      PostgreSQL may end one of them as a deadlock, failing that one
+      request once. The CTO decides.
+- [ ] **The twin's audit failure.** The in-memory twin puts every row
+      back when an entry cannot be written, but cannot take back the
+      entries written before it; its test fails the first entry. The
+      CTO decides.
+- [ ] **No counter reads `UPLOAD_ABANDONED`.** The warning is written
+      on `component` `assets`, but none of PT-10b4's counters names its
+      code, so no metric or alert sees it; one would be PT-10b's kind of
+      work, with the owner's threshold. The CTO decides.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
@@ -6043,6 +6076,10 @@ into on 2026-11-17.
       where the Property has a place left. An upload abandoned after a
       failed send still holds its place, the same question as photos left
       `SCANNING`.*
+      *Amended in PT-12a2: an upload left `PENDING_UPLOAD` for more
+      than the owner's 15 minutes is ended `FAILED`, "Upload did not
+      finish", its file kept, by the next upload link, completion or
+      retry in the organization (ADR-0232, the owner's Q2).*
 - [ ] **Make the per-Property photo limit hold under concurrent
       requests.** A request for an upload link, and completing or retrying
       a `FAILED` photo (ADR-0165), each count the Property's photos and

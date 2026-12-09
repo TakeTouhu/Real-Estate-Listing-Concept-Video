@@ -9,6 +9,7 @@ import {
   isNetworkPort,
   isSmtpTlsMode,
   isRateLimitValue,
+  isUploadAbandonedAfterValue,
   loadServerEnv,
   RATE_LIMIT_DEFAULTS,
   RATE_LIMIT_SETTINGS,
@@ -464,6 +465,24 @@ describe("serverEnvSchema", () => {
         expect(issuesOf({ FORWARDED_FOR_TRUSTED_ENTRIES: value })).toEqual([line]);
       }
     });
+  });
+
+  it("takes the abandonment age as 600 to 999999 seconds, the owner's 900 when unset (ADR-0232)", () => {
+    for (const NODE_ENV of ["development", "test", "production"]) {
+      expect(serverEnvSchema.parse({ ...base, NODE_ENV }).UPLOAD_ABANDONED_AFTER_SECONDS).toBe(900);
+    }
+    for (const [value, seconds] of [["600", 600], ["3600", 3600], ["999999", 999_999]] as const) {
+      expect(serverEnvSchema.parse({ ...base, UPLOAD_ABANDONED_AFTER_SECONDS: value })).toMatchObject({
+        UPLOAD_ABANDONED_AFTER_SECONDS: seconds,
+      });
+    }
+    const name = "UPLOAD_ABANDONED_AFTER_SECONDS";
+    const line = `${name}: ${name} must be a whole number from 600 to 999999`;
+    for (const value of ["", "0", "300", "599", "1000000", "0900", " 900", "900 ", "900.0", "9e2", "0x384", "-900"]) {
+      expect(isUploadAbandonedAfterValue(value)).toBe(false);
+      const result = serverEnvSchema.safeParse({ ...base, UPLOAD_ABANDONED_AFTER_SECONDS: value });
+      expect(result.success ? [] : result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`)).toEqual([line]);
+    }
   });
 
   it("refuses NODE_TLS_REJECT_UNAUTHORIZED in production, whatever it holds, and leaves it alone elsewhere", () => {

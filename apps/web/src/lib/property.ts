@@ -2,6 +2,7 @@ import { AssetService, PropertyService, type ObjectStorage } from "@app/domain";
 import { createPrismaPropertyRepositories, createSubscriptionRepository, getPrismaClient } from "@app/database";
 import { createLogger } from "@app/observability";
 import { getWebAdapters } from "./adapters";
+import { getServerEnv } from "./env";
 import { getIdentityServices } from "./identity";
 
 export interface PropertyServices {
@@ -42,6 +43,8 @@ export function getPropertyServices(): PropertyServices {
       subscriptions: createSubscriptionRepository(prisma),
       // A leftover original, by its code and the asset's id (ADR-0196).
       log: createLogger({ base: { component: "assets" } }),
+      // An upload left unfinished is ended by the next upload request (ADR-0232).
+      abandonAfterSeconds: getServerEnv().UPLOAD_ABANDONED_AFTER_SECONDS,
     }),
   };
   return services;

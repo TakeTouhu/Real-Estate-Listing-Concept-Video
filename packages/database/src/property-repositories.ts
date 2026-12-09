@@ -5,13 +5,21 @@ import {
   type Property as DbProperty,
 } from "@prisma/client";
 import type {
+  AbandonedUpload,
+  AbandonedUploadState,
   MediaAsset,
   MediaAssetRepository,
   Property,
   PropertyRepository,
   Reach,
 } from "@app/domain";
-import { admitsUpload, countedPhotoBytes, STORAGE_FULL } from "@app/domain";
+import {
+  ABANDONED_UPLOAD_REASONS,
+  abandonedUploadAudit,
+  admitsUpload,
+  countedPhotoBytes,
+  STORAGE_FULL,
+} from "@app/domain";
 import { auditLogData } from "./audit-log-data";
 import { createStorageUsageReader } from "./storage-usage-reader";
 
@@ -449,6 +457,53 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
         if (isRecordNotFound(error)) return null;
         throw error;
       }
+    },
+    abandonStale(organizationId, ageSeconds) {
+      // One READ COMMITTED transaction (C-3): the statement, then one audit entry per row it ended. The statement
+      // (C-4) is tagged, each state and text bound from `ABANDONED_UPLOAD_REASONS`; the age is compared with the
+      // database's clock as UTC, the column's own zone, never with a `Date` sent from this host, so the session's time
+      // zone changes nothing. A deleted Property's rows are left, as the usage read leaves them (ADR-0198), by an
+      // anti-join: with an inner join PostgreSQL moved the prepared statement to a generic plan that probes every
+      // Property (ADR-0232, measured). The rows are locked in id order; one a running request holds is waited for and
+      // checked again once it commits, so a row that request moved on, or another abandonment ended, is not one. Its
+      // stamp is the same clock's.
+      const states = Object.entries(ABANDONED_UPLOAD_REASONS) as [AbandonedUploadState, string][];
+      const covered = Prisma.join(states.map(([state]) => Prisma.sql`${state}::"MediaAssetStatus"`));
+      const reasons = Prisma.join(
+        states.map(([state, reason]) => Prisma.sql`WHEN ${state}::"MediaAssetStatus" THEN ${reason}`),
+        " ",
+      );
+      return prisma.$transaction(
+        async (tx) => {
+          const ended = await tx.$queryRaw<AbandonedUpload[]>`
+            UPDATE "media_assets" m
+               SET "status" = ${"FAILED"}::"MediaAssetStatus",
+                   "failureReason" = CASE s."status" ${reasons} END,
+                   "updatedAt" = (now() AT TIME ZONE 'UTC')
+              FROM (
+                SELECT a."id", a."status"
+                  FROM "media_assets" a
+                 WHERE a."organizationId" = ${organizationId}
+                   AND a."status" IN (${covered})
+                   AND a."deletionRequestedAt" IS NULL
+                   AND a."updatedAt" < (now() AT TIME ZONE 'UTC') - make_interval(secs => ${ageSeconds}::integer)
+                   AND NOT EXISTS (SELECT 1 FROM "properties" p
+                                    WHERE p."id" = a."propertyId" AND p."status" = ${"DELETED"}::"PropertyStatus")
+                 ORDER BY a."id"
+                   FOR UPDATE OF a
+              ) s
+             WHERE m."id" = s."id" AND m."organizationId" = ${organizationId} AND m."status" = s."status"
+            RETURNING m."id" AS "assetId", s."status"::text AS "abandonedFrom"
+          `;
+          const rows = [...ended].sort((a, b) => (a.assetId < b.assetId ? -1 : 1));
+          if (rows.length > 0) {
+            const data = rows.map((row) => auditLogData(abandonedUploadAudit(organizationId, row)));
+            await tx.auditLog.createMany({ data });
+          }
+          return rows;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      );
     },
     async countActiveByProperty(organizationId, propertyId) {
       return prisma.mediaAsset.count({

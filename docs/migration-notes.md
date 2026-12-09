@@ -6337,3 +6337,35 @@ read, instead of going on from its old snapshot, unless that other write
 fell in the same millisecond as the write before it and so left the
 stamp unchanged (ADR-0231 Decision 3). **Rolling back** is a revert,
 allowed because this PR adds no migration.
+
+## PT-12a2 — Uploads left unfinished are ended on the next upload request
+
+**Not applicable: no migration.** No schema changes, so no "Safe with
+the previous build" line is due. ADR-0232 records the CTO's calls C-2
+to C-7 and the product owner's answers to Q1 and Q2 of 2026-12-09:
+the three upload requests end the organization's photos left
+`PENDING_UPLOAD`, `UPLOADED` or `SCANNING` for more than
+`UPLOAD_ABANDONED_AFTER_SECONDS` (default 900) as `FAILED`, original
+kept, with one `asset.failed` entry each in the same transaction. The
+statement reads `media_assets_organizationId_propertyId_status_idx`,
+which migration 1 made; it needs no new column or index.
+`docs/api-changes-pt-12a2.md` lists what changes; the choices it left
+open are in `TODO.md`, "Open in PT-12a2".
+
+**What was run.** `pnpm run typecheck`, `lint` and `test`, and
+`pnpm run test:db` against a local PostgreSQL 16 with the migrations
+applied, as the `database` job runs it. A scratch database test, not
+committed (the database tests are PT-12a3's), ran the statement in a
+UTC and an `Asia/Tokyo` session, twice at once, and through the
+service; the plan and times in ADR-0232 Decision 4 came from a seeded
+organization on the same server. No page changes, so no end-to-end
+spec was run.
+
+**What changes at deploy.** The first upload request in each
+organization after the deploy ends every photo stuck in those states
+for more than 15 minutes, however old, with one entry and one
+`UPLOAD_ABANDONED` warning each: an organization with many stuck rows
+writes them all in that request. **Rolling back** is a revert,
+allowed because this PR adds no migration; photos already ended stay
+`FAILED` with their files, which the previous build completes and
+retries as any `FAILED` photo, the new text included.
