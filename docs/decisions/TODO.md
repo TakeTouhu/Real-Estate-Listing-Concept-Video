@@ -6352,20 +6352,23 @@ into on 2026-11-17.
       *CTO call, 2026-12-09: it stands. Moving the sums would change
       the development command, which this row does not need to change;
       each sum is one line beside its step.*
-- [ ] **Four guards' first claim still says production builds none
-      of it.** The headers of `attempt-failure-settlement`'s,
-      `failed-job-scene-closure`'s, `scene-delivery`'s and
-      `deliverable-composition`'s `dormancy.test.ts` say nothing in
-      production constructs the runner or its repository; the two
-      worker assemblies have, by name, since GS-9b and PT-14a3, and
-      each guard's checks admit them. The checks are right and only
-      the prose is old.
-      *CTO call, 2026-12-09: a comment-only rewrite of each header's
-      first claim, to what its checks admit, rides the next PR that
-      edits that guard, and all four are rewritten before A5. PT-15a
-      rewrote the comments of the media validation, attempt failure
-      settlement, failed job scene closure and scene delivery runners,
-      and the validator's, in the shape of I's, J's and G's.*
+- [ ] **Seven guards' dormancy claim is older than the assemblies
+      and the pass.** The headers of the `dormancy.test.ts` of
+      `attempt-failure-settlement`, `failed-job-scene-closure`,
+      `scene-delivery`, `deliverable-composition`,
+      `deliverable-composition-execution`, `deliverable-validation`
+      and `media-validation-lifecycle` claim that nothing in
+      production constructs the step's runner or repository; the two
+      worker assemblies construct them by name, the production pass
+      calls the runners' `runOnce`, and each guard's checks admit
+      exactly that. The checks are right and only the prose is old.
+      *CTO call, 2026-12-09: one comment-only PR rewrites each
+      header's dormancy claim to what its checks admit, before A5.
+      PT-15a rewrote the comments of the media validation, attempt
+      failure settlement, failed job scene closure and scene delivery
+      runners, and the validator's, in the shape of I's, J's and G's,
+      and the guards' note on the development command, which the pass
+      made false.*
 
 ## Open in RD-8 — what the work limits leave open
 

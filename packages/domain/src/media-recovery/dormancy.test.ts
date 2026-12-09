@@ -33,9 +33,10 @@ const RECOVERY_DIR = __dirname;
  */
 const DEVELOPMENT_ASSEMBLY = "apps/worker/src/development-pipeline/assembly.ts";
 /**
- * The development pipeline command (GS-9c, ADR-0108): the one production caller
- * of each step's pass. It runs only when a person or a test starts it, only on
- * the test provider, and never in production.
+ * The development pipeline command (GS-9c, ADR-0108): one of the two production
+ * callers of a step's pass; the production worker's one pass, below, is the
+ * other. It runs only when a person or a test starts it, only on the test
+ * provider, and never in production.
  */
 const DEVELOPMENT_COMMAND = "apps/worker/src/development-pipeline/command.ts";
 /**

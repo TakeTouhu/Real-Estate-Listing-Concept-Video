@@ -213,6 +213,7 @@ and any other answered `LAUNCH_FAILED`; the runner built once,
 wrapped, given with the start's values and the repository to the
 assembly; one line and exit 0 or 3; the client closed even when the
 build throws and closing fails. `apps/worker/src/main.test.ts`:
-nothing built after a refused start, five spies; the pass's exit code
-after an accepted start; the one `import()` after the check. The
-folder guard and the six guards above.
+nothing built after a refused start, with spies on the pass, the
+client, the process runner, the assembly and the store; the pass's
+exit code after an accepted start; the one `import()` after the
+check. The folder guard and the six guards above.
