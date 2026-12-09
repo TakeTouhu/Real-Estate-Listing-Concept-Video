@@ -2244,10 +2244,10 @@ describe("a lifecycle write checks the row's stamp as well as its status (ADR-02
     propertyId = (await ctx.properties.create(ctx.ownerId, { ...input, rightsConfirmed: true })).id;
   });
 
-  async function sent(declaredSizeBytes = 2_048): Promise<MediaAsset> {
+  async function sent(declaredSizeBytes = 2_048, bytes = jpegBytes()): Promise<MediaAsset> {
     const input = { organizationId: ctx.orgId, propertyId, originalFilename: "p.jpg", declaredSizeBytes };
     const { asset } = await ctx.assets.requestUpload(ctx.ownerId, input);
-    await ctx.storage.putObject(asset.storageKey, jpegBytes());
+    await ctx.storage.putObject(asset.storageKey, bytes);
     return asset;
   }
 
@@ -2319,7 +2319,42 @@ describe("a lifecycle write checks the row's stamp as well as its status (ADR-02
     ctx.images.shouldThrow = false;
     ctx.images.width = 10;
     expect(await complete((await sent()).id)).toBe("REJECTED");
-    // 28 writes; the twin's two capped writes are seen again at the write each makes.
-    expect([seen.length, seen.every(Boolean)]).toEqual([32, true]);
+    ctx.images.width = 12_001;
+    expect(await complete((await sent()).id)).toBe("REJECTED");
+    ctx.images.width = 1_600;
+    expect(await complete((await sent(2_048, new Uint8Array(2_048))).id)).toBe("REJECTED");
+    // A row with no declared size, from before PT-2a, meets the size limit after its first write.
+    const old = await sent();
+    ctx.assetRepo.restore(new Map([...ctx.assetRepo.snapshot(), [old.id, { ...old, declaredSizeBytes: null }]]));
+    await ctx.storage.putObject(old.storageKey, jpegBytes(25 * 1024 * 1024 + 1));
+    expect(await complete(old.id)).toBe("REJECTED");
+    // Standard's 50 GB cap, all but this photo's declared size used: its final size is refused at READY.
+    ctx.assetRepo.measureUsageWith({ usageOf: () => Promise.resolve(50_000_000_000 - 2_048) });
+    const full = await sent();
+    expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, full.id)).asset).toMatchObject({
+      status: "REJECTED",
+      failureReason: STORAGE_FULL_READY_REASON,
+    });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).not.toContain(false);
+  });
+
+  it("answers a pending photo's Complete with the refusal when a Retry wrote the row since its read", async () => {
+    const pending = await sent();
+    const write = ctx.assetRepo.updateIfCurrent.bind(ctx.assetRepo);
+    vi.spyOn(ctx.assetRepo, "updateIfCurrent").mockImplementationOnce(async (row, status, stamp) => {
+      // The Retry lands between the Complete's read and its first write, a second later.
+      ctx.deps.clock.advanceSeconds(1);
+      expect((await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, pending.id)).asset.status).toBe(PENDING);
+      return write(row, status, stamp);
+    });
+    await expect(ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, pending.id)).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      message: "This asset changed or deletion was requested while the operation was in progress",
+    });
+    expect([(await ctx.assetRepo.findById(ctx.orgId, pending.id))?.status, ctx.images.processed]).toEqual([
+      PENDING,
+      0,
+    ]);
   });
 });

@@ -6325,7 +6325,10 @@ stamp taken out of the repository's `where` and of the check under the
 lock, each of its seven tests failed. No page changes, so no
 end-to-end spec was run.
 
-**What changes at deploy.** Nothing a customer sees: no row is
-abandoned before PT-12a2, so only the request that owns a row writes
-it. **Rolling back** is a revert, allowed because this PR adds no
-migration.
+**What changes at deploy.** No row is abandoned before PT-12a2. The
+one answer that changes is a race on a still-pending photo: a
+Complete, or a second Retry, that read the row before a Retry wrote
+it again now answers the existing refusal, "This asset changed or
+deletion was requested while the operation was in progress", instead
+of going on from its old snapshot. **Rolling back** is a revert,
+allowed because this PR adds no migration.

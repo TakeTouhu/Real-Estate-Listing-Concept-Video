@@ -726,7 +726,8 @@ export class AssetService {
    * Insist that this operation still owns the asset's lifecycle.
    *
    * `updateIfCurrent` returns `null` when the durable row moved on — deletion
-   * won, or another writer changed the status. Every customer-facing path here
+   * won, another writer changed the status, or another attempt wrote the row
+   * since this one read or won it (ADR-0231). Every customer-facing path here
    * must **stop** at that point rather than continue: the stages that follow
    * (scanning, image processing, storage writes, minting an upload URL) all act
    * on an asset this call no longer controls, and the worst of them would end

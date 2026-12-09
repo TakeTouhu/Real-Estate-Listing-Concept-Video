@@ -28,8 +28,11 @@ C-1 of 2026-12-09.
 quarantine and failure writes included. A request that loses answers
 the existing refusal, `VALIDATION_FAILED`, "This asset changed or
 deletion was requested while the operation was in progress", and
-deletes nothing. Nothing abandons a row yet (PT-12a2), so only the
-request that owns a row writes it, and today's answers are unchanged.
+deletes nothing. Nothing abandons a row yet (PT-12a2), but one race
+changes today: Retry writes a `PENDING_UPLOAD` photo again at the
+same status, so a Complete or a second Retry that read that pending
+row before the Retry's write now answers this refusal, where before
+it went on from its old snapshot. Every other answer is unchanged.
 
 ## Tests
 
@@ -40,8 +43,9 @@ after its photo ended `FAILED` and was tried again by Complete or by
 Retry with new bytes, loses whether its scan ends `CLEAN` or
 `INFECTED`, and the new attempt quarantines the file and deletes its
 original. `packages/domain/src/property/property.test.ts`: the twin's
-compare, and every write of the upload path passing the stamp of the
-row as it stands. Existing callers in the tests pass the stamp where
+compare, every write of the upload path passing the stamp of the row
+as it stands, and a Retry inside a pending photo's Complete making the
+Complete answer the refusal. Existing callers in the tests pass the stamp where
 the signature requires it.
 
 ## CI

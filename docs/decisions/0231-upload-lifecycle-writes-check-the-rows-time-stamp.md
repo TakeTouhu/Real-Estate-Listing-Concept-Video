@@ -69,8 +69,11 @@ already loses to them.
 so the stamp each write returns is the one the next compares. Two
 writes in the same millisecond would share a stamp, but a revival
 comes at least the abandonment's age after the old request's last
-write, so the two attempts never do. The compare is an equality, so a
-skew between hosts' clocks changes nothing.
+write, so the two attempts of a revival never do. That bound is the
+revival's alone: a Retry of a still-pending photo (Consequences) can
+fall in the same millisecond as the write before it, and the request
+it races then wins as it did before this change. The compare is an
+equality, so a skew between hosts' clocks changes nothing.
 
 ## Decision 4 — The in-memory twin compares it too
 
@@ -87,8 +90,20 @@ advances it between their writes.
   while the operation was in progress". It deletes nothing.
 - The new attempt carries on: an infected file is still quarantined
   and its original deleted (ADR-0196).
-- Nothing abandons a row yet, so behaviour today is unchanged: only
-  the request that owns a row writes it.
+- An old request that loses after an `INFECTED` verdict leaves only
+  its `MALWARE_FOUND` warning line: it quarantines nothing and writes
+  no `asset.quarantined` entry. The quarantine and its entry come from
+  the new attempt's own scan of the same file.
+- Nothing abandons a row before PT-12a2, but one second writer exists
+  today: Retry accepts a `PENDING_UPLOAD` photo and writes it again at
+  `PENDING_UPLOAD`, with a new stamp. A Complete, or a second Retry,
+  that read the pending row before that write now answers the
+  existing refusal above instead of going on from its old snapshot.
+  Before, its write matched the status and won: a Complete then went
+  on with the bytes it had read, after the Retry had deleted the
+  original and signed a new link. This change is intended, as C-1
+  asks for the check even at the same status. Every other answer is
+  unchanged.
 
 ## Tests
 
@@ -100,7 +115,9 @@ tried again by Complete or by Retry with new bytes, loses whether its
 scan ends `CLEAN` or `INFECTED`, while the new attempt quarantines
 the file and deletes its original. `property.test.ts` holds the
 twin's compare and that every write of the upload path passes the
-stamp of the row as it stands.
+stamp of the row as it stands, the rejections, the quarantine and
+the failures included, and that a Retry landing inside a pending
+photo's Complete makes the Complete answer the refusal.
 
 ## Not here
 

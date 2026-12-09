@@ -373,15 +373,15 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
       //
       // Prisma 5.22 accepts non-unique filters beside the unique one in
       // `where`, and compiles this to a single
-      // `UPDATE ... WHERE id AND organizationId AND status AND
-      // deletionRequestedAt IS NULL` — verified against PostgreSQL rather than
-      // assumed. With `expectedUpdatedAt`, `AND updatedAt` too (ADR-0231): the
-      // stamp of the row as the caller last read or won it, so an old attempt
-      // loses to a newer one at the same status. A read-then-write, or
-      // `updateMany` followed by a re-read
-      // outside the statement, would reopen the TOCTOU window this method
-      // exists to close: the losing writer could still observe a row it had
-      // already failed to claim.
+      // `UPDATE ... WHERE id AND organizationId AND status [AND updatedAt]
+      // AND deletionRequestedAt IS NULL` — verified against PostgreSQL rather
+      // than assumed. `updatedAt` is there when `expectedUpdatedAt` is passed
+      // (ADR-0231): the stamp of the row as the caller last read or won it, so
+      // an old attempt loses to a newer one at the same status. A
+      // read-then-write, or `updateMany` followed by a re-read outside the
+      // statement, would reopen the TOCTOU window this method exists to close:
+      // the losing writer could still observe a row it had already failed to
+      // claim.
       //
       // `deletionRequestedAt` is absent from `data` deliberately. The predicate
       // rejects a stale writer, and the omission means that even a future edit

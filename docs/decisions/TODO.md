@@ -5723,13 +5723,16 @@ into on 2026-11-17.
 - [ ] **Two writes in one millisecond share a stamp.** The column is
       `timestamp(3)`, written from the web host's clock by Prisma. A
       revival comes at least the abandonment's age after the old
-      request's last write (C-1), so two attempts never share one; the
-      database test asserts its own premise, that the new attempt's
-      stamp differs from the old one's. The CTO decides.
+      request's last write (C-1), so its two attempts never share one;
+      the database test asserts its own premise, that the new attempt's
+      stamp differs from the old one's. A Retry of a pending photo can
+      share the millisecond of the write before it, and the request it
+      races then wins, as before (ADR-0231 Decision 3). The CTO
+      decides.
 - [ ] **The Retry revival is built here.** The decisions name its
-      tests as the seam to PT-12a2 if the size ran over; they are four
-      cases of one table with the Complete revival, so they stay in
-      PT-12a1. The CTO decides.
+      tests as the seam to PT-12a2 if the size ran over; they are two
+      of the four cases in one table with the Complete revival, so they
+      stay in PT-12a1. The CTO decides.
 
 ## Open in RD-8 — what the work limits leave open
 
