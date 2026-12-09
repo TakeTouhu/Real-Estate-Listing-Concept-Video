@@ -6060,6 +6060,19 @@ into on 2026-11-17.
       line the start writes is at error level, which every level of the
       logger writes (ADR-0237 Decision 5).*
 
+## Open in PT-14a3 — what the production worker's assembly leaves open
+
+- [ ] **The reconciliation guard and the production folder's guard
+      are PT-14a3b's.** The CTO's split names them as PT-14a3's seam
+      for a follow-up PR, and PT-14a3 stops there. PT-14a3b adds
+      `packages/domain/src/reconciliation/dormancy.test.ts` (F12: the
+      files that build reconciliation maintenance and its two services
+      are the two assemblies and the files that define them) and
+      `apps/worker/src/production/dormancy.test.ts` (S10: the folder
+      listed exactly, nothing of a provider's route, the development
+      pipeline or the test provider's kit in it, and imported only by
+      `main.ts`). ADR-0239 Decision 4 names the follow-up.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

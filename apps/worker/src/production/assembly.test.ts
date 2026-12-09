@@ -1,0 +1,197 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  AttemptFailureSettlementRunner,
+  CompositionPlanRunner,
+  DEFAULT_COMPOSITION_LEASE_MS,
+  DEFAULT_COMPOSITION_RETRY_DELAY_MS,
+  DEFAULT_DELIVERABLE_VALIDATION_LEASE_MS,
+  DEFAULT_DELIVERABLE_VALIDATION_RETRY_DELAY_MS,
+  DEFAULT_MEDIA_VALIDATION_LEASE_MS,
+  DEFAULT_MEDIA_VALIDATION_RETRY_DELAY_MS,
+  DeliverableCompositionRunner,
+  DeliverableValidationRunner,
+  FailedJobSceneClosureRunner,
+  MediaValidationLifecycleRunner,
+  ValidatedSceneDeliveryRunner,
+  validateReconciliationPolicy,
+} from "@app/domain";
+import { AppError } from "@app/shared";
+import { NonProductionAdapterError } from "@app/storage";
+import { assembleProductionWorker, type ProductionWorkerDeps, type WorkerWorkValues } from "./assembly";
+import { WORKER_STEPS, workerContext } from "./context";
+import { createWorkerStore, type WorkerStoreEnv } from "./store";
+
+/**
+ * The production worker's assembly (ADR-0239). Every step is built, never run: building one queries nothing, launches
+ * nothing and asks nothing of the store. The store is the real factory's, read through a spy on it.
+ */
+vi.mock("./store", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./store")>();
+  return { ...real, createWorkerStore: vi.fn(real.createWorkerStore) };
+});
+
+/** Never connected to: building the steps queries nothing. */
+const prisma = new PrismaClient({ datasourceUrl: "postgresql://unused:unused@localhost:1/unused" });
+const ENV: WorkerStoreEnv = { NODE_ENV: "production", GOOGLE_CLOUD_STORAGE_BUCKET: "vtavision-objects" };
+const policy = validateReconciliationPolicy({ reconciliationWindowMs: 3_600_000, staleSubmittingAfterMs: 900_000 });
+if (!policy.ok) throw new Error("the test's policy is invalid");
+/** Stand-ins: the runners' own development values, which the production worker never takes by default. */
+const WORK: WorkerWorkValues = {
+  mediaValidation: {
+    leaseMs: DEFAULT_MEDIA_VALIDATION_LEASE_MS,
+    retryDelayMs: DEFAULT_MEDIA_VALIDATION_RETRY_DELAY_MS,
+  },
+  composition: { leaseMs: DEFAULT_COMPOSITION_LEASE_MS, retryDelayMs: DEFAULT_COMPOSITION_RETRY_DELAY_MS },
+  deliverableValidation: {
+    leaseMs: DEFAULT_DELIVERABLE_VALIDATION_LEASE_MS,
+    retryDelayMs: DEFAULT_DELIVERABLE_VALIDATION_RETRY_DELAY_MS,
+  },
+};
+const run = vi.fn();
+
+function deps(overrides: Partial<Record<keyof ProductionWorkerDeps, unknown>> = {}): ProductionWorkerDeps {
+  const given = {
+    prisma,
+    processes: { run },
+    policy: policy.ok ? policy.policy : null,
+    work: WORK,
+    clock: () => 0,
+    nextId: (prefix: string) => `${prefix}_1`,
+    ...overrides,
+  };
+  return given as ProductionWorkerDeps;
+}
+
+beforeEach(() => {
+  vi.mocked(createWorkerStore).mockClear();
+  vi.stubEnv("NODE_ENV", "production");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+describe("the production worker's assembly", () => {
+  it("builds the eight steps on one store, and runs none", () => {
+    const worker = assembleProductionWorker(ENV, deps());
+    expect(Object.entries(worker).map(([key, step]) => [key, step.constructor.name])).toEqual([
+      ["reconciliation", "Object"],
+      ["attemptFailureSettlement", AttemptFailureSettlementRunner.name],
+      ["failedJobSceneClosure", FailedJobSceneClosureRunner.name],
+      ["mediaValidation", MediaValidationLifecycleRunner.name],
+      ["sceneDelivery", ValidatedSceneDeliveryRunner.name],
+      ["compositionPlan", CompositionPlanRunner.name],
+      ["composition", DeliverableCompositionRunner.name],
+      ["deliverableValidation", DeliverableValidationRunner.name],
+    ]);
+    expect(typeof worker.reconciliation.runOnce).toBe("function");
+    expect(vi.mocked(createWorkerStore).mock.calls).toEqual([[ENV]]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("is refused by the store unless both NODE_ENV values say production and Google's bucket alone is set", () => {
+    const refused = expect.objectContaining({ code: "CONFIGURATION_ERROR" });
+    expect(() => assembleProductionWorker({ ...ENV, NODE_ENV: "development" }, deps())).toThrow(refused);
+    const endpoint = { ...ENV, GOOGLE_CLOUD_STORAGE_ENDPOINT: "https://storage.example.test" };
+    expect(() => assembleProductionWorker(endpoint, deps())).toThrow(NonProductionAdapterError);
+    vi.stubEnv("NODE_ENV", "test");
+    expect(() => assembleProductionWorker(ENV, deps())).toThrow(refused);
+  });
+
+  it.each(["prisma", "processes", "policy", "work", "clock", "nextId"] as const)(
+    "refuses a missing %s before anything is built",
+    (name) => {
+      for (const missing of [undefined, null]) {
+        expect(() => assembleProductionWorker(ENV, deps({ [name]: missing }))).toThrow(
+          `The production worker needs ${name}`,
+        );
+      }
+      expect(createWorkerStore).not.toHaveBeenCalled();
+    },
+  );
+
+  const VALUES = Object.keys(WORK).flatMap((step) => [`${step}.leaseMs`, `${step}.retryDelayMs`]);
+
+  it.each(VALUES)("refuses a missing %s, which a runner would default", (path) => {
+    const [step = "", value = ""] = path.split(".");
+    for (const missing of [undefined, null]) {
+      const work = { ...WORK, [step]: { ...WORK[step as keyof WorkerWorkValues], [value]: missing } };
+      expect(() => assembleProductionWorker(ENV, deps({ work }))).toThrow(`The production worker needs ${path}`);
+    }
+    expect(createWorkerStore).not.toHaveBeenCalled();
+  });
+
+  /** Each runner's validator names its own step and value, so a value handed to another runner is caught. */
+  const REFUSALS: Record<string, string> = {
+    "mediaValidation.leaseMs": "Media validation lease must",
+    "mediaValidation.retryDelayMs": "Media validation retry delay must",
+    "composition.leaseMs": "Composition lease must",
+    "composition.retryDelayMs": "Composition retry delay must",
+    "deliverableValidation.leaseMs": "Deliverable validation lease must",
+    "deliverableValidation.retryDelayMs": "Deliverable validation retry delay must",
+  };
+
+  it.each(VALUES)("hands %s to its own runner, whose validator refuses it out of range", (path) => {
+    const [step = "", value = ""] = path.split(".");
+    const work = { ...WORK, [step]: { ...WORK[step as keyof WorkerWorkValues], [value]: 0 } };
+    expect(() => assembleProductionWorker(ENV, deps({ work }))).toThrow(AppError);
+    const refusal = new RegExp(`^${REFUSALS[path] ?? "no refusal named"} `);
+    expect(() => assembleProductionWorker(ENV, deps({ work }))).toThrow(refusal);
+  });
+
+  it("gives the composer and both probes the absolute programs, and loads no route, launcher or kit", () => {
+    const text = readFileSync(join(__dirname, "assembly.ts"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, " ")
+      .replace(/\/\/[^\n]*/g, " ");
+    expect(text.match(/programPath: [A-Z_]+/g)).toEqual([
+      "programPath: PRODUCTION_PROBE_PROGRAM",
+      "programPath: PRODUCTION_COMPOSE_PROGRAM",
+      "programPath: PRODUCTION_PROBE_PROGRAM",
+    ]);
+    expect(text).toContain("disclosureLayerDirectory: WORKER_DISCLOSURE_DIRECTORY");
+    expect(text).not.toContain("createDefaultProcessRunner");
+    expect([...text.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "@app/database",
+      "@app/domain",
+      "@app/shared",
+      "@app/storage",
+      "./context",
+      "./start-check",
+      "./store",
+    ]);
+  });
+});
+
+describe("the worker's transition contexts", () => {
+  it("lists the eight steps in the order work flows", () => {
+    expect(WORKER_STEPS).toEqual([
+      "reconciliation",
+      "attempt_failure_settlement",
+      "failed_job_scene_closure",
+      "media_validation",
+      "scene_delivery",
+      "composition_plan",
+      "composition",
+      "deliverable_validation",
+    ]);
+  });
+
+  it("names each transition worker.<step>, with the correlation it is given", () => {
+    expect(workerContext("composition", "corr_1")).toEqual({
+      actorType: "WORKER",
+      actorUserId: null,
+      correlationId: "corr_1",
+      causationId: null,
+      reasonCode: null,
+      eventType: "worker.composition",
+      metadata: {},
+    });
+  });
+});

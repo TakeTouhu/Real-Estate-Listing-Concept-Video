@@ -72,6 +72,8 @@ every production start until a route exists.*
 *Amended in PT-14b1: the worker's production store, Google's alone
 where both `NODE_ENV` values say production, is written, not yet
 called (ADR-0238).*
+*Amended in PT-14a3: the production worker's assembly of the eight
+provider-neutral steps is written, not yet called (ADR-0239).*
 
 ## Defaults the product owner approved
 

@@ -28,6 +28,9 @@ const REPO_ROOT = join(__dirname, "..", "..", "..", "..");
  * for the test provider, is refused in production, and runs nothing itself.
  */
 const DEVELOPMENT_ASSEMBLY = "apps/worker/src/development-pipeline/assembly.ts";
+/** The production worker's assembly (ADR-0239): it builds these two by name, and runs nothing. */
+const PRODUCTION_ASSEMBLY = "apps/worker/src/production/assembly.ts";
+const PRODUCTION_BUILDS = ["createDeliverableCompositionPlanRepository(", "CompositionPlanRunner("];
 const MODULE_DIR = __dirname;
 const PLAN_REPOSITORY = join(
   REPO_ROOT,
@@ -121,7 +124,9 @@ describe("the capability exists but nothing runs it", () => {
       if (name.endsWith("packages/database/src/deliverable-composition-repository.ts")) continue;
       if (name.endsWith("packages/database/src/index.ts")) continue;
       if (name === DEVELOPMENT_ASSEMBLY) continue;
-      expect(`${name}: ${text.includes("createDeliverableCompositionPlanRepository(")}`).toBe(
+      const banned = "createDeliverableCompositionPlanRepository(";
+      if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
+      expect(`${name}: ${text.includes(banned)}`).toBe(
         `${name}: false`,
       );
     }
@@ -141,6 +146,7 @@ describe("the capability exists but nothing runs it", () => {
     // The pipeline command (GS-9) is what will run it, on the test provider.
     for (const { name, text } of productionSources()) {
       if (name === DEVELOPMENT_ASSEMBLY) continue;
+      if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes("CompositionPlanRunner(")) continue;
       expect(`${name}: ${text.includes("CompositionPlanRunner(")}`).toBe(`${name}: false`);
     }
   });
@@ -197,7 +203,7 @@ describe("the capability exists but nothing runs it", () => {
         ]) {
           // The assembly builds the runner and its repository, and calls neither.
           const built = ["createDeliverableCompositionPlanRepository", "CompositionPlanRunner"];
-          if (name === DEVELOPMENT_ASSEMBLY && built.includes(banned)) continue;
+          if ((name === DEVELOPMENT_ASSEMBLY || name === PRODUCTION_ASSEMBLY) && built.includes(banned)) continue;
           expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
         }
       }

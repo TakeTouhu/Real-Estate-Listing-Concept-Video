@@ -35,6 +35,13 @@ const DEVELOPMENT_ASSEMBLY = "apps/worker/src/development-pipeline/assembly.ts";
  * the test provider, and never in production.
  */
 const DEVELOPMENT_COMMAND = "apps/worker/src/development-pipeline/command.ts";
+/** The production worker's assembly (ADR-0239): it builds these by name, and runs nothing. */
+const PRODUCTION_ASSEMBLY = "apps/worker/src/production/assembly.ts";
+const PRODUCTION_BUILDS = [
+  "new ValidatedSceneDeliveryRunner",
+  "ValidatedSceneDeliveryRunner(",
+  "createValidatedSceneDeliveryRepository(",
+];
 const DELIVERY_DIR = __dirname;
 const DELIVERY_REPOSITORY = join(
   REPO_ROOT,
@@ -109,6 +116,7 @@ describe("the capability exists but nothing runs it", () => {
         "new ValidatedSceneDeliveryRunner",
         "ValidatedSceneDeliveryRunner(",
       ]) {
+        if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
         expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
       }
     }
@@ -120,6 +128,7 @@ describe("the capability exists but nothing runs it", () => {
       if (name.endsWith("packages/database/src/index.ts")) continue;
       if (name === DEVELOPMENT_ASSEMBLY) continue;
       const banned = "createValidatedSceneDeliveryRepository(";
+      if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
       expect(`${name}: ${text.includes(banned)}`).toBe(`${name}: false`);
     }
   });

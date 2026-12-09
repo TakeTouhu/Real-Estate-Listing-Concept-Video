@@ -140,6 +140,11 @@ export const MAX_COMPOSE_TIMEOUT_MS = 60 * 60_000;
 export const COMPOSE_MAX_STDOUT_BYTES = 65_536;
 /** The default program name. No environment variable is introduced this phase. */
 export const DEFAULT_COMPOSE_PROGRAM = "ffmpeg";
+/**
+ * The production worker's program (ADR-0239): Debian's FFmpeg, by absolute path, so no `PATH` chooses it. The worker's
+ * image installs it from Debian's package (ADR-0176 Decision 2). The development pipeline keeps the default.
+ */
+export const PRODUCTION_COMPOSE_PROGRAM = "/usr/bin/ffmpeg";
 
 export function validateComposeTimeoutMs(value: unknown): number {
   if (

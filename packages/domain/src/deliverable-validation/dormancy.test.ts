@@ -36,6 +36,9 @@ const REPO_ROOT = join(__dirname, "..", "..", "..", "..");
  * for the test provider, is refused in production, and runs nothing itself.
  */
 const DEVELOPMENT_ASSEMBLY = "apps/worker/src/development-pipeline/assembly.ts";
+/** The production worker's assembly (ADR-0239): it builds these two by name, and runs no batch. */
+const PRODUCTION_ASSEMBLY = "apps/worker/src/production/assembly.ts";
+const PRODUCTION_BUILDS = ["createDeliverableValidationRepository(", "new DeliverableValidationRunner("];
 const MODULE_DIR = __dirname;
 const VALIDATION_REPOSITORY = join(
   REPO_ROOT,
@@ -157,6 +160,7 @@ describe("the capability exists but nothing runs it", () => {
       // The assembly builds the validation and runs no batch.
       if (name === DEVELOPMENT_ASSEMBLY) continue;
       for (const banned of CONSTRUCTORS) {
+        if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
         expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
       }
     }

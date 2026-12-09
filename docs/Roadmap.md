@@ -2613,6 +2613,14 @@ views at Google's origin, and nothing else, only where a bucket is set,
 no endpoint is, and both `NODE_ENV` values say production. They sign
 with a random secret of their own, so the web app refuses their links.
 Nothing calls it yet. Still 13 checks.*
+*Amended in PT-14a3 — the production worker's assembly (ADR-0239, no
+migration; `docs/api-changes-pt-14a3.md`): `assembleProductionWorker`
+builds maintenance, K, L, media validation, F, I, J and G on one
+worker store, with FFmpeg and its probe by absolute path, and every
+other choice given with no default. It builds nothing of a route and
+runs nothing; nothing calls it yet. Each step's guard admits it for
+its constructors by name; the reconciliation and production folder
+guards follow in PT-14a3b. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
