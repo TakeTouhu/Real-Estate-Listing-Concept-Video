@@ -6210,14 +6210,13 @@ into on 2026-11-17.
       decides.
       *CTO call, 2026-12-09: The three names stand, as the worker names
       its steps.*
-- [x] **No CHECK ties a family to a step.** No decision says which
-      step may record which family (composition and the final
-      validation both meet the settlement defect); PT-16b's callers
-      fix that in code (ADR-0243, "Considered and not done"). The CTO
-      decides whether the table should hold it too.
+- [x] **No CHECK ties a family to a step.** C-20 says which step
+      records which family (composition and the final validation both
+      record the settlement defect); the table does not hold it, and
+      PT-16b's callers hold it in code (ADR-0243, "Considered and not
+      done"). The CTO decides whether the table should hold it too.
       *CTO call, 2026-12-09: No CHECK is added: which step records which
-      family is C-20's rule, held by PT-16b's callers and their tests; a
-      CHECK would fix a pairing no decision states.*
+      family is C-20's rule, held by PT-16b's callers and their tests.*
 - [x] **One raw `INSERT … ON CONFLICT` on the record's key.**
       `createMany` with `skipDuplicates` names no key, so a conflict
       on `id` would pass in silence; the id is the repository's own,

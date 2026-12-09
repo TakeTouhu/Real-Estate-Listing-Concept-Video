@@ -7,11 +7,11 @@ milestone of production readiness, part 2, approved by the product
 owner on 2026-11-26. Migration 39; CI still runs 13 checks. Nothing
 records a defect yet (PT-16b) and nothing reads one (PT-16c).
 
-Builds on: ADR-0050 (the composition sweep isolates a defect per
-candidate), ADR-0080 (the validation sweep does the same), ADR-0082
-(the settlement defect), ADR-0052 Decision 20 (terminal evidence is
-immutable; recovery is a new cycle), ADR-0191 and ADR-0193 (the
-upgrade seeds and the migration rules).
+Builds on: ADR-0050 (durable composition, whose runner isolates a
+defect per candidate), ADR-0080 (the validation sweep does the same,
+Decision 2), ADR-0082 (the settlement defect), ADR-0052 Decision 20
+(terminal evidence is immutable; recovery is a new cycle), ADR-0191
+and ADR-0193 (the upgrade seeds and the migration rules).
 
 ## Context
 
@@ -56,30 +56,32 @@ writes it, and equal to the migration's `IN` list. `WorkDefectRecord`
 pairs a family with its own codes only, and `assertWorkDefectRecord`
 refuses anything else, or an empty organization or subject, with a
 fixed message that names no value. The ids get no length or shape
-bound: one would be a new number, and the CTO's call in TODO "Open in
-PT-16a" keeps them unbounded.
+bound: PT-16b's callers pass their own row's organization and id, the
+CTO's call in TODO "Open in PT-16a".
 
 ## Decision 3 — Insert once, kept (C-19, S12)
 
-`createWorkDefectRepository` (`@app/database`) has one method, `record`, which
-checks the record and runs one
-`INSERT … ON CONFLICT ("step", "subjectId", "family", "code") DO NOTHING`, in
-its own statement, the values bound as parameters. The id is made in code,
-`wdf_` and `randomId`, with no database default, as for transition events. The
-raw statement and the id are the CTO's call (TODO "Open in PT-16a").
-A defect seen again every lease period keeps its first row, and two writers
-racing neither fail nor write twice. A record means a defect was seen once, at
-`createdAt`; whether its subject is still held is read from the subject.
+`createWorkDefectRepository` (`@app/database`) has one method,
+`record`, which checks the record and runs one
+`INSERT … ON CONFLICT ("step", "subjectId", "family", "code") DO NOTHING`,
+in its own statement, the values bound as parameters. The id is made
+in code, `wdf_` and `randomId`, with no database default, as for
+transition events. The raw statement and the id are the CTO's call
+(TODO "Open in PT-16a"). A defect seen again every lease period keeps
+its first row, and two writers racing neither fail nor write twice. A
+record means a defect was seen once, at `createdAt`; whether its
+subject is still held is read from the subject.
 
-There is no update, delete, count or last-seen. Immutability is held in code
-only, as for transition events: a role that may write the table could change a
-row. A static test holds that the repository is the one production file naming
-the table, that it inserts and does nothing else, that no production file
-reaches the table through Prisma's model (no production source names
-`workDefect`, so neither member access, literal bracket access nor destructuring
-reaches it), and that the model has the seven fields alone. The worker job's
-database role, with no `UPDATE` or `DELETE` on it, is the job-declaration row's
-(C-17).
+There is no update, delete, count or last-seen. Immutability is held
+in code only, as for transition events: a role that may write the
+table could change a row. A static test holds that the repository is
+the one production file naming the table, that it inserts and does
+nothing else, that no production file reaches the table through
+Prisma's model (no production source names `workDefect`, so neither
+member access, literal bracket access nor destructuring reaches it),
+and that the model has the seven fields alone. The worker job's
+database role, with no `UPDATE` or `DELETE` on it, is the
+job-declaration row's (C-17).
 
 ## Decision 4 — A recovery cycle has a new subject (F11)
 
@@ -105,14 +107,14 @@ yet (PT-16b).
 
 ## Considered and not done
 
-- **Prisma's `createMany` with `skipDuplicates`.** Its `ON CONFLICT DO NOTHING`
-  names no key, so a conflict on `id` would also pass in silence; the raw
-  statement names the record's key.
+- **Prisma's `createMany` with `skipDuplicates`.** Its
+  `ON CONFLICT DO NOTHING` names no key, so a conflict on `id` would
+  also pass in silence; the raw statement names the record's key.
 - **A shape `CHECK` on `code`.** A bound such as 1 to 64 capital
   letters would be a new number and admit any word (S11).
-- **A `CHECK` tying a family to its steps.** No decision says which
-  step may record which family; PT-16b's callers decide that, and the
-  CTO may ask for one.
+- **A `CHECK` tying a family to its steps.** Which step records which
+  family is C-20's rule, held in code by PT-16b's callers; the CTO's
+  call adds no `CHECK` (TODO "Open in PT-16a").
 - **Retention.** Any period is a new value and belongs to the data
   lifecycle; a TODO item records it, with organization deletion.
 
