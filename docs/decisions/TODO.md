@@ -6067,8 +6067,8 @@ into on 2026-11-17.
       *Amended in PT-13c1 (ADR-0236): a reset's delay tells it too, for
       an active account, and the product owner kept that on 2026-12-09
       (Q6, A, as recommended because this answer stays); the two signals
-      go together, so changing this answer puts the reset's timing to the
-      product owner again. Still open.*
+      go together, so changing this answer puts the reset's timing to
+      the product owner again. Still open.*
 
 ## Open in RD-7d — what limiting sign-in leaves open
 
@@ -6237,12 +6237,13 @@ into on 2026-11-17.
       *Amended in RD-7e (ADR-0172): a fourth request for one address within
       the hour is refused before any lookup, the same for every address; one
       request's delay still tells an address with an account. Still open.*
-      *Amended in PT-13c1 (ADR-0236): answered. The product owner chose A
-      for Q6 on 2026-12-09 at 01:41:52Z: the reset keeps its answer and
-      its timing, and the owner accepts that one request's delay tells
-      whether an active account uses the address. Sign-up's answer tells
-      it too ("Open in RD-7e"), so the two are kept and reconsidered
-      together.*
+      *Amended in PT-13c1 (ADR-0236): answered. The product owner chose
+      A for Q6 on 2026-12-09 at 01:41:52Z: the reset keeps its answer
+      and its timing, and the owner accepts that one request's delay
+      tells whether an active account uses the address. Sign-up's answer
+      tells it too ("Open in RD-7e"); if that answer changes, the
+      reset's timing is put to the product owner again (ADR-0236
+      Decision 4).*
 - [ ] **Set the library's limits from the chosen service's numbers**
       (ADR-0166 Decision 5): 10 s to connect, 10 s for the greeting and
       for DNS, 30 s idle are provisional, part 2's.
