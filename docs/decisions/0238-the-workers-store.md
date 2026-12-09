@@ -48,7 +48,8 @@ no value, unless:
   inside the factory and never passed in (ADR-0237 Decision 4); and
 - a bucket is set.
 
-Every refusal but an endpoint's is `CONFIGURATION_ERROR`.
+Only an endpoint where either value says production is refused with
+`NonProductionAdapterError`; every other refusal is `CONFIGURATION_ERROR`.
 
 There is no emulator, folder or memory branch, and no setting chooses
 one. A shared folder in the environment changes nothing: the worker's
