@@ -41,13 +41,16 @@ Infra sets none, so the default runs.
 dimension: "user" }` per refusal. A limiter failure is the request's
 failure line under `POST /api/mfa/recovery-codes`, with the error name
 `RateLimiterUnavailable` and the original's filtered code. Neither
-names an address, IP, subject, user or code. Refusals are not audited.
+names an address, IP, subject, user or recovery code. Refusals are not
+audited.
 
 ## Tests and CI
 
 `tests/api/mfa-routes.test.ts` gains the limit: five pass and the sixth
 is refused with the wait, replacing nothing; a count per account; the
-window's end; no count before the sign-in or the MFA key; a limiter
+window's end; no count before the sign-in or the MFA key; an account
+that never turned MFA on counted once, on its own policy, and refused
+by the service; a limiter
 that fails closed with the route's own 500, logged by its code. The
 setting, policy and text tests gain the new entry. No new CI check.
 

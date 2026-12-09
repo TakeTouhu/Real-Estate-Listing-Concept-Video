@@ -75,7 +75,8 @@ The recovery-codes route reads no body. `mfaRoute` checks the origin,
 a full sign-in (not one owing a code or set-up) and the MFA key before
 its handler runs, so none of those refusals counts; a signed-in account
 without MFA on is counted and then refused by the service, as any
-failed request is.
+failed request is. Both are open for the CTO in `TODO.md`, "Open in
+PT-12b1".
 
 ## Decision 4 — The answers
 
@@ -101,7 +102,9 @@ answers the members page's existing `cancel-failed`. Nothing is
 replaced, composed or cancelled. The failure is logged once by its
 code: for the JSON routes, the request's failure line names the route,
 `RateLimiterUnavailable` and the original's filtered code
-(ADR-0177); for cancel, a line by its code alone.
+(ADR-0177); for cancel, a line by its code alone. The recovery-codes
+route becomes a seventh caller of `limitJsonRequest`, which ADR-0177
+Decision 3 counted as six.
 
 ## Decision 7 — The settings
 
@@ -138,7 +141,9 @@ sets none, so the defaults run. Each PR adds only its own:
 replacements pass and the sixth answers 429 with `Retry-After: 900`,
 the text and no replacement or audit entry; another account has its
 own count; the window's end lets the member through; a sign-in owing a
-code, no sign-in and a missing MFA key are not counted; a limiter
+code or set-up, no sign-in and a missing MFA key are not counted; an
+account that never turned MFA on is counted once, on
+`mfa-recovery-codes.user`, and refused by the service; a limiter
 that fails, with a plain error or an `AppError`, answers the route's
 own 500, logged by the route and its code, and the earlier codes still
 sign in. `packages/shared/src/env.test.ts`,

@@ -549,12 +549,15 @@ describe("replacing recovery codes, limited per account (ADR-0233)", () => {
     expect((await newRecoveryCodes()).status).toBe(200);
   });
 
-  it("counts only after the sign-in and the MFA key are checked", async () => {
-    await enroll();
-    const member = cookie.value;
+  it("counts only after the sign-in and the MFA key are checked, on the action's own policy", async () => {
     const store = new InMemoryRateLimitStore();
     const hit = vi.spyOn(store, "hit");
     limitWith(store);
+    // The owner, who must set MFA up first, is answered before the count.
+    await signIn("owner@example.com");
+    expect((await newRecoveryCodes()).status).toBe(401);
+    await enroll();
+    const member = cookie.value;
     await signIn();
     expect((await newRecoveryCodes()).status).toBe(401);
     cookie.value = undefined;
@@ -563,6 +566,17 @@ describe("replacing recovery codes, limited per account (ADR-0233)", () => {
     env.value = { ...env.value, MFA_SECRET_KEY: undefined };
     expect((await newRecoveryCodes()).status).toBe(500);
     expect(hit).not.toHaveBeenCalled();
+    // An account that never turned MFA on is counted, then refused by the service (ADR-0233 Decision 3).
+    env.value = { ...env.value, MFA_SECRET_KEY: MFA_KEY };
+    const plain = await auth.register({ email: "plain@example.com", name: "Plain", password: PASSWORD });
+    markEmailVerified(deps, plain.id);
+    await signIn("plain@example.com");
+    expect(await seen(await newRecoveryCodes())).toEqual({
+      status: 403,
+      body: { error: { code: "FORBIDDEN", message: "Enter a code from your authenticator app first", details: {} } },
+    });
+    // On its own policy, shared with no other action: not sign-in's, nor the code step's (C-8).
+    expect(hit.mock.calls.map(([policy]) => policy.name)).toEqual(["mfa-recovery-codes.user"]);
   });
 
   it("fails closed with the route's own 500, never the limiter's text, logged by its code", async () => {

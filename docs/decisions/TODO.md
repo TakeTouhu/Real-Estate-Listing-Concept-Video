@@ -5893,9 +5893,12 @@ into on 2026-11-17.
       nothing; the decisions say only "counted before the service". The
       CTO decides.
 - [ ] **An account without MFA on is counted.** Its request reaches the
-      hit and is then refused by the service ("not enabled"), as a
-      failed request is counted under ADR-0173 Decision 3; a check
-      before the count would read the factor first. The CTO decides.
+      hit and is then refused by the service: 403 `FORBIDDEN`, "Enter a
+      code from your authenticator app first", for an account that never
+      turned MFA on, or 422 `VALIDATION_FAILED`, "MFA is not turned on",
+      for a sign-in that passed MFA and then turned it off. A failed
+      request is counted under ADR-0173 Decision 3; a check before the
+      count would read the factor first. The CTO decides.
 
 ## Open in RD-8 — what the work limits leave open
 

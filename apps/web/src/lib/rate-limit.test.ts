@@ -56,7 +56,7 @@ describe("a refusal's text", () => {
     expect(refusalMessage("SIGN_UP", after(3600), NOW)).toBe("Too many sign-ups. Try again in 60 minutes.");
   });
 
-  it("agrees with the seconds a JSON refusal waits, and reads in hours above 120 minutes for RD-8 only", () => {
+  it("agrees with the seconds a JSON refusal waits, and reads hours above 120 minutes for RD-8 and PT-12b only", () => {
     const cases: [number, number, string][] = [
       [59, 59, "1 minute"],
       [60, 60, "1 minute"],
