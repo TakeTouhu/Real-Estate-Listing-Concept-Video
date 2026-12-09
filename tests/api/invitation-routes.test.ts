@@ -30,7 +30,8 @@ import { pathOf } from "./redirect-location";
  * address. Only the cookie store, the environment, the identity wiring, the
  * subscriptions and the limits' store are stubbed: the session gate, the
  * domain services, the development outbox and the invitation limit run for
- * real, the limit on an in-memory store made afresh for each test (ADR-0173).
+ * real, the limit on an in-memory store made afresh for each test (ADR-0173),
+ * and so does the cancel limit (ADR-0233).
  */
 const PASSWORD = "password-123456";
 const MFA_KEY = "77".repeat(32);
@@ -71,7 +72,7 @@ const { POST: invite } = await import("@/app/api/organizations/[organizationId]/
 const { POST: cancel } = await import(
   "@/app/api/organizations/[organizationId]/invitations/[invitationId]/cancel/route"
 );
-const { cancelMemberInvitation, countInvitation, inviteMember } = await import("@/lib/members");
+const { cancelMemberInvitation, countInvitation, countInvitationCancel, inviteMember } = await import("@/lib/members");
 
 let deps: TestDeps;
 let auth: AuthService;
@@ -439,5 +440,105 @@ describe("cancelling", () => {
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("/login");
     expect(await pending()).toEqual(["a@example.com VIEWER"]);
+  });
+});
+
+describe("the invitation cancel limit per account (ADR-0233)", () => {
+  async function invited(email: string): Promise<string> {
+    expect(landing(await inviting({ email, role: "VIEWER" }))).toBe("notice=invited");
+    return (await deps.repos.invitations.listByOrganization(orgId)).find((i) => i.email === email)!.id;
+  }
+  const revoked = () => deps.repos.auditLogs.all().filter(({ action }) => action === "invitation.revoked").length;
+
+  it("refuses an account's 51st cancellation of the day, failed ones counted, cancelling nothing", async () => {
+    const warn = vi.fn();
+    limits.value = new WebRateLimits(
+      new InMemoryRateLimitStore(),
+      { ...RATE_LIMIT_DEFAULTS, SESSION_SECRET: "x".repeat(32) },
+      { warn },
+    );
+    const first = await invited("one@example.com");
+    const kept = await invited("two@example.com");
+    expect(landing(await cancelling(first))).toBe("notice=cancelled");
+    for (let i = 1; i < 50; i += 1) expect(landing(await cancelling(first))).toBe("error=gone");
+    expect(landing(await cancelling(kept))).toBe("error=cancel-limited&retry=1440");
+    expect(await pending()).toEqual(["two@example.com VIEWER"]);
+    expect(revoked()).toBe(1);
+    expect(warn.mock.calls).toEqual([
+      [
+        "An attempt was refused by a rate limit",
+        { code: "RATE_LIMITED", action: "INVITATION_CANCEL", dimension: "user" },
+      ],
+    ]);
+    // Cancelling spends no sending.
+    expect(landing(await inviting({ email: "three@example.com", role: "VIEWER" }))).toBe("notice=invited");
+  });
+
+  it("counts only after the origin and the sign-in, on the action's own policy alone, each account apart", async () => {
+    const store = new InMemoryRateLimitStore();
+    limits.value = limitsOf({ RATE_LIMIT_INVITATION_CANCEL: "1/86400" }, store);
+    const id = await invited("a@example.com");
+    const hit = vi.spyOn(store, "hit");
+    expect((await cancelling(id, orgId, {})).status).toBe(403);
+    expect((await cancelling(id, orgId, { origin: "https://evil.example.net" })).status).toBe(403);
+    const token = cookie.value;
+    cookie.value = undefined;
+    expect((await cancelling(id)).headers.get("location")).toBe("/login");
+    cookie.value = token;
+    expect(hit).not.toHaveBeenCalled();
+    // An invitation the service cannot find is counted, then refused by it.
+    expect(landing(await cancelling("inv_unknown"))).toBe("error=gone");
+    expect(landing(await cancelling(id))).toBe("error=cancel-limited&retry=1440");
+    expect(await pending()).toEqual(["a@example.com VIEWER"]);
+    expect(hit.mock.calls.map(([policy]) => policy.name)).toEqual(["invitation-cancel.user", "invitation-cancel.user"]);
+    // Another member of the organization keeps its own count.
+    subscribe("premium");
+    await signInAs("ADMIN");
+    expect(landing(await cancelling(id))).toBe("notice=cancelled");
+    expect(revoked()).toBe(1);
+  });
+
+  it("rounds the wait up to whole minutes, and the window's end lets the account through again", async () => {
+    limits.value = limitsOf({ RATE_LIMIT_INVITATION_CANCEL: "1/600" });
+    const first = await invited("one@example.com");
+    const second = await invited("two@example.com");
+    expect(landing(await cancelling(first))).toBe("notice=cancelled");
+    expect(landing(await cancelling(second))).toBe("error=cancel-limited&retry=10");
+    // 570 seconds read as 10 minutes, 30 as 1.
+    deps.clock.advanceSeconds(30);
+    expect(landing(await cancelling(second))).toBe("error=cancel-limited&retry=10");
+    deps.clock.advanceSeconds(540);
+    expect(landing(await cancelling(second))).toBe("error=cancel-limited&retry=1");
+    deps.clock.advanceSeconds(30);
+    expect(landing(await cancelling(second))).toBe("notice=cancelled");
+    expect(await pending()).toEqual([]);
+    expect(revoked()).toBe(2);
+  });
+
+  it("fails closed as cancel-failed, never the limiter's text, cancelling nothing, logged by its code", async () => {
+    const id = await invited("a@example.com");
+    const broken = new InMemoryRateLimitStore();
+    broken.hit = () => Promise.reject(new AppError("INTERNAL_ERROR", "The rate-limit hit returned no row"));
+    limits.value = limitsOf({}, broken);
+    const lines = vi.mocked(console.log);
+    lines.mockClear();
+    expect(landing(await cancelling(id))).toBe("error=cancel-failed");
+    const routeLines = lines.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(routeLines.map(({ message, code }) => [message, code])).toEqual([
+      ["An invitation cancellation could not be counted", "INTERNAL_ERROR"],
+    ]);
+    expect(JSON.stringify(routeLines)).not.toMatch(/rate-limit hit|a@example\.com|inv_/);
+    const logged: unknown[] = [];
+    const log = { error: (message: string, fields?: unknown) => logged.push({ message, fields }) };
+    expect(await countInvitationCancel("user-1", log)).toEqual({ error: "cancel-failed" });
+    limits.value = undefined;
+    expect(landing(await cancelling(id))).toBe("error=cancel-failed");
+    expect(await countInvitationCancel("user-1", log)).toEqual({ error: "cancel-failed" });
+    expect(logged).toEqual([
+      { message: "An invitation cancellation could not be counted", fields: { code: "INTERNAL_ERROR" } },
+      { message: "An invitation cancellation could not be counted", fields: { code: "UNEXPECTED" } },
+    ]);
+    expect(await pending()).toEqual(["a@example.com VIEWER"]);
+    expect(revoked()).toBe(0);
   });
 });

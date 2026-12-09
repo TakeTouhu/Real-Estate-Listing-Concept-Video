@@ -58,7 +58,8 @@ export type RateLimitedAction =
   | "GENERATION_START"
   | "UNIT_PURCHASE"
   | "MFA_RECOVERY_CODES"
-  | "STORYBOARD_COMPOSE";
+  | "STORYBOARD_COMPOSE"
+  | "INVITATION_CANCEL";
 
 /** The signed-in actions, each counted per account on its own plain policy (ADR-0173 Decisions 1 and 3, ADR-0233). */
 const ACCOUNT_POLICIES = {
@@ -70,6 +71,7 @@ const ACCOUNT_POLICIES = {
   UNIT_PURCHASE: "unit-purchase.user",
   MFA_RECOVERY_CODES: "mfa-recovery-codes.user",
   STORYBOARD_COMPOSE: "storyboard-compose.user",
+  INVITATION_CANCEL: "invitation-cancel.user",
 } as const satisfies Partial<Record<RateLimitedAction, RateLimitPolicyName>>;
 
 /** A signed-in action counted per account. */
@@ -86,6 +88,7 @@ const WAITS_IN_HOURS: ReadonlySet<RateLimitedAction> = new Set<RateLimitedAction
   "UNIT_PURCHASE",
   "MFA_RECOVERY_CODES",
   "STORYBOARD_COMPOSE",
+  "INVITATION_CANCEL",
 ]);
 
 /** An attempt the limits let through, with what its success settles; or the text that refuses it. */
@@ -121,6 +124,7 @@ const REFUSALS: Readonly<Record<RateLimitedAction, string>> = {
   UNIT_PURCHASE: "Too many purchase approvals. Nothing new was bought.",
   MFA_RECOVERY_CODES: "Too many recovery code changes.",
   STORYBOARD_COMPOSE: "Too many storyboard requests.",
+  INVITATION_CANCEL: "Too many invitation cancellations.",
 };
 
 /** Whole minutes until `retryAt`, rounded up, at least one. */

@@ -14,7 +14,7 @@ import { AppError } from "@app/shared";
 import { getIdentityServices } from "./identity";
 import { getMailer } from "./mailer";
 import { codeOf } from "./page-codes";
-import { getRateLimiter, refusalText, retryMinutes } from "./rate-limit";
+import { getRateLimiter, refusalText, retryMinutes, type AccountAction } from "./rate-limit";
 import { pathWithQuery } from "./redirect";
 
 let overview: MembersOverviewService | undefined;
@@ -82,7 +82,8 @@ export function getMembershipService(): MembershipService {
  * removing a member, by the code a route sends it back with (`?notice=` or
  * `?error=`). The page shows only these: never text the address carries, nor
  * the invited address. `limited` answers an invitation a limit refused, with
- * the whole minutes of `?retry=` as its wait (ADR-0173 Decision 7).
+ * the whole minutes of `?retry=` as its wait (ADR-0173 Decision 7), and
+ * `cancel-limited` a cancellation, the same way (ADR-0233 Decision 4).
  */
 export const MEMBERS_NOTICES = {
   invited: `The invitation was sent. Its link works for ${INVITATION_LIFETIME}.`,
@@ -108,6 +109,7 @@ export const MEMBERS_ERRORS = {
   gone: "That invitation is no longer pending: it was accepted, cancelled, or it expired.",
   unavailable: "Invitations cannot be sent right now. Nothing was saved.",
   limited: "Too many invitations. Try again later.",
+  "cancel-limited": "Too many invitation cancellations. Try again later.",
   "invite-failed":
     "Something went wrong. If the invitation is listed below, its email may not have been sent: cancel it and " +
     "invite again.",
@@ -138,16 +140,23 @@ export function membersError(param: string | readonly string[] | undefined): Mem
   return codeOf(MEMBERS_ERRORS, param);
 }
 
-/** An error's text; `limited` names the wait a whole number of minutes in `?retry=` gives. */
+/** The limited action each refusal by a limit answers. */
+const LIMITED_ACTIONS: Partial<Record<MembersError, AccountAction>> = {
+  limited: "INVITATION",
+  "cancel-limited": "INVITATION_CANCEL",
+};
+
+/** An error's text; a refusal by a limit names the wait a whole number of minutes in `?retry=` gives. */
 export function membersErrorText(error: MembersError, retry?: string | readonly string[]): string {
   const minutes = retryMinutes(retry);
-  return error === "limited" && minutes !== null ? refusalText("INVITATION", minutes) : MEMBERS_ERRORS[error];
+  const action = LIMITED_ACTIONS[error];
+  return action !== undefined && minutes !== null ? refusalText(action, minutes) : MEMBERS_ERRORS[error];
 }
 
 /**
  * What inviting, cancelling, changing a role or removing a member ended with,
- * for the members page; a refused invitation also carries its whole minutes
- * to wait.
+ * for the members page; an invitation or a cancellation a limit refused also
+ * carries its whole minutes to wait.
  */
 export type MembersOutcome =
   | { readonly notice: MembersNotice }
@@ -210,6 +219,28 @@ export async function countInvitation(
   } catch (error) {
     log.error("An invitation could not be counted", { code: errorCode(error) });
     return { error: "unavailable" };
+  }
+}
+
+/**
+ * One cancellation, counted by the cancelling account on a policy of its own
+ * (it spends no sending) before the membership service is asked, and never
+ * given back (ADR-0233 Decisions 2 and 3): `null` when the limit lets it
+ * through, else `cancel-limited` with its whole minutes to wait. A limiter
+ * that cannot answer refuses it as `cancel-failed`, never with the limiter's
+ * text, logged by its error code alone (Decision 6).
+ */
+export async function countInvitationCancel(
+  actorUserId: string,
+  log: Pick<Logger, "error"> = getMembersLogger(),
+): Promise<MembersOutcome | null> {
+  try {
+    const now = getIdentityServices().deps.clock.now();
+    const request = await getRateLimiter().account("INVITATION_CANCEL", actorUserId, now);
+    return request.allowed ? null : { error: "cancel-limited", retry: Math.ceil(request.seconds / 60) };
+  } catch (error) {
+    log.error("An invitation cancellation could not be counted", { code: errorCode(error) });
+    return { error: "cancel-failed" };
   }
 }
 

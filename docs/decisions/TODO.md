@@ -5973,7 +5973,7 @@ into on 2026-11-17.
       `POST /api/video-projects/{id}/generations` reads its form with no
       byte limit before it counts; bound it before any production route
       serves a start (GS-10c, ADR-0111 Decision 5).
-- [ ] **Not limited, by name:** `POST /api/mfa/recovery-codes` (ADR-0054
+- [x] **Not limited, by name:** `POST /api/mfa/recovery-codes` (ADR-0054
       "MFA recovery"), invitation cancel, the storyboard compose route.
       *Amended in PT-12b1 (ADR-0233): answered in part. The product owner
       answered Q3 on 2026-12-09: `POST /api/mfa/recovery-codes` is now
@@ -5983,6 +5983,10 @@ into on 2026-11-17.
       *Amended in PT-12b1b (ADR-0233): the storyboard compose route is
       now limited per account, 30 per hour (a video start's value).
       Invitation cancel stays PT-12b2's.*
+      *Amended in PT-12b2 (ADR-0233): invitation cancel is now limited
+      per account, 50 per day (sending one's value), on a policy of its
+      own. PT-12b2 completes this item: all three named actions are
+      limited under ADR-0233.*
 
 ## Open in RD-4c — what the development pipeline beside the emulator leaves open
 

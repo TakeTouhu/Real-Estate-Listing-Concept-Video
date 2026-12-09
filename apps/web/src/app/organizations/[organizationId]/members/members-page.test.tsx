@@ -338,6 +338,14 @@ describe("inviting and cancelling on the members page", () => {
     [{ error: "limited", retry: "1440" }, "alert", "Too many invitations. Try again in 24 hours."],
     [{ error: "limited" }, "alert", "Too many invitations. Try again later."],
     [{ error: "limited", retry: "0" }, "alert", "Too many invitations. Try again later."],
+    [{ error: "cancel-limited", retry: "14" }, "alert", "Too many invitation cancellations. Try again in 14 minutes."],
+    [{ error: "cancel-limited", retry: "1440" }, "alert", "Too many invitation cancellations. Try again in 24 hours."],
+    [{ error: "cancel-limited" }, "alert", "Too many invitation cancellations. Try again later."],
+    [
+      { error: "cancel-failed", retry: "14" },
+      "alert",
+      "Something went wrong. Check below whether the invitation is still pending.",
+    ],
     [
       { error: "gone", retry: "14" },
       "alert",

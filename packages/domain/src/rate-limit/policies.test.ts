@@ -30,6 +30,7 @@ describe("the policies from the settings (ADR-0170)", () => {
       "unit-purchase.user": plain("unit-purchase.user", 10, 3600),
       "mfa-recovery-codes.user": plain("mfa-recovery-codes.user", 5, 900),
       "storyboard-compose.user": plain("storyboard-compose.user", 30, 3600),
+      "invitation-cancel.user": plain("invitation-cancel.user", 50, 86400),
     });
     expect(Object.keys(policies)).toEqual([...RATE_LIMIT_POLICY_NAMES]);
     expect(Object.isFrozen(policies)).toBe(true);
@@ -53,6 +54,7 @@ describe("the policies from the settings (ADR-0170)", () => {
       RATE_LIMIT_UNIT_PURCHASE: "6/60",
       RATE_LIMIT_MFA_RECOVERY_CODES: "7/70",
       RATE_LIMIT_STORYBOARD_COMPOSE: "8/80",
+      RATE_LIMIT_INVITATION_CANCEL: "9/90",
     });
     expect(policies).toEqual({
       "sign-in.address": withCooldown("sign-in.address", 7, 700),
@@ -70,6 +72,7 @@ describe("the policies from the settings (ADR-0170)", () => {
       "unit-purchase.user": plain("unit-purchase.user", 6, 60),
       "mfa-recovery-codes.user": plain("mfa-recovery-codes.user", 7, 70),
       "storyboard-compose.user": plain("storyboard-compose.user", 8, 80),
+      "invitation-cancel.user": plain("invitation-cancel.user", 9, 90),
     });
   });
 
