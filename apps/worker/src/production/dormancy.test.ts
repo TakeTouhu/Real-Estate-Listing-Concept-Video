@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -24,8 +24,8 @@ const START_FILE = "apps/worker/src/main.ts";
 const COMMENT_OR_QUOTED = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
 
 /**
- * Every module a file names after `from`, `import`, `import(` or `require(`, in any quotes. A `typeof import(…)` that
- * is a type argument, `<typeof import(…)>`, is a type and is not counted; anywhere else it is.
+ * Every module a file names after `from`, `import`, `import(` or `require(`, in any quotes. A `typeof import(…)`
+ * right after a `<`, as a type argument `<typeof import(…)>` is written, is not counted, even after a comparison.
  */
 function imports(text: string): string[] {
   const code = text.replace(COMMENT_OR_QUOTED, (match) => (/^["'`]/.test(match) ? match : " "));
@@ -46,11 +46,18 @@ function files(dir: string, deep = true): string[] {
   });
 }
 
-/** Whether `source`, imported by `file`, is in the folder: a bare path resolves from the root, where `baseUrl` is. */
+/**
+ * Whether `source`, imported by `file`, is in the folder: a bare path resolves from the root, where `baseUrl` is, and
+ * any path naming `worker/src/production` once normalized counts, so an alias such as the web app's `@/` is caught.
+ */
 function namesTheFolder(file: string, source: string): boolean {
   const from = source.startsWith(".") ? dirname(file) : "";
   const resolved = relative(REPO_ROOT, resolve(REPO_ROOT, from, source));
-  return resolved.startsWith(FOLDER) || /^@app\/worker\/.*production/.test(source);
+  return (
+    resolved.startsWith(FOLDER) ||
+    /^@app\/worker\/.*production/.test(source) ||
+    /(^|\/)worker\/src\/production(\/|$)/.test(posix.normalize(source))
+  );
 }
 
 /** The repository's own files and its code folders. */

@@ -2,7 +2,7 @@
 
 The worker's two guards (ADR-0240). Production readiness, part 2.
 **Tests only: no API change.** No migration, no dependency, no
-setting, no customer-visible text, and nothing in `src` changes.
+setting, no customer-visible text, and no production code changes.
 
 ## HTTP
 
