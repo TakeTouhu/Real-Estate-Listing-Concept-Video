@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AuthService,
   OrganizationService,
@@ -12,14 +12,17 @@ import {
   InMemoryAssetAnalysisRepository,
   InMemoryMediaAssetRepository,
   InMemoryPropertyRepository,
+  InMemoryRateLimitStore,
 } from "@app/domain/testing";
 import type { AssetAnalysis, MediaAsset, StoryboardScene } from "@app/domain";
+import { AppError, RATE_LIMIT_DEFAULTS } from "@app/shared";
 
 /**
- * Route tests for video-project creation. Only session resolution is stubbed;
- * the handler runs against a real StoryboardService over in-memory
- * repositories, so authorization and tenant isolation are exercised rather than
- * mocked away.
+ * Route tests for video-project creation. Session resolution is stubbed, the
+ * identity services give the test's clock, and the rate limiter runs on an
+ * in-memory store (ADR-0233); the handler runs against a real
+ * StoryboardService over in-memory repositories, so authorization and tenant
+ * isolation are exercised rather than mocked away.
  *
  * The storyboard project store is a small local double: nothing in this
  * milestone reads scenes, and a reusable in-memory storyboard repository stays
@@ -29,12 +32,26 @@ const PASSWORD = "password-123456";
 
 const currentUser = vi.hoisted(() => ({ value: null as { user: { id: string } } | null }));
 const storyboardService = vi.hoisted(() => ({ value: null as unknown }));
+const identity = vi.hoisted(() => ({ value: null as unknown }));
+const limits = vi.hoisted(() => ({ value: null as unknown }));
 
 vi.mock("@/lib/auth", () => ({ getCurrentUser: () => Promise.resolve(currentUser.value) }));
 vi.mock("@/lib/storyboard", async () => {
   const actual = await vi.importActual<typeof import("@/lib/storyboard")>("@/lib/storyboard");
   return { ...actual, getStoryboardService: () => storyboardService.value };
 });
+// Composing is counted per account (ADR-0233), on an in-memory store made afresh for each test.
+vi.mock("@/lib/identity", () => ({ getIdentityServices: () => identity.value }));
+vi.mock("@/lib/rate-limit", async (original) => ({
+  ...(await original<typeof import("@/lib/rate-limit")>()),
+  getRateLimiter: () => limits.value,
+}));
+const { WebRateLimits } = await import("@/lib/rate-limit");
+const warn = vi.fn();
+const limitWith = (store: ConstructorParameters<typeof WebRateLimits>[0] = new InMemoryRateLimitStore()) => {
+  warn.mockReset();
+  limits.value = new WebRateLimits(store, { ...RATE_LIMIT_DEFAULTS, SESSION_SECRET: "x".repeat(32) }, { warn });
+};
 
 const { POST: createProject, GET: listProjects } = await import(
   "@/app/api/properties/[propertyId]/video-projects/route"
@@ -55,12 +72,15 @@ interface Context {
   readonly scenes: Map<string, StoryboardScene[]>;
   readonly analyses: InMemoryAssetAnalysisRepository;
   readonly approve: (assetId: string, revision?: number) => Promise<void>;
+  readonly advanceSeconds: (seconds: number) => void;
 }
 
 let ctx: Context;
 
 async function setup(): Promise<Context> {
   const deps = createTestDeps();
+  identity.value = { deps };
+  limitWith();
   const auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
   const organizations = new OrganizationService(deps);
   const properties = new InMemoryPropertyRepository(deps.clock, deps.repos);
@@ -240,6 +260,7 @@ async function setup(): Promise<Context> {
     scenes,
     analyses,
     approve,
+    advanceSeconds: (seconds) => deps.clock.advanceSeconds(seconds),
   };
 }
 
@@ -271,6 +292,10 @@ function validBody(overrides: Record<string, unknown> = {}) {
 
 beforeEach(async () => {
   ctx = await setup();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("authentication and authorization", () => {
@@ -734,5 +759,94 @@ describe("the origin check (ADR-0174)", () => {
     }
     for (const call of calls) expect(call).not.toHaveBeenCalled();
     expect([ctx.projects.size, ctx.scenes.size]).toEqual(before);
+  });
+});
+
+describe("composing a storyboard, limited per account (ADR-0233)", () => {
+  const REFUSED = "Too many storyboard requests. Try again in 60 minutes.";
+  /** A response as a member sees it, without the per-request id. */
+  async function seen(response: Response): Promise<{ status: number; body: unknown }> {
+    const body = (await response.json()) as { error?: { requestId?: string } };
+    if (body.error) delete body.error.requestId;
+    return { status: response.status, body };
+  }
+  const compose = (id: string) => composeStoryboard(jsonReq(bounds()), projectParams(id));
+
+  it("lets 30 through in an hour and refuses the next with 429 and the wait, composing nothing", async () => {
+    const id = await newProject();
+    for (const asset of ["ast_a", "ast_b", "ast_c"]) await ctx.approve(asset);
+    for (let i = 0; i < 30; i += 1) expect((await compose(id)).status).toBe(200);
+    const composing = vi.spyOn(storyboardService.value as StoryboardService, "compose");
+    const refused = await compose(id);
+    expect([refused.status, refused.headers.get("retry-after"), refused.headers.get("cache-control")]).toEqual([
+      429,
+      "3600",
+      "no-store",
+    ]);
+    expect(await seen(refused)).toEqual({
+      status: 429,
+      body: { error: { code: "RATE_LIMITED", message: REFUSED, details: { retryAfterSeconds: 3600 } } },
+    });
+    expect(composing).not.toHaveBeenCalled();
+    const refusal = { code: "RATE_LIMITED", action: "STORYBOARD_COMPOSE", dimension: "user" };
+    expect(warn.mock.calls).toEqual([["An attempt was refused by a rate limit", refusal]]);
+    // Reading the storyboard is not counted.
+    expect((await readStoryboard(getReq(`/api/video-projects/${id}/storyboard`, ctx.orgId), projectParams(id))).status)
+      .toBe(200);
+    // Another account has a count of its own: the viewer reaches the service, which refuses it.
+    currentUser.value = { user: { id: ctx.viewerId } };
+    expect((await compose(id)).status).toBe(403);
+    // The window's end lets the member through again.
+    currentUser.value = { user: { id: ctx.ownerId } };
+    ctx.advanceSeconds(3600);
+    expect((await compose(id)).status).toBe(200);
+  });
+
+  it("counts only after the origin, the sign-in and the body, on the action's own policy", async () => {
+    const id = await newProject();
+    const store = new InMemoryRateLimitStore();
+    const hit = vi.spyOn(store, "hit");
+    limitWith(store);
+    const elsewhere = jsonReq(bounds(), undefined, { host: "localhost", origin: "https://evil.example.net" });
+    expect((await composeStoryboard(elsewhere, projectParams(id))).status).toBe(403);
+    expect((await composeStoryboard(jsonReq(bounds({ minSceneSeconds: 0 })), projectParams(id))).status).toBe(422);
+    expect((await composeStoryboard(jsonReq(null, "{"), projectParams(id))).status).toBe(422);
+    currentUser.value = null;
+    expect((await compose(id)).status).toBe(401);
+    expect(hit).not.toHaveBeenCalled();
+    // A project not found and a member without the permission are counted, then refused by the service.
+    currentUser.value = { user: { id: ctx.ownerId } };
+    expect((await compose("vpr_missing")).status).toBe(404);
+    currentUser.value = { user: { id: ctx.viewerId } };
+    expect((await compose(id)).status).toBe(403);
+    // On its own policy, shared with no other action: not a video start's (C-8).
+    expect(hit.mock.calls.map(([policy]) => policy.name)).toEqual([
+      "storyboard-compose.user",
+      "storyboard-compose.user",
+    ]);
+  });
+
+  it("fails closed with the route's own 500, never the limiter's text, logged by its code", async () => {
+    const id = await newProject();
+    for (const asset of ["ast_a", "ast_b", "ast_c"]) await ctx.approve(asset);
+    const composing = vi.spyOn(storyboardService.value as StoryboardService, "compose");
+    const lines: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((line: string) => void lines.push(line));
+    const down = { hit: () => Promise.reject(new Error("down")), giveBack: async () => {}, forget: async () => {} };
+    const internal = () => Promise.reject(new AppError("INTERNAL_ERROR", "The rate-limit hit returned no row"));
+    for (const store of [down, { ...down, hit: internal }]) {
+      limitWith(store);
+      expect(await seen(await compose(id))).toEqual({
+        status: 500,
+        body: { error: { code: "INTERNAL_ERROR", message: "Unexpected error", details: {} } },
+      });
+    }
+    expect(composing).not.toHaveBeenCalled();
+    expect(ctx.scenes.get(id)).toBeUndefined();
+    const failures = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(failures.map((line) => [line.route, line.errorName, line.code])).toEqual([
+      ["POST /api/video-projects/[projectId]/storyboard", "RateLimiterUnavailable", "UNEXPECTED"],
+      ["POST /api/video-projects/[projectId]/storyboard", "RateLimiterUnavailable", "INTERNAL_ERROR"],
+    ]);
   });
 });

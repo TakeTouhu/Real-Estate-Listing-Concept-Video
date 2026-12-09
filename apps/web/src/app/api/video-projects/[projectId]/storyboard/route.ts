@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { AppError } from "@app/shared";
 import { getCurrentUser } from "@/lib/auth";
 import { appErrorToResponse } from "@/lib/http";
+import { getIdentityServices } from "@/lib/identity";
+import { getRateLimiter, limitJsonRequest } from "@/lib/rate-limit";
 import { isSameOriginPost } from "@/lib/same-origin";
 import { getStoryboardService, toStoryboardReadDto } from "@/lib/storyboard";
 import { readJsonBody, requireOrganizationIdFromQuery, requiredPositiveInteger } from "@/lib/request";
@@ -48,6 +50,9 @@ export async function GET(
  * The bounds are temporary orchestration inputs, **not** provider capabilities:
  * Phase 4 must validate against the configured provider before any provider
  * call (`docs/decisions/TODO.md`).
+ *
+ * Each request is counted per signed-in account after the origin, the sign-in
+ * and the body are checked, before the service is called (ADR-0233).
  */
 export async function POST(
   request: Request,
@@ -62,15 +67,15 @@ export async function POST(
 
   try {
     const { organizationId, body } = await readJsonBody(request);
-    const composed = await getStoryboardService().compose(
-      current.user.id,
-      organizationId,
-      projectId,
-      {
-        minSeconds: requiredPositiveInteger(body, "minSceneSeconds"),
-        maxSeconds: requiredPositiveInteger(body, "maxSceneSeconds"),
-      },
-    );
+    const bounds = {
+      minSeconds: requiredPositiveInteger(body, "minSceneSeconds"),
+      maxSeconds: requiredPositiveInteger(body, "maxSceneSeconds"),
+    };
+    // Counted before the project is looked up or its permission checked, failures included, and never given back,
+    // on a policy of its own (ADR-0233 Decisions 2 and 3).
+    const now = getIdentityServices().deps.clock.now();
+    await limitJsonRequest(getRateLimiter, "STORYBOARD_COMPOSE", current.user.id, now);
+    const composed = await getStoryboardService().compose(current.user.id, organizationId, projectId, bounds);
     return NextResponse.json(toStoryboardReadDto({ ...composed, fresh: true }));
   } catch (error) {
     return appErrorToResponse(error, "POST /api/video-projects/[projectId]/storyboard");

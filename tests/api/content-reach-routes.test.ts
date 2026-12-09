@@ -17,12 +17,16 @@ import {
   InMemoryAssetAnalysisRepository,
   InMemoryMediaAssetRepository,
   InMemoryPropertyRepository,
+  InMemoryRateLimitStore,
   InMemoryReviewTransaction,
 } from "@app/domain/testing";
+import { RATE_LIMIT_DEFAULTS } from "@app/shared";
 
 /**
  * Reach through the analysis, video-project and storyboard routes (Phase 6I-2,
- * ADR-0064). Only session resolution is stubbed; the routes run against the
+ * ADR-0064). Session resolution is stubbed, the identity services give the
+ * test's clock, and the rate limiter runs on an in-memory store (ADR-0233,
+ * for the compose route); the routes run against the
  * real AnalysisService and StoryboardService over in-memory repositories. A
  * CREATOR asking about a Property it is not responsible for, or a project
  * under it, gets exactly the response it would get for an id that does not
@@ -33,6 +37,8 @@ const PASSWORD = "password-123456";
 const currentUser = vi.hoisted(() => ({ value: null as { user: { id: string } } | null }));
 const analysisService = vi.hoisted(() => ({ value: null as unknown }));
 const storyboardService = vi.hoisted(() => ({ value: null as unknown }));
+const identity = vi.hoisted(() => ({ value: null as unknown }));
+const limits = vi.hoisted(() => ({ value: null as unknown }));
 
 vi.mock("@/lib/auth", () => ({ getCurrentUser: () => Promise.resolve(currentUser.value) }));
 vi.mock("@/lib/analysis", async () => {
@@ -43,6 +49,13 @@ vi.mock("@/lib/storyboard", async () => {
   const actual = await vi.importActual<typeof import("@/lib/storyboard")>("@/lib/storyboard");
   return { ...actual, getStoryboardService: () => storyboardService.value };
 });
+// Composing is counted per account (ADR-0233), on an in-memory store made afresh for each test.
+vi.mock("@/lib/identity", () => ({ getIdentityServices: () => identity.value }));
+vi.mock("@/lib/rate-limit", async (original) => ({
+  ...(await original<typeof import("@/lib/rate-limit")>()),
+  getRateLimiter: () => limits.value,
+}));
+const { WebRateLimits } = await import("@/lib/rate-limit");
 
 const { GET: listAnalyses } = await import("@/app/api/properties/[propertyId]/analyses/route");
 const { GET: listProjects, POST: createProject } = await import("@/app/api/properties/[propertyId]/video-projects/route");
@@ -111,6 +124,9 @@ let ctx: Ctx;
 
 beforeEach(async () => {
   const deps = createTestDeps();
+  identity.value = { deps };
+  const settings = { ...RATE_LIMIT_DEFAULTS, SESSION_SECRET: "x".repeat(32) };
+  limits.value = new WebRateLimits(new InMemoryRateLimitStore(), settings);
   const auth = new AuthService(deps, { sessionTtlSeconds: 3600 });
   const owner = await auth.register({ email: "o@e.com", password: PASSWORD, name: "Owner" });
   const creator = await auth.register({ email: "c@e.com", password: PASSWORD, name: "Creator" });

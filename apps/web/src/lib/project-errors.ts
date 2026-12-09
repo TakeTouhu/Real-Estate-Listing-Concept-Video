@@ -57,11 +57,14 @@ export const COMPOSE_ERRORS = {
  * `{ field, code }` findings and never the rejected text (ADR-0014). Rendering
  * the message unchanged is therefore safe, and re-deriving anything from it
  * here would be the mistake.
+ *
+ * The per-account limit's `429` names the wait and is shown as it is, as
+ * `mapAnalysisError` shows its own (ADR-0173 Decision 7, ADR-0233).
  */
 export function mapComposeError(status: number | null, message: string | null): string {
   if (status === 401) return COMPOSE_ERRORS.signIn;
   if (status === 403) return COMPOSE_ERRORS.permission;
   if (status === 404) return COMPOSE_ERRORS.reload;
-  if (status === 422 && message) return message;
+  if ((status === 422 || status === 429) && message) return message;
   return COMPOSE_ERRORS.generic;
 }
