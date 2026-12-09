@@ -6854,3 +6854,51 @@ passed, and so did the CTO's 80-column check, `mdcols5.py` in the CTO's
 tools folder outside the repository, run with `python3` and
 `origin/main`. No database code changed, so `pnpm run test:db` was not
 run; no page changed, so no end-to-end spec was run.
+
+## PT-16a — The work-defects table
+
+**Migration 39** (`00000000000039_work_defects`, ADR-0243): two enums,
+`WorkDefectStep` and `WorkDefectFamily`; one table, `work_defects`;
+its unique key on `step`, `subjectId`, `family` and `code`; two
+indexes, on `createdAt` and on `organizationId` with `createdAt`; and
+one CHECK, `work_defects_code_check`, which holds each family to its
+own closed codes. The CHECK is added by raw SQL: Prisma cannot express
+it, so the schema drift check does not see it. No explicit
+transaction and no `CONCURRENTLY` (ADR-0193): the table is empty when
+its indexes are made.
+
+Safe with the previous build: yes. That build neither reads nor
+writes the new table, and nothing it does touches the two new types.
+Nothing in this build writes the table either: its repository has no
+caller until PT-16b.
+
+**What changes at deploy.** Creating the table and its indexes reads
+and rewrites no existing row and takes no lock on an existing table.
+No read-only verification query is needed. The upgrade rehearsal
+seeds seven rows at level 39 (`tests/migrations/seed/00000000000039.sql`)
+and `check.sql` checks them, found by their organization, after the
+head's migrations. No grants file changes: the ops role is given
+nothing on the table, and the worker job's role, with `INSERT` and no
+`UPDATE` or `DELETE` on it, is the job-declaration row's (C-17).
+
+**On a development machine.** `pnpm --filter @app/database run
+db:migrate` applies it. `tests/integration/work-defects.db.test.ts`
+covers it: a record written once, a repeat writing nothing, a row per
+code and per family of a shared code, a wrong pair refused by the
+domain and by the CHECK, and each row keeping its organization.
+
+**Rolling back.** To PT-14b3's build: safe; leave the table, which it
+never reads. Dropping it would lose every defect recorded since, so it
+is fixed forward instead (ADR-0193): a later migration, never an edit
+of this one.
+
+**What was run.** Each change below was made once, the new tests run,
+and the change put back; each failed one test: a code left out of the
+CHECK; the repository counting through Prisma's model; its conflict
+turned into an update. `pnpm run typecheck`, `pnpm run lint`, `pnpm
+run test` and the CTO's 80-column check passed. Against a local
+PostgreSQL 16, the `database` job's steps passed: the migrations
+applied, their checksums, the drift check, the append-only check
+against `origin/main`, the upgrade rehearsal with both seeds, the
+forward-fix rehearsal and `pnpm run test:db`. No page changed, so no
+end-to-end spec was run.

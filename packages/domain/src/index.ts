@@ -46,3 +46,4 @@ export * from "./disclosure/index";
 export * from "./clean-master/index";
 export * from "./rate-limit/index";
 export * from "./storage-quota/index";
+export * from "./work-defect/index";

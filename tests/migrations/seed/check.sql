@@ -146,7 +146,9 @@ BEGIN
      'id, "deliverableVersionId", "storageKey", sha256, "sizeBytes", "verifiedAt", "createdAt"'),
     ('generation_transition_events', 'id', 8, 'c9031b5dec2650f6a7593ed816744278',
      'id, "organizationId", "aggregateType", "aggregateId", sequence, "fromState", "toState", "eventType", '
-     '"actorType", "actorUserId", "reasonCode", "correlationId", "causationId", "safeMetadata", "createdAt"')
+     '"actorType", "actorUserId", "reasonCode", "correlationId", "causationId", "safeMetadata", "createdAt"'),
+    ('work_defects', 'organizationId', 7, 'a877bad17e31a7d5dc60d96ec65f5176',
+     'id, "organizationId", step, "subjectId", family, code, "createdAt"')
   ) AS seeded (tbl, key, expected_rows, expected_digest, cols)
   LOOP
     EXECUTE format(

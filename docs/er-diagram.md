@@ -890,3 +890,23 @@ erDiagram
 Migration 38 adds the amount to `organization_subscriptions`
 (ADR-0208); only the plan and the amount are shown. No entity or
 relationship changes. Rows from before keep NULL.
+
+## PT-16a — the work-defects table
+
+```mermaid
+erDiagram
+    WorkDefect {
+        string id PK
+        string organizationId "tenant scope; no foreign key"
+        enum step "COMPOSITION_PLAN, COMPOSITION or DELIVERABLE_VALIDATION"
+        string subjectId "the job or the deliverable version; no foreign key"
+        enum family "four defect classes"
+        string code "its family's closed codes, by CHECK"
+        datetime createdAt
+    }
+```
+
+Migration 39 adds `work_defects` (ADR-0243): unique on `step`,
+`subjectId`, `family` and `code`, written once and never changed. It
+has no relationship: neither the organization nor the subject is a
+foreign key, so deleting either deletes no record.
