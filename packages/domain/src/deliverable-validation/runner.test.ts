@@ -8,6 +8,7 @@ import type { ManagedDeliverableOutputKey } from "../deliverable-composition-exe
 import type { TransitionContext } from "../orchestration/ports";
 import { ISO_BMFF_CONTAINER, type ManagedOutputMediaFacts } from "../provider-output/media-validation";
 import { DeliverableSettlementDefect } from "../deliverable-settlement/settlement";
+import type { WorkDefectRecord, WorkDefectRecorder } from "../work-defect/work-defect";
 import { DeliverableValidationDefect } from "./durable";
 import type {
   ClaimDeliverableValidationOutcome,
@@ -602,7 +603,7 @@ describe("one bounded pass", () => {
 });
 
 describe("one bad candidate never poisons the batch", () => {
-  function sweepWith(throwOnPublish: (call: number) => unknown) {
+  function sweepWith(throwOnPublish: (call: number) => unknown, recorder?: WorkDefectRecorder) {
     const { repository, calls } = fakeRepository({ candidates: ["gdv_1", "gdv_2", "gdv_3"] });
     let publishes = 0;
     const runner = new DeliverableValidationRunner(
@@ -624,6 +625,7 @@ describe("one bad candidate never poisons the batch", () => {
         },
         clock: () => 1_000,
         leaseTokens: { next: () => "vlease_next" },
+        ...(recorder === undefined ? {} : { recorder }),
       },
     );
     return { runner, calls };
@@ -678,6 +680,66 @@ describe("one bad candidate never poisons the batch", () => {
     const { runner } = sweepWith(() => new DeliverableValidationDefect("CLEAN_MASTER_NOT_RECORDED"));
     const error = await runner.runOne("org_1", "gdv_1", CONTEXT).catch((e: unknown) => e);
     expect((error as DeliverableValidationDefect).code).toBe("CLEAN_MASTER_NOT_RECORDED");
+  });
+
+  describe("the defects it records (ADR-0244)", () => {
+    /** gdv_1 its own defect, gdv_2 another error, gdv_3 the settlement's, each thrown by Transaction G. */
+    const thrown = (call: number): unknown =>
+      [
+        new DeliverableValidationDefect("VALIDATOR_FAILED"),
+        new Error("connection to db.internal:5432 reset"),
+        new DeliverableSettlementDefect("SETTLEMENT_INCOMPLETE"),
+      ][call - 1];
+
+    function recording(calls: string[], fail?: () => Promise<void>) {
+      const records: WorkDefectRecord[] = [];
+      const recorder: WorkDefectRecorder = {
+        record: (defect) => {
+          calls.push(`record ${defect.subjectId}`);
+          records.push(defect);
+          return fail === undefined ? Promise.resolve() : fail();
+        },
+      };
+      return { records, recorder };
+    }
+
+    it("records its own defect and the settlement's, naming its step, the version and its organization", async () => {
+      const log: string[] = [];
+      const { records, recorder } = recording(log);
+      const { runner, calls } = sweepWith(thrown, recorder);
+      const report = await runner.runOnce(3, CONTEXT);
+
+      const scope = { organizationId: "org_1", step: "DELIVERABLE_VALIDATION" };
+      expect(records).toEqual([
+        { ...scope, subjectId: "gdv_1", family: "DELIVERABLE_VALIDATION", code: "VALIDATOR_FAILED" },
+        { ...scope, subjectId: "gdv_3", family: "DELIVERABLE_SETTLEMENT", code: "SETTLEMENT_INCOMPLETE" },
+      ]);
+      expect(log).toEqual(["record gdv_1", "record gdv_3"]);
+      expect(calls.filter((call) => call === "claim")).toHaveLength(3);
+      // Nothing else in the sweep changes: the same report as with no recorder.
+      expect(report).toEqual(await sweepWith(thrown).runner.runOnce(3, CONTEXT));
+    });
+
+    it("changes nothing when the recorder throws, and keeps nothing of its error", async () => {
+      const expected = await sweepWith(thrown).runner.runOnce(3, CONTEXT);
+      for (const fail of [
+        () => Promise.reject(new Error("INSERT failed: org_1 secret")),
+        () => {
+          throw new Error("INSERT failed before a promise: org_1 secret");
+        },
+      ]) {
+        const report = await sweepWith(thrown, recording([], fail).recorder).runner.runOnce(3, CONTEXT);
+        expect(report).toEqual(expected);
+        expect(JSON.stringify(report)).not.toMatch(/INSERT|secret/);
+      }
+    });
+
+    it("records nothing from runOne, which throws its defect to its caller", async () => {
+      const { records, recorder } = recording([]);
+      const { runner } = sweepWith(thrown, recorder);
+      await expect(runner.runOne("org_1", "gdv_1", CONTEXT)).rejects.toBeInstanceOf(DeliverableValidationDefect);
+      expect(records).toEqual([]);
+    });
   });
 });
 

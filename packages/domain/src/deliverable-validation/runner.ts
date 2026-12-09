@@ -87,6 +87,7 @@ import type {
   DeliverableValidationRepository,
 } from "./ports";
 import type { TransitionContext } from "../orchestration/ports";
+import { offerWorkDefect, type WorkDefect, type WorkDefectRecorder } from "../work-defect/work-defect";
 
 /**
  * What one attempt at one deliverable version did. Closed and application-owned.
@@ -148,6 +149,8 @@ export interface DeliverableValidationDeps {
   readonly validator: DeliverableMediaValidationPort;
   readonly clock: () => number;
   readonly leaseTokens: DeliverableValidationLeaseTokenFactory;
+  /** Records a defect `runOnce` caught (ADR-0244); without one, nothing is recorded. */
+  readonly recorder?: WorkDefectRecorder;
 }
 
 /**
@@ -168,6 +171,7 @@ export class DeliverableValidationRunner {
   readonly #validator: DeliverableMediaValidationPort;
   readonly #clock: () => number;
   readonly #leaseTokens: DeliverableValidationLeaseTokenFactory;
+  readonly #recorder: WorkDefectRecorder | undefined;
   readonly #leaseMs: number;
   readonly #retryDelayMs: number;
 
@@ -182,6 +186,7 @@ export class DeliverableValidationRunner {
     this.#validator = deps.validator;
     this.#clock = deps.clock;
     this.#leaseTokens = deps.leaseTokens;
+    this.#recorder = deps.recorder;
   }
 
   /**
@@ -225,6 +230,16 @@ export class DeliverableValidationRunner {
               ? error.code
               : null,
         };
+        // The failed transaction rolled back; the record is its own write (ADR-0244).
+        await offerWorkDefect(
+          this.#recorder,
+          {
+            organizationId: candidate.organizationId,
+            step: "DELIVERABLE_VALIDATION",
+            subjectId: candidate.deliverableVersionId,
+          },
+          validationDefectOf(error),
+        );
       }
       if (!UNCLAIMED_KINDS.includes(outcome.kind)) claimed += 1;
       outcomes.push({ deliverableVersionId: candidate.deliverableVersionId, outcome });
@@ -386,4 +401,11 @@ export class DeliverableValidationRunner {
       // Best effort; nothing in scope to leak.
     }
   }
+}
+
+/** The family and code of an error the final validation records: its own defect or the settlement's; else none. */
+function validationDefectOf(error: unknown): WorkDefect | null {
+  if (error instanceof DeliverableValidationDefect) return { family: "DELIVERABLE_VALIDATION", code: error.code };
+  if (error instanceof DeliverableSettlementDefect) return { family: "DELIVERABLE_SETTLEMENT", code: error.code };
+  return null;
 }

@@ -4,6 +4,7 @@ export {
   WORK_DEFECT_STEPS,
   assertWorkDefectRecord,
   isWorkDefectRecord,
+  offerWorkDefect,
 } from "./work-defect";
 export type {
   WorkDefect,
