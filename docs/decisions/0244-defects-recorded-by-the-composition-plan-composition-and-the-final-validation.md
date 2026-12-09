@@ -49,10 +49,10 @@ whether the subject is held is read from the subject. A test per
 runner holds every family it can record, with its step, subject and
 organization; the table does not (ADR-0243).
 
-## Decision 2 — In its own write, after the rollback (C-20)
+## Decision 2 — In its own write, after the failed step (C-20)
 
-The record is made in the runner's `runOnce` catch, so the failed
-transaction has already rolled back, and by `offerWorkDefect`
+The record is made in the runner's `runOnce` catch, so any
+transaction of the failed step has ended, and by `offerWorkDefect`
 (`@app/domain`), which calls the recorder in its own write. G's
 `runOne` records nothing: it throws its defect to its caller, as
 before. A non-defect error records nothing, and a verdict is not a
@@ -71,9 +71,8 @@ on; outcomes, counts and reports are what they were without a
 recorder. The defect is offered again when its subject is next taken
 up: on a later pass (I's job stays where it was, and a defect thrown
 inside J's or G's claim rolls the claim back), or a lease or retry
-period later, the lease period being the longest wait. The table's
-key drops a repeat (ADR-0243 Decision 3), so a record lost once is
-made then.
+period later. The table's key drops a repeat (ADR-0243 Decision 3), so
+a record lost once is made then.
 
 ## Decision 4 — Optional in the runners, required in production (S12)
 
@@ -97,7 +96,7 @@ one builder.
   values S13 closes; the defect is offered again when its subject is
   next taken up.
 - **The other runners' defects.** They keep their report codes; a
-  TODO item hands them to PT-21.
+  TODO item leaves them to PT-21 or later.
 
 ## Consequences
 

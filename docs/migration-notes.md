@@ -6930,15 +6930,15 @@ previous build ignores them.
 
 **What was run.** Each change below was made once, the tests run, and
 the change put back; each failed one to three of the tests ADR-0244
-lists: composition recording nothing; composition recording any error
-as a settlement defect; the final validation naming composition's step;
-the final validation naming the job for the version; the composition
-plan naming another subject; a recorder's error not swallowed; the
-recorder dropped from the production assembly's required dependencies;
-the final validation not given it in the production assembly; and
-composition not given it in the development assembly. `pnpm run
-typecheck`, `pnpm run lint` and `pnpm run test` passed, and so did the
-80-column Markdown check. Against a local
-PostgreSQL 16, the migrations applied to an empty database and `pnpm
-run test:db` passed, the development pipeline's runs among them, now
-with the recorder. No page changed, so no end-to-end spec was run.
+lists: composition recording nothing; composition recording any error as
+a settlement defect; the final validation naming composition's step; the
+final validation naming the job for the version; the composition plan
+naming another subject; a recorder's error not swallowed; the recorder
+dropped from the production assembly's required dependencies; the final
+validation not given it in the production assembly; and composition not
+given it in the development assembly. `pnpm run typecheck`,
+`pnpm run lint` and `pnpm run test` passed, and so did the 80-column
+Markdown check. Against a local PostgreSQL 16, the migrations applied to
+an empty database and `pnpm run test:db` passed, the development
+pipeline's runs among them, now with the recorder. No page changed, so
+no end-to-end spec was run.
