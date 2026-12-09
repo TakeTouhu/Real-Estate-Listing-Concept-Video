@@ -28,14 +28,14 @@ C-1 of 2026-12-09.
 quarantine and failure writes included. A request that loses answers
 the existing refusal, `VALIDATION_FAILED`, "This asset changed or
 deletion was requested while the operation was in progress", and
-deletes nothing. Nothing abandons a row yet (PT-12a2), but two races
-change today. Retry writes a `PENDING_UPLOAD` photo again at the
-same status, so a Complete or a second Retry that read that pending
-row before the Retry's write now answers this refusal, where before
-it went on from its old snapshot. And a Complete or a Retry that read
-a `FAILED` photo now answers it if another attempt took that photo
-and failed it again in the meantime. Every other answer is
-unchanged.
+deletes nothing. Nothing abandons a row yet (PT-12a2), but other
+attempts can already write a photo while a request on it runs, back to
+the status that request read: a Retry writes it at `PENDING_UPLOAD`
+again, and a Complete or a Retry from `FAILED` can end at `FAILED`
+again. Any request whose photo another attempt wrote after its read now
+answers this refusal even when the row is back at the status it read,
+where before it went on from its old snapshot. A request whose photo no
+other attempt wrote in between answers as before.
 
 ## Tests
 
