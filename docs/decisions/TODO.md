@@ -6403,11 +6403,15 @@ into on 2026-11-17.
 - [ ] **No run in CI loads the pass's code.** The bundle's one run is
       bare; PT-15b2's runs end at the start check, which refuses every
       production start for want of a route. The pass's module was
-      loaded once by hand in a bundle (ADR-0246 Decision 6), and its
-      CommonJS dependencies' `require` calls are reached only through a
-      proxy setting the image refuses to bake. A run that loads the
-      pass in the image waits for an accepted start: PT-25, behind A5
-      and A6.
+      loaded once by hand in a bundle (ADR-0246 Decision 6). Its
+      CommonJS dependencies' `require` calls, which throw in an ESM
+      bundle, are reached only through a proxy setting the image
+      refuses to bake, or where Node.js lacks `ReadableStream` or
+      `DOMException`, which Node.js 22 has; but for fetch-blob's
+      `buffer`, required when gaxios loads node-fetch on the first
+      Cloud Storage request, whose throw fetch-blob's own `try`
+      ignores, at no cost on Node.js 22. A run that loads the pass in
+      the image waits for an accepted start: PT-25, behind A5 and A6.
 
 ## Open in RD-8 — what the work limits leave open
 

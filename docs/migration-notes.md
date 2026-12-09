@@ -7006,6 +7006,7 @@ exit code 1 and its own refusal:
 | The host moved off that line | not the schema default's alone |
 | Built with `--define:process.env.NODE_ENV="production"` | the bundle fixes NODE_ENV |
 | `process.env.NODE_ENV = "production"` at the top | the bundle fixes NODE_ENV |
+| `process.env["NODE_ENV"] = "production"`, and with `'` quotes | the bundle fixes NODE_ENV |
 | A bundle whose bare run exits 0 | not the arguments refusal |
 | The bundle without the client's folder | not the arguments refusal |
 | Each of the three `.env` files present | `<file>` exists |
@@ -7020,3 +7021,10 @@ guard. `pnpm run typecheck`, `pnpm run lint` and `pnpm run test`
 passed, and so did the 80-column Markdown check. No database code
 changed, so `pnpm run test:db` was not run; no page changed, so no
 end-to-end spec was run.
+
+**Review fixes.** The `NODE_ENV` refusal now matches a bracketed
+assignment too (the table's row for it); a comparison such as
+`process.env["NODE_ENV"] === "x"` still passes. The test that derives
+the refused hosts now reads any quote and either scheme: a provider
+host added in single quotes to a provider source, for that run only,
+failed it; the source was then restored.

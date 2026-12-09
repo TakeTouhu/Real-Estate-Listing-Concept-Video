@@ -2260,7 +2260,7 @@ const BUNDLE_STAGE = [
     "|| { echo \"refusing to build: api.wavespeed.ai is not the schema default's alone\" >&2; exit 1; }",
     "&& { test \"$(sed 's/^ *//' worker.mjs | grep -cxF 'const ambient = process.env.NODE_ENV === \"production\";')\"",
     "-eq 1 && test \"$(sed 's/^ *//' worker.mjs | grep -cxF 'const ambient = process.env.NODE_ENV;')\" -eq 1",
-    "&& ! grep -qE 'process\\.env\\.NODE_ENV *=($|[^=])' worker.mjs ; }",
+    "&& ! grep -qE 'process\\.env(\\.NODE_ENV|\\[[^]]*NODE_ENV[^]]*\\]) *=($|[^=])' worker.mjs ; }",
     '|| { echo "refusing to build: the bundle fixes NODE_ENV" >&2; exit 1; }',
   ].join(" "),
   [
@@ -2332,7 +2332,8 @@ describe("the worker image", () => {
         .flatMap(({ text }) => [...text.matchAll(pattern)].map((m) => m[1] ?? ""));
     const classes = named(/^export class (\w+)/gm, /\/(?:wavespeed|fal|fake)\/|\/http\.ts$/);
     const kit = named(/^export (?:class|function|const) (\w+)/gm, /\/fake\//);
-    const hosts = [...named(/"https:\/\/([\w.-]+)/g, /./), ...named(/_APEX_HOST = "([\w.-]+)"/g, /./)];
+    // Any quote and either scheme; a host kept in a constant without one is caught only as a `*_HOST` constant.
+    const hosts = [...named(/["'`]https?:\/\/([\w.-]+)/g, /./), ...named(/_HOST = ["'`]([\w.-]+)/g, /./)];
     expect(new Set([...classes, ...kit, ...hosts])).toEqual(new Set(BUNDLE_REFUSED.slice(3)));
     expect(BUNDLE_REFUSED.filter((name) => /^(?:wavespeed|fal|fake)$/i.test(name))).toEqual([]);
     // The text the check admits or requires, each one line in the source it comes from.

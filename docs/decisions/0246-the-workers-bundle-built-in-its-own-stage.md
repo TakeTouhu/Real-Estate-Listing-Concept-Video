@@ -72,7 +72,10 @@ order:
 
 1. The ops build's two refusals, word for word (F17, S15): no `.env`
    where Prisma reads one, and Prisma's `debian-openssl-3.0.x` engine
-   alone.
+   alone. Here the `.env` refusal follows `media-test`'s install, where
+   `prisma generate` ran, not precedes it as in the ops build; the
+   worker's ignore file, which leaves out `**/.env` and `**/.env.*`,
+   is what keeps a `.env` from that install.
 2. `pnpm --filter @app/worker exec esbuild src/main.ts --bundle
    --platform=node --format=esm --target=node22
    --external:@prisma/client --outfile=/out/worker.mjs`: not minified,
@@ -113,7 +116,10 @@ anywhere fails the build. `env.ts` is unchanged.
 `NODE_ENV` is not fixed (C-4): the start check's line `const ambient =
 process.env.NODE_ENV === "production";` and the store's `const
 ambient = process.env.NODE_ENV;` must each be in the text once, and no
-assignment to `process.env.NODE_ENV` may be.
+assignment to `process.env.NODE_ENV`, dotted or bracketed
+(`process.env["NODE_ENV"] =`), may be. A bundler's `--define` removes
+the two lines, so it is refused too. An assignment through
+`Object.assign` or `Object.defineProperty` is not matched.
 
 **What remains in the text, and why it is allowed.** The words
 `wavespeed` (on 10 lines), `WaveSpeed` (4) and `fal` as a word (9):
@@ -162,10 +168,19 @@ CommonJS dependencies: `os` and `tty` (`supports-color`), `tty` and
 `util` (`debug`), `http`, `https`, `net` (`agent-base`), `net`, `tls`,
 `assert`, `url` (`https-proxy-agent`), `node:process`,
 `node:stream/web`, `buffer` (`fetch-blob`) and `worker_threads`
-(`node-domexception`). An ESM bundle cannot `require` at run time;
-these run only through a proxy setting, which the image refuses to
-bake, or where Node.js lacks a global it has (TODO, "A set proxy would
-stop the bundle", for the check image). Loading the pass's module in a
+(`node-domexception`). An ESM bundle cannot `require` at run time:
+esbuild's `__require` throws. Those of `debug`, `supports-color`,
+`agent-base` and `https-proxy-agent` run only through a proxy setting,
+which the image refuses to bake (TODO, "A set proxy would stop the
+bundle", for the check image). fetch-blob's `node:process` and
+`node:stream/web`, and node-domexception's `worker_threads`, run only
+where Node.js lacks `ReadableStream` or `DOMException`, which Node.js
+22 has. fetch-blob's `buffer` is required, with no condition, when
+node-fetch loads, which gaxios does on the first Cloud Storage request,
+since the storage client passes no `fetchImplementation`: it throws
+inside fetch-blob's own `try`, which ignores it, and nothing is lost,
+since Node.js 22's `Blob` already has `stream()`. Loading the pass's
+module in a
 bundle was tried once by hand and loaded; no CI run reaches it, since
 every production start is refused.
 
@@ -215,6 +230,8 @@ alone. `packages/storage/src/managed-output/dormancy.test.ts` admits
 `managed-output-steps/index.ts` for the word `ffprobe` alone, the
 probe's module path it re-exports; every other ban holds for it.
 `assembly.test.ts`, `store.test.ts`, `pass.test.ts` and
-`main.test.ts` name the new subpaths where they named the root. The
+`main.test.ts` name the new subpaths where they pin or mock the
+production files' imports; the first two still import an error class
+and a helper from the root, as tests, which are not bundled. The
 stage's refusals were proved by mutation (`docs/migration-notes.md`,
 PT-15b1).

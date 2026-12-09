@@ -59,7 +59,8 @@ RUN mkdir -p /out/node_modules/.pnpm /out/node_modules/@prisma \
 # (fal/h3-max-mapping.ts, fal/output-url-policy.ts, fake/fake-provider.ts) or
 # export of the test provider's kit (src/fake/). WaveSpeed's host once, as the
 # web schema's default in packages/shared/src/env.ts and nowhere else. NODE_ENV
-# read where the start check and the store decide, never fixed.
+# read where the start check and the store decide, never fixed or assigned,
+# dotted or bracketed.
 RUN cd /out \
  && for name in sharp nodemailer @aws-sdk \
       WaveSpeedVideoProvider FalH3MaxSubmissionProvider FalQueueCompletionStatusSource \
@@ -74,7 +75,7 @@ RUN cd /out \
  || { echo "refusing to build: api.wavespeed.ai is not the schema default's alone" >&2; exit 1; } \
  && { test "$(sed 's/^ *//' worker.mjs | grep -cxF 'const ambient = process.env.NODE_ENV === "production";')" -eq 1 \
    && test "$(sed 's/^ *//' worker.mjs | grep -cxF 'const ambient = process.env.NODE_ENV;')" -eq 1 \
-   && ! grep -qE 'process\.env\.NODE_ENV *=($|[^=])' worker.mjs ; } \
+   && ! grep -qE 'process\.env(\.NODE_ENV|\[[^]]*NODE_ENV[^]]*\]) *=($|[^=])' worker.mjs ; } \
  || { echo "refusing to build: the bundle fixes NODE_ENV" >&2; exit 1; }
 # One run, as the image will run it: no argument is the arguments refusal, one
 # constant line and exit code 2.
