@@ -2607,6 +2607,12 @@ with exit code 4; no word or any other word is refused with exit code
 2. The Phase 0 bootstrap and its provider self-check, `index.ts` and
 the worker's `dev` and `start` scripts are gone; developers run the
 development pipeline. The image is unchanged. Still 13 checks.*
+*Amended in PT-14b1 — the worker's store (ADR-0238, no migration;
+`docs/api-changes-pt-14b1.md`): `createWorkerStore` builds Google's
+views at Google's origin, and nothing else, only where a bucket is set,
+no endpoint is, and both `NODE_ENV` values say production. They sign
+with a random secret of their own, so the web app refuses their links.
+Nothing calls it yet. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

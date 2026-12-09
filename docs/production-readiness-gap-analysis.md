@@ -69,6 +69,9 @@ storage seam work on Google Cloud Storage for part 2 to use.
 *Amended in PT-14a2: the start file no longer runs a provider
 self-check; it runs the worker's start check (ADR-0237), which refuses
 every production start until a route exists.*
+*Amended in PT-14b1: the worker's production store, Google's alone
+where both `NODE_ENV` values say production, is written, not yet
+called (ADR-0238).*
 
 ## Defaults the product owner approved
 
