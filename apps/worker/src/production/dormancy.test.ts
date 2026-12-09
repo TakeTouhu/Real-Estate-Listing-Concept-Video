@@ -93,19 +93,24 @@ describe("the production worker's folder", () => {
   });
 });
 
-/** The folder's code, test files left out, comments removed and quoted text kept whole. */
-function folderCode(): { file: string; text: string }[] {
-  return FILES.filter((file) => !file.includes(".test.")).map((file) => ({
-    file,
-    text: readFileSync(join(REPO_ROOT, FOLDER, file), "utf8").replace(COMMENT_OR_QUOTED, (match) =>
-      /^["'`]/.test(match) ? match : " ",
-    ),
-  }));
+/** The count tables the pass imports from outside the folder (ADR-0245 Decision 6), held to the pass's bans too. */
+const SHARED_TALLY = "apps/worker/src/tally.ts";
+
+/** A file's code, by its path from the repository's root, comments removed and quoted text kept whole. */
+function code(path: string): string {
+  return readFileSync(join(REPO_ROOT, path), "utf8").replace(COMMENT_OR_QUOTED, (match) =>
+    /^["'`]/.test(match) ? match : " ",
+  );
 }
 
-/** How often `pattern` is found in each of the folder's files that has it, as `file: count`. */
-function found(pattern: RegExp): string[] {
-  return folderCode().flatMap(({ file, text }) => {
+/** The folder's code, test files left out. */
+function folderCode(): { file: string; text: string }[] {
+  return FILES.filter((file) => !file.includes(".test.")).map((file) => ({ file, text: code(`${FOLDER}/${file}`) }));
+}
+
+/** How often `pattern` is found in each of `scanned`'s files that has it, as `file: count`. */
+function found(pattern: RegExp, scanned = folderCode()): string[] {
+  return scanned.flatMap(({ file, text }) => {
     const count = text.match(new RegExp(pattern.source, "g"))?.length ?? 0;
     return count === 0 ? [] : [`${file}: ${count}`];
   });
@@ -113,6 +118,7 @@ function found(pattern: RegExp): string[] {
 
 describe("the production worker's one pass (ADR-0245)", () => {
   it("has no loop, deferred work, exit hook, child process, thread or Cloud Run run or execution address", () => {
+    const scanned = [...folderCode(), { file: SHARED_TALLY, text: code(SHARED_TALLY) }];
     const banned = [
       /\bwhile\b/,
       /\bdo\s*\{/,
@@ -126,7 +132,9 @@ describe("the production worker's one pass (ADR-0245)", () => {
       /\bcluster\b/,
       /run\.googleapis\.com|\/executions\b|:run\b|\/jobs\//,
     ];
-    for (const pattern of banned) expect(`${pattern.source}: ${found(pattern).join(", ")}`).toBe(`${pattern.source}: `);
+    for (const pattern of banned) {
+      expect(`${pattern.source}: ${found(pattern, scanned).join(", ")}`).toBe(`${pattern.source}: `);
+    }
   });
 
   it("calls each step's runOnce in the pass alone, once each, from one walk over the fixed list of steps", () => {

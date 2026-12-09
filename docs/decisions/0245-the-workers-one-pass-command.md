@@ -68,9 +68,11 @@ after `checkWorkerStart` returns an accepted start. A refused start
 loads no pass and builds no client, process runner, assembly or store;
 a test proves it with spies on all five. If the pass cannot be
 loaded, `main.ts` writes `worker start refused` and sets exit code 4,
-as for a check that throws. No production route exists (ADR-0237
-Decision 3), so no production start reaches the pass; tests reach it
-through their own fakes.
+as for a check that throws; so does anything that escapes the loaded
+pass, which can only be its own error line throwing, since
+`runProductionPass` catches every other throw. No production route
+exists (ADR-0237 Decision 3), so no production start reaches the
+pass; tests reach it through their own fakes.
 
 ## Decision 4 — What the pass builds (C-7, C-12, S3)
 
@@ -90,7 +92,8 @@ through their own fakes.
 
 ## Decision 5 — The guards name the pass for its calls (C-8, C-14)
 
-No guard is exempted as a whole; each admits `pass.ts` for one call:
+No guard is exempted as a whole; each admits `pass.ts` by name for
+the calls named below only:
 
 | Guard | Admits `pass.ts` for |
 |---|---|
@@ -106,20 +109,25 @@ production file too, so it admits the pass for it as the managed-output
 guard does. Media recovery's guard bans any production `.runOnce(`, a
 caller of any runner, so it admits the pass as it admits the
 development command; its recovery calls stay banned everywhere, and
-the assembly builds no recovery. The other guards of the eight steps
-ban no `.runOnce(` caller. The reconciliation guard needs nothing: the
-pass names no builder.
+the assembly builds no recovery. This departs from C-8's "the five
+route steps' guards are not touched" and from ADR-0239 Decision 4,
+which leaves the route steps' tests untouched: without it no
+production file can call a runner, so C-12 cannot be built. It is
+open for the CTO (TODO "Open in PT-15a"). The other guards of the
+eight steps ban no `.runOnce(` caller. The reconciliation guard needs
+nothing: the pass names no builder.
 
 The folder guard (ADR-0240) lists `pass.ts` and `pass.test.ts`, and
 over the folder's code, comments removed, refuses `while`, `do {`,
 `for (;;`, `setImmediate`, `nextTick`, `queueMicrotask`,
 `beforeExit`, `child_process`, `worker_threads`, `cluster` and a
 Cloud Run run or execution address (`run.googleapis.com`,
-`/executions`, `:run`, `/jobs/`). It requires `.runOnce(` eight times,
-in `pass.ts` alone, one `for` there, over `WORKER_STEPS`,
-`createDefaultProcessRunner(` once, wrapped and given as `processes`,
-and no call of the pass from its own walk. The timer guard is
-unchanged.
+`/executions`, `:run`, `/jobs/`); it refuses them in
+`apps/worker/src/tally.ts` too, which the pass imports from outside
+the folder. It requires `.runOnce(` eight times, in `pass.ts` alone,
+one `for` there, over `WORKER_STEPS`, `createDefaultProcessRunner(`
+once, wrapped and given as `processes`, and no call of the pass from
+its own walk. The timer guard is unchanged.
 
 ## Decision 6 — The count tables are shared (the row's seam)
 

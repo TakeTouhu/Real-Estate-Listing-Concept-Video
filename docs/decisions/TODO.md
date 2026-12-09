@@ -6307,22 +6307,38 @@ into on 2026-11-17.
       that throws names no step.** `worker pass stopped` has `step`,
       `code` and the counts of the steps before the one that threw; a
       throw while the client, runner, recorder or assembly is built
-      gives `step` `null` and empty counts. A pass that cannot be
-      loaded is refused as a start (exit code 4). The CTO decides.
+      gives `step` `null` and empty counts. `worker pass finished`
+      carries every step's counts too: C-5 names closed codes and
+      names, not counts, and both lines take them from the development
+      command's (ADR-0108 Decision 4). A pass that cannot be loaded,
+      or a throw that escapes it, is refused as a start (exit code 4).
+      The CTO decides.
 - [ ] **Media recovery's guard admits the pass for `.runOnce(`.** C-8
-      leaves the five route steps' guards untouched, but that guard
-      bans any `.runOnce(` in production, as a caller of any runner,
-      and admits the development command so. It now admits the pass
-      for that string alone; its recovery calls stay banned, and the
-      assembly builds no recovery. Media validation's guard also bans
-      the process runner's builder everywhere, so it admits the pass
-      for `createDefaultProcessRunner(` as the managed-output guard
-      does (ADR-0245 Decision 5). The CTO decides.
+      and ADR-0239 Decision 4 leave the five route steps' guards
+      untouched, but that guard bans any `.runOnce(` in production, as
+      a caller of any runner, and admits the development command so;
+      without the pass's admission C-12 cannot be built. It now admits
+      the pass for that string alone; its recovery calls stay banned,
+      and the assembly builds no recovery. Media validation's guard
+      also bans the process runner's builder everywhere, so it admits
+      the pass for `createDefaultProcessRunner(` as the managed-output
+      guard does (ADR-0245 Decision 5). The CTO decides.
 - [ ] **Only the count tables moved.** The six sums the development
       command writes inline for steps that report counts (maintenance,
       K, L, F, I, J) are written again in the pass, so the command is
       unchanged; a later change to one is made in both. The CTO
       decides.
+- [ ] **Four runners and the validator still say production runs
+      none of them.** The comments of `media-validation-lifecycle`,
+      `attempt-failure-settlement`, `scene-delivery` and
+      `failed-job-scene-closure`'s `runner.ts`, and of the storage
+      package's `managed-output/media-validation.ts`, say nothing in
+      production constructs or calls them; the production assembly
+      builds them all (PT-14a3) and the pass calls the four runners'
+      `runOnce`. The PT-16b amendment named only I's, J's and G's
+      runners, which PT-15a rewrote, comment only; these five and
+      their guards' headers wait for a comment-only rewrite in that
+      shape. The CTO decides when.
 
 ## Open in RD-8 — what the work limits leave open
 

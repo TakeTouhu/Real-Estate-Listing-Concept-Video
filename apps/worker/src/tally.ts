@@ -9,7 +9,7 @@ import type {
 
 /**
  * How each step's report is counted (ADR-0108 Decision 4), for the development pipeline command and the production
- * worker's pass alike (ADR-0245): moved here from the command unchanged.
+ * worker's pass alike (ADR-0245): the tables moved here from the command unchanged, typed from the domain's reports.
  */
 
 /** What one pass did: rows it moved, and items it could not handle. */

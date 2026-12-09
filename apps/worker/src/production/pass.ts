@@ -1,6 +1,6 @@
 import { createWorkDefectRepository, getPrismaClient } from "@app/database";
 import type { Logger } from "@app/observability";
-import { AppError, randomId } from "@app/shared";
+import { AppError, randomId, type AppErrorCode } from "@app/shared";
 import {
   PRODUCTION_COMPOSE_PROGRAM,
   PRODUCTION_PROBE_PROGRAM,
@@ -41,7 +41,7 @@ export type WorkerPassReport =
   | {
       readonly kind: "STOPPED";
       readonly step: WorkerStep;
-      readonly code: string | null;
+      readonly code: AppErrorCode | null;
       readonly counts: WorkerPassCounts;
     };
 
@@ -90,7 +90,7 @@ const STEP_PASSES: Readonly<Record<WorkerStep, StepPass>> = {
 };
 
 /** The code an error carries, if it is an `AppError`'s: never its text. */
-function codeOf(error: unknown): string | null {
+function codeOf(error: unknown): AppErrorCode | null {
   return error instanceof AppError ? error.code : null;
 }
 

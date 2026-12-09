@@ -48,8 +48,8 @@ always have, and inserts into `work_defects` through its repository
 `null` and `counts` empty when the pass threw while it was built.
 `code` is an `AppError`'s code or `null`; no message, stack or value
 is written. The refusals (`worker arguments refused`, exit 2; `worker
-start refused`, exit 4) are unchanged; a pass that cannot be loaded is
-refused as a start, exit 4.
+start refused`, exit 4) are unchanged; a pass that cannot be loaded,
+or a throw that escapes it, is refused as a start, exit 4.
 
 ## Tests and CI
 
