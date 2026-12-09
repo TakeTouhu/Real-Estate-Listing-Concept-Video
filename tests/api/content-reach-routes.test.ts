@@ -29,6 +29,8 @@ import { RATE_LIMIT_DEFAULTS } from "@app/shared";
  * CREATOR asking about a Property it is not responsible for, or a project
  * under it, gets exactly the response it would get for an id that does not
  * exist.
+ *
+ * The per-account rate limiter runs on an in-memory store (ADR-0233).
  */
 const PASSWORD = "password-123456";
 

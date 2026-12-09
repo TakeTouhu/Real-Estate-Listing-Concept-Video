@@ -182,6 +182,17 @@ describe("outcome", () => {
     expect(screen.queryByText("raw server text")).toBeNull();
   });
 
+  it("renders the limit's own refusal, which names the wait (ADR-0233)", async () => {
+    const refused = "Too many storyboard requests. Try again in 60 minutes.";
+    fetchMock.mockResolvedValue(respond(429, { error: { message: refused } }));
+    panel();
+    await fillBounds();
+    await userEvent.click(composeButton());
+
+    expect(screen.getByText(refused)).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("renders the duration-range refusal with both achievable figures", async () => {
     fetchMock.mockResolvedValue(
       respond(422, {

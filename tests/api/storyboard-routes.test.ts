@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AuthService,
   OrganizationService,
@@ -26,6 +26,8 @@ import { AppError, RATE_LIMIT_DEFAULTS } from "@app/shared";
  * The storyboard project store is a small local double: nothing in this
  * milestone reads scenes, and a reusable in-memory storyboard repository stays
  * deferred (Phase 3C-4 decision).
+ *
+ * The per-account rate limiter runs on an in-memory store (ADR-0233).
  */
 const PASSWORD = "password-123456";
 
@@ -291,6 +293,10 @@ function validBody(overrides: Record<string, unknown> = {}) {
 
 beforeEach(async () => {
   ctx = await setup();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("authentication and authorization", () => {

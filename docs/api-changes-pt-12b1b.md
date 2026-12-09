@@ -10,7 +10,7 @@ ADR. Invitation cancel (PT-12b2) is not built here.
 
 | Route | Change |
 | --- | --- |
-| `POST /api/video-projects/[projectId]/storyboard` | Counted per signed-in account after the origin check, the sign-in and the body (`organizationId`, `minSceneSeconds`, `maxSceneSeconds`), before the service looks up the project or checks `video.generate`. A request past the limit, 30 per hour by default, failed ones included, answers 429 with `Retry-After`, `Cache-Control: no-store` and the error envelope `RATE_LIMITED`, "Too many storyboard requests. Try again in N minutes.", `details.retryAfterSeconds`; nothing is composed and no audit entry is written. A limiter error answers the route's own 500, `INTERNAL_ERROR`, "Unexpected error", and composes nothing. |
+| `POST /api/video-projects/[projectId]/storyboard` | Counted per signed-in account after the origin check, the sign-in and the body (`organizationId`, `minSceneSeconds`, `maxSceneSeconds`), before the service looks up the project or checks `video.generate`. A request past the limit, 30 per hour by default, failed ones included, answers 429 with `Retry-After`, `Cache-Control: no-store` and the error envelope `RATE_LIMITED`, "Too many storyboard requests. Try again in N minutes.", `details.retryAfterSeconds`; the service is not called, so nothing is composed or audited. A limiter error answers the route's own 500, `INTERNAL_ERROR`, "Unexpected error", and composes nothing. |
 
 The wait reads "in N hours." above 120 minutes, rounded up, which the
 default never reaches. A cross-site post, no sign-in and a body the
@@ -45,6 +45,7 @@ Infra sets none, so the default runs.
 | New policy `storyboard-compose.user` | `@app/domain` `rate-limit/policies.ts` |
 | New setting in `RATE_LIMIT_SETTINGS`, `RATE_LIMIT_DEFAULTS` and the schema | `@app/shared` `env.ts` |
 | `mapComposeError` returns a 429's message | `apps/web/src/lib/project-errors.ts` |
+| The compose route becomes an eighth caller of `limitJsonRequest` (ADR-0177 Decision 3, ADR-0233 Decision 6) | `apps/web/src/app/api/video-projects/[projectId]/storyboard/route.ts` |
 
 ## Logs
 
@@ -65,8 +66,9 @@ the sign-in or the body; a project not found and a member without the
 permission counted, on the action's own policy alone; a limiter that
 fails closed with the route's own 500, logged by its code.
 `tests/api/content-reach-routes.test.ts` runs compose on an in-memory
-limiter. The setting, policy, text and compose panel text tests gain
-the new entry. No new CI check.
+limiter. The setting, policy and text tests, the compose error
+mapper's test and the compose panel's test gain the new entry. No new
+CI check.
 
 Migration: none. The counter table's CHECK takes the new policy name.
 
