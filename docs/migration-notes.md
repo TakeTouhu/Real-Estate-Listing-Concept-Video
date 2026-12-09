@@ -6594,7 +6594,7 @@ end-to-end specs were not run.
 the previous build" line is due. ADR-0237 records the worker's schema,
 the start check's rules and its one line;
 `docs/api-changes-pt-14a1.md` the new exports. The choices it left
-open are in `TODO.md`, "Open in PT-14a1", ticked with the CTO's call of
+open are in `TODO.md`, "Open in PT-14a1", ticked with the CTO's calls of
 2026-12-09.
 
 **What changes at deploy.** Nothing: no file calls the start check

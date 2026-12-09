@@ -47,7 +47,9 @@ ignored, never kept.
 
 The trust-widening rule runs on the raw environment, as the ops
 command's start check does, since the worker's schema does not name
-those settings.
+those settings. They are `NODE_DEBUG`, `NODE_TLS_REJECT_UNAUTHORIZED`,
+`NODE_OPTIONS`, `NODE_USE_SYSTEM_CA` and `OPENSSL_CONF` (ADR-0159,
+ADR-0167, ADR-0184).
 
 `loadWorkerEnv` never throws and caches nothing. A refusal carries the
 names of the refused settings, drawn only from the schema's keys (C-1):
