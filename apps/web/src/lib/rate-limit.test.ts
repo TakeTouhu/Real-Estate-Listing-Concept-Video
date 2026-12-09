@@ -86,6 +86,12 @@ describe("a refusal's text", () => {
     expect(refusalMessage("MFA_RECOVERY_CODES", after(7201), NOW)).toBe(
       "Too many recovery code changes. Try again in 3 hours.",
     );
+    expect(refusalMessage("STORYBOARD_COMPOSE", after(3600), NOW)).toBe(
+      "Too many storyboard requests. Try again in 60 minutes.",
+    );
+    expect(refusalMessage("STORYBOARD_COMPOSE", after(7201), NOW)).toBe(
+      "Too many storyboard requests. Try again in 3 hours.",
+    );
     expect(refusalMessage("SIGN_IN", after(7201), NOW)).toBe("Too many sign-in attempts. Try again in 121 minutes.");
   });
 });

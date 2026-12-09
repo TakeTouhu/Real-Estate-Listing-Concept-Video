@@ -62,6 +62,11 @@ describe("mapComposeError", () => {
     }
   });
 
+  it("renders the limit's own refusal, which names the wait (ADR-0233)", () => {
+    const refused = "Too many storyboard requests. Try again in 60 minutes.";
+    expect(mapComposeError(429, refused)).toBe(refused);
+  });
+
   it("falls back when a 422 carries no message, and on any other outcome", () => {
     expect(mapComposeError(422, null)).toBe(COMPOSE_ERRORS.generic);
     expect(mapComposeError(500, "Internal error")).toBe(COMPOSE_ERRORS.generic);

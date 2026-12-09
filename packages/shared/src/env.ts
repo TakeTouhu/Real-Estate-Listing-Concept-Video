@@ -168,6 +168,7 @@ export const RATE_LIMIT_SETTINGS = [
   "RATE_LIMIT_GENERATION_START",
   "RATE_LIMIT_UNIT_PURCHASE",
   "RATE_LIMIT_MFA_RECOVERY_CODES",
+  "RATE_LIMIT_STORYBOARD_COMPOSE",
 ] as const;
 
 /** One of the abuse limits' settings. */
@@ -175,8 +176,8 @@ export type RateLimitSetting = (typeof RATE_LIMIT_SETTINGS)[number];
 
 /**
  * Each limit's default, `count/seconds` (ADR-0170, ADR-0173): the values the product owner approved on 2026-11-16
- * for sign-in and the emails per address, the CTO's for the others. Replacing recovery codes copies sign-in's, as the
- * product owner answered on 2026-12-09 (ADR-0233).
+ * for sign-in and the emails per address, the CTO's for the others. Replacing recovery codes copies sign-in's, and
+ * composing a storyboard a video start's, as the product owner answered on 2026-12-09 (ADR-0233).
  */
 export const RATE_LIMIT_DEFAULTS: Readonly<Record<RateLimitSetting, string>> = Object.freeze({
   RATE_LIMIT_SIGN_IN: "5/900",
@@ -192,6 +193,7 @@ export const RATE_LIMIT_DEFAULTS: Readonly<Record<RateLimitSetting, string>> = O
   RATE_LIMIT_GENERATION_START: "30/3600",
   RATE_LIMIT_UNIT_PURCHASE: "10/3600",
   RATE_LIMIT_MFA_RECOVERY_CODES: "5/900",
+  RATE_LIMIT_STORYBOARD_COMPOSE: "30/3600",
 });
 
 /**
@@ -433,6 +435,7 @@ export const serverEnvSchema = z
     RATE_LIMIT_GENERATION_START: rateLimitSetting("RATE_LIMIT_GENERATION_START"),
     RATE_LIMIT_UNIT_PURCHASE: rateLimitSetting("RATE_LIMIT_UNIT_PURCHASE"),
     RATE_LIMIT_MFA_RECOVERY_CODES: rateLimitSetting("RATE_LIMIT_MFA_RECOVERY_CODES"),
+    RATE_LIMIT_STORYBOARD_COMPOSE: rateLimitSetting("RATE_LIMIT_STORYBOARD_COMPOSE"),
 
     // After how many seconds the next upload request ends an upload left
     // unfinished (ADR-0232); the owner's 15 minutes when unset.

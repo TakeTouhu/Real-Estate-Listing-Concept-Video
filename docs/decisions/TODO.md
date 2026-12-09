@@ -5908,6 +5908,17 @@ into on 2026-11-17.
       Such an account has no codes to replace, and turning MFA on shows
       a fresh set without this route.*
 
+## Open in PT-12b1b — what limiting storyboard composition leaves open
+
+- [ ] **The compose panel shows the refusal.** The panel showed its
+      generic "The storyboard could not be composed. Try again." for any
+      status it does not name, so a refused member would not have seen
+      the wait. `mapComposeError` now shows a 429's own message, as the
+      review page shows an analysis refusal (ADR-0173 Decision 7). The
+      plan named no page change for compose; the alternative is the
+      generic text, which hides the owner's approved refusal. The CTO
+      decides.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
@@ -5966,6 +5977,9 @@ into on 2026-11-17.
       limited per account, 5 per 15 minutes (sign-in's value). Compose,
       30 per hour, is PT-12b1b's; invitation cancel, 50 per day,
       PT-12b2's, which ticks this item.*
+      *Amended in PT-12b1b (ADR-0233): the storyboard compose route is
+      now limited per account, 30 per hour (a video start's value).
+      Invitation cancel stays PT-12b2's.*
 
 ## Open in RD-4c — what the development pipeline beside the emulator leaves open
 

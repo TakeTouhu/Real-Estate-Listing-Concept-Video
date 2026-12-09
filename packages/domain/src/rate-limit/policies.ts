@@ -27,6 +27,7 @@ export const RATE_LIMIT_POLICY_NAMES = [
   "generation-start.user",
   "unit-purchase.user",
   "mfa-recovery-codes.user",
+  "storyboard-compose.user",
 ] as const;
 
 export type RateLimitPolicyName = (typeof RATE_LIMIT_POLICY_NAMES)[number];
@@ -74,5 +75,6 @@ export function rateLimitPolicies(settings: Readonly<Record<RateLimitSetting, st
     "generation-start.user": policyOf("generation-start.user", settings.RATE_LIMIT_GENERATION_START, false),
     "unit-purchase.user": policyOf("unit-purchase.user", settings.RATE_LIMIT_UNIT_PURCHASE, false),
     "mfa-recovery-codes.user": policyOf("mfa-recovery-codes.user", settings.RATE_LIMIT_MFA_RECOVERY_CODES, false),
+    "storyboard-compose.user": policyOf("storyboard-compose.user", settings.RATE_LIMIT_STORYBOARD_COMPOSE, false),
   });
 }

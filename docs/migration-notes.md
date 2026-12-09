@@ -6429,3 +6429,30 @@ other keys' hits delete them once expired (ADR-0169 Decision 6).
 **What was run.** `pnpm run typecheck`, `lint` and `test`. No database
 code changed, so `pnpm run test:db` was not run; no page changed, so no
 end-to-end spec was run.
+
+## PT-12b1b — Composing a storyboard is limited per account
+
+**Not applicable: no migration.** No schema changes, so no "Safe with
+the previous build" line is due. The new policy name,
+`storyboard-compose.user`, passes the counter table's CHECK, which
+takes any `a.b` name (ADR-0173 Decision 5). ADR-0233, merged in
+PT-12b1, records the product owner's Q3 answer of 2026-12-09 and this
+limit; `docs/api-changes-pt-12b1b.md` the route's new 429 and the
+compose panel's text. The choice left open is in `TODO.md`, "Open in
+PT-12b1b".
+
+**What changes at deploy.** One optional setting,
+`RATE_LIMIT_STORYBOARD_COMPOSE`, default `30/3600`; infra sets none,
+so the default runs. Counts start at zero at the deploy; from then on
+an account past the limit within the hour is refused until its window
+ends. The previous build never writes the new policy's rows; after a
+rollback, other keys' hits delete them once expired (ADR-0169
+Decision 6). **Rolling back** is a revert.
+
+**What was run.** `pnpm run typecheck`, `lint` and `test`. No database
+code changed, so `pnpm run test:db` was not run. The compose panel's
+text changed, so `tests/e2e/make-and-download-a-video.spec.ts`, which
+composes a storyboard, was run against a local, migrated PostgreSQL 16
+and passed; the Chromium used was a newer local build than the one
+this Playwright version names, as the pinned build is not installed
+here.
