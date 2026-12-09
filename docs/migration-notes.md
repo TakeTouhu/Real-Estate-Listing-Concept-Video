@@ -6602,8 +6602,8 @@ until PT-14a2, the worker image still refuses by default, and no
 setting is added. The web app's schema accepts and refuses as before.
 **Rolling back** is a revert.
 
-**What was run.** `pnpm run typecheck`, `pnpm run lint` and `pnpm run
-test`. The first full test run failed two guards: the log-message
+**What was run.** `pnpm run typecheck`, `pnpm run lint` and
+`pnpm run test`. The first full test run failed two guards: the log-message
 guard (the line's message was a named constant, not a literal; made a
 literal) and the DS-1 guard (the start check read the disclosure
 images' table in an application; it now asks the composer's own check,
@@ -6612,8 +6612,9 @@ check, `mdcols5.py` run with `python3` and `origin/main`, passed. Three
 changes were each made once and put back, and each failed the new
 tests: the ambient `NODE_ENV` taken from the parsed environment, the
 route refusal read from `VIDEO_PROVIDER`, and the trust-widening rule
-left out of the loader. No database code changed, so `pnpm run
-test:db` was not run; no page changed, so no end-to-end spec was run.
+left out of the loader. No database code changed, so
+`pnpm run test:db` was not run; no page changed, so no end-to-end spec
+was run.
 
 **What was run after review.** The refusal's names were cut to the
 worker schema's keys (C-1), and tests were added for an unset address
