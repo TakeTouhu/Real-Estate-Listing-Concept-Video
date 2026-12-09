@@ -11,7 +11,7 @@ import { rateLimitPolicy, type RateLimitPolicy } from "./policy";
  */
 export const RATE_LIMIT_COOLDOWN = Object.freeze({ maxSeconds: 3_600, decaySeconds: 86_400 });
 
-/** The abuse limits, each named by what it limits and the subject it counts (ADR-0170, ADR-0173). */
+/** The abuse limits, each named by what it limits and the subject it counts (ADR-0170, ADR-0173, ADR-0233). */
 export const RATE_LIMIT_POLICY_NAMES = [
   "sign-in.address",
   "sign-in.client",
@@ -26,6 +26,7 @@ export const RATE_LIMIT_POLICY_NAMES = [
   "download.user",
   "generation-start.user",
   "unit-purchase.user",
+  "mfa-recovery-codes.user",
 ] as const;
 
 export type RateLimitPolicyName = (typeof RATE_LIMIT_POLICY_NAMES)[number];
@@ -72,5 +73,6 @@ export function rateLimitPolicies(settings: Readonly<Record<RateLimitSetting, st
     "download.user": policyOf("download.user", settings.RATE_LIMIT_DOWNLOAD, false),
     "generation-start.user": policyOf("generation-start.user", settings.RATE_LIMIT_GENERATION_START, false),
     "unit-purchase.user": policyOf("unit-purchase.user", settings.RATE_LIMIT_UNIT_PURCHASE, false),
+    "mfa-recovery-codes.user": policyOf("mfa-recovery-codes.user", settings.RATE_LIMIT_MFA_RECOVERY_CODES, false),
   });
 }

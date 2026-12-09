@@ -6406,3 +6406,26 @@ end-to-end spec was run.
 
 **What changes at deploy.** Nothing: tests and docs only. **Rolling
 back** is a revert.
+
+## PT-12b1 — Replacing recovery codes is limited per account
+
+**Not applicable: no migration.** No schema changes, so no "Safe with
+the previous build" line is due. The new policy name,
+`mfa-recovery-codes.user`, passes the counter table's CHECK, which
+takes any `a.b` name (ADR-0173 Decision 5). ADR-0233 records the
+product owner's Q3 answer of 2026-12-09 and the three limits;
+`docs/api-changes-pt-12b1.md` the route's new 429. The choices left
+open are in `TODO.md`, "Open in PT-12b1", each ticked with the CTO's
+call of 2026-12-09.
+
+**What changes at deploy.** One optional setting,
+`RATE_LIMIT_MFA_RECOVERY_CODES`, default `5/900`; infra sets none, so
+the default runs. Counts start at zero at the deploy; from then on the
+sixth replacement of one account within 15 minutes is refused. The
+previous build never writes the new policy's rows; after a rollback,
+other keys' hits delete them once expired (ADR-0169 Decision 6).
+**Rolling back** is a revert.
+
+**What was run.** `pnpm run typecheck`, `lint` and `test`. No database
+code changed, so `pnpm run test:db` was not run; no page changed, so no
+end-to-end spec was run.

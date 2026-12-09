@@ -2545,6 +2545,14 @@ once; POST Complete on a stale `SCANNING` photo scans its kept original
 again; a render of the Property page ends nothing. A page view, the
 Units figure and the video start still count a stuck photo until the
 next upload request (`TODO.md`, "Open in PT-12a3"). Still 13 checks.*
+*Amended in PT-12b1 — replacing recovery codes is limited per account
+(ADR-0233, no migration; `docs/api-changes-pt-12b1.md`): the product
+owner's Q3 of 2026-12-09 sets 5 per 15 minutes, sign-in's value, on a
+policy of its own, counted after the origin, the sign-in and the MFA
+key and before the codes are replaced; the sixth answers 429, "Too
+many recovery code changes.", and a limiter that fails answers the
+route's own 500. Compose and invitation cancel are PT-12b1b's and
+PT-12b2's, under the same ADR. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

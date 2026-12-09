@@ -56,9 +56,10 @@ export type RateLimitedAction =
   | "ANALYSIS"
   | "DOWNLOAD"
   | "GENERATION_START"
-  | "UNIT_PURCHASE";
+  | "UNIT_PURCHASE"
+  | "MFA_RECOVERY_CODES";
 
-/** The signed-in actions, each counted per account on its own plain policy (ADR-0173 Decisions 1 and 3). */
+/** The signed-in actions, each counted per account on its own plain policy (ADR-0173 Decisions 1 and 3, ADR-0233). */
 const ACCOUNT_POLICIES = {
   UPLOAD: "upload.user",
   INVITATION: "invitation.user",
@@ -66,12 +67,13 @@ const ACCOUNT_POLICIES = {
   DOWNLOAD: "download.user",
   GENERATION_START: "generation-start.user",
   UNIT_PURCHASE: "unit-purchase.user",
+  MFA_RECOVERY_CODES: "mfa-recovery-codes.user",
 } as const satisfies Partial<Record<RateLimitedAction, RateLimitPolicyName>>;
 
 /** A signed-in action counted per account. */
 export type AccountAction = keyof typeof ACCOUNT_POLICIES;
 
-/** The actions whose waits above 120 minutes read in hours (ADR-0173 Decision 8); RD-7's keep minutes. */
+/** The actions whose waits above 120 minutes read in hours (ADR-0173 Decision 8, ADR-0233); RD-7's keep minutes. */
 const WAITS_IN_HOURS: ReadonlySet<RateLimitedAction> = new Set<RateLimitedAction>([
   "SIGN_UP",
   "UPLOAD",
@@ -80,6 +82,7 @@ const WAITS_IN_HOURS: ReadonlySet<RateLimitedAction> = new Set<RateLimitedAction
   "DOWNLOAD",
   "GENERATION_START",
   "UNIT_PURCHASE",
+  "MFA_RECOVERY_CODES",
 ]);
 
 /** An attempt the limits let through, with what its success settles; or the text that refuses it. */
@@ -113,6 +116,7 @@ const REFUSALS: Readonly<Record<RateLimitedAction, string>> = {
   DOWNLOAD: "Too many downloads.",
   GENERATION_START: "Too many video starts. Nothing new was started.",
   UNIT_PURCHASE: "Too many purchase approvals. Nothing new was bought.",
+  MFA_RECOVERY_CODES: "Too many recovery code changes.",
 };
 
 /** Whole minutes until `retryAt`, rounded up, at least one. */

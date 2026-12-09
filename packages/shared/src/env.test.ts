@@ -428,7 +428,10 @@ describe("serverEnvSchema", () => {
         RATE_LIMIT_DOWNLOAD: "60/3600",
         RATE_LIMIT_GENERATION_START: "30/3600",
         RATE_LIMIT_UNIT_PURCHASE: "10/3600",
+        RATE_LIMIT_MFA_RECOVERY_CODES: "5/900",
       });
+      // Replacing recovery codes is sign-in's limit, copied (ADR-0233).
+      expect(RATE_LIMIT_DEFAULTS.RATE_LIMIT_MFA_RECOVERY_CODES).toBe(RATE_LIMIT_DEFAULTS.RATE_LIMIT_SIGN_IN);
       expect(Object.isFrozen(RATE_LIMIT_DEFAULTS)).toBe(true);
     });
 
@@ -710,6 +713,7 @@ describe("loadServerEnv", () => {
       RATE_LIMIT_DOWNLOAD: "marker60/3600",
       RATE_LIMIT_GENERATION_START: "30/36marker00",
       RATE_LIMIT_UNIT_PURCHASE: "1marker0/3600",
+      RATE_LIMIT_MFA_RECOVERY_CODES: "5/900marker",
       FORWARDED_FOR_TRUSTED_ENTRIES: "marker",
     };
     // The login is valid beside a host, so it has no line of its own, and still must not be repeated.

@@ -504,3 +504,106 @@ describe("the origin check (ADR-0174)", () => {
     expect((await getCurrentUser())?.user.email).toBe("member@example.com");
   });
 });
+
+describe("replacing recovery codes, limited per account (ADR-0233)", () => {
+  const REFUSED = "Too many recovery code changes. Try again in 15 minutes.";
+  const warn = vi.fn();
+  const limitWith = (store: ConstructorParameters<typeof WebRateLimits>[0] = new InMemoryRateLimitStore()) => {
+    warn.mockReset();
+    limits.value = new WebRateLimits(store, { ...RATE_LIMIT_DEFAULTS, SESSION_SECRET: "x".repeat(32) }, { warn });
+  };
+  /** A response as a member sees it, without the per-request id. */
+  async function seen(response: Response): Promise<{ status: number; body: unknown }> {
+    const body = (await response.json()) as { error?: { requestId?: string } };
+    if (body.error) delete body.error.requestId;
+    return { status: response.status, body };
+  }
+
+  it("lets five through in 15 minutes and refuses the sixth with 429 and the wait, replacing nothing", async () => {
+    await enroll();
+    const member = cookie.value;
+    limitWith();
+    for (let i = 0; i < 5; i += 1) expect((await newRecoveryCodes()).status).toBe(200);
+    const replace = vi.spyOn(MfaService.prototype, "regenerateRecoveryCodes");
+    const audited = deps.repos.auditLogs.all().length;
+    const refused = await newRecoveryCodes();
+    expect([refused.status, refused.headers.get("retry-after"), refused.headers.get("cache-control")]).toEqual([
+      429,
+      "900",
+      "no-store",
+    ]);
+    expect(await seen(refused)).toEqual({
+      status: 429,
+      body: { error: { code: "RATE_LIMITED", message: REFUSED, details: { retryAfterSeconds: 900 } } },
+    });
+    expect(replace).not.toHaveBeenCalled();
+    expect(deps.repos.auditLogs.all()).toHaveLength(audited);
+    const refusal = { code: "RATE_LIMITED", action: "MFA_RECOVERY_CODES", dimension: "user" };
+    expect(warn.mock.calls).toEqual([["An attempt was refused by a rate limit", refusal]]);
+    // Another account has a count of its own.
+    await enroll("owner@example.com");
+    expect((await newRecoveryCodes()).status).toBe(200);
+    // The window's end lets the member through again.
+    cookie.value = member;
+    deps.clock.advanceSeconds(900);
+    expect((await newRecoveryCodes()).status).toBe(200);
+  });
+
+  it("counts only after the sign-in and the MFA key are checked, on the action's own policy", async () => {
+    const store = new InMemoryRateLimitStore();
+    const hit = vi.spyOn(store, "hit");
+    limitWith(store);
+    // The owner, who must set MFA up first, is answered before the count.
+    await signIn("owner@example.com");
+    expect((await newRecoveryCodes()).status).toBe(401);
+    await enroll();
+    const member = cookie.value;
+    await signIn();
+    expect((await newRecoveryCodes()).status).toBe(401);
+    cookie.value = undefined;
+    expect((await newRecoveryCodes()).status).toBe(401);
+    cookie.value = member;
+    env.value = { ...env.value, MFA_SECRET_KEY: undefined };
+    expect((await newRecoveryCodes()).status).toBe(500);
+    expect(hit).not.toHaveBeenCalled();
+    // An account that never turned MFA on is counted, then refused by the service (ADR-0233 Decision 3).
+    env.value = { ...env.value, MFA_SECRET_KEY: MFA_KEY };
+    const plain = await auth.register({ email: "plain@example.com", name: "Plain", password: PASSWORD });
+    markEmailVerified(deps, plain.id);
+    await signIn("plain@example.com");
+    expect(await seen(await newRecoveryCodes())).toEqual({
+      status: 403,
+      body: { error: { code: "FORBIDDEN", message: "Enter a code from your authenticator app first", details: {} } },
+    });
+    // On its own policy, shared with no other action: not sign-in's, nor the code step's (C-8).
+    expect(hit.mock.calls.map(([policy]) => policy.name)).toEqual(["mfa-recovery-codes.user"]);
+  });
+
+  it("fails closed with the route's own 500, never the limiter's text, logged by its code", async () => {
+    const { recoveryCodes } = await enroll();
+    const replace = vi.spyOn(MfaService.prototype, "regenerateRecoveryCodes");
+    const lines: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((line: string) => void lines.push(line));
+    const down = { hit: () => Promise.reject(new Error("down")), giveBack: async () => {}, forget: async () => {} };
+    const internal = () => Promise.reject(new AppError("INTERNAL_ERROR", "The rate-limit hit returned no row"));
+    for (const store of [down, { ...down, hit: internal }]) {
+      limitWith(store);
+      const failed = await newRecoveryCodes();
+      expect(failed.headers.get("cache-control")).toBe("no-store");
+      expect(await seen(failed)).toEqual({
+        status: 500,
+        body: { error: { code: "INTERNAL_ERROR", message: "Unexpected error", details: {} } },
+      });
+    }
+    expect(replace).not.toHaveBeenCalled();
+    const failures = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(failures.map((line) => [line.route, line.errorName, line.code])).toEqual([
+      ["POST /api/mfa/recovery-codes", "RateLimiterUnavailable", "UNEXPECTED"],
+      ["POST /api/mfa/recovery-codes", "RateLimiterUnavailable", "INTERNAL_ERROR"],
+    ]);
+    // The codes shown at set-up still work, once the limiter answers again: nothing was replaced.
+    limitWith();
+    await signIn();
+    expect(location(await enterCode(form({ code: recoveryCodes[0]! }))).path).toBe("/");
+  });
+});
