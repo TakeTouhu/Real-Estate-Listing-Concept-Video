@@ -79,9 +79,9 @@ timers, each by file, name and count:
 `AbortSignal.timeout` once in
 `packages/storage/src/smtp/smtp-email-sender.ts`. A second timer in
 either file, one anywhere else in an app's or package's sources, or
-either one gone fails it. The guard does not read test files (C-9):
-the helper that paces a trickling stand-in server lives only in the
-sender's test file.
+either one gone fails it. The guard does not read test files
+(ADR-0153 Decision 3), so the helper that paces a trickling stand-in
+server lives only in the sender's test file (C-9).
 
 ## Decision 5 — The library's limits stay (C-10)
 
