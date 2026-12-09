@@ -6333,6 +6333,7 @@ write (a Retry writing it at `PENDING_UPLOAD` again, or a Complete
 ending it at `FAILED` again) now answers the existing refusal, "This
 asset changed or deletion was requested while the operation was in
 progress", at that write, even when the row is back at the status it
-read, instead of going on from its old snapshot, unless the two writes
-fell in the same millisecond (ADR-0231 Decision 3). **Rolling back** is
-a revert, allowed because this PR adds no migration.
+read, instead of going on from its old snapshot, unless that other write
+fell in the same millisecond as the write before it and so left the
+stamp unchanged (ADR-0231 Decision 3). **Rolling back** is a revert,
+allowed because this PR adds no migration.

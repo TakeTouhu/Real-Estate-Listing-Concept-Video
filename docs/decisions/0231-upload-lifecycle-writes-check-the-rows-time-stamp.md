@@ -104,10 +104,11 @@ advances it between their writes.
   Complete can end it at `FAILED` again (on a scanner outage, for one).
   A request whose photo another attempt wrote between its read and its
   next write now answers the existing refusal above at that write, even
-  when the row is back at the status it read, unless the two writes fell
-  in the same millisecond (Decision 3). Before, its write then matched
-  the status and won: a Complete went on with the bytes it had read, and
-  a Retry deleted the original and signed a new link. This change is
+  when the row is back at the status it read, unless that other write
+  fell in the same millisecond as the write before it and so left the
+  stamp unchanged (Decision 3). Before, its write then matched the
+  status and won: a Complete went on with the bytes it had read, and a
+  Retry deleted the original and signed a new link. This change is
   intended, as C-1 asks for the check even at the same status; only a
   Retry inside a pending photo's Complete has its own service test. A
   request whose photo no other attempt wrote in between answers as

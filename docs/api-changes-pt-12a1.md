@@ -34,9 +34,11 @@ the status that request read: a Retry writes it at `PENDING_UPLOAD`
 again, and a Complete can end it at `FAILED` again. A request whose
 photo another attempt wrote between its read and its next write now
 answers this refusal at that write, even when the row is back at the
-status it read, where before it went on from its old snapshot, unless
-the two writes fell in the same millisecond (ADR-0231 Decision 3). A
-request whose photo no other attempt wrote in between answers as before.
+status it read, where before it went on from its old snapshot. The one
+exception is another attempt's write in the same millisecond as the
+write before it, which leaves the stamp unchanged (ADR-0231 Decision 3).
+A request whose photo no other attempt wrote in between answers as
+before.
 
 ## Tests
 
