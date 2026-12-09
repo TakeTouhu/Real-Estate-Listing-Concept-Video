@@ -40,6 +40,12 @@ const DEVELOPMENT_COMMAND = "apps/worker/src/development-pipeline/command.ts";
  * validator and its probe by name, and runs nothing; never a process runner.
  */
 const PRODUCTION_ASSEMBLY = "apps/worker/src/production/assembly.ts";
+/**
+ * The production worker's one pass (ADR-0245): it runs this runner's pass and builds, once, the process runner the
+ * validator's probe launches through. It is reached only after a start the check accepts, which none is until a route
+ * exists.
+ */
+const PRODUCTION_PASS = "apps/worker/src/production/pass.ts";
 const PRODUCTION_BUILDS = [
   "new MediaValidationLifecycleRunner",
   "MediaValidationLifecycleRunner(",
@@ -120,6 +126,7 @@ describe("the lifecycle exists but nothing runs it", () => {
         // them appeared, which is the property that keeps this one unscheduled.
         // The pipeline command runs each step's pass; it runs no single item.
         if (name === DEVELOPMENT_COMMAND && banned === ".runOnce(") continue;
+        if (name === PRODUCTION_PASS && banned === ".runOnce(") continue;
         expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
       }
     }
@@ -141,6 +148,7 @@ describe("the lifecycle exists but nothing runs it", () => {
         // For the test provider's clip maker and the pipeline's validation.
         if (name === DEVELOPMENT_ASSEMBLY) continue;
         if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
+        if (name === PRODUCTION_PASS && banned === "createDefaultProcessRunner(") continue;
         expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
       }
     }

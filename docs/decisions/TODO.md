@@ -1046,6 +1046,12 @@ does call it — cadence, concurrency across replicas, and what happens when a
 batch overruns its interval — is an operational decision with its own failure
 modes, and needs the stale-`SUBMITTING` threshold above resolved first, since the
 same batch sweeps on it.
+*Amended in PT-15a (ADR-0245): the production worker's one pass calls
+maintenance's `runOnce` once per pass, with the pass size, and ends;
+it does not loop, wait or start itself, and every production start is
+refused until a route exists. Still nothing schedules it: what runs
+the command again, how often and how many at once is the
+job-declaration row's, behind A5 ("Open in PT-15a").*
 
 **Related and separate:** an exhausted attempt's provider cost stays `UNCERTAIN`
 permanently, and no path converts it. None honestly can without provider-side
@@ -2672,13 +2678,17 @@ into on 2026-11-17.
       given at deploy time or a file in the build context, is not
       chosen (ADR-0183 Decision 4). PT-7a3 names only the Cloud Run
       revision.
-- [ ] **The worker gets other Cloud Run names than `K_REVISION`.** Run
+- [x] **The worker gets other Cloud Run names than `K_REVISION`.** Run
       as a Cloud Run job it gets `CLOUD_RUN_JOB` and
       `CLOUD_RUN_EXECUTION`; run as a worker pool,
       `CLOUD_RUN_WORKER_POOL` and `CLOUD_RUN_REVISION` (Cloud Run's
       container runtime contract, read on 2026-11-26). The worker has
       no liveness probe and reports neither. Decide with the worker's
       runtime which it reports, and where.
+      *Done in PT-15a (ADR-0245 Decision 7, the CTO's call C-23): the
+      worker reports none of them. Its runtime is one pass per run of
+      a job, and Cloud Logging labels a job's lines with its execution,
+      task and attempt itself.*
 - [ ] **Widen `form-action` before a store signs download links.** The
       download form posts, then is sent to the signed link. Every
       adapter signs a link on the app today
@@ -2693,6 +2703,12 @@ into on 2026-11-17.
       and the dormancy guard's amendment for launching FFmpeg.
       Composition's activation also waits on counsel's answer on
       FFmpeg's licensing (the counsel review item).
+      *Amended in PT-15a (ADR-0245): the guards' amendment for
+      launching FFmpeg is in. The pass builds the one process runner,
+      wrapped so only `/usr/bin/ffmpeg` and `/usr/bin/ffprobe` launch,
+      and each guard admits it by name for that call or `.runOnce(`.
+      The start check is PT-14's; the code in the image and how it
+      runs stay PT-15b1's and PT-15b2's.*
 
 ## Open in RD-9 — what the origin check and the headers leave open
 
@@ -6066,6 +6082,9 @@ into on 2026-11-17.
       decides. *CTO call, 2026-12-09: it stands. Nothing reaches it
       until a route exists, which only PT-25 adds (C-3); the pass that
       takes its place is PT-15a's.*
+      *Amended in PT-15a: an accepted start now loads and runs the pass
+      and ends with its exit code, 0 or 3 (ADR-0245); still none is
+      accepted until a route exists.*
 - [x] **The logger is made at its default level.** It is made before the
       environment is read, so `LOG_LEVEL` does not apply to the start's
       lines; each is at error level, which every level writes (ADR-0237
@@ -6073,6 +6092,10 @@ into on 2026-11-17.
       PT-15a's. The CTO decides. *CTO call, 2026-12-09: it stands. Every
       line the start writes is at error level, which every level of the
       logger writes (ADR-0237 Decision 5).*
+      *Amended in PT-15a: the pass writes through the same logger, so
+      `LOG_LEVEL` does not apply to its lines either; its finished line
+      is at the `INFO` level, which the default level writes (ADR-0245
+      Decision 2, "Open in PT-15a").*
 
 ## Open in PT-14a3 — what the production worker's assembly leaves open
 
@@ -6251,6 +6274,55 @@ into on 2026-11-17.
       report. PT-21 or a later milestone decides whether and how these
       are recorded; recording them in `work_defects` would need a later
       migration to add their families.
+
+## Open in PT-15a — what the one-pass command leaves open
+
+- [ ] **What the row that declares the worker's job must do** (C-17,
+      S16, F19). No worker job is written as infrastructure code
+      before it, so P1, P11 and `jobs.json` still refuse one. That
+      row, before G4, gives the job: its own service account, never
+      `vtv-web-run`; no secret of the web app's; no override of its
+      environment at run time; a database role with `INSERT` and no
+      `UPDATE` or `DELETE` on `work_defects`, which a failed record
+      otherwise swallows (ADR-0244); P2's and P14's name lists in
+      `tests/infra/policy.test.ts` extended to the worker schema's
+      names, where they are held today to `serverEnvSchema` (P2's
+      secret names, and P14's `WEB_ENV_NAMES` with
+      `KEEP_ALIVE_TIMEOUT`); the task timeout, retries and memory,
+      `/tmp` being memory there (T8k, T4); and the values of Q1 to
+      Q3 of the card of 2026-12-09: the reconciliation policy, the six
+      lease and retry values and the pass size. It has no trigger
+      (proposal default 8), and A5 waits on it.
+- [ ] **The pass's lines do not follow `LOG_LEVEL`.** `main.ts` makes
+      the logger at its default level before the environment is read,
+      and the pass writes through it, so `worker pass finished`, at
+      the `INFO` level, is always written and `LOG_LEVEL` applies to
+      no line of the worker's (ADR-0245 Decision 2). The CTO decides.
+- [ ] **A finished pass exits 0 even when an item failed.** C-5's
+      codes are 0, 2, 3 and 4; a failed item is counted in the line
+      and left to its lease or retry delay, and only a step that
+      throws makes it 3. The development command's 1 for a failed
+      item is not used. The CTO decides.
+- [ ] **A stopped pass's line carries the counts so far, and a build
+      that throws names no step.** `worker pass stopped` has `step`,
+      `code` and the counts of the steps before the one that threw; a
+      throw while the client, runner, recorder or assembly is built
+      gives `step` `null` and empty counts. A pass that cannot be
+      loaded is refused as a start (exit code 4). The CTO decides.
+- [ ] **Media recovery's guard admits the pass for `.runOnce(`.** C-8
+      leaves the five route steps' guards untouched, but that guard
+      bans any `.runOnce(` in production, as a caller of any runner,
+      and admits the development command so. It now admits the pass
+      for that string alone; its recovery calls stay banned, and the
+      assembly builds no recovery. Media validation's guard also bans
+      the process runner's builder everywhere, so it admits the pass
+      for `createDefaultProcessRunner(` as the managed-output guard
+      does (ADR-0245 Decision 5). The CTO decides.
+- [ ] **Only the count tables moved.** The six sums the development
+      command writes inline for steps that report counts (maintenance,
+      K, L, F, I, J) are written again in the pass, so the command is
+      unchanged; a later change to one is made in both. The CTO
+      decides.
 
 ## Open in RD-8 — what the work limits leave open
 

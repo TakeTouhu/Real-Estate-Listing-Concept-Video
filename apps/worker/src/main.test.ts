@@ -57,9 +57,45 @@ afterEach(() => {
   process.exitCode = exitCode;
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  vi.doUnmock("./production/start-check");
-  vi.doUnmock("@app/storage/disclosure-check");
+  for (const path of [
+    "./production/start-check",
+    "./production/pass",
+    "./production/assembly",
+    "./production/store",
+    "@app/database",
+    "@app/storage",
+    "@app/storage/disclosure-check",
+  ]) {
+    vi.doUnmock(path);
+  }
 });
+
+/** Spies on what a pass builds: the client factory, the process runner, the assembly, the store and the pass. */
+function spyOnTheBuild() {
+  const spies = {
+    pass: vi.fn(),
+    runProductionPass: vi.fn(() => Promise.resolve(0)),
+    getPrismaClient: vi.fn(),
+    createDefaultProcessRunner: vi.fn(),
+    assembleProductionWorker: vi.fn(),
+    createWorkerStore: vi.fn(),
+  };
+  vi.doMock("./production/pass", () => {
+    spies.pass();
+    return { runProductionPass: spies.runProductionPass };
+  });
+  vi.doMock("./production/assembly", () => ({ assembleProductionWorker: spies.assembleProductionWorker }));
+  vi.doMock("./production/store", () => ({ createWorkerStore: spies.createWorkerStore }));
+  vi.doMock("@app/database", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@app/database")>()),
+    getPrismaClient: spies.getPrismaClient,
+  }));
+  vi.doMock("@app/storage", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@app/storage")>()),
+    createDefaultProcessRunner: spies.createDefaultProcessRunner,
+  }));
+  return spies;
+}
 
 describe("the worker's start file", () => {
   it("refuses a bare run with one constant line and exit code 2, and checks nothing", async () => {
@@ -103,6 +139,31 @@ describe("the worker's start file", () => {
     expect(result.lines[0]).not.toMatch(/never-shown|db\.internal|vtavision-objects|sslmode/);
   });
 
+  it("builds nothing after a refused start: no pass, client, process runner, assembly or store", async () => {
+    stubProduction();
+    const spies = spyOnTheBuild();
+    const result = await run("pass");
+    expect(result.exitCode).toBe(4);
+    const refused = { message: "worker start refused", problems: expect.arrayContaining(["NO_PRODUCTION_ROUTE"]) };
+    expect(result.lines.map((line) => JSON.parse(line) as unknown)).toEqual([expect.objectContaining(refused)]);
+    for (const [name, spy] of Object.entries(spies)) expect(`${name}: ${spy.mock.calls.length}`).toBe(`${name}: 0`);
+  });
+
+  it.each([0, 3] as const)("runs the pass after an accepted start, and ends with its exit code %i", async (code) => {
+    const accepted = { passItems: 3 };
+    vi.doMock("./production/start-check", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("./production/start-check")>()),
+      checkWorkerStart: () => Promise.resolve(accepted),
+    }));
+    const spies = spyOnTheBuild();
+    spies.runProductionPass.mockResolvedValue(code);
+    const result = await run("pass");
+    expect(result.exitCode).toBe(code);
+    expect(spies.pass).toHaveBeenCalledTimes(1);
+    const logger = expect.objectContaining({ info: expect.any(Function), error: expect.any(Function) });
+    expect(spies.runProductionPass.mock.calls).toEqual([[accepted, logger]]);
+  });
+
   it("refuses a start outside production, naming no value", async () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("LOG_LEVEL", "never-shown");
@@ -133,11 +194,18 @@ describe("the worker's start file", () => {
 describe("main.ts as written (C-2, C-5, S10)", () => {
   const text = readFileSync(join(__dirname, "main.ts"), "utf8");
 
-  it("imports the start check, its loader and the logger, and nothing else", () => {
+  it("imports the start check, its loader and the logger, and loads the pass alone, after an accepted start", () => {
     const imports = [...text.matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
     expect(imports).toEqual(["@app/observability", "@app/shared", "./production/start-check"]);
     expect(text.match(/^\s*import\b/gm)).toHaveLength(imports.length);
-    expect(text).not.toMatch(/import\s*["'`(]|require\(/);
+    const loads = [...text.matchAll(/\bimport\s*\(\s*("[^"]*"|[^)]*)\s*\)/g)].map((match) => match[1]);
+    expect(loads).toEqual(['"./production/pass"']);
+    expect(text).not.toMatch(/import\s*["'`]|require\(/);
+    const load = text.indexOf("await import(");
+    expect([text.indexOf("checkWorkerStart({") < load, text.indexOf("if (accepted !== null) {") < load]).toEqual([
+      true,
+      true,
+    ]);
   });
 
   it("sets the exit code and never ends the process itself, nor writes outside the logger", () => {

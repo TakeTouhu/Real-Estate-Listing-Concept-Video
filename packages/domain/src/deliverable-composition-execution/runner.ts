@@ -4,7 +4,9 @@
  * One pass: discover a bounded batch, and for each candidate claim → the Clean
  * Master → the customer's video → finalize, or defer or block with a closed
  * code. It does not loop, sleep, schedule itself, own a timer or construct
- * anything. Nothing in this repository calls it.
+ * anything. The development pipeline command and the production worker's one
+ * pass (ADR-0245) call it; no production start reaches that pass until a route
+ * exists (ADR-0237), and nothing schedules it.
  *
  * ## The master before the video (ADR-0078)
  *

@@ -47,9 +47,10 @@ describe("the work-defects table, in code", () => {
     expect(naming(/\bworkDefect\b/)).toEqual([]);
   });
 
-  it("is built by the development assembly alone; the production assembly is given one (PT-16b, ADR-0244)", () => {
+  it("is built by the development assembly and the production pass, which gives it to its assembly (ADR-0245)", () => {
     expect(naming(/\bcreateWorkDefectRepository\b/)).toEqual([
       "apps/worker/src/development-pipeline/assembly.ts",
+      "apps/worker/src/production/pass.ts",
       "packages/database/src/index.ts",
       REPOSITORY,
     ]);

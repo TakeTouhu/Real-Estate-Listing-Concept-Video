@@ -47,6 +47,11 @@ const PRODUCTION_BUILDS = [
   "new FfprobeCleanMasterInspector",
   "FfprobeCleanMasterInspector(",
 ];
+/**
+ * The production worker's one pass (ADR-0245): it builds the one process runner, once, wraps it to the two absolute
+ * programs and gives it to the production assembly alone; it names no child process.
+ */
+const PRODUCTION_PASS = "apps/worker/src/production/pass.ts";
 const CORE_FILES = ["streaming-transfer.ts", "staging.ts", "defect.ts", "index.ts"];
 
 /** Comments stripped, so prose naming a symbol is not mistaken for using it. */
@@ -312,6 +317,7 @@ describe("no production composition", () => {
         ]) {
           if (assembly) continue;
           if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
+          if (name === PRODUCTION_PASS && banned === "createDefaultProcessRunner(") continue;
           expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
         }
         // Only the dormant inspector may reference a child process at all.

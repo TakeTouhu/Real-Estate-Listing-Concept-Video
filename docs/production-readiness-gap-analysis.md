@@ -87,6 +87,9 @@ migration 39).*
 validation record the defects they catch in that table, and the
 production assembly requires the recorder; nothing reads a record yet
 (ADR-0244).*
+*Amended in PT-15a: the one-pass command runs each of the eight steps
+once on the production assembly and ends with one line and exit code
+0 or 3; no start reaches it until a route exists (ADR-0245).*
 
 ## Defaults the product owner approved
 
