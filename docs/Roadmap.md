@@ -2617,7 +2617,7 @@ Nothing calls it yet. Still 13 checks.*
 migration; `docs/api-changes-pt-14a3.md`): `assembleProductionWorker`
 builds maintenance, K, L, media validation, F, I, J and G on one
 worker store, with FFmpeg and its probe by absolute path, and every
-other choice given with no default. It builds nothing of a route and
+runner value given with no default. It builds nothing of a route and
 runs nothing; nothing calls it yet. Each step's guard admits it for
 its constructors by name; the reconciliation and production folder
 guards follow in PT-14a3b. Still 13 checks.*

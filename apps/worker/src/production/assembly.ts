@@ -45,9 +45,10 @@ import { createWorkerStore, type WorkerStoreEnv } from "./store";
 /**
  * The production worker's assembly (ADR-0239): the eight provider-neutral steps, built and handed back, never run.
  * Nothing here reaches a provider's route: no launch, submission, provider output or media failure resolution.
- * Every value with a choice in it is given, with no default: the database, the process runner, the reconciliation
- * policy, each lease and retry delay, the clock and the id source. Its own constants are the two programs' absolute
- * paths and the image's disclosure directory. The store is built here, once (ADR-0238 Decision 2).
+ * Every runner value is given, with no default: the database, the process runner, the reconciliation policy, each
+ * lease and retry delay, the clock and the id source. The composer's and the probes' own limits keep their merged
+ * defaults (C-11). Its own constants are the two programs' absolute paths and the image's disclosure directory.
+ * The store is built here, once (ADR-0238 Decision 2).
  */
 
 /** A lease and a retry delay, in milliseconds, each checked by its runner's own validator. */

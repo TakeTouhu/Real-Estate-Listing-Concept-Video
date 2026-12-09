@@ -6722,6 +6722,7 @@ test), or calling `.settleAttemptFailure(` (K's guard) or `.runOnce(`
 (F's, J's, media validation's and media recovery's); a lease handed
 to another runner, or a null lease or retry delay let through (the
 assembly's test); and a constructor the assembly builds added to G's
-banned list without its admission (G's guard). No database code
-changed, so `pnpm run test:db` was not run; no page changed, so no
-end-to-end spec was run.
+banned list without its admission (G's guard). `pnpm run test:db` was
+run once, by a reviewer on a local PostgreSQL before the split and the
+review fixes, and passed; no database code changed after it. No page
+changed, so no end-to-end spec was run.
