@@ -34,8 +34,11 @@
  *
  * ## Dormant
  *
- * Nothing in production constructs this runner, schedules it, or calls it. It
- * is driven by fakes and by an integration test against a real database.
+ * Two assemblies construct this runner, and two commands call its `runOnce`:
+ * the development pipeline command, on the test provider only, and the
+ * production worker's one pass (ADR-0245), which no production start reaches
+ * until a route exists (ADR-0237). Nothing schedules it. Its tests drive it
+ * with fakes and against a real database.
  */
 
 import {

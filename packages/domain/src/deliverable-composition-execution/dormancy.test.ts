@@ -36,9 +36,10 @@ const REPO_ROOT = join(__dirname, "..", "..", "..", "..");
  */
 const DEVELOPMENT_ASSEMBLY = "apps/worker/src/development-pipeline/assembly.ts";
 /**
- * The development pipeline command (GS-9c, ADR-0108): the one production caller
- * of each step's pass. It runs only when a person or a test starts it, only on
- * the test provider, and never in production.
+ * The development pipeline command (GS-9c, ADR-0108): one of the two production
+ * callers of a step's pass; the production worker's one pass, below, is the
+ * other. It runs only when a person or a test starts it, only on the test
+ * provider, and never in production.
  */
 const DEVELOPMENT_COMMAND = "apps/worker/src/development-pipeline/command.ts";
 /**
@@ -46,6 +47,11 @@ const DEVELOPMENT_COMMAND = "apps/worker/src/development-pipeline/command.ts";
  * below, by name, and runs no batch.
  */
 const PRODUCTION_ASSEMBLY = "apps/worker/src/production/assembly.ts";
+/**
+ * The production worker's one pass (ADR-0245): it runs the runner's pass and calls no transaction itself. It is
+ * reached only after a start the check accepts, which none is until a route exists.
+ */
+const PRODUCTION_PASS = "apps/worker/src/production/pass.ts";
 const PRODUCTION_BUILDS = [
   "createDeliverableCompositionExecutionRepository(",
   "new DeliverableCompositionRunner(",
@@ -201,6 +207,7 @@ describe("the capability exists but nothing runs it", () => {
       ]) {
         // The pipeline command runs the runner's pass and calls no transaction itself.
         if (name === DEVELOPMENT_COMMAND && banned === ".runOnce(") continue;
+        if (name === PRODUCTION_PASS && banned === ".runOnce(") continue;
         expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
       }
     }

@@ -6942,3 +6942,34 @@ Markdown check. Against a local PostgreSQL 16, the migrations applied to
 an empty database and `pnpm run test:db` passed, the development
 pipeline's runs among them, now with the recorder. No page changed, so
 no end-to-end spec was run.
+
+## PT-15a — The one-pass command
+
+**Not applicable: no migration.** No schema changes.
+
+Safe with the previous build: yes.
+
+ADR-0245 records the change; `docs/api-changes-pt-15a.md` lists the
+internal changes. Nothing new is read or written in the database; a
+pass touches only what the eight steps already do.
+
+**What changes at deploy.** Nothing runs differently in production:
+the worker image carries no code yet (PT-15b1 and PT-15b2), and the
+start check refuses every production start for want of a route, so no
+pass is loaded. In development, the pipeline command counts each step
+from the shared tables, as before. **Rolling back** is a revert.
+
+**What was run.** Each change below was made once, the worker's and
+the guards' unit tests run, and the change put back; each failed at
+least one test that ADR-0245 lists: the pass loaded before the check;
+a step run twice; the pass going on after a throw; any program
+launched; an error's message kept as its code; the client not closed;
+the defect repository not given; the runner given unwrapped; a
+`while` in the pass; exit code 3 for a finished pass.
+`pnpm run typecheck`, `pnpm run lint` and `pnpm run test` passed, and
+so did the 80-column Markdown check. Against a local PostgreSQL 16,
+the migrations applied to an empty database and `pnpm run test:db`
+passed, the development pipeline's runs among them on the shared
+folder, now counting from the shared tables; no Cloud Storage emulator
+ran here, so its run on the emulator is CI's. No page changed, so no
+end-to-end spec was run.

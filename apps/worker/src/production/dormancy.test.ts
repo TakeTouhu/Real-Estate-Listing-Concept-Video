@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 /**
  * The production worker's folder (ADR-0240): its files listed exactly, nothing of a provider's route, the development
- * pipeline or the test provider's kit in it, and nothing outside it importing it but the worker's start file.
+ * pipeline or the test provider's kit in it, and nothing outside it importing it but the worker's start file. Its one
+ * pass runs each step once and starts nothing again (ADR-0245).
  */
 const REPO_ROOT = join(__dirname, "..", "..", "..", "..");
 const FOLDER = "apps/worker/src/production";
@@ -13,6 +14,8 @@ const FILES = [
   "assembly.ts",
   "context.ts",
   "dormancy.test.ts",
+  "pass.test.ts",
+  "pass.ts",
   "start-check.test.ts",
   "start-check.ts",
   "store.test.ts",
@@ -87,5 +90,70 @@ describe("the production worker's folder", () => {
         imports(readFileSync(join(REPO_ROOT, file), "utf8")).some((source) => namesTheFolder(file, source)),
       );
     expect(importers).toEqual([START_FILE]);
+  });
+});
+
+/** The count tables the pass imports from outside the folder (ADR-0245 Decision 6), held to the pass's bans too. */
+const SHARED_TALLY = "apps/worker/src/tally.ts";
+
+/** A file's code, by its path from the repository's root, comments removed and quoted text kept whole. */
+function code(path: string): string {
+  return readFileSync(join(REPO_ROOT, path), "utf8").replace(COMMENT_OR_QUOTED, (match) =>
+    /^["'`]/.test(match) ? match : " ",
+  );
+}
+
+/** The folder's code, test files left out. */
+function folderCode(): { file: string; text: string }[] {
+  return FILES.filter((file) => !file.includes(".test.")).map((file) => ({ file, text: code(`${FOLDER}/${file}`) }));
+}
+
+/** How often `pattern` is found in each of `scanned`'s files that has it, as `file: count`. */
+function found(pattern: RegExp, scanned = folderCode()): string[] {
+  return scanned.flatMap(({ file, text }) => {
+    const count = text.match(new RegExp(pattern.source, "g"))?.length ?? 0;
+    return count === 0 ? [] : [`${file}: ${count}`];
+  });
+}
+
+describe("the production worker's one pass (ADR-0245)", () => {
+  it("has no loop, deferred work, exit hook, child process, thread or Cloud Run run or execution address", () => {
+    const scanned = [...folderCode(), { file: SHARED_TALLY, text: code(SHARED_TALLY) }];
+    const banned = [
+      /\bwhile\b/,
+      /\bdo\s*\{/,
+      /\bfor\s*\(\s*;\s*;/,
+      /\bsetImmediate\b/,
+      /\bnextTick\b/,
+      /\bqueueMicrotask\b/,
+      /\bbeforeExit\b/,
+      /child_process/,
+      /worker_threads/,
+      /\bcluster\b/,
+      /run\.googleapis\.com|\/executions\b|:run\b|\/jobs\//,
+    ];
+    for (const pattern of banned) {
+      expect(`${pattern.source}: ${found(pattern, scanned).join(", ")}`).toBe(`${pattern.source}: `);
+    }
+  });
+
+  it("calls each step's runOnce in the pass alone, once each, from one walk over the fixed list of steps", () => {
+    expect(found(/\.runOnce\(/)).toEqual(["pass.ts: 8"]);
+    expect(found(/\bfor\s*\(/).filter((entry) => entry.startsWith("pass.ts"))).toEqual(["pass.ts: 1"]);
+    expect(found(/\bfor \(const step of WORKER_STEPS\) \{/)).toEqual(["pass.ts: 1"]);
+  });
+
+  it("builds the process runner in the pass alone, once, wrapped to the two programs", () => {
+    expect(found(/\bcreateDefaultProcessRunner\(/)).toEqual(["pass.ts: 1"]);
+    expect(found(/processes: twoProgramRunner\(createDefaultProcessRunner\(\)\)/)).toEqual(["pass.ts: 1"]);
+  });
+
+  it("never calls the pass from within itself", () => {
+    // Each named once where it is defined, and the steps' walk once by the production pass; main.ts calls that.
+    expect(found(/\brunProductionPass\(/)).toEqual(["pass.ts: 1"]);
+    expect(found(/\brunWorkerPass\(/)).toEqual(["pass.ts: 2"]);
+    const pass = folderCode().find(({ file }) => file === "pass.ts")?.text ?? "";
+    const walk = pass.slice(pass.indexOf("function runWorkerPass("), pass.indexOf("function runProductionPass("));
+    expect(walk.match(/\brunWorkerPass\(|\brunProductionPass\(/g)).toEqual(["runWorkerPass("]);
   });
 });

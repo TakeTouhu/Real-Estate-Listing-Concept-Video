@@ -28,9 +28,10 @@ const CORE_DIR = __dirname;
  */
 const DEVELOPMENT_ASSEMBLY = "apps/worker/src/development-pipeline/assembly.ts";
 /**
- * The development pipeline command (GS-9c, ADR-0108): the one production caller
- * of each step's pass. It runs only when a person or a test starts it, only on
- * the test provider, and never in production.
+ * The development pipeline command (GS-9c, ADR-0108): one of the two production
+ * callers of a step's pass; the production worker's one pass, below, is the
+ * other. It runs only when a person or a test starts it, only on the test
+ * provider, and never in production.
  */
 const DEVELOPMENT_COMMAND = "apps/worker/src/development-pipeline/command.ts";
 /**
@@ -47,6 +48,11 @@ const PRODUCTION_BUILDS = [
   "new FfprobeCleanMasterInspector",
   "FfprobeCleanMasterInspector(",
 ];
+/**
+ * The production worker's one pass (ADR-0245): it builds the one process runner, once, wraps it to the two absolute
+ * programs and gives it to the production assembly alone; it names no child process.
+ */
+const PRODUCTION_PASS = "apps/worker/src/production/pass.ts";
 const CORE_FILES = ["streaming-transfer.ts", "staging.ts", "defect.ts", "index.ts"];
 
 /** Comments stripped, so prose naming a symbol is not mistaken for using it. */
@@ -312,6 +318,7 @@ describe("no production composition", () => {
         ]) {
           if (assembly) continue;
           if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
+          if (name === PRODUCTION_PASS && banned === "createDefaultProcessRunner(") continue;
           expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
         }
         // Only the dormant inspector may reference a child process at all.

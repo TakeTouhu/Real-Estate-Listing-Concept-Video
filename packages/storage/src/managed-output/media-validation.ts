@@ -73,9 +73,12 @@ import {
  *
  * ## Dormant
  *
- * Nothing in production constructs this validator, no production code performs a
- * media-validation read, and no runner calls it. It is tested against a fake
- * object reader and a fake process runner; CI needs no `ffprobe` binary.
+ * Two assemblies construct this validator, and the media validation and
+ * deliverable validation runners call it; both runners are called by the
+ * development pipeline command, on the test provider only, and by the
+ * production worker's one pass (ADR-0245), which no production start reaches
+ * until a route exists (ADR-0237). Nothing schedules it. It is tested against
+ * a fake object reader and a fake process runner; CI needs no `ffprobe` binary.
  */
 
 /**

@@ -2661,6 +2661,16 @@ organization; a failed record changes nothing and is offered again
 when its subject is next taken up. The production assembly requires
 the recorder; the development assembly builds it. Nothing reads a
 record yet (PT-16c). Still 13 checks.*
+*Amended in PT-15a — the one-pass command (ADR-0245, no migration;
+`docs/api-changes-pt-15a.md`): after a start the check accepts,
+`main.ts pass` loads the pass, which builds the assembly with one
+process runner, wrapped so only the two absolute programs launch, and
+the defect repository, runs each of the eight steps' `runOnce` once
+with the pass size and ends with one line, exit code 0, or 3 when a
+step throws. No loop, wait, self-start or signal handler; the count
+tables are shared with the development command. A refused start
+builds nothing, and every production start is refused until a route
+exists. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

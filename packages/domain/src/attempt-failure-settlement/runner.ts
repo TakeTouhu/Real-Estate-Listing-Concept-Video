@@ -14,9 +14,10 @@
  *
  * ## Dormant
  *
- * Nothing in production constructs this runner, schedules it or calls it. The
- * development pipeline command of the approved plan (GS-9) is what will run it,
- * on the test provider only.
+ * Two assemblies construct this runner, and two commands call its `runOnce`:
+ * the development pipeline command, on the test provider only, and the
+ * production worker's one pass (ADR-0245), which no production start reaches
+ * until a route exists (ADR-0237). Nothing schedules it.
  */
 
 import type { EpochMillis } from "../pricing/units";
