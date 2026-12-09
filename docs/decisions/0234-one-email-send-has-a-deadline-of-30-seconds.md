@@ -58,8 +58,11 @@ delivery (SMTP_SEND_DEADLINE)", with `details.smtpCode`
 `SMTP_SEND_DEADLINE`. `smtpFailureCode` reads that from the error's
 code, `EABORT`, never from its text; the sender passes no other signal,
 so `EABORT` means this deadline. The web app logs it as ADR-0168
-Decision 3 logs any failed send, and M6 counts it as an outage, as it
-counts every code but `EENVELOPE` (ADR-0223, `monitoring.json`).
+Decision 3 logs any failed send. `monitoring.json` must class each
+code M6 counts (ADR-0223); this ADR classes the new code as an outage,
+like `ETIMEDOUT`, the time limit it resembles. It is neither a
+Node.js transport code nor a fallback, so ADR-0223's rule does not
+class it; this is this ADR's own call.
 
 Each flow treats it as it already treats any send that was not
 accepted, with the texts it already has; nothing new is built. What a
@@ -75,9 +78,10 @@ timers, each by file, name and count:
 `setTimeout` once in `packages/video-providers/src/http.ts`, and
 `AbortSignal.timeout` once in
 `packages/storage/src/smtp/smtp-email-sender.ts`. A second timer in
-either file, one anywhere else, or either one gone fails it. The test
-helpers that stall a stand-in server live only in the sender's test
-file.
+either file, one anywhere else in an app's or package's sources, or
+either one gone fails it. The guard does not read test files (C-9):
+the helper that paces a trickling stand-in server lives only in the
+sender's test file.
 
 ## Decision 5 — The library's limits stay (C-10)
 
@@ -104,11 +108,15 @@ waiting on that choice (T2).
 ## Tests
 
 `packages/storage/src/smtp/smtp-email-sender.test.ts`, against a local
-stand-in server: one that takes the whole email and then begins its
-answer without ever ending it, and one that never finishes its
-greeting, each ends at a 400 ms deadline with `SMTP_SEND_DEADLINE`
-while the library's limits stay at their real values; the first email
-is not sent again. The code is read from `EABORT` alone; a `send` limit
-out of range is refused; the source keeps the `signal`. The guard test
-holds the two named timers, and `tests/infra/monitoring-sources.test.ts`
-holds M6 listing the new code.
+stand-in server. One takes the whole email, then trickles its answer, a
+line every 50 ms that never ends it: with a 300 ms idle limit that the
+lines keep resetting, the send ends at a 1.5 s deadline with
+`SMTP_SEND_DEADLINE`, on one connection, and the email is not sent
+again. One that never finishes its greeting ends at a 400 ms deadline.
+Run without the `signal`, the trickle test hangs until Vitest's limit;
+with one line in place of the trickle, the idle limit ends it as
+`ETIMEDOUT`. The limits are pinned at 10, 10, 10, 30 and 30 s. The code
+is read from `EABORT` alone; a `send` limit out of range is refused;
+the source keeps the `signal`. The guard test holds the two named
+timers, and `tests/infra/monitoring-sources.test.ts` holds M6 listing
+the new code.

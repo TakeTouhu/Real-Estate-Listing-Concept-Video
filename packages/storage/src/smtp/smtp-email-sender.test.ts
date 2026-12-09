@@ -8,7 +8,12 @@ import { inspect } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { outgoingEmail, type OutgoingEmail } from "@app/domain";
 import { AppError } from "@app/shared";
-import { createSmtpEmailSender, smtpFailureCode, type SmtpEmailSenderOptions } from "./smtp-email-sender";
+import {
+  SMTP_LIMITS_MS,
+  createSmtpEmailSender,
+  smtpFailureCode,
+  type SmtpEmailSenderOptions,
+} from "./smtp-email-sender";
 
 /** A certificate authority, and a server certificate it signed for `mail.rd6.test`, made for this run alone. */
 let pki: { readonly ca: string; readonly otherCa: string; readonly key: string; readonly cert: string };
@@ -64,7 +69,7 @@ interface Behaviour {
   readonly offerAuth?: boolean;
   /** A reply to send instead of the usual one, `"SILENT"` for none, or `"DESTROY"` to drop the connection. */
   readonly onCommand?: (line: string) => string | undefined;
-  /** The reply to the final dot, `"DESTROY"`, or `"UNFINISHED"` for the first line of a reply that never ends. */
+  /** The reply to the final dot, `"DESTROY"`, or `"TRICKLE"` for a reply that never ends, a line every 50 ms. */
   readonly afterData?: string;
   /** The greeting, instead of the usual one. */
   readonly greeting?: string;
@@ -97,7 +102,12 @@ async function standIn(behaviour: Behaviour = {}): Promise<StandIn> {
           buffer = data.slice(end + 5);
           data = null;
           if (behaviour.afterData === "DESTROY") return void socket.destroy();
-          if (behaviour.afterData === "UNFINISHED") return void say("250-2.0.0 still writing");
+          if (behaviour.afterData === "TRICKLE") {
+            // Paced here, in the test file alone (C-9): each line resets the library's idle limit.
+            const trickle = setInterval(() => say("250-2.0.0 still writing"), 50);
+            socket.on("close", () => clearInterval(trickle));
+            return;
+          }
           say(behaviour.afterData ?? "250 2.0.0 queued");
           continue;
         }
@@ -423,12 +433,16 @@ describe("createSmtpEmailSender", () => {
     }
   });
 
-  // The library's own limits stay at their real values here, each far above the short deadline given.
-  it("ends a send at the whole send's deadline when the server never finishes its answer to the email", async () => {
-    const server = await standIn({ afterData: "UNFINISHED" });
+  it("keeps the product owner's 30 s deadline beside the library's unchanged limits (ADR-0234, C-10)", () => {
+    expect(SMTP_LIMITS_MS).toEqual({ connection: 10_000, greeting: 10_000, dns: 10_000, idle: 30_000, send: 30_000 });
+  });
+
+  // The idle limit is short, but each trickled line resets it; the deadline alone can end this send.
+  it("ends a send at the whole send's deadline when the server trickles its answer to the email", async () => {
+    const server = await standIn({ afterData: "TRICKLE" });
     try {
       const started = performance.now();
-      const sender = createSmtpEmailSender(options(server.port, { limitsMs: { send: 400 } }));
+      const sender = createSmtpEmailSender(options(server.port, { limitsMs: { idle: 300, send: 1_500 } }));
       let thrown: unknown;
       try {
         await sender.send(email());
@@ -442,7 +456,8 @@ describe("createSmtpEmailSender", () => {
         "PROVIDER_ERROR: The email was not accepted for delivery (SMTP_SEND_DEADLINE)",
       );
       expect(error.details).toEqual({ smtpCode: "SMTP_SEND_DEADLINE" });
-      expect(took).toBeGreaterThanOrEqual(390);
+      // Well past the 300 ms idle limit, which never fired.
+      expect(took).toBeGreaterThanOrEqual(1_490);
       expect(took).toBeLessThan(5_000);
       // Handed over in full before the deadline, so it may still arrive; it is not sent again.
       expect(server.messages).toHaveLength(1);

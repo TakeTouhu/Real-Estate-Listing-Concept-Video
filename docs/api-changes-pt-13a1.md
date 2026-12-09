@@ -39,12 +39,13 @@ No line names an address, server reply or message.
 ## Tests and CI
 
 `packages/storage/src/smtp/smtp-email-sender.test.ts`, run in
-`verify`: a local stand-in server that takes the email and begins its
-answer without ending it, and one that never finishes its greeting,
-each end at a 400 ms deadline with `SMTP_SEND_DEADLINE`, with the
-library's limits at their real values; the email is not sent again;
-`EABORT` is read by code and never by text; an out-of-range `send` is
-refused; the source keeps the `signal`. The guard test names the two
+`verify`: a local stand-in server that takes the email and trickles
+its answer, a line every 50 ms that keeps resetting a 300 ms idle
+limit, is ended at a 1.5 s deadline with `SMTP_SEND_DEADLINE`, and the
+email is not sent again; one that never finishes its greeting is ended
+at a 400 ms deadline. The five limits are pinned; `EABORT` is read by
+code and never by text; an out-of-range `send` is refused; the source
+keeps the `signal`. The guard test names the two
 allowed timers; `tests/infra/monitoring-sources.test.ts` holds M6's
 list. No mail leaves the machine. No new CI check.
 

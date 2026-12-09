@@ -5922,18 +5922,6 @@ into on 2026-11-17.
       text and its wait for members to read; a refusal the page hides
       would not be the answer given.*
 
-## Open in PT-13a1 — what the email send's deadline leaves open
-
-- [ ] **The stand-in stalls rather than trickles.** The sender's test
-      proves the deadline with a server that begins its answer to the
-      email and never ends it, and one that never finishes its
-      greeting. Each sends one line and then nothing, with the
-      library's limits far above the test's deadline, so neither keeps
-      resetting the quiet limit as a server sending a byte now and then
-      would. Such a server needs a paced stand-in, and pacing it needs a
-      timer in the test file, which the scheduler guard does not read
-      but this milestone's brief bars. The CTO decides.
-
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

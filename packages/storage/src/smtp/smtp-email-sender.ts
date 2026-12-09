@@ -117,7 +117,7 @@ export function createSmtpEmailSender(options: SmtpEmailSenderOptions): EmailSen
     refuse("The SMTP EHLO name must be a DNS name");
   }
   const limits = { ...SMTP_LIMITS_MS, ...options.limitsMs };
-  // Above 2^31 - 1 ms, Node would arm the library's limit for 1 ms instead.
+  // Above 2^31 - 1 ms, Node would arm such a limit for 1 ms instead.
   if (!Object.values(limits).every((value) => Number.isInteger(value) && value >= 1 && value <= 2_147_483_647)) {
     refuse("The SMTP limits must be whole numbers of milliseconds");
   }
