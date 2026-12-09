@@ -362,6 +362,7 @@ const IMAGE_JOBS = [
     tag: "vtavision-worker:ci",
     builds: [
       ["apps/worker/Dockerfile", "media-test"],
+      ["apps/worker/Dockerfile", "bundle"],
       ["apps/worker/Dockerfile", ""],
     ],
     guarded: [],
@@ -2193,13 +2194,99 @@ describe("the web image", () => {
   });
 });
 
+/**
+ * The names the worker's bundle may not hold (PT-15b1, ADR-0246; C-15): the image library, mail sender and S3 client
+ * that `@app/storage`'s root re-exports, then packages/video-providers' own provider classes, provider hosts and the
+ * test provider's kit's exports, in the Dockerfile's order.
+ */
+const BUNDLE_REFUSED = [
+  "sharp",
+  "nodemailer",
+  "@aws-sdk",
+  "WaveSpeedVideoProvider",
+  "FalH3MaxSubmissionProvider",
+  "FalQueueCompletionStatusSource",
+  "FalProviderOutputByteSource",
+  "FetchHttpClient",
+  "queue.fal.run",
+  "fal.media",
+  "fake-provider.internal",
+  "FakeVideoProvider",
+  "fakePredictionIdFor",
+  "createFakeRouteKit",
+  "createFakeClipStudio",
+  "FAKE_ROUTE_VERSION",
+  "FAKE_VIDEO_MODEL_ID",
+  "FAKE_VIDEO_MODEL_KEY",
+];
+
+/** The two `RUN` refusals the ops build stage opens with, word for word (S15). */
+const BUILD_REFUSALS = [
+  [
+    "RUN for f in .env packages/database/.env packages/database/prisma/.env; do",
+    'if [ -e "$f" ]; then echo "refusing to build: $f exists" >&2; exit 1; fi; done',
+  ].join(" "),
+  [
+    "RUN { find node_modules/.pnpm -path '*/.prisma/client/*' -name 'libquery_engine-debian-openssl-3.0.x.so.node'",
+    "| grep -q . && ! find node_modules/.pnpm -path '*/.prisma/client/*'",
+    "-name 'libquery_engine-debian-openssl-1.1.x.so.node' | grep -q . ; }",
+    '|| { echo "refusing to build: no debian-openssl-3.0.x engine alone (build linux/amd64)" >&2; exit 1; }',
+  ].join(" "),
+];
+
+/** The client's one folder, assembled into `/out` as the ops build does. */
+const CLIENT_FOLDER = [
+  "RUN mkdir -p /out/node_modules/.pnpm /out/node_modules/@prisma && set -- node_modules/.pnpm/@prisma+client@* &&",
+  'if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then echo "refusing to build: @prisma+client@* is not one folder" >&2;',
+  'exit 1; fi && cp -a "$1" /out/node_modules/.pnpm/ && test -L "/out/node_modules/.pnpm/${1##*/}/node_modules/prisma"',
+  '&& rm "/out/node_modules/.pnpm/${1##*/}/node_modules/prisma"',
+  '&& ln -s "../.pnpm/${1##*/}/node_modules/@prisma/client" /out/node_modules/@prisma/client',
+  "&& find /out -name '*.ts' -delete",
+].join(" ");
+
+/** The worker's bundle stage, instruction by instruction (PT-15b1, ADR-0246). */
+const BUNDLE_STAGE = [
+  "FROM media-test AS bundle",
+  ...BUILD_REFUSALS,
+  "RUN pnpm --filter @app/worker exec esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 " +
+    "--external:@prisma/client --outfile=/out/worker.mjs",
+  CLIENT_FOLDER,
+  [
+    `RUN cd /out && for name in ${BUNDLE_REFUSED.join(" ")}; do`,
+    'if grep -qF -- "$name" worker.mjs; then echo "refusing to build: the bundle names $name" >&2; exit 1; fi; done',
+    "&& { test \"$(grep -oF 'api.wavespeed.ai' worker.mjs | wc -l)\" -eq 1",
+    "&& test \"$(grep -F 'api.wavespeed.ai' worker.mjs | sed 's/^ *//')\" =",
+    "'WAVESPEED_API_BASE_URL: absoluteUrl.default(\"https://api.wavespeed.ai/api/v3\"),' ; }",
+    "|| { echo \"refusing to build: api.wavespeed.ai is not the schema default's alone\" >&2; exit 1; }",
+    "&& { test \"$(sed 's/^ *//' worker.mjs | grep -cxF 'const ambient = process.env.NODE_ENV === \"production\";')\"",
+    "-eq 1 && test \"$(sed 's/^ *//' worker.mjs | grep -cxF 'const ambient = process.env.NODE_ENV;')\" -eq 1",
+    "&& ! grep -qE 'process\\.env(\\.NODE_ENV|\\[[^]]*NODE_ENV[^]]*\\]) *(\\|\\||\\?\\?|&&)?=($|[^=])' worker.mjs ; }",
+    '|| { echo "refusing to build: the bundle fixes NODE_ENV" >&2; exit 1; }',
+  ].join(" "),
+  [
+    'RUN cd /out && { node worker.mjs > /tmp/bare-run.log 2>&1; test "$?" -eq 2; }',
+    '&& test "$(grep -c . /tmp/bare-run.log)" -eq 1',
+    "&& grep -qF '\"message\":\"worker arguments refused\"' /tmp/bare-run.log",
+    '|| { echo "refusing to build: a bare run of the bundle is not the arguments refusal" >&2; exit 1; }',
+  ].join(" "),
+];
+
+/** Every non-test TypeScript file under `dir`, by its path from the repository's root. */
+function sources(dir: string): string[] {
+  return readdirSync(join(REPO_ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) return sources(path);
+    return entry.name.endsWith(".ts") && !entry.name.includes(".test.") ? [path] : [];
+  });
+}
+
 describe("the worker image", () => {
   const file = "apps/worker/Dockerfile";
   const refusal = "The worker has no production runtime until part 2 (ADR-0151 Decision 4).";
   const lines = (...text: string[]): string => text.join("\n");
   const words = (...text: string[]): string => text.join(" ");
 
-  it("is exactly ADR-0176's three stages: FFmpeg, the media suites on it, and the runtime layer", () => {
+  it("is exactly ADR-0176's three stages and the bundle's, before the runtime layer (ADR-0246)", () => {
     expect(instructions(file)).toEqual([
       `FROM node:22-trixie-slim@${DIGEST} AS ffmpeg`,
       [
@@ -2216,6 +2303,7 @@ describe("the worker image", () => {
       "COPY . .",
       "RUN pnpm install --frozen-lockfile --offline",
       'CMD ["node_modules/.bin/vitest", "run", "--config", "vitest.media.config.ts"]',
+      ...BUNDLE_STAGE,
       "FROM ffmpeg AS runtime",
       NO_NPM,
       "COPY assets/disclosure/layer-v1-*.png /app/assets/disclosure/",
@@ -2224,6 +2312,40 @@ describe("the worker image", () => {
       "USER 1000:1000",
       `CMD ["/bin/sh", "-c", "echo '${refusal}' >&2; exit 2"]`,
     ]);
+  });
+
+  it("bundles as the ops build does: its two refusals and the client's folder word for word, nothing fixed", () => {
+    const ops = instructions("apps/ops/Dockerfile");
+    for (const line of [...BUILD_REFUSALS, CLIENT_FOLDER]) expect(ops).toContain(line);
+    const stage = instructions(file).join("\n");
+    expect(stage).not.toMatch(/--minify|--define|--inject|--banner|--footer/);
+    // The runtime layer takes nothing from the bundle's stage yet (PT-15b2 does).
+    expect(finalStage(file).filter((line) => line.includes("--from"))).toEqual([]);
+  });
+
+  it("refuses in its bundle every provider class and host and the test kit's exports, by exact name", () => {
+    const root = "packages/video-providers/src";
+    const files = sources(root).map((path) => ({ path, text: raw(path) }));
+    const named = (pattern: RegExp, paths: RegExp): string[] =>
+      files
+        .filter(({ path }) => paths.test(path))
+        .flatMap(({ text }) => [...text.matchAll(pattern)].map((m) => m[1] ?? ""));
+    const classes = named(/^export class (\w+)/gm, /\/(?:wavespeed|fal|fake)\/|\/http\.ts$/);
+    const kit = named(/^export (?:class|function|const) (\w+)/gm, /\/fake\//);
+    // Any quote and either scheme; a host kept in a constant without one is caught only as a `*_HOST` constant.
+    const hosts = [...named(/["'`]https?:\/\/([\w.-]+)/g, /./), ...named(/_HOST = ["'`]([\w.-]+)/g, /./)];
+    expect(new Set([...classes, ...kit, ...hosts])).toEqual(new Set(BUNDLE_REFUSED.slice(3)));
+    expect(BUNDLE_REFUSED.filter((name) => /^(?:wavespeed|fal|fake)$/i.test(name))).toEqual([]);
+    // The text the check admits or requires, each one line in the source it comes from.
+    const lineOf = (path: string, text: string): number =>
+      raw(path)
+        .split("\n")
+        .filter((line) => line.trim() === text).length;
+    const schemaDefault = 'WAVESPEED_API_BASE_URL: absoluteUrl.default("https://api.wavespeed.ai/api/v3"),';
+    expect(lineOf("packages/shared/src/env.ts", schemaDefault)).toBe(1);
+    const checked = 'const ambient = process.env.NODE_ENV === "production";';
+    expect(lineOf("apps/worker/src/production/start-check.ts", checked)).toBe(1);
+    expect(lineOf("apps/worker/src/production/store.ts", "const ambient = process.env.NODE_ENV;")).toBe(1);
   });
 
   it("leaves exactly the required lines out of its context, so every media suite reaches the stage", () => {
@@ -2416,6 +2538,7 @@ describe("the worker image", () => {
           "docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges vtavision-worker-media:ci",
         ),
       ],
+      ["Build the worker's bundle", "10", build("bundle", "vtavision-worker-bundle:ci")],
       ["Build the worker image", "10", build("", "vtavision-worker:ci")],
       [
         "Check that both share the FFmpeg stage",

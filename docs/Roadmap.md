@@ -2671,6 +2671,16 @@ step throws. No loop, wait, self-start or signal handler; the count
 tables are shared with the development command. A refused start
 builds nothing, and every production start is refused until a route
 exists. Still 13 checks.*
+*Amended in PT-15b1 — the worker's bundle, built in its own stage
+(ADR-0246, no migration; `docs/api-changes-pt-15b1.md`): a `bundle`
+stage on the media suites' stage makes `worker.mjs` with esbuild, with
+the ops build's two refusals and its client folder, and refuses a
+bundle naming `sharp`, `nodemailer`, `@aws-sdk`, a provider class or
+host, the test provider's kit or a fixed `NODE_ENV`; WaveSpeed's host
+is admitted once, as the web schema's default. A bare run of the
+bundle exits 2. The worker imports storage through two narrow
+subpaths. The image is unchanged until PT-15b2; CI's `worker-image`
+job builds the stage. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

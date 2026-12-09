@@ -286,7 +286,7 @@ describe("the production worker's assembly", () => {
       "@app/database",
       "@app/domain",
       "@app/shared",
-      "@app/storage",
+      "@app/storage/managed-output-steps",
       "./context",
       "./start-check",
       "./store",

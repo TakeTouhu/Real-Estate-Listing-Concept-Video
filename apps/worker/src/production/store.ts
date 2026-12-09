@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { AppError, GOOGLE_CLOUD_STORAGE_ORIGIN, type WorkerEnv } from "@app/shared";
-import { assertNotProduction } from "@app/storage";
+import { assertNotProduction } from "@app/storage/production-refusal";
 import {
   createGoogleCloudStorageViews,
   type GoogleCloudStorageViews,

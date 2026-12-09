@@ -38,7 +38,7 @@ import {
   createFfmpegDeliverableComposer,
   nodeManagedOutputTempFileFactory,
   type ProcessRunner,
-} from "@app/storage";
+} from "@app/storage/managed-output-steps";
 import { workerContext, type WorkerStep } from "./context";
 import { WORKER_DISCLOSURE_DIRECTORY } from "./start-check";
 import { createWorkerStore, type WorkerStoreEnv } from "./store";

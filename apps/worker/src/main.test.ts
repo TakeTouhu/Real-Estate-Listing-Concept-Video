@@ -63,7 +63,7 @@ afterEach(() => {
     "./production/assembly",
     "./production/store",
     "@app/database",
-    "@app/storage",
+    "@app/storage/managed-output-steps",
     "@app/storage/disclosure-check",
   ]) {
     vi.doUnmock(path);
@@ -90,8 +90,8 @@ function spyOnTheBuild() {
     ...(await importOriginal<typeof import("@app/database")>()),
     getPrismaClient: spies.getPrismaClient,
   }));
-  vi.doMock("@app/storage", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@app/storage")>()),
+  vi.doMock("@app/storage/managed-output-steps", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@app/storage/managed-output-steps")>()),
     createDefaultProcessRunner: spies.createDefaultProcessRunner,
   }));
   return spies;

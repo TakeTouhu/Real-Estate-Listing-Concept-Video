@@ -38,6 +38,8 @@
       "@app/storage/google-cloud-storage/probe": ["./packages/storage/src/google-cloud-storage/probe/index.ts"],
       "@app/storage/smtp": ["./packages/storage/src/smtp/index.ts"],
       "@app/storage/disclosure-check": ["./packages/storage/src/disclosure-check/index.ts"],
+      "@app/storage/managed-output-steps": ["./packages/storage/src/managed-output-steps/index.ts"],
+      "@app/storage/production-refusal": ["./packages/storage/src/production-refusal/index.ts"],
       "@/*": ["./apps/web/src/*"]
     }
   }
