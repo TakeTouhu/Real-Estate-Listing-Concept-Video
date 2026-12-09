@@ -6014,30 +6014,41 @@ into on 2026-11-17.
 
 ## Open in PT-14a2 — what the worker's start file leaves open
 
-- [ ] **`main.ts` imports the schema's loader too.** The CTO's split
-      names static imports of the check and the logger only; the
-      check takes its loader as `loadEnv`, so `main.ts` also imports
+- [x] **`main.ts` imports the schema's loader too.** The CTO's split
+      names static imports of the check and the logger only; the check
+      takes its loader as `loadEnv`, so `main.ts` also imports
       `loadWorkerEnv` from `@app/shared`, read here as part of the
-      check. A test pins the three imports. The CTO decides.
-- [ ] **A check that throws is reported as `worker start refused`
-      with no codes.** None is known to throw: the loader never does,
-      and the composer's check counts an image it cannot read as not
-      reviewed. If one did, the line carries the constant message
-      alone and the exit code is 4. A closed code for it would be a
-      new rule. The CTO decides.
-- [ ] **`pass` is the only word, and alone.** `pass` followed by
+      check. A test pins the three imports. The CTO decides. *CTO call,
+      2026-12-09: it stands. The loader is the check's own input, so
+      importing it is part of importing the check; the test that pins
+      the three imports holds the rule.*
+- [x] **A check that throws is reported as `worker start refused` with
+      no codes.** None is known to throw: the loader never does, and the
+      composer's check counts an image it cannot read as not reviewed.
+      If one did, the line carries the constant message alone and the
+      exit code is 4. A closed code for it would be a new rule. The CTO
+      decides. *CTO call, 2026-12-09: it stands. No code would be true
+      of a cause nobody knows, so the line carries none; the start is
+      still refused and nothing of the error is written.*
+- [x] **`pass` is the only word, and alone.** `pass` followed by
       anything is refused as arguments, exit code 2, as is any other
       word, in any case. Nothing names an option yet. The CTO decides.
-- [ ] **An accepted start ends with nothing run.** It cannot happen
-      while the production routes are empty (ADR-0237 Decision 3); if
-      it did, `main.ts` would end with no line and exit code 0, the
-      plan's "end there" (section 3.5), until PT-15a adds the pass. The
-      CTO decides.
-- [ ] **The logger is made at its default level.** It is made before
-      the environment is read, so `LOG_LEVEL` does not apply to the
-      start's lines; each is at error level, which every level writes
-      (ADR-0237 Decision 5). Whether the pass's own lines follow
-      `LOG_LEVEL` is PT-15a's. The CTO decides.
+      *CTO call, 2026-12-09: it stands until a milestone names an
+      option.*
+- [x] **An accepted start ends with nothing run.** It cannot happen
+      while the production routes are empty (ADR-0237 Decision 3); if it
+      did, `main.ts` would end with no line and exit code 0, the plan's
+      "end there" (section 3.5), until PT-15a adds the pass. The CTO
+      decides. *CTO call, 2026-12-09: it stands. Nothing reaches it
+      until a route exists, and PT-15a, which comes first, puts the pass
+      in its place.*
+- [x] **The logger is made at its default level.** It is made before the
+      environment is read, so `LOG_LEVEL` does not apply to the start's
+      lines; each is at error level, which every level writes (ADR-0237
+      Decision 5). Whether the pass's own lines follow `LOG_LEVEL` is
+      PT-15a's. The CTO decides. *CTO call, 2026-12-09: it stands. Every
+      line the start writes is at error level, so `LOG_LEVEL` would
+      change none of them.*
 
 ## Open in RD-8 — what the work limits leave open
 

@@ -6633,8 +6633,8 @@ so `pnpm run test:db` and the end-to-end specs were not run.
 **Not applicable: no migration.** No schema changes, so no "Safe with
 the previous build" line is due. `docs/api-changes-pt-14a2.md` records
 the start file's words, lines and exit codes and what was removed. The
-choices it leaves open are in `TODO.md`, "Open in PT-14a2", for the
-CTO.
+choices it left open are in `TODO.md`, "Open in PT-14a2", ticked with
+the CTO's calls of 2026-12-09.
 
 **What changes at deploy.** Nothing: the worker's image runs no worker
 code and still refuses by default (ADR-0151 Decision 4), and no setting
@@ -6654,3 +6654,10 @@ a pipe: no word and an unknown word wrote `worker arguments refused`
 and exited 2; `pass` wrote `worker start refused` and exited 4. No
 database code changed, so `pnpm run test:db` was not run; no page
 changed, so no end-to-end spec was run.
+
+**What was run after review.** The `pass` test now stands in for the
+composer's check, so it no longer depends on the machine; made to count
+the images as reviewed, it failed. The import pin now also counts bare
+`import` statements; a copy of `main.ts` with one more was caught.
+`pnpm run typecheck`, `pnpm run lint` and `pnpm run test` passed again,
+and so did the 80-column check.
