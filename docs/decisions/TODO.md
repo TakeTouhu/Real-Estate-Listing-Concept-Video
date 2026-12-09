@@ -5941,9 +5941,10 @@ into on 2026-11-17.
       count of their own through the adapter, outside this milestone's
       files. The CTO decides.
       *CTO call, 2026-12-09: it stands. Q5's answer names what is asked
-      again: the first token, by whatever request needs it. A store,
-      readiness or check request of its own is asked once, and the token
-      checks of the first-deployment run ask once through the probe.*
+      again: the first token, read as a token asked while none usable is
+      held (C-12), by whatever request needs it. A store, readiness or
+      check request of its own is asked once, and the token checks of
+      the first-deployment run ask once through the probe.*
 - [x] **The late `503` of the fresh-limit test comes at about 2.2 s, not
       2.9 s.** C-13 names a `503` answered at about 2.9 s. That answer
       would come within 0.1 s of the first limit's end, so a loaded CI
@@ -5961,7 +5962,8 @@ into on 2026-11-17.
       of every request; since ADR-0235 the token request is the one
       exception. The CTO decides when they are narrowed.
       *CTO call, 2026-12-09: narrowed in this milestone. Both comments
-      now name the first token as the one exception (ADR-0235).*
+      now name a token asked with none usable held as the one exception
+      (ADR-0235).*
 - [x] **The scheduler guard does not count gaxios's `retry: true`.** A
       gaxios request or client given it, with no retry option, also asks
       again after waits of its own. The guard counts the option's names
