@@ -169,12 +169,12 @@ accepted before AT-3b: make it again.
 ## 4. The worker's start file (production only)
 
 `apps/worker/src/main.ts` is the production worker's start, and it does
-no work on a workstation: it runs the start check (ADR-0237), which
-refuses every start until a production route exists. Run with no word or
-an unknown one, it writes `worker arguments refused` and exits 2; run
-with `pass`, it writes `worker start refused` with the refused rules'
-codes and exits 4. The worker has no `dev` or `start` script. To move
-work locally, run the development pipeline (section 4a).
+no work on a workstation. Run with no word or an unknown one, it checks
+nothing, writes `worker arguments refused` and exits 2. Run with `pass`,
+it runs the start check (ADR-0237), which refuses every start until a
+production route exists: it writes `worker start refused` with the
+refused rules' codes and exits 4. The worker has no `dev` or `start`
+script. To move work locally, run the development pipeline (section 4a).
 
 ## 4a. Run the development pipeline (optional)
 

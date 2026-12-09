@@ -1647,8 +1647,8 @@ the image's Node.js by digest. Still open: reporting
 `NODE_EXTRA_CA_CERTS` at a production start, and `OPENSSL_MODULES`
 and `OPENSSL_ENGINES` (`TODO.md`).
 *Amended in PT-14a2: `bootstrap.test.ts` is gone with the bootstrap;
-the worker's own schema refuses those settings on the raw environment
-(ADR-0237 Decision 1), held by `worker-env.test.ts`.*
+the worker's loader, `loadWorkerEnv`, refuses those settings on the raw
+environment (ADR-0237 Decision 1), held by `worker-env.test.ts`.*
 
 **PT-7b1 — A request error Next.js answers is logged as one JSON
 line** (ADR-0185, no migration): `instrumentation.ts` exports

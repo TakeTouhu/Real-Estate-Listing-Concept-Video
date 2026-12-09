@@ -28,7 +28,10 @@ accepted start would end there, with nothing run, until PT-15a adds
 the pass.
 
 `main.ts` imports only the start check, its loader
-(`loadWorkerEnv`) and the logger.
+(`loadWorkerEnv`) and the logger. Of C-8, this PR holds only that:
+the guards that list the production folder and refuse imports into it
+from anywhere but `main.ts`, and the reconciliation guard, are
+PT-14a3's.
 
 ## Removed
 

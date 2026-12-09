@@ -47,6 +47,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.doUnmock("./production/start-check");
+  vi.doUnmock("@app/storage/disclosure-check");
 });
 
 describe("the worker's start file", () => {
@@ -73,12 +74,16 @@ describe("the worker's start file", () => {
 
   it("runs the start check on `pass`, which refuses a complete production start with exit code 4", async () => {
     stubProduction();
+    // The images are judged absent here, whatever this machine holds at /app/assets/disclosure, and main.ts must ask
+    // for that default directory, since it cannot name another.
+    const reviewed = vi.fn<(directory: string) => Promise<boolean>>(() => Promise.resolve(false));
+    vi.doMock("@app/storage/disclosure-check", () => ({ disclosureLayersAreReviewed: reviewed }));
     const result = await run("pass");
+    expect(reviewed.mock.calls).toEqual([["/app/assets/disclosure"]]);
     expect(result.exitCode).toBe(4);
     expect(result.lines).toHaveLength(1);
     const line = JSON.parse(result.lines[0] ?? "{}") as Record<string, unknown>;
     expect(Object.keys(line)).toEqual(["severity", "time", "message", "problems", "variables"]);
-    // Outside the image, its disclosure images are not there either.
     expect([line.message, line.problems, line.variables]).toEqual([
       "worker start refused",
       ["NO_PRODUCTION_ROUTE", "DISCLOSURE_ASSETS_INVALID"],
@@ -120,7 +125,8 @@ describe("main.ts as written (C-2, C-5, S10)", () => {
   it("imports the start check, its loader and the logger, and nothing else", () => {
     const imports = [...text.matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
     expect(imports).toEqual(["@app/observability", "@app/shared", "./production/start-check"]);
-    expect(text).not.toMatch(/import\(|require\(/);
+    expect(text.match(/^\s*import\b/gm)).toHaveLength(imports.length);
+    expect(text).not.toMatch(/import\s*["'`(]|require\(/);
   });
 
   it("sets the exit code and never ends the process itself, nor writes outside the logger", () => {
