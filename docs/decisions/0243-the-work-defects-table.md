@@ -37,8 +37,7 @@ and `DELIVERABLE_SETTLEMENT`. `subjectId` is the step's own row: the
 job for the composition plan, the deliverable version for J and G.
 `organizationId` is the scoped candidate's, with no foreign key, as
 for `generation_transition_events`. The three step names are the
-builder's call, not a decision's: the CTO decides them (TODO "Open in
-PT-16a").
+CTO's call, as the worker names its steps (TODO "Open in PT-16a").
 
 `code` is text, held by one `CHECK`, `work_defects_code_check`, to the
 closed codes of its own family: one `IN` list per family. The pair is
@@ -56,32 +55,31 @@ to its union by type, and member by member to the union as its file
 writes it, and equal to the migration's `IN` list. `WorkDefectRecord`
 pairs a family with its own codes only, and `assertWorkDefectRecord`
 refuses anything else, or an empty organization or subject, with a
-fixed message that names no value.
+fixed message that names no value. The ids get no length or shape
+bound: one would be a new number, and the CTO's call in TODO "Open in
+PT-16a" keeps them unbounded.
 
 ## Decision 3 — Insert once, kept (C-19, S12)
 
-`createWorkDefectRepository` (`@app/database`) has one method,
-`record`, which checks the record and runs one `INSERT … ON CONFLICT
-("step", "subjectId", "family", "code") DO NOTHING`, in its own
-statement, the values bound as parameters. The id is made in code,
-`wdf_` and `randomId`, with no database default, as for transition
-events. The raw statement is the builder's call, open for the CTO in
-TODO "Open in PT-16a". A defect seen again every
-lease period keeps its first row, and two writers racing neither fail
-nor write twice. A record means a defect was seen once, at
-`createdAt`; whether its subject is still held is read from the
-subject.
+`createWorkDefectRepository` (`@app/database`) has one method, `record`, which
+checks the record and runs one
+`INSERT … ON CONFLICT ("step", "subjectId", "family", "code") DO NOTHING`, in
+its own statement, the values bound as parameters. The id is made in code,
+`wdf_` and `randomId`, with no database default, as for transition events. The
+raw statement and the id are the CTO's call (TODO "Open in PT-16a").
+A defect seen again every lease period keeps its first row, and two writers
+racing neither fail nor write twice. A record means a defect was seen once, at
+`createdAt`; whether its subject is still held is read from the subject.
 
-There is no update, delete, count or last-seen. Immutability is held
-in code only, as for transition events: a role that may write the
-table could change a row. A static test holds that the repository is
-the one production file naming the table, that it inserts and does
-nothing else, that no production file reaches the table through
-Prisma's model (no production source names `workDefect`, so neither
-member nor bracket access nor destructuring reaches it), and that the
-model has the seven fields alone. The
-worker job's database role, with no `UPDATE` or `DELETE` on it, is
-the job-declaration row's (C-17).
+There is no update, delete, count or last-seen. Immutability is held in code
+only, as for transition events: a role that may write the table could change a
+row. A static test holds that the repository is the one production file naming
+the table, that it inserts and does nothing else, that no production file
+reaches the table through Prisma's model (no production source names
+`workDefect`, so neither member access, literal bracket access nor destructuring
+reaches it), and that the model has the seven fields alone. The worker job's
+database role, with no `UPDATE` or `DELETE` on it, is the job-declaration row's
+(C-17).
 
 ## Decision 4 — A recovery cycle has a new subject (F11)
 
@@ -107,9 +105,9 @@ yet (PT-16b).
 
 ## Considered and not done
 
-- **Prisma's `createMany` with `skipDuplicates`.** Its `ON CONFLICT DO
-  NOTHING` names no key, so a conflict on `id` would also pass in
-  silence; the raw statement names the record's key.
+- **Prisma's `createMany` with `skipDuplicates`.** Its `ON CONFLICT DO NOTHING`
+  names no key, so a conflict on `id` would also pass in silence; the raw
+  statement names the record's key.
 - **A shape `CHECK` on `code`.** A bound such as 1 to 64 capital
   letters would be a new number and admit any word (S11).
 - **A `CHECK` tying a family to its steps.** No decision says which

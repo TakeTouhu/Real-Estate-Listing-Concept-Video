@@ -6881,24 +6881,28 @@ head's migrations. No grants file changes: the ops role is given
 nothing on the table, and the worker job's role, with `INSERT` and no
 `UPDATE` or `DELETE` on it, is the job-declaration row's (C-17).
 
-**On a development machine.** `pnpm --filter @app/database run
-db:migrate` applies it. `tests/integration/work-defects.db.test.ts`
-covers it: a record written once, a repeat writing nothing, a row per
-code and per family of a shared code, a wrong pair refused by the
-domain and by the CHECK, and each row keeping its organization.
+**On a development machine.** `pnpm --filter @app/database run db:migrate`
+applies it. `tests/integration/work-defects.db.test.ts` covers it: a record
+written once, a repeat writing nothing, a row per code and per family of a
+shared code, a wrong pair refused by the domain and by the CHECK, each row
+keeping its organization, and a second organization's record of the same subject
+writing nothing.
 
 **Rolling back.** To PT-14b3's build: safe; leave the table, which it
 never reads. Dropping it would lose every defect recorded since, so it
 is fixed forward instead (ADR-0193): a later migration, never an edit
 of this one.
 
-**What was run.** Each change below was made once, the new tests run,
-and the change put back; each failed one test: a code left out of the
-CHECK; the repository counting through Prisma's model; its conflict
-turned into an update. `pnpm run typecheck`, `pnpm run lint`, `pnpm
-run test` and the CTO's 80-column check passed. Against a local
-PostgreSQL 16, the `database` job's steps passed: the migrations
-applied, their checksums, the drift check, the append-only check
-against `origin/main`, the upgrade rehearsal with both seeds, the
-forward-fix rehearsal and `pnpm run test:db`. No page changed, so no
-end-to-end spec was run.
+**What was run.** Each change below was made once, the new tests run, and the
+change put back; each failed one test: a code left out of the CHECK; the
+repository counting through Prisma's model; its conflict turned into an update.
+`pnpm run typecheck`, `pnpm run lint`, `pnpm run test` and the CTO's 80-column
+check passed. Against a local PostgreSQL 16, the `database` job's steps passed:
+the migrations applied, their checksums, the drift check, the append-only check
+against `origin/main`, the upgrade rehearsal with both seeds, the forward-fix
+rehearsal and `pnpm run test:db`. No page changed, so no end-to-end spec was
+run.
+
+**TODO.** "Open in PT-16a" holds seven items: five ticked with the CTO's calls
+of 2026-12-09, and two left open, how long records are kept and the recovery
+cycle in the key, which is PT-22b's.

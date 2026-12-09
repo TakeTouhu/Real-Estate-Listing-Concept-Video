@@ -6203,32 +6203,43 @@ into on 2026-11-17.
       F11). If PT-22b's recovery reuses a job's or a version's id, the
       same defect after recovery writes nothing; PT-22b then adds its
       cycle to the key, by a later migration.
-- [ ] **The steps' names.** The plan named two steps; C-20 adds the
+- [x] **The steps' names.** The plan named two steps; C-20 adds the
       composition plan, so `step` has three values, named as the
       worker names its steps: `COMPOSITION_PLAN`, `COMPOSITION`,
       `DELIVERABLE_VALIDATION` (ADR-0243 Decision 1). The CTO
       decides.
-- [ ] **No CHECK ties a family to a step.** No decision says which
+      *CTO call, 2026-12-09: The three names stand, as the worker names
+      its steps.*
+- [x] **No CHECK ties a family to a step.** No decision says which
       step may record which family (composition and the final
       validation both meet the settlement defect); PT-16b's callers
       fix that in code (ADR-0243, "Considered and not done"). The CTO
       decides whether the table should hold it too.
-- [ ] **One raw `INSERT … ON CONFLICT` on the record's key.**
+      *CTO call, 2026-12-09: No CHECK is added: which step records which
+      family is C-20's rule, held by PT-16b's callers and their tests; a
+      CHECK would fix a pairing no decision states.*
+- [x] **One raw `INSERT … ON CONFLICT` on the record's key.**
       `createMany` with `skipDuplicates` names no key, so a conflict
       on `id` would pass in silence; the id is the repository's own,
       `wdf_` and `randomId`, made in code with no database default, as
       for transition events (ADR-0243). The CTO decides.
-- [ ] **The seed rows are found by their organization.** `check.sql`
+      *CTO call, 2026-12-09: The raw statement and the `wdf_` id stand:
+      the conflict that is dropped is the record's key alone.*
+- [x] **The seed rows are found by their organization.** `check.sql`
       finds seeded rows by a key column holding `seed35`; the level-39
       rows carry the PT-8b seed's organizations, so its line keys on
       `organizationId` and the check's rule is unchanged. The CTO
       decides.
-- [ ] **Whether a record's ids get a bound.** `isWorkDefectRecord`
+      *CTO call, 2026-12-09: The line keyed on `organizationId` stands;
+      the check's own rule is unchanged.*
+- [x] **Whether a record's ids get a bound.** `isWorkDefectRecord`
       takes any non-empty `organizationId` and `subjectId`, and the
       `TEXT` columns are unbounded; a length or shape bound would be a
       new number, so none is added (ADR-0243 Decision 2). The ids come
-      from scoped rows, through an internal port. The CTO, or PT-16b,
-      decides whether they get a bound or a shape check.
+      from scoped rows, through an internal port. The CTO decides.
+      *CTO call, 2026-12-09: No bound now: PT-16b's callers pass their
+      own row's organization and id, never outside input, and the
+      non-empty check stands.*
 
 ## Open in RD-8 — what the work limits leave open
 
