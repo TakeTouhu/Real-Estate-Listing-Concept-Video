@@ -5703,6 +5703,48 @@ into on 2026-11-17.
       bootstrap's and production's do, since no check image is planned
       after it; PT-11a9 writes it so.*
 
+## Open in PT-12a1 — what the stamp check on upload writes leaves open
+
+- [x] **`updateIfCurrent`'s stamp is optional.** The decisions name the
+      four writes and the upload path's callers; analysis review's
+      `READY` to `REJECTED` write shares `updateIfCurrent` and passes
+      none, as no second attempt reaches `READY` (ADR-0231 Decision 1).
+      The two admitted writes require it. A domain test holds that every
+      write of the upload path passes the stamp of the row as it stands,
+      since the type does not. Whether the review's write should pass
+      the stamp of the row it read is not this milestone's. The CTO
+      decides.
+      *CTO call, 2026-12-09: it stands. The review's write keeps no
+      stamp, as no second attempt reaches `READY`, and the domain test
+      holds every write of the upload path to the stamp.*
+- [x] **The helpers take the stamp as their own argument.** The
+      rejection, quarantine and failure writes take it beside the row,
+      as the first rejection (bytes past the declared size) writes from
+      a row whose `updatedAt` it has already replaced; the callers'
+      resetting of `updatedAt` is left as it was (ADR-0231 Decision 2).
+      The CTO decides.
+      *CTO call, 2026-12-09: it stands as built.*
+- [x] **Two writes in one millisecond share a stamp.** The column is
+      `timestamp(3)`, written from the web host's clock by Prisma. A
+      revival comes at least the abandonment's age after the old
+      request's last write (C-1), so its two attempts never share one;
+      the database test asserts its own premise, that the new attempt's
+      stamp differs from the old one's. A Retry of a pending photo can
+      share the millisecond of the write before it, and the request it
+      races then wins, as before (ADR-0231 Decision 3). The CTO
+      decides.
+      *CTO call, 2026-12-09: accepted. A revival comes at least the
+      owner's 15 minutes (Q1) after the old request's last write, and a
+      pending photo's Retry racing in the same millisecond behaves as
+      before.*
+- [x] **The Retry revival is built here.** The decisions name its
+      tests as the seam to PT-12a2 if the size ran over; they are two
+      of the four cases in one table with the Complete revival, so they
+      stay in PT-12a1. The CTO decides.
+      *CTO call, 2026-12-09: they stay here, and the PR's size of about
+      780 changed lines is accepted: about 100 of them are production
+      code, the rest tests and docs.*
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

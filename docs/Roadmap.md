@@ -2519,6 +2519,15 @@ planned off; every other image input's rule is ADR-0221's, unchanged.
 Its cases are the policy suite's: no fragment can add them. The pinned
 OpenTofu planned staging and production offline, the input on and
 off, and the job's removal. Still 13 checks.*
+*Amended in PT-12a1 — upload lifecycle writes check the row's time
+stamp (ADR-0231, no migration; `docs/api-changes-pt-12a1.md`): every
+write of the upload path matches the row's `updatedAt`, passed as its
+own argument, as well as its status, in PostgreSQL and in the
+in-memory twin, so a request still running on an old snapshot loses
+once its photo has been tried again, and an infected new upload is
+still quarantined and its original deleted. Nothing abandons a row
+yet: that is PT-12a2's, and the owner's age and states too.
+Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

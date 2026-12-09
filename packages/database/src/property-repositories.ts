@@ -144,11 +144,14 @@ function withinCap<T>(
   );
 }
 
-/** Whether the photo's row is still at `status`, its deletion not requested: read under the lock (ADR-0200). */
-function stillAt(asset: MediaAsset, status: MediaAsset["status"]) {
+/**
+ * Whether the photo's row is still at `status` and `updatedAt`, its deletion not requested: read under the lock
+ * (ADR-0200, ADR-0231).
+ */
+function stillAt(asset: MediaAsset, status: MediaAsset["status"], updatedAt: Date) {
   return async (tx: Prisma.TransactionClient): Promise<boolean> =>
     (await tx.mediaAsset.count({
-      where: { id: asset.id, organizationId: asset.organizationId, status, deletionRequestedAt: null },
+      where: { id: asset.id, organizationId: asset.organizationId, status, updatedAt, deletionRequestedAt: null },
     })) === 1;
 }
 
@@ -327,25 +330,25 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
         scoped.create(input),
       );
     },
-    updateIfCurrentWithinCap(asset, expectedStatus, admittedBytes, capBytes) {
+    updateIfCurrentWithinCap(asset, expectedStatus, expectedUpdatedAt, admittedBytes, capBytes) {
       // A lost race is `null`: the row checked under the lock, then `updateIfCurrent`'s own conditional write.
       return withinCap<MediaAsset | null>(
         prisma,
         asset.organizationId,
         admittedBytes,
         capBytes,
-        (scoped) => scoped.updateIfCurrent(asset, expectedStatus),
-        { stillCurrent: stillAt(asset, expectedStatus), lost: null },
+        (scoped) => scoped.updateIfCurrent(asset, expectedStatus, expectedUpdatedAt),
+        { stillCurrent: stillAt(asset, expectedStatus, expectedUpdatedAt), lost: null },
       );
     },
-    readyWithinCap(ready, capBytes) {
+    readyWithinCap(ready, expectedUpdatedAt, capBytes) {
       return withinCap<MediaAsset | null>(
         prisma,
         ready.organizationId,
         countedPhotoBytes(ready, "ACTIVE"),
         capBytes,
-        (scoped) => scoped.updateIfCurrent(ready, "PROCESSING"),
-        { stillCurrent: stillAt(ready, "PROCESSING"), lost: null },
+        (scoped) => scoped.updateIfCurrent(ready, "PROCESSING", expectedUpdatedAt),
+        { stillCurrent: stillAt(ready, "PROCESSING", expectedUpdatedAt), lost: null },
         ready.id,
       );
     },
@@ -365,17 +368,20 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
         })
       ).map(toAsset);
     },
-    async updateIfCurrent(asset, expectedStatus) {
+    async updateIfCurrent(asset, expectedStatus, expectedUpdatedAt) {
       // One conditional UPDATE decides the winner and returns the row.
       //
       // Prisma 5.22 accepts non-unique filters beside the unique one in
       // `where`, and compiles this to a single
-      // `UPDATE ... WHERE id AND organizationId AND status AND
-      // deletionRequestedAt IS NULL` — verified against PostgreSQL rather than
-      // assumed. A read-then-write, or `updateMany` followed by a re-read
-      // outside the statement, would reopen the TOCTOU window this method
-      // exists to close: the losing writer could still observe a row it had
-      // already failed to claim.
+      // `UPDATE ... WHERE id AND organizationId AND status [AND updatedAt]
+      // AND deletionRequestedAt IS NULL` — verified against PostgreSQL rather
+      // than assumed. `updatedAt` is there when `expectedUpdatedAt` is passed
+      // (ADR-0231): the stamp of the row as the caller last read or won it, so
+      // an old attempt loses to a newer one at the same status. A
+      // read-then-write, or `updateMany` followed by a re-read outside the
+      // statement, would reopen the TOCTOU window this method exists to close:
+      // the losing writer could still observe a row it had already failed to
+      // claim.
       //
       // `deletionRequestedAt` is absent from `data` deliberately. The predicate
       // rejects a stale writer, and the omission means that even a future edit
@@ -393,6 +399,7 @@ export function createPrismaPropertyRepositories(prisma: PrismaClient): {
               id: asset.id,
               organizationId: asset.organizationId,
               status: expectedStatus,
+              ...(expectedUpdatedAt === undefined ? {} : { updatedAt: expectedUpdatedAt }),
               deletionRequestedAt: null,
             },
             data: {

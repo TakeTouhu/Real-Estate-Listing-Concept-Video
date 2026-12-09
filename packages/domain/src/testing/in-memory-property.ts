@@ -241,13 +241,19 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
    * is carried over from the stored row rather than the argument, which is the
    * in-memory equivalent of leaving that column out of the SQL `data`: a stale
    * caller cannot clear deletion intent even by passing `null`. The declared
-   * size is carried over the same way: it is written once (ADR-0195).
+   * size is carried over the same way: it is written once (ADR-0195). An `expectedUpdatedAt` is compared with the
+   * stored row's stamp (ADR-0231), so a test that races two attempts advances the clock between their writes.
    */
-  updateIfCurrent(asset: MediaAsset, expectedStatus: MediaAssetStatus): Promise<MediaAsset | null> {
+  updateIfCurrent(
+    asset: MediaAsset,
+    expectedStatus: MediaAssetStatus,
+    expectedUpdatedAt?: Date,
+  ): Promise<MediaAsset | null> {
     const current = this.byId.get(asset.id);
     if (!current) return Promise.resolve(null);
     if (current.organizationId !== asset.organizationId) return Promise.resolve(null);
     if (current.status !== expectedStatus) return Promise.resolve(null);
+    if (expectedUpdatedAt !== undefined && !sameStamp(current, expectedUpdatedAt)) return Promise.resolve(null);
     if (current.deletionRequestedAt !== null) return Promise.resolve(null);
 
     const updated: MediaAsset = {
@@ -272,6 +278,7 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
   updateIfCurrentWithinCap(
     asset: MediaAsset,
     expectedStatus: MediaAssetStatus,
+    expectedUpdatedAt: Date,
     admittedBytes: number,
     capBytes: number,
   ): Promise<MediaAsset | null | typeof STORAGE_FULL> {
@@ -280,26 +287,35 @@ export class InMemoryMediaAssetRepository implements MediaAssetRepository {
       asset.organizationId,
       admittedBytes,
       capBytes,
-      () => this.updateIfCurrent(asset, expectedStatus),
-      { stillCurrent: () => this.stillAt(asset, expectedStatus), lost: null },
+      () => this.updateIfCurrent(asset, expectedStatus, expectedUpdatedAt),
+      { stillCurrent: () => this.stillAt(asset, expectedStatus, expectedUpdatedAt), lost: null },
     );
   }
 
-  readyWithinCap(ready: MediaAsset, capBytes: number): Promise<MediaAsset | null | typeof STORAGE_FULL> {
+  readyWithinCap(
+    ready: MediaAsset,
+    expectedUpdatedAt: Date,
+    capBytes: number,
+  ): Promise<MediaAsset | null | typeof STORAGE_FULL> {
     // Summed without the photo's own row, which is admitted at its final size instead (ADR-0201).
     return this.withinCap<MediaAsset | null>(
       ready.organizationId,
       countedPhotoBytes(ready, "ACTIVE"),
       capBytes,
-      () => this.updateIfCurrent(ready, "PROCESSING"),
-      { stillCurrent: () => this.stillAt(ready, "PROCESSING"), lost: null },
+      () => this.updateIfCurrent(ready, "PROCESSING", expectedUpdatedAt),
+      { stillCurrent: () => this.stillAt(ready, "PROCESSING", expectedUpdatedAt), lost: null },
       ready.id,
     );
   }
 
-  private stillAt(asset: MediaAsset, status: MediaAssetStatus): boolean {
+  private stillAt(asset: MediaAsset, status: MediaAssetStatus, updatedAt: Date): boolean {
     const row = this.byId.get(asset.id);
-    return row?.organizationId === asset.organizationId && row.status === status && row.deletionRequestedAt === null;
+    return (
+      row?.organizationId === asset.organizationId &&
+      row.status === status &&
+      sameStamp(row, updatedAt) &&
+      row.deletionRequestedAt === null
+    );
   }
 
   private withinCap<T>(
@@ -442,3 +458,8 @@ export const noLeftoverOriginal: AssetServiceLog = {
     throw new Error(`Unexpected log line: ${message}`);
   },
 };
+
+/** Whether the stored row's `updatedAt` is `stamp`, to the millisecond, as the database column keeps it. */
+function sameStamp(row: MediaAsset, stamp: Date): boolean {
+  return row.updatedAt.getTime() === stamp.getTime();
+}

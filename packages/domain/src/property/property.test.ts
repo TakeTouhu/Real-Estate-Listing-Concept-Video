@@ -1611,10 +1611,10 @@ describe("deletion-intent monotonicity", () => {
     const asset = await pendingAsset();
     const signedBefore = ctx.storage.signed.length;
     const write = ctx.assetRepo.updateIfCurrent.bind(ctx.assetRepo);
-    vi.spyOn(ctx.assetRepo, "updateIfCurrent").mockImplementationOnce(async (row, expected) => {
+    vi.spyOn(ctx.assetRepo, "updateIfCurrent").mockImplementationOnce(async (row, expected, stamp) => {
       // Another lifecycle winner moves the row between the retry's read and its write.
       await write({ ...row, status: "FAILED", failureReason: "beaten to it" }, expected);
-      return write(row, expected);
+      return write(row, expected, stamp);
     });
     await expect(ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, asset.id)).rejects.toMatchObject({
       code: "VALIDATION_FAILED",
@@ -2190,18 +2190,18 @@ describe("the storage cap at the link, a failed photo's retry and completion, an
     const doomed = { ...processing, deletionRequestedAt: new Date() };
     ctx.assetRepo.restore(new Map([...ctx.assetRepo.snapshot(), [asset.id, doomed]]));
     const ready = { ...processing, status: "READY" as const, originalSizeBytes: 2_048, sizeBytes: 2_048 };
-    expect(await ctx.assetRepo.readyWithinCap(ready, CAP)).toBeNull();
+    expect(await ctx.assetRepo.readyWithinCap(ready, doomed.updatedAt, CAP)).toBeNull();
   });
 
   it("leaves the photo's own row out in the repository's own usage reader too", async () => {
     const repo = new InMemoryMediaAssetRepository(ctx.deps.clock);
     const { asset } = await request(2_048);
-    await repo.create({ ...asset, status: "PROCESSING" });
+    const { updatedAt } = await repo.create({ ...asset, status: "PROCESSING" });
     const sizes = { originalSizeBytes: 2_048, sizeBytes: 2_048, thumbnailSizeBytes: 4 };
     const ready = { ...asset, status: "READY" as const, ...sizes };
     // 2,048 + 2,048 + 4 against a cap one byte short, then exactly at it; counting its declared size, neither fits.
-    expect(await repo.readyWithinCap(ready, 4_099)).toBe("STORAGE_FULL");
-    expect(await repo.readyWithinCap(ready, 4_100)).toMatchObject({ status: "READY" });
+    expect(await repo.readyWithinCap(ready, updatedAt, 4_099)).toBe("STORAGE_FULL");
+    expect(await repo.readyWithinCap(ready, updatedAt, 4_100)).toMatchObject({ status: "READY" });
   });
 
   it("discards a refused photo's derivatives when a deletion wins its rejection, answering the lost race", async () => {
@@ -2209,8 +2209,8 @@ describe("the storage cap at the link, a failed photo's retry and completion, an
     const { asset } = await request(2_048);
     await ctx.storage.putObject(asset.storageKey, jpegBytes(2_048));
     const readyWithinCap = ctx.assetRepo.readyWithinCap.bind(ctx.assetRepo);
-    ctx.assetRepo.readyWithinCap = async (ready, cap) => {
-      const answer = await readyWithinCap(ready, cap);
+    ctx.assetRepo.readyWithinCap = async (ready, stamp, cap) => {
+      const answer = await readyWithinCap(ready, stamp, cap);
       await ctx.assets.requestDeletion(ctx.ownerId, ctx.orgId, asset.id);
       return answer;
     };
@@ -2232,5 +2232,129 @@ describe("the storage cap at the link, a failed photo's retry and completion, an
     expect((await complete(asset.id)).asset.status).toBe("REJECTED");
     expect(ctx.logged.map((line) => line.fields)).toEqual([{ code: DERIVATIVE_NOT_DELETED, assetId: asset.id }]);
     expect(await ctx.storage.exists(keysOf(asset.id)[1]!)).toBe(false);
+  });
+});
+
+describe("a lifecycle write checks the row's stamp as well as its status (ADR-0231)", () => {
+  let ctx: Ctx;
+  let propertyId: string;
+  beforeEach(async () => {
+    ctx = await setup();
+    const input = { organizationId: ctx.orgId, name: "Listing", propertyType: "APARTMENT" as const };
+    propertyId = (await ctx.properties.create(ctx.ownerId, { ...input, rightsConfirmed: true })).id;
+  });
+
+  async function sent(declaredSizeBytes = 2_048, bytes = jpegBytes()): Promise<MediaAsset> {
+    const input = { organizationId: ctx.orgId, propertyId, originalFilename: "p.jpg", declaredSizeBytes };
+    const { asset } = await ctx.assets.requestUpload(ctx.ownerId, input);
+    await ctx.storage.putObject(asset.storageKey, bytes);
+    return asset;
+  }
+
+  const PENDING = "PENDING_UPLOAD" as const;
+
+  /** Rewrites the row at its own status a second later, as another attempt would: `row`'s stamp is then stale. */
+  async function movedOn(row: MediaAsset): Promise<MediaAsset> {
+    ctx.deps.clock.advanceSeconds(1);
+    const again = await ctx.assetRepo.updateIfCurrent(row, row.status, row.updatedAt);
+    if (again === null) throw new Error("setup lost");
+    return again;
+  }
+
+  it("loses with a stale stamp at the same status, and wins with the current one, in the twin's 3 writes", async () => {
+    const pending = await sent();
+    const now = await movedOn(pending);
+    const next = { ...pending, status: "UPLOADED" as const };
+    expect(await ctx.assetRepo.updateIfCurrent(next, PENDING, pending.updatedAt)).toBeNull();
+    const failed = await movedOn((await ctx.assetRepo.updateIfCurrent({ ...now, status: "FAILED" }, PENDING))!);
+    const retried = { ...failed, status: PENDING };
+    expect(await ctx.assetRepo.updateIfCurrentWithinCap(retried, "FAILED", now.updatedAt, 1, 10 ** 9)).toBeNull();
+    const back = await ctx.assetRepo.updateIfCurrentWithinCap(retried, "FAILED", failed.updatedAt, 1, 10 ** 9);
+    expect(back).toMatchObject({ status: PENDING });
+    const { updatedAt } = (await ctx.assetRepo.findById(ctx.orgId, pending.id))!;
+    const moved = await ctx.assetRepo.updateIfCurrent({ ...retried, status: "PROCESSING" }, PENDING, updatedAt);
+    const processing = await movedOn(moved!);
+    const ready = { ...processing, status: "READY" as const, originalSizeBytes: 2_048, thumbnailSizeBytes: 2 };
+    expect(await ctx.assetRepo.readyWithinCap(ready, failed.updatedAt, 10 ** 9)).toBeNull();
+    expect(await ctx.assetRepo.readyWithinCap(ready, processing.updatedAt, 10 ** 9)).toMatchObject({ status: "READY" });
+  });
+
+  it("passes, on every write of the upload path, the stamp of the row as it stands", async () => {
+    // A second passes before each write, so each stamp differs: a caller that passed none, or one of its own making,
+    // is seen here; one that passed an older one would lose its write and fail the step.
+    const seen: boolean[] = [];
+    const repo = ctx.assetRepo;
+    const check = (id: string, stamp: Date | undefined) => {
+      seen.push(stamp !== undefined && repo.snapshot().get(id)?.updatedAt.getTime() === stamp.getTime());
+      ctx.deps.clock.advanceSeconds(1);
+    };
+    const [write, capped, ready] = [repo.updateIfCurrent, repo.updateIfCurrentWithinCap, repo.readyWithinCap];
+    repo.updateIfCurrent = (row, status, stamp) => (check(row.id, stamp), write.call(repo, row, status, stamp));
+    repo.updateIfCurrentWithinCap = (row, status, stamp, bytes, cap) => (
+      check(row.id, stamp), capped.call(repo, row, status, stamp, bytes, cap)
+    );
+    repo.readyWithinCap = (row, stamp, cap) => (check(row.id, stamp), ready.call(repo, row, stamp, cap));
+    const complete = async (id: string) => (await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, id)).asset.status;
+    const retry = async (id: string) => (await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, id)).asset.status;
+
+    const outage = await sent();
+    ctx.scanner.failure = new Error("scanner down");
+    expect(await complete(outage.id)).toBe("FAILED");
+    ctx.scanner.failure = undefined;
+    expect([await complete(outage.id), await complete((await sent()).id)]).toEqual(["READY", "READY"]);
+    const retried = await sent();
+    ctx.scanner.failure = new Error("scanner down");
+    expect([await complete(retried.id), await retry(retried.id), await retry(retried.id)]).toEqual([
+      "FAILED",
+      "PENDING_UPLOAD",
+      "PENDING_UPLOAD",
+    ]);
+    ctx.scanner.failure = undefined;
+    expect(await complete((await sent(1_000)).id)).toBe("REJECTED");
+    ctx.scanner.verdict = "INFECTED";
+    expect(await complete((await sent()).id)).toBe("QUARANTINED");
+    ctx.scanner.verdict = "CLEAN";
+    ctx.images.shouldThrow = true;
+    expect(await complete((await sent()).id)).toBe("FAILED");
+    ctx.images.shouldThrow = false;
+    ctx.images.width = 10;
+    expect(await complete((await sent()).id)).toBe("REJECTED");
+    ctx.images.width = 12_001;
+    expect(await complete((await sent()).id)).toBe("REJECTED");
+    ctx.images.width = 1_600;
+    expect(await complete((await sent(2_048, new Uint8Array(2_048))).id)).toBe("REJECTED");
+    // A row with no declared size, from before PT-2a, meets the size limit after its first write.
+    const old = await sent();
+    ctx.assetRepo.restore(new Map([...ctx.assetRepo.snapshot(), [old.id, { ...old, declaredSizeBytes: null }]]));
+    await ctx.storage.putObject(old.storageKey, jpegBytes(25 * 1024 * 1024 + 1));
+    expect(await complete(old.id)).toBe("REJECTED");
+    // Standard's 50 GB cap, all but this photo's declared size used: its final size is refused at READY.
+    ctx.assetRepo.measureUsageWith({ usageOf: () => Promise.resolve(50_000_000_000 - 2_048) });
+    const full = await sent();
+    expect((await ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, full.id)).asset).toMatchObject({
+      status: "REJECTED",
+      failureReason: STORAGE_FULL_READY_REASON,
+    });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).not.toContain(false);
+  });
+
+  it("answers a pending photo's Complete with the refusal when a Retry wrote the row since its read", async () => {
+    const pending = await sent();
+    const write = ctx.assetRepo.updateIfCurrent.bind(ctx.assetRepo);
+    vi.spyOn(ctx.assetRepo, "updateIfCurrent").mockImplementationOnce(async (row, status, stamp) => {
+      // The Retry lands between the Complete's read and its first write, a second later.
+      ctx.deps.clock.advanceSeconds(1);
+      expect((await ctx.assets.retryUpload(ctx.ownerId, ctx.orgId, pending.id)).asset.status).toBe(PENDING);
+      return write(row, status, stamp);
+    });
+    await expect(ctx.assets.completeUpload(ctx.ownerId, ctx.orgId, pending.id)).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      message: "This asset changed or deletion was requested while the operation was in progress",
+    });
+    expect([(await ctx.assetRepo.findById(ctx.orgId, pending.id))?.status, ctx.images.processed]).toEqual([
+      PENDING,
+      0,
+    ]);
   });
 });
