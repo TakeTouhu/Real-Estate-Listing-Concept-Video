@@ -41,6 +41,21 @@ const DEVELOPMENT_ASSEMBLY = "apps/worker/src/development-pipeline/assembly.ts";
  * the test provider, and never in production.
  */
 const DEVELOPMENT_COMMAND = "apps/worker/src/development-pipeline/command.ts";
+/**
+ * The production worker's assembly (ADR-0239): it builds each constructor
+ * below, by name, and runs no batch.
+ */
+const PRODUCTION_ASSEMBLY = "apps/worker/src/production/assembly.ts";
+const PRODUCTION_BUILDS = [
+  "createDeliverableCompositionExecutionRepository(",
+  "new DeliverableCompositionRunner(",
+  "createDeliverableCompositionSourceMaterializer(",
+  "createDeliverableOutputPublisher(",
+  "createFfmpegDeliverableComposer(",
+  "createCleanMasterStore(",
+  "new FfprobeCleanMasterInspector",
+  "FfprobeCleanMasterInspector(",
+];
 const MODULE_DIR = __dirname;
 const EXECUTION_REPOSITORY = join(
   REPO_ROOT,
@@ -166,6 +181,7 @@ describe("the capability exists but nothing runs it", () => {
       // The assembly builds the composition and runs no batch.
       if (name === DEVELOPMENT_ASSEMBLY) continue;
       for (const banned of CONSTRUCTORS) {
+        if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
         expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
       }
     }

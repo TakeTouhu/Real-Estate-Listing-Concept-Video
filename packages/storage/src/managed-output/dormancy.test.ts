@@ -33,6 +33,20 @@ const DEVELOPMENT_ASSEMBLY = "apps/worker/src/development-pipeline/assembly.ts";
  * the test provider, and never in production.
  */
 const DEVELOPMENT_COMMAND = "apps/worker/src/development-pipeline/command.ts";
+/**
+ * The production worker's assembly (ADR-0239): it builds the validator, the
+ * probe and the inspector by name, on the process runner it is given; it builds
+ * no process runner and names no child process.
+ */
+const PRODUCTION_ASSEMBLY = "apps/worker/src/production/assembly.ts";
+const PRODUCTION_BUILDS = [
+  "new S3ManagedOutputMediaValidator",
+  "S3ManagedOutputMediaValidator(",
+  "new FfprobeMediaProbe",
+  "FfprobeMediaProbe(",
+  "new FfprobeCleanMasterInspector",
+  "FfprobeCleanMasterInspector(",
+];
 const CORE_FILES = ["streaming-transfer.ts", "staging.ts", "defect.ts", "index.ts"];
 
 /** Comments stripped, so prose naming a symbol is not mistaken for using it. */
@@ -284,6 +298,7 @@ describe("no production composition", () => {
       const assembly = name === DEVELOPMENT_ASSEMBLY;
       if (!name.endsWith(VALIDATOR) && !assembly) {
         for (const banned of ["new S3ManagedOutputMediaValidator", "S3ManagedOutputMediaValidator("]) {
+          if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
           expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
         }
       }
@@ -296,6 +311,7 @@ describe("no production composition", () => {
           "createDefaultProcessRunner(",
         ]) {
           if (assembly) continue;
+          if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
           expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
         }
         // Only the dormant inspector may reference a child process at all.

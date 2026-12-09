@@ -35,6 +35,17 @@ const DEVELOPMENT_ASSEMBLY = "apps/worker/src/development-pipeline/assembly.ts";
  * the test provider, and never in production.
  */
 const DEVELOPMENT_COMMAND = "apps/worker/src/development-pipeline/command.ts";
+/**
+ * The production worker's assembly (ADR-0239): it builds this runner, the
+ * validator and its probe by name, and runs nothing; never a process runner.
+ */
+const PRODUCTION_ASSEMBLY = "apps/worker/src/production/assembly.ts";
+const PRODUCTION_BUILDS = [
+  "new MediaValidationLifecycleRunner",
+  "MediaValidationLifecycleRunner(",
+  "new S3ManagedOutputMediaValidator",
+  "new FfprobeMediaProbe",
+];
 
 /** Comments stripped, so prose naming a symbol is not mistaken for using it. */
 function code(text: string): string {
@@ -94,6 +105,7 @@ describe("the lifecycle exists but nothing runs it", () => {
         "new MediaValidationLifecycleRunner",
         "MediaValidationLifecycleRunner(",
       ]) {
+        if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
         expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
       }
     }
@@ -128,6 +140,7 @@ describe("the lifecycle exists but nothing runs it", () => {
         if (name.endsWith("packages/storage/src/index.ts")) continue;
         // For the test provider's clip maker and the pipeline's validation.
         if (name === DEVELOPMENT_ASSEMBLY) continue;
+        if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
         expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
       }
     }

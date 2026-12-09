@@ -19,6 +19,7 @@ import {
   FfprobeMediaProbe,
   MAX_PROBE_STDOUT_BYTES,
   MAX_PROBE_TIMEOUT_MS,
+  PRODUCTION_PROBE_PROGRAM,
   classifyProcessError,
   ffprobeArgsFor,
   interpretFfprobeDocument,
@@ -55,6 +56,7 @@ describe("configuration bounds", () => {
     expect(DEFAULT_PROBE_TIMEOUT_MS).toBe(15_000);
     expect(DEFAULT_PROBE_MAX_STDOUT_BYTES).toBe(1_048_576);
     expect(DEFAULT_PROBE_PROGRAM).toBe("ffprobe");
+    expect(PRODUCTION_PROBE_PROGRAM).toBe("/usr/bin/ffprobe");
   });
 
   it.each([

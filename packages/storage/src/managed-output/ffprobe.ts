@@ -64,6 +64,11 @@ export const MAX_PROBE_TIMEOUT_MS = 120_000;
 export const MAX_PROBE_STDOUT_BYTES = 8 * 1_048_576;
 /** The default program name. No environment variable is introduced this phase. */
 export const DEFAULT_PROBE_PROGRAM = "ffprobe";
+/**
+ * The production worker's program (ADR-0239): Debian's, by absolute path, so no `PATH` chooses it. The worker's image
+ * installs it with FFmpeg from Debian's package (ADR-0176 Decision 2). The development pipeline keeps the default.
+ */
+export const PRODUCTION_PROBE_PROGRAM = "/usr/bin/ffprobe";
 
 export interface FfprobeMediaProbeConfig {
   /** Injected for a future composition; defaults to the bare program name. */

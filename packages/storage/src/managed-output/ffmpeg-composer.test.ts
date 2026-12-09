@@ -26,6 +26,7 @@ import {
   DEFAULT_COMPOSE_PROGRAM,
   DEFAULT_COMPOSE_TIMEOUT_MS,
   MAX_COMPOSE_TIMEOUT_MS,
+  PRODUCTION_COMPOSE_PROGRAM,
   createFfmpegDeliverableComposer,
   ffmpegCleanMasterArgsFor,
   ffmpegDisclosureArgsFor,
@@ -229,6 +230,7 @@ describe("nothing customer-derived reaches an argument", () => {
 describe("timeouts are bounded, and always shorter than the lease", () => {
   it("names the defaults and ceilings", () => {
     expect(DEFAULT_COMPOSE_PROGRAM).toBe("ffmpeg");
+    expect(PRODUCTION_COMPOSE_PROGRAM).toBe("/usr/bin/ffmpeg");
     expect(DEFAULT_COMPOSE_TIMEOUT_MS).toBe(20 * 60_000);
     expect(MAX_COMPOSE_TIMEOUT_MS).toBe(60 * 60_000);
     expect(COMPOSE_MAX_STDOUT_BYTES).toBe(65_536);

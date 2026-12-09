@@ -23,6 +23,9 @@ const MODULE_DIR = __dirname;
  * for the test provider, is refused in production, and runs nothing itself.
  */
 const DEVELOPMENT_ASSEMBLY = "apps/worker/src/development-pipeline/assembly.ts";
+/** The production worker's assembly (ADR-0239): it builds these two by name and calls neither. */
+const PRODUCTION_ASSEMBLY = "apps/worker/src/production/assembly.ts";
+const PRODUCTION_BUILDS = ["FailedJobSceneClosureRunner(", "createFailedJobSceneClosureRepository("];
 const REPOSITORY = join(
   REPO_ROOT,
   "packages",
@@ -100,6 +103,7 @@ describe("the capability exists but nothing runs it", () => {
       ]) {
         // The assembly builds both and calls neither.
         if (name === DEVELOPMENT_ASSEMBLY && !banned.startsWith(".")) continue;
+        if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
         expect(`${name}: ${banned} ${text.includes(banned)}`).toBe(`${name}: ${banned} false`);
       }
     }

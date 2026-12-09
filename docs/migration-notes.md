@@ -6693,3 +6693,36 @@ the endpoint's refusal reading the configured value alone, and the
 ambient one alone, and an endpoint refused with `CONFIGURATION_ERROR`
 alone. `pnpm run typecheck`, `pnpm run lint` and `pnpm run test`
 passed again, and so did the 80-column check.
+
+## PT-14a3 — The production worker's assembly
+
+**Not applicable: no migration.** No schema changes, so no "Safe with
+the previous build" line is due. ADR-0239 records the assembly, its
+eight steps, its program paths and the guards' admissions;
+`docs/api-changes-pt-14a3.md` the new exports.
+
+**What changes at deploy.** Nothing: no file calls
+`assembleProductionWorker`; of the production folder, `main.ts` still
+loads only the start check, which refuses every production start; the
+worker image still refuses by default; and no setting is added. The
+development pipeline keeps its bare program names. **Rolling back** is
+a revert.
+
+**What was run.** `pnpm run typecheck`, `pnpm run lint` and
+`pnpm run test` passed, and the CTO's 80-column check, `mdcols5.py` in
+the CTO's tools folder outside the repository, run with `python3` and
+`origin/main`, passed. Before the guards admitted the assembly, it
+failed twelve tests in the eight dormancy test files that now name it.
+These changes were each made once and put back, and each failed the
+guard named: the assembly building a process runner (the
+managed-output and media validation guards), media failure
+resolution's runner, the launch's repository or the S3 staging sink
+(each one's own guard) or the test provider's route kit (the kit's own
+test), or calling `.settleAttemptFailure(` (K's guard) or `.runOnce(`
+(F's, J's, media validation's and media recovery's); a lease handed
+to another runner, or a null lease or retry delay let through (the
+assembly's test); and a constructor the assembly builds added to G's
+banned list without its admission (G's guard). `pnpm run test:db` was
+run once, by a reviewer on a local PostgreSQL before the split and the
+review fixes, and passed; no database code changed after it. No page
+changed, so no end-to-end spec was run.
