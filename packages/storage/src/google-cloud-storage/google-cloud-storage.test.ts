@@ -32,6 +32,7 @@ import { S3ManagedOutputStagingSink, type S3ObjectBody } from "../managed-output
 import {
   GOOGLE_CLOUD_STORAGE_CREDENTIAL_LIMIT_MS,
   GOOGLE_CLOUD_STORAGE_TOKEN_MARGIN_MS,
+  GOOGLE_CLOUD_STORAGE_TOKEN_RETRIES,
   metadataAccessToken,
 } from "./access-token";
 import { googleCloudStorageAgents, googleCloudStorageClient } from "./client";
@@ -977,9 +978,10 @@ describe("the token (ADR-0158)", () => {
     const token = tokenAt(server.origin, { at: START });
     for (next = 0; next < refused.length; next += 1) expect(await token.get()).toBeNull();
     expect(await token.get()).toBe(MARKER);
-    expect(server.seen).toHaveLength(refused.length + 1);
+    // The 503 and the 429 are each asked again, by gaxios, before they give none (ADR-0235).
+    expect(server.seen).toHaveLength(refused.length + 1 + 2 * GOOGLE_CLOUD_STORAGE_TOKEN_RETRIES);
     expect(elsewhere.seen).toEqual([]);
-  });
+  }, 15_000);
 
   it("gives the request its limit, by gaxios's own setting, once for every caller waiting", async () => {
     const server = await standIn(() => "SILENT");
@@ -1020,13 +1022,16 @@ describe("the token (ADR-0158)", () => {
     expect(await token.get()).toBe(MARKER);
     clock.at = START + 600_000;
     expect(await token.get()).toBeNull();
-    expect(server.seen).toHaveLength(4);
+    // Each renewal was asked once; with no usable token left, the 503 is asked again (ADR-0235).
+    expect(server.seen).toHaveLength(3 + 1 + GOOGLE_CLOUD_STORAGE_TOKEN_RETRIES);
     token.drop("ya29.another");
     clock.at = START + 600_000 - 1;
     expect(await token.get()).toBe(MARKER);
+    expect(server.seen).toHaveLength(3 + 1 + GOOGLE_CLOUD_STORAGE_TOKEN_RETRIES + 1);
     token.drop(MARKER);
     expect(await token.get()).toBeNull();
-  });
+    expect(server.seen).toHaveLength(3 + 2 * (1 + GOOGLE_CLOUD_STORAGE_TOKEN_RETRIES) + 1);
+  }, 15_000);
 
   it("forgets only the token it is told was refused", async () => {
     let count = 0;
@@ -1067,6 +1072,99 @@ describe("the token (ADR-0158)", () => {
     expect(optionsOf(googleCloudStorageAgents.http)).toEqual(lessProxy(globalAgent));
     expect(optionsOf(googleCloudStorageAgents.https)).toEqual(lessProxy(globalTlsAgent));
   });
+});
+
+describe("the first token, asked again on 429 and 503 (ADR-0235)", () => {
+  const tokenAt = (origin: string, retries?: number) =>
+    metadataAccessToken(googleCloudStorageClient(), origin, () => new Date(START), { retries });
+  /** A metadata stand-in that gives each ask the next answer, the last one ever after, and notes when each came. */
+  const inTurn = async (answers: readonly Answer[]) => {
+    const at: number[] = [];
+    const server = await standIn(() => answers[Math.min(at.push(performance.now()), answers.length) - 1]!);
+    return { server, at };
+  };
+  const BUSY = { status: 503, headers: FLAVOR, body: "busy" } as const;
+  /** gaxios's waits before each ask again: 100 ms, then its doubling rule's 500 and 1,500 ms. */
+  const WAITS = [100, 500, 1_500];
+
+  it("asks again after a 503 and takes the token", async () => {
+    const { server } = await inTurn([BUSY, TOKEN()]);
+    expect(await tokenAt(server.origin).get()).toBe(MARKER);
+    expect(server.seen).toHaveLength(2);
+  });
+
+  it("asks again three times on 429, after gaxios's own waits, and takes the fourth answer's token", async () => {
+    const tooMany = { status: 429, headers: FLAVOR, body: "slow down" } as const;
+    const { server, at } = await inTurn([tooMany, tooMany, tooMany, TOKEN()]);
+    expect(await tokenAt(server.origin).get()).toBe(MARKER);
+    expect(server.seen).toHaveLength(1 + GOOGLE_CLOUD_STORAGE_TOKEN_RETRIES);
+    const gaps = at.slice(1).map((asked, index) => asked - at[index]!);
+    gaps.forEach((gap, index) => {
+      expect(gap).toBeGreaterThanOrEqual(WAITS[index]! - 20);
+      expect(gap).toBeLessThan(WAITS[index]! + 1_000);
+    });
+  }, 15_000);
+
+  it("gives none after a fourth busy answer, keeps nothing of it, and asks again on the next request", async () => {
+    const { server } = await inTurn([BUSY, BUSY, BUSY, BUSY, TOKEN()]);
+    const token = tokenAt(server.origin);
+    expect(await token.get()).toBeNull();
+    expect(server.seen).toHaveLength(4);
+    expect(await token.get()).toBe(MARKER);
+    expect(server.seen).toHaveLength(5);
+  }, 15_000);
+
+  it("asks once on any other failure: another status, a cut connection, or nothing listening", async () => {
+    // Each `_request` is one ask, the first or one gaxios makes again.
+    const tries = vi.spyOn(Gaxios.prototype as unknown as { _request(options: unknown): Promise<unknown> }, "_request");
+    for (const status of [500, 502, 504, 408, 404, 403]) {
+      const { server } = await inTurn([{ status, headers: FLAVOR, body: tokenBody() }, TOKEN()]);
+      expect(await tokenAt(server.origin).get()).toBeNull();
+      expect(server.seen).toHaveLength(1);
+    }
+    const { server } = await inTurn(["HANG_UP", TOKEN()]);
+    expect(await tokenAt(server.origin).get()).toBeNull();
+    expect(server.seen).toHaveLength(1);
+    // A port of this machine where nothing listens any more.
+    const free = createServer();
+    await new Promise<void>((resolve) => free.listen(0, "127.0.0.1", resolve));
+    const { port } = free.address() as AddressInfo;
+    await new Promise((resolve) => free.close(resolve));
+    tries.mockClear();
+    expect(await tokenAt(`http://127.0.0.1:${port}`).get()).toBeNull();
+    expect(tries).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks once when told to ask again 0 times, as the probe is", async () => {
+    const { server } = await inTurn([BUSY, TOKEN()]);
+    expect(await tokenAt(server.origin, 0).get()).toBeNull();
+    expect(server.seen).toHaveLength(1);
+  });
+
+  it("shares the first try's limit: a 503 answered at about 1 s leaves the next try what is left of it", async () => {
+    const { server } = await inTurn([{ ...BUSY, afterMs: 1_000 }, "SILENT"]);
+    const started = performance.now();
+    expect(await tokenAt(server.origin).get()).toBeNull();
+    const elapsed = performance.now() - started;
+    expect(server.seen).toHaveLength(2);
+    // Ended with the first try's limit, not a full limit after the second ask, at about 4.1 s.
+    expect(elapsed).toBeGreaterThanOrEqual(GOOGLE_CLOUD_STORAGE_CREDENTIAL_LIMIT_MS - 50);
+    expect(elapsed).toBeLessThan(GOOGLE_CLOUD_STORAGE_CREDENTIAL_LIMIT_MS + 700);
+  }, 15_000);
+
+  it("gives a try that starts after the first try's limit has ended a full limit of its own", async () => {
+    // The third 503 comes at about 2.2 s, well inside the first limit, and the wait after it is 1.5 s, so the fourth
+    // try starts at about 3.7 s, after that limit ended; it is answered 2 s later, past any limit from the first ask.
+    const late = { ...BUSY, afterMs: 1_600 };
+    const slowToken = { status: 200, headers: FLAVOR, body: tokenBody(), afterMs: 2_000 } as const;
+    const { server, at } = await inTurn([BUSY, BUSY, late, slowToken]);
+    const started = performance.now();
+    expect(await tokenAt(server.origin).get()).toBe(MARKER);
+    const elapsed = performance.now() - started;
+    expect(server.seen).toHaveLength(4);
+    expect(at[3]! - started).toBeGreaterThan(GOOGLE_CLOUD_STORAGE_CREDENTIAL_LIMIT_MS);
+    expect(elapsed).toBeGreaterThan(GOOGLE_CLOUD_STORAGE_CREDENTIAL_LIMIT_MS + 2_000);
+  }, 15_000);
 });
 
 /** What Google's store, or its metadata server, is asked by a test that answers in their place. */

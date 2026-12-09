@@ -74,6 +74,16 @@ function everySource(): { name: string; text: string }[] {
     .flatMap(sourceFiles);
 }
 
+/** Each name's count in each app's and package's source, comments included, as `file: name xN`. */
+function named(names: readonly string[]): string[] {
+  return everySource().flatMap(({ name, text }) =>
+    names
+      .map((banned) => ({ banned, times: text.split(banned).length - 1 }))
+      .filter(({ times }) => times > 0)
+      .map(({ banned, times }) => `${name}: ${banned} x${times}`),
+  );
+}
+
 /** Comments stripped, so prose naming a symbol is not mistaken for using it. */
 function code(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
@@ -128,17 +138,19 @@ describe("the concrete fal status adapter has no production composition", () => 
     // (ADR-0152 Decision 2, ADR-0153 Decision 3). The text is read whole and each name counted:
     // with comments taken out first, whatever follows `//` or `/*` inside a string would go too.
     const timers = ["setInterval", "setTimeout", "AbortSignal.timeout", "timers", "node-cron", "cron.schedule"];
-    const found = everySource().flatMap(({ name, text }) =>
-      timers
-        .map((banned) => ({ banned, times: text.split(banned).length - 1 }))
-        .filter(({ times }) => times > 0)
-        .map(({ banned, times }) => `${name}: ${banned} x${times}`),
-    );
     // The transport's abort timer, a deadline for one request, and the email sender's deadline for one whole send,
     // the product owner's own yes (ADR-0234): each named once, in its one file. Any other timer fails here.
-    expect(found).toEqual([
+    expect(named(timers)).toEqual([
       "packages/storage/src/smtp/smtp-email-sender.ts: AbortSignal.timeout x1",
       "packages/video-providers/src/http.ts: setTimeout x1",
+    ]);
+  });
+
+  it("names gaxios's wait before asking again once, for the first storage token, and no wait of our own", () => {
+    // gaxios waits with a timer of its own, which this guard cannot read, before it asks again: the option that
+    // turns that on is the timer in our code, the product owner's own yes (ADR-0235). A wait of ours is never given.
+    expect(named(["retryConfig", "retryBackoff"])).toEqual([
+      "packages/storage/src/google-cloud-storage/access-token.ts: retryConfig x1",
     ]);
   });
 });

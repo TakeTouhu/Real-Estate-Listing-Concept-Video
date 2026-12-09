@@ -6525,3 +6525,49 @@ failed at Vitest's 5 s limit; and with one line in place of the
 trickle, and failed as `ETIMEDOUT`, the idle limit's code. Each file
 was put back after. A Node.js 22 process holding only
 `AbortSignal.timeout(30_000)` was run, and exited at once.
+
+## PT-13b1 — The first storage token is asked again on 429 and 503
+
+**Not applicable: no migration.** No schema changes, so no "Safe with
+the previous build" line is due. ADR-0235 records the product owner's
+Q5 answer of 2026-12-09 (yes) and the rule;
+`docs/api-changes-pt-13b1.md` the token's new option and constants.
+The choices it left open are in `TODO.md`, "Open in PT-13b1", ticked
+with the CTO's call of 2026-12-09.
+
+**What changes at deploy.** No setting. A request that needs a first
+Cloud Storage token while the metadata server answers `429` or `503`
+asks again, by gaxios, up to 3 times, and may wait up to about 14 s
+instead of failing at about 3 s. A renewal while the held token lasts,
+the probe and every store request are asked once, as before.
+**Rolling back** is a revert; the previous build asks once.
+
+**What was run.** `pnpm run typecheck` (the first run failed on a
+spread of a union type in the new test, fixed; then passed), `pnpm run
+lint`, `pnpm run test` and the CTO's 80-column check, `mdcols5.py` in
+the CTO's tools folder outside the repository, run with `python3` and
+`origin/main`. The new token tests were also run three at once, each
+passing. Each of these was run once with one line changed, then put
+back: `noResponseRetries` set to 2 failed the test of failures asked
+once; the probe without `{ retries: 0 }` failed the probe's single-ask
+test; a `retryBackoff` comment added to `client.ts` failed the guard;
+and `statusCodesToRetry` changed still passed, since the request's own
+status check, which fails only on `429` and `503`, is what lets gaxios
+ask again, and the list is a second guard. No database code changed,
+so `pnpm run test:db` was not run; no page changed, so no end-to-end
+spec was run. No metadata server or Google endpoint was reached and no
+credential was used: the tests speak to stand-ins on `127.0.0.1`.
+
+After review, the late `503` of the fresh-limit test came earlier, and
+docs changed. Run again: `pnpm run typecheck`, `pnpm run lint`,
+`pnpm run test` and the same 80-column check. The new token tests were
+run three at once again, each passing. Before the test changed,
+`google-cloud-storage.test.ts` was run with `statusCodesToRetry`'s
+`503` range widened to `500` to `503`, and passed, for the reason
+above; the file was put back after. A reviewer also ran the database
+package's `db:migrate`, then `pnpm run test:db`, against a scratch
+PostgreSQL 16 on `127.0.0.1`; both passed.
+
+With the CTO's calls, two code comments were narrowed. Run again:
+`pnpm run typecheck`, `pnpm run lint`, the storage and guard test
+files, and the same 80-column check.

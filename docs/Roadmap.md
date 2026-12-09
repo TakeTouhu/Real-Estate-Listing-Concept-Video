@@ -2578,6 +2578,13 @@ server's answer to the email, by a timer in our code that the scheduler
 guard names as its second exception; the send fails as any failed send
 does, with the code `SMTP_SEND_DEADLINE`, and nothing is tried again.
 The library's own limits are unchanged. Still 13 checks.*
+*Amended in PT-13b1 — the first storage token is asked again on 429 and
+503 (ADR-0235, no migration; `docs/api-changes-pt-13b1.md`): the product
+owner's yes to Q5 of 2026-12-09 lets a request with no usable token ask
+the metadata server again up to 3 times when it answers busy, after
+gaxios's own waits, which an option the scheduler guard names turns on;
+a renewal while the held token lasts, the probe and every store request
+are still asked once. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

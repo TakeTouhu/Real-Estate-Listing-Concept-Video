@@ -206,6 +206,27 @@ describe("the probe on Google's origin (ADR-0158)", () => {
       `POST https://storage.googleapis.com Bearer ${TOKEN}`,
     ]);
   });
+
+  it("asks for its token once when the metadata server is busy, so a check measures one ask (ADR-0235)", async () => {
+    const metadata = await standIn(503, "busy");
+    const send = Gaxios.prototype.request;
+    vi.spyOn(Gaxios.prototype, "request").mockImplementation(async function (this: Gaxios, options?: GaxiosOptions) {
+      const url = new URL(String(options?.url));
+      if (url.origin !== "http://metadata.google.internal") throw new Error("Only the metadata server is asked here");
+      // The same request, gaxios's own, sent to a stand-in on this machine.
+      return send.call(this, { ...options, url: `${metadata.origin}${url.pathname}` });
+    });
+    const probe = createGoogleCloudStorageProbe({
+      bucket: BUCKET,
+      endpoint: "https://storage.googleapis.com",
+      run: RUN,
+    });
+    const failure: unknown = await probe.reasonOf412(KEY, new Uint8Array([1])).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: "STORAGE_CREDENTIAL_UNAVAILABLE" });
+    expect(metadata.seen.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      "GET /computeMetadata/v1/instance/service-accounts/default/token",
+    ]);
+  });
 });
 
 describe("the probe's resumable steps (PT-11a3)", () => {
