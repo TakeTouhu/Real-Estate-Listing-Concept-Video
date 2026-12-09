@@ -25,14 +25,30 @@ const wholeNumber = z
   .optional();
 
 /**
- * The settings with no default that a production worker must be given (ADR-0241): the reconciliation policy's two
- * numbers and the pass size. No value for any of them is written in code; the owner's are set where the job is
- * declared.
+ * The lease and the retry delay, in milliseconds, of each step that holds a lease (ADR-0242): media validation,
+ * composition and the final validation, in that order. Each range is its runner's own validator's.
+ */
+export const WORKER_WORK_SETTINGS = [
+  "MEDIA_VALIDATION_LEASE_MS",
+  "MEDIA_VALIDATION_RETRY_DELAY_MS",
+  "COMPOSITION_LEASE_MS",
+  "COMPOSITION_RETRY_DELAY_MS",
+  "DELIVERABLE_VALIDATION_LEASE_MS",
+  "DELIVERABLE_VALIDATION_RETRY_DELAY_MS",
+] as const;
+
+export type WorkerWorkSetting = (typeof WORKER_WORK_SETTINGS)[number];
+
+/**
+ * The settings with no default that a production worker must be given: the reconciliation policy's two numbers and
+ * the pass size (ADR-0241), and the six lease and retry settings (ADR-0242). No value for any of them is written in
+ * code; the owner's are set where the job is declared.
  */
 export const WORKER_REQUIRED_NUMBERS = [
   "RECONCILIATION_WINDOW_MS",
   "STALE_SUBMITTING_AFTER_MS",
   "WORKER_PASS_ITEMS",
+  ...WORKER_WORK_SETTINGS,
 ] as const;
 
 export const workerEnvSchema = z
@@ -45,6 +61,12 @@ export const workerEnvSchema = z
     RECONCILIATION_WINDOW_MS: wholeNumber,
     STALE_SUBMITTING_AFTER_MS: wholeNumber,
     WORKER_PASS_ITEMS: wholeNumber,
+    MEDIA_VALIDATION_LEASE_MS: wholeNumber,
+    MEDIA_VALIDATION_RETRY_DELAY_MS: wholeNumber,
+    COMPOSITION_LEASE_MS: wholeNumber,
+    COMPOSITION_RETRY_DELAY_MS: wholeNumber,
+    DELIVERABLE_VALIDATION_LEASE_MS: wholeNumber,
+    DELIVERABLE_VALIDATION_RETRY_DELAY_MS: wholeNumber,
   })
   .superRefine((env, ctx) => {
     for (const issue of [...cloudStorageIssues(env), ...databaseAddressIssues(env)]) {

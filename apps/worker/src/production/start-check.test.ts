@@ -4,7 +4,19 @@ import { join } from "node:path";
 import {
   DISCLOSURE_LAYER_ASSETS,
   isReconciliationPolicy,
+  MAX_COMPOSITION_LEASE_MS,
+  MAX_COMPOSITION_RETRY_DELAY_MS,
+  MAX_DELIVERABLE_VALIDATION_LEASE_MS,
+  MAX_DELIVERABLE_VALIDATION_RETRY_DELAY_MS,
+  MAX_MEDIA_VALIDATION_LEASE_MS,
+  MAX_MEDIA_VALIDATION_RETRY_DELAY_MS,
   MAX_RECONCILIATION_WINDOW_MS,
+  validateCompositionLeaseMs,
+  validateCompositionRetryDelayMs,
+  validateDeliverableValidationLeaseMs,
+  validateDeliverableValidationRetryDelayMs,
+  validateMediaValidationLeaseMs,
+  validateMediaValidationRetryDelayMs,
   validateAttemptFailureSettlementBatchLimit,
   validateCompositionBatchLimit,
   validateCompositionPlanBatchLimit,
@@ -15,7 +27,7 @@ import {
   validateSceneDeliveryBatchLimit,
 } from "@app/domain";
 import { createLogger } from "@app/observability";
-import { loadWorkerEnv, workerEnvSchema, type WorkerEnvResult } from "@app/shared";
+import { loadWorkerEnv, WORKER_WORK_SETTINGS, workerEnvSchema, type WorkerEnvResult } from "@app/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { disclosureLayersAreReviewed } from "@app/storage/disclosure-check";
 import { WORKER_PASS_ITEMS_CEILING, WORKER_STEP_CEILINGS, WORKER_STEPS, type WorkerStep } from "./context";
@@ -36,11 +48,21 @@ const ASSETS = join(__dirname, "..", "..", "..", "..", "assets", "disclosure");
 const TLS = "?sslmode=require&sslaccept=strict&sslcert=/etc/ssl/ca.pem";
 /** The pass's settings, as fixtures: no value here is the owner's (ADR-0241). */
 const PASS = { RECONCILIATION_WINDOW_MS: "3600000", STALE_SUBMITTING_AFTER_MS: "900000", WORKER_PASS_ITEMS: "3" };
+/** The lease and retry settings, as fixtures, none a runner's own default: no value here is the owner's (ADR-0242). */
+const WORK = {
+  MEDIA_VALIDATION_LEASE_MS: "600000",
+  MEDIA_VALIDATION_RETRY_DELAY_MS: "60000",
+  COMPOSITION_LEASE_MS: "3600000",
+  COMPOSITION_RETRY_DELAY_MS: "120000",
+  DELIVERABLE_VALIDATION_LEASE_MS: "1200000",
+  DELIVERABLE_VALIDATION_RETRY_DELAY_MS: "180000",
+};
 const PRODUCTION = {
   NODE_ENV: "production",
   DATABASE_URL: `postgresql://worker@db.internal:5432/vtv${TLS}`,
   GOOGLE_CLOUD_STORAGE_BUCKET: "vtavision-objects",
   ...PASS,
+  ...WORK,
 };
 
 /** The problems of a start with `settings`, the process's own NODE_ENV being `ambient`. */
@@ -268,6 +290,101 @@ describe("the pass's settings at start (ADR-0241)", () => {
     expect(ceilings?.split("\n").filter((line) => line.trim() !== "")).toHaveLength(WORKER_STEPS.length);
     expect(ceilings).not.toMatch(/[0-9]/);
     expect(text).toContain("= Math.min(...WORKER_STEPS.map((step) => WORKER_STEP_CEILINGS[step]));\n");
+  });
+});
+
+describe("the lease and retry settings at start (ADR-0242)", () => {
+  /** Each setting, the validator of the runner the assembly gives it to, and that validator's own ceiling. */
+  const SETTINGS = [
+    ["MEDIA_VALIDATION_LEASE_MS", validateMediaValidationLeaseMs, MAX_MEDIA_VALIDATION_LEASE_MS],
+    ["MEDIA_VALIDATION_RETRY_DELAY_MS", validateMediaValidationRetryDelayMs, MAX_MEDIA_VALIDATION_RETRY_DELAY_MS],
+    ["COMPOSITION_LEASE_MS", validateCompositionLeaseMs, MAX_COMPOSITION_LEASE_MS],
+    ["COMPOSITION_RETRY_DELAY_MS", validateCompositionRetryDelayMs, MAX_COMPOSITION_RETRY_DELAY_MS],
+    ["DELIVERABLE_VALIDATION_LEASE_MS", validateDeliverableValidationLeaseMs, MAX_DELIVERABLE_VALIDATION_LEASE_MS],
+    [
+      "DELIVERABLE_VALIDATION_RETRY_DELAY_MS",
+      validateDeliverableValidationRetryDelayMs,
+      MAX_DELIVERABLE_VALIDATION_RETRY_DELAY_MS,
+    ],
+  ] as const;
+  const unsafe = String(Number.MAX_SAFE_INTEGER + 2);
+
+  it("judges each setting by its own runner's validator, naming the setting and never its value", () => {
+    expect(SETTINGS.map(([name]) => name)).toEqual([...WORKER_WORK_SETTINGS]);
+    for (const [name, validate, ceiling] of SETTINGS) {
+      expect(validate(ceiling)).toBe(ceiling);
+      expect(problemsOf("production", { ...PRODUCTION, [name]: String(ceiling) }).problems).toEqual([
+        "NO_PRODUCTION_ROUTE",
+      ]);
+      for (const value of [1, ceiling + 1]) {
+        expect(() => validate(value)).toThrow();
+        expect(problemsOf("production", { ...PRODUCTION, [name]: String(value) })).toEqual({
+          problems: ["WORK_VALUES_INVALID", "NO_PRODUCTION_ROUTE"],
+          variables: [],
+          workSettings: [name],
+        });
+      }
+      expect(problemsOf("production", { ...PRODUCTION, [name]: unsafe }).workSettings).toEqual([name]);
+    }
+  });
+
+  it("names every refused setting in the schema's order, after the pass size's problem and before the route's", () => {
+    const refused = Object.fromEntries(WORKER_WORK_SETTINGS.map((name) => [name, "1"]));
+    const all = { ...PRODUCTION, ...refused, WORKER_PASS_ITEMS: unsafe };
+    expect(problemsOf("production", all, false)).toEqual({
+      problems: ["PASS_ITEMS_INVALID", "WORK_VALUES_INVALID", "NO_PRODUCTION_ROUTE", "DISCLOSURE_ASSETS_INVALID"],
+      variables: [],
+      workSettings: [...WORKER_WORK_SETTINGS],
+    });
+    expect(problemsOf("production", { ...all, GOOGLE_CLOUD_STORAGE_BUCKET: "" }).problems).toEqual([
+      "ENVIRONMENT_INVALID",
+      "NO_PRODUCTION_ROUTE",
+    ]);
+  });
+
+  it("refuses each setting unset in production by its name, and needs none outside it", () => {
+    for (const name of WORKER_WORK_SETTINGS) {
+      const { [name]: _unset, ...rest } = PRODUCTION;
+      expect(problemsOf("production", rest)).toEqual({
+        problems: ["ENVIRONMENT_INVALID", "NO_PRODUCTION_ROUTE"],
+        variables: [name],
+      });
+    }
+    const { DATABASE_URL: address } = PRODUCTION;
+    expect(problemsOf("test", { NODE_ENV: "test", DATABASE_URL: address, ...PASS }).variables).toEqual([]);
+  });
+
+  it("hands on the six values in the assembly's shape, and nothing unset or refused", () => {
+    expect(acceptedWorkerStart(workerEnvSchema.parse(PRODUCTION))?.work).toEqual({
+      mediaValidation: { leaseMs: 600_000, retryDelayMs: 60_000 },
+      composition: { leaseMs: 3_600_000, retryDelayMs: 120_000 },
+      deliverableValidation: { leaseMs: 1_200_000, retryDelayMs: 180_000 },
+    });
+    for (const name of WORKER_WORK_SETTINGS) {
+      expect(acceptedWorkerStart(workerEnvSchema.parse({ ...PRODUCTION, [name]: "1" }))).toBeNull();
+      const { [name]: _unset, ...rest } = { ...PASS, ...WORK, NODE_ENV: "test" };
+      expect(acceptedWorkerStart(workerEnvSchema.parse(rest))).toBeNull();
+    }
+  });
+
+  it("adds the refused settings' names to the line, and no value", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const lines: string[] = [];
+    const report = (refusal: WorkerStartRefusal) =>
+      reportWorkerStartRefusal(createLogger({ sink: (line) => lines.push(line) }), refusal);
+    const settings = { ...PRODUCTION, COMPOSITION_LEASE_MS: "59999", DELIVERABLE_VALIDATION_RETRY_DELAY_MS: unsafe };
+    expect(await checkWorkerStart({ loadEnv: () => loadWorkerEnv(settings), report, exit: () => {} }, ASSETS)).toBe(
+      null,
+    );
+    expect(lines).toHaveLength(1);
+    const line = JSON.parse(lines[0] ?? "{}") as Record<string, unknown>;
+    expect(Object.keys(line)).toEqual(["severity", "time", "message", "problems", "variables", "workSettings"]);
+    expect([line.problems, line.workSettings]).toEqual([
+      ["WORK_VALUES_INVALID", "NO_PRODUCTION_ROUTE"],
+      ["COMPOSITION_LEASE_MS", "DELIVERABLE_VALIDATION_RETRY_DELAY_MS"],
+    ]);
+    expect(lines[0]).not.toContain(unsafe);
+    expect(lines[0]).not.toMatch(/59999|lease must|retry delay must|Error/);
   });
 });
 

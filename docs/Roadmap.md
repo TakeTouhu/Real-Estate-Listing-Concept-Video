@@ -2636,6 +2636,14 @@ from decimal digits alone, and checked at start by the domain's policy
 validator and by the smallest of the eight steps' ceilings. No value
 is written; the owner's are set where the job is declared. Still 13
 checks.*
+*Amended in PT-14b3 — the six lease and retry settings (ADR-0242, no
+migration; `docs/api-changes-pt-14b3.md`): a lease and a retry delay
+each for media validation, composition and the final validation are
+required in production, with no default, read from decimal digits
+alone, and checked at start by each runner's own validator; the start
+check hands them on in the shape the assembly takes. No value is
+written; the owner's answer to Q2 is set where the job is declared.
+Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

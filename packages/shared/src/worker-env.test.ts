@@ -5,12 +5,23 @@ import {
   TRUST_WIDENING_SETTINGS,
   WORKER_ENV_VARIABLES,
   WORKER_REQUIRED_NUMBERS,
+  WORKER_WORK_SETTINGS,
   workerEnvSchema,
 } from "./worker-env";
 
 const ADDRESS = "postgresql://worker@db.internal:5432/vtv?sslmode=require&sslaccept=strict&sslcert=/etc/ssl/ca.pem";
-/** Fixtures, not the owner's values (ADR-0241). */
-const NUMBERS = { RECONCILIATION_WINDOW_MS: 3_600_000, STALE_SUBMITTING_AFTER_MS: 900_000, WORKER_PASS_ITEMS: 3 };
+/** Fixtures, not the owner's values (ADR-0241, ADR-0242). */
+const NUMBERS = {
+  RECONCILIATION_WINDOW_MS: 3_600_000,
+  STALE_SUBMITTING_AFTER_MS: 900_000,
+  WORKER_PASS_ITEMS: 3,
+  MEDIA_VALIDATION_LEASE_MS: 600_000,
+  MEDIA_VALIDATION_RETRY_DELAY_MS: 60_000,
+  COMPOSITION_LEASE_MS: 3_600_000,
+  COMPOSITION_RETRY_DELAY_MS: 120_000,
+  DELIVERABLE_VALIDATION_LEASE_MS: 1_200_000,
+  DELIVERABLE_VALIDATION_RETRY_DELAY_MS: 180_000,
+};
 const written = Object.fromEntries(Object.entries(NUMBERS).map(([name, value]) => [name, String(value)]));
 const production = {
   NODE_ENV: "production",
@@ -30,6 +41,12 @@ describe("workerEnvSchema (ADR-0237)", () => {
       "RECONCILIATION_WINDOW_MS",
       "STALE_SUBMITTING_AFTER_MS",
       "WORKER_PASS_ITEMS",
+      "MEDIA_VALIDATION_LEASE_MS",
+      "MEDIA_VALIDATION_RETRY_DELAY_MS",
+      "COMPOSITION_LEASE_MS",
+      "COMPOSITION_RETRY_DELAY_MS",
+      "DELIVERABLE_VALIDATION_LEASE_MS",
+      "DELIVERABLE_VALIDATION_RETRY_DELAY_MS",
     ]);
     expect(WORKER_ENV_VARIABLES).toEqual(Object.keys(workerEnvSchema.shape));
   });
@@ -40,8 +57,9 @@ describe("workerEnvSchema (ADR-0237)", () => {
     expect(loaded).toEqual({ ok: true, env: { ...production, ...NUMBERS, LOG_LEVEL: "info" } });
   });
 
-  it("requires the pass's three numbers in production alone, with no default (ADR-0241)", () => {
+  it("requires the pass's numbers and the six lease and retry settings in production alone, with no default", () => {
     expect(WORKER_REQUIRED_NUMBERS).toEqual(Object.keys(NUMBERS));
+    expect(WORKER_REQUIRED_NUMBERS.slice(3)).toEqual([...WORKER_WORK_SETTINGS]);
     const { NODE_ENV: _nodeEnv, ...rest } = production;
     const none = Object.fromEntries(Object.entries(rest).filter(([name]) => !(name in NUMBERS)));
     expect(loadWorkerEnv({ NODE_ENV: "production", ...none })).toEqual({
@@ -50,11 +68,9 @@ describe("workerEnvSchema (ADR-0237)", () => {
       variables: [...WORKER_REQUIRED_NUMBERS],
     });
     const outside = loadWorkerEnv({ NODE_ENV: "test" });
-    expect(outside.ok && WORKER_REQUIRED_NUMBERS.map((name) => outside.env[name])).toEqual([
-      undefined,
-      undefined,
-      undefined,
-    ]);
+    expect(outside.ok && WORKER_REQUIRED_NUMBERS.map((name) => outside.env[name])).toEqual(
+      WORKER_REQUIRED_NUMBERS.map(() => undefined),
+    );
   });
 
   it("reads each number from decimal digits alone, refusing it by its name and never its value (S14)", () => {
