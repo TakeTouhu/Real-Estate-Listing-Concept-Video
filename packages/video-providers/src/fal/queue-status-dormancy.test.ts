@@ -123,7 +123,7 @@ describe("the concrete fal status adapter has no production composition", () => 
     }
   });
 
-  it("names no timer or cron in any app's or package's sources, but the transport's one deadline", () => {
+  it("names no timer or cron in any app's or package's sources, but two deadlines, each named once", () => {
     // `AbortSignal.timeout` and the `timers` modules are `setTimeout` under other names
     // (ADR-0152 Decision 2, ADR-0153 Decision 3). The text is read whole and each name counted:
     // with comments taken out first, whatever follows `//` or `/*` inside a string would go too.
@@ -134,8 +134,12 @@ describe("the concrete fal status adapter has no production composition", () => 
         .filter(({ times }) => times > 0)
         .map(({ banned, times }) => `${name}: ${banned} x${times}`),
     );
-    // The one timer is the transport's abort timer, a deadline for one request: named once, in one file.
-    expect(found).toEqual(["packages/video-providers/src/http.ts: setTimeout x1"]);
+    // The transport's abort timer, a deadline for one request, and the email sender's deadline for one whole send,
+    // the product owner's own yes (ADR-0234): each named once, in its one file. Any other timer fails here.
+    expect(found).toEqual([
+      "packages/storage/src/smtp/smtp-email-sender.ts: AbortSignal.timeout x1",
+      "packages/video-providers/src/http.ts: setTimeout x1",
+    ]);
   });
 });
 

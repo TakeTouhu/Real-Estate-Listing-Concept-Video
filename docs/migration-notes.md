@@ -6492,3 +6492,36 @@ Playwright version names, as the pinned build is not installed here.
 After review, only `tests/api/invitation-routes.test.ts` and docs
 changed: `pnpm run typecheck`, `lint` and `test` were run again; the
 browser test was not, as no page or route code changed.
+
+## PT-13a1 — One email send has a deadline of 30 seconds
+
+**Not applicable: no migration.** No schema changes, so no "Safe with
+the previous build" line is due. ADR-0234 records the product owner's
+Q4 answer of 2026-12-09 (yes, 30 seconds) and the deadline;
+`docs/api-changes-pt-13a1.md` the sender's new limit and failure code.
+
+**What changes at deploy.** No setting. Each SMTP send not accepted
+within 30 seconds of its start is ended and fails with the code
+`SMTP_SEND_DEADLINE`, which M6 counts as an outage; every flow answers
+it as it answers any failed send. **Rolling back** is a revert; the
+previous build has no deadline for a whole send.
+
+**What was run.** `pnpm run typecheck`, `lint` and `test`. The first
+`test` run failed one test outside this change,
+`tests/production/metadata-server.test.ts`, whose last expected log
+line of its stand-in was not yet read; that file then passed alone, and
+a second whole `test` run passed. The two deadline tests were also run
+with the `signal` line taken out, and each failed at Vitest's 5 s
+limit. No database code changed, so `pnpm run test:db` was not run; no
+page changed, so no end-to-end spec was run. No mail left the machine:
+the tests speak to a stand-in on `127.0.0.1`.
+
+After review, the stand-in that only began its answer became one that
+trickles it, the limits were pinned, and docs changed. Run again:
+`pnpm run typecheck`, `pnpm run lint`, `pnpm run test` and
+`python3 mdcols5.py origin/main`, the CTO's 80-column check. The
+trickle test was run alone with the `signal` line taken out, and
+failed at Vitest's 5 s limit; and with one line in place of the
+trickle, and failed as `ETIMEDOUT`, the idle limit's code. Each file
+was put back after. A Node.js 22 process holding only
+`AbortSignal.timeout(30_000)` was run, and exited at once.

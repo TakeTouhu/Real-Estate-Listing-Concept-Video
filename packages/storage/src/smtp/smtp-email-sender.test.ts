@@ -8,7 +8,12 @@ import { inspect } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { outgoingEmail, type OutgoingEmail } from "@app/domain";
 import { AppError } from "@app/shared";
-import { createSmtpEmailSender, smtpFailureCode, type SmtpEmailSenderOptions } from "./smtp-email-sender";
+import {
+  SMTP_LIMITS_MS,
+  createSmtpEmailSender,
+  smtpFailureCode,
+  type SmtpEmailSenderOptions,
+} from "./smtp-email-sender";
 
 /** A certificate authority, and a server certificate it signed for `mail.rd6.test`, made for this run alone. */
 let pki: { readonly ca: string; readonly otherCa: string; readonly key: string; readonly cert: string };
@@ -64,8 +69,10 @@ interface Behaviour {
   readonly offerAuth?: boolean;
   /** A reply to send instead of the usual one, `"SILENT"` for none, or `"DESTROY"` to drop the connection. */
   readonly onCommand?: (line: string) => string | undefined;
-  /** The reply to the final dot, or `"DESTROY"`. */
+  /** The reply to the final dot, `"DESTROY"`, or `"TRICKLE"` for a reply that never ends, a line every 50 ms. */
   readonly afterData?: string;
+  /** The greeting, instead of the usual one. */
+  readonly greeting?: string;
 }
 
 /** A stand-in SMTP server on 127.0.0.1 that speaks just enough for the adapter, and records what it heard. */
@@ -95,6 +102,12 @@ async function standIn(behaviour: Behaviour = {}): Promise<StandIn> {
           buffer = data.slice(end + 5);
           data = null;
           if (behaviour.afterData === "DESTROY") return void socket.destroy();
+          if (behaviour.afterData === "TRICKLE") {
+            // Paced here, in the test file alone (C-9): each line resets the library's idle limit.
+            const trickle = setInterval(() => say("250-2.0.0 still writing"), 50);
+            socket.on("close", () => clearInterval(trickle));
+            return;
+          }
           say(behaviour.afterData ?? "250 2.0.0 queued");
           continue;
         }
@@ -137,7 +150,7 @@ async function standIn(behaviour: Behaviour = {}): Promise<StandIn> {
       }
     };
     socket.on("data", onData);
-    say("220 mail.rd6.test ESMTP");
+    say(behaviour.greeting ?? "220 mail.rd6.test ESMTP");
   };
 
   const accept = (socket: Socket, overTls: boolean): void => {
@@ -420,6 +433,55 @@ describe("createSmtpEmailSender", () => {
     }
   });
 
+  it("keeps the product owner's 30 s deadline beside the library's unchanged limits (ADR-0234, C-10)", () => {
+    expect(SMTP_LIMITS_MS).toEqual({ connection: 10_000, greeting: 10_000, dns: 10_000, idle: 30_000, send: 30_000 });
+  });
+
+  // The idle limit is short, but each trickled line resets it; the deadline alone can end this send.
+  it("ends a send at the whole send's deadline when the server trickles its answer to the email", async () => {
+    const server = await standIn({ afterData: "TRICKLE" });
+    try {
+      const started = performance.now();
+      const sender = createSmtpEmailSender(options(server.port, { limitsMs: { idle: 300, send: 1_500 } }));
+      let thrown: unknown;
+      try {
+        await sender.send(email());
+      } catch (error) {
+        thrown = error;
+      }
+      const took = performance.now() - started;
+      expect(thrown).toBeInstanceOf(AppError);
+      const error = thrown as AppError;
+      expect(`${error.code}: ${error.message}`).toBe(
+        "PROVIDER_ERROR: The email was not accepted for delivery (SMTP_SEND_DEADLINE)",
+      );
+      expect(error.details).toEqual({ smtpCode: "SMTP_SEND_DEADLINE" });
+      // Well past the 300 ms idle limit, which never fired.
+      expect(took).toBeGreaterThanOrEqual(1_490);
+      expect(took).toBeLessThan(5_000);
+      // Handed over in full before the deadline, so it may still arrive; it is not sent again.
+      expect(server.messages).toHaveLength(1);
+      expect(server.connections()).toBe(1);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("counts the whole send's deadline from the call, before the server has finished greeting", async () => {
+    const server = await standIn({ greeting: "220-mail.rd6.test" });
+    try {
+      const started = performance.now();
+      const sender = createSmtpEmailSender(options(server.port, { limitsMs: { send: 400 } }));
+      expect(await outcome(sender.send(email()))).toBe(
+        "PROVIDER_ERROR: The email was not accepted for delivery (SMTP_SEND_DEADLINE)",
+      );
+      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(server.heard).toEqual([]);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("refuses settings it cannot use, repeating none of them, and connects to nothing", async () => {
     const server = await standIn();
     const refusal = (overrides: Partial<SmtpEmailSenderOptions>): string | null => {
@@ -459,10 +521,12 @@ describe("createSmtpEmailSender", () => {
       for (const ehloName of ["", "127.0.0.1", "127.1", "app\r\nRCPT TO:<x@y.z>", "app name"]) {
         expect(refusal({ ehloName })).toBe("CONFIGURATION_ERROR: The SMTP EHLO name must be a DNS name");
       }
-      for (const idle of [0, 1.5, 2_147_483_648]) {
-        expect(refusal({ limitsMs: { idle } })).toBe(
-          "CONFIGURATION_ERROR: The SMTP limits must be whole numbers of milliseconds",
-        );
+      for (const value of [0, 1.5, 2_147_483_648]) {
+        for (const limitsMs of [{ idle: value }, { send: value }]) {
+          expect(refusal({ limitsMs })).toBe(
+            "CONFIGURATION_ERROR: The SMTP limits must be whole numbers of milliseconds",
+          );
+        }
       }
       // A DNS host is its own certificate name.
       expect(refusal({ host: "smtp.rd6.test", servername: undefined })).toBeNull();
@@ -478,6 +542,13 @@ describe("smtpFailureCode", () => {
   it("passes on a listed code and nothing else", () => {
     expect(smtpFailureCode(Object.assign(new Error("x"), { code: "EAUTH" }))).toBe("EAUTH");
     for (const error of [new Error("EAUTH"), { code: "ECONNREFUSED" }, { code: 7 }, null, "EAUTH", undefined]) {
+      expect(smtpFailureCode(error)).toBe("UNKNOWN");
+    }
+  });
+
+  it("names the whole send's deadline by the library's code alone, never by the error's text", () => {
+    expect(smtpFailureCode(Object.assign(new Error("x"), { code: "EABORT" }))).toBe("SMTP_SEND_DEADLINE");
+    for (const error of [new Error("EABORT"), new Error("Message sending aborted"), { name: "AbortError" }]) {
       expect(smtpFailureCode(error)).toBe("UNKNOWN");
     }
   });
@@ -503,6 +574,7 @@ describe("the adapter's source", () => {
       "disableUrlAccess: true,",
       "forceAuth: true,",
       "envelope: { from, to: [checked.to] },",
+      "signal: AbortSignal.timeout(limits.send),",
     ]) {
       expect(text).toContain(pinned);
     }
