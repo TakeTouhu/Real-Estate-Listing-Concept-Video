@@ -105,6 +105,7 @@ import {
   COMPOSITION_PIXEL_FORMAT,
   COMPOSITION_TRANSITION_MODE,
   COMPOSITION_VIDEO_CODEC,
+  DISCLOSURE_LAYER_ASSETS,
   disclosureLayerFor,
   type ApplyDisclosureInput,
   type DisclosureLayerAsset,
@@ -390,6 +391,21 @@ async function reviewedDisclosureLayer(
     throw new AppError("CONFIGURATION_ERROR", "A disclosure image in this deployment is not the reviewed image");
   }
   return bytes;
+}
+
+/**
+ * Whether every disclosure image in `directory` is the reviewed one, each read and hashed as a run reads its own. The
+ * production worker's start check asks it once (ADR-0237); an image that cannot be read, for any reason, is not.
+ */
+export async function disclosureLayersAreReviewed(directory: string): Promise<boolean> {
+  for (const asset of DISCLOSURE_LAYER_ASSETS) {
+    try {
+      if ((await reviewedDisclosureLayer(directory, asset)) === null) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function createFfmpegDeliverableComposer(

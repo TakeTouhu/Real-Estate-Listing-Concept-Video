@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { databaseTlsProblems } from "./database-tls";
 import {
+  cloudStorageIssues,
+  databaseAddressIssues,
   isCloudStorageBucketName,
   isClamAvHost,
   isClamAvPort,
@@ -653,6 +656,49 @@ describe("the shared port, name and mode rules", () => {
     for (const value of ["", "none", "tls", "ssl", "Implicit", "STARTTLS", " starttls"]) {
       expect(isSmtpTlsMode(value)).toBe(false);
     }
+  });
+});
+
+describe("the rules the worker's schema shares (PT-14a1, ADR-0237)", () => {
+  /** Each issue as `path: message`, or none when the environment is accepted. */
+  const issuesOf = (settings: Record<string, string>): string[] => {
+    const result = serverEnvSchema.safeParse({ ...base, ...settings });
+    return result.success ? [] : result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+  };
+
+  it("leaves what the web app's schema refuses, and its order, as it was", () => {
+    const address = "postgresql://web@db.internal:5432/vtv";
+    const settings = {
+      NODE_ENV: "production",
+      SHARED_STORAGE_DIR: "/srv/objects",
+      GOOGLE_CLOUD_STORAGE_BUCKET: "Bad_Bucket",
+      GOOGLE_CLOUD_STORAGE_ENDPOINT: "http://127.0.0.1:4443/path",
+      DATABASE_URL: address,
+    };
+    expect(issuesOf(settings)).toEqual([
+      "SHARED_STORAGE_DIR: SHARED_STORAGE_DIR is for development and CI only; it must not be set in production",
+      "GOOGLE_CLOUD_STORAGE_BUCKET: GOOGLE_CLOUD_STORAGE_BUCKET must be 3 to 63 lowercase letters, digits, " +
+        "'.', '-' or '_', beginning and ending with a letter or a digit",
+      "GOOGLE_CLOUD_STORAGE_BUCKET: GOOGLE_CLOUD_STORAGE_BUCKET and SHARED_STORAGE_DIR must not both be set: " +
+        "the web app and the development pipeline keep their objects in one store",
+      "GOOGLE_CLOUD_STORAGE_ENDPOINT: GOOGLE_CLOUD_STORAGE_ENDPOINT must be an origin, with no path, query or fragment",
+      "GOOGLE_CLOUD_STORAGE_ENDPOINT: GOOGLE_CLOUD_STORAGE_ENDPOINT is for development and CI only; " +
+        "it must not be set in production",
+      ...databaseTlsProblems(address).map((message) => `DATABASE_URL: ${message}`),
+    ]);
+    const issues = [...cloudStorageIssues(settings), ...databaseAddressIssues(settings)];
+    expect(issues.map((issue) => `${issue.name}: ${issue.message}`)).toEqual(issuesOf(settings).slice(1));
+  });
+
+  it("accepts what it accepted", () => {
+    const tls = "?sslmode=require&sslaccept=strict&sslcert=/etc/ssl/ca.pem";
+    expect(issuesOf({ NODE_ENV: "production", GOOGLE_CLOUD_STORAGE_BUCKET: "vtavision-objects" })).toEqual([]);
+    expect(issuesOf({ NODE_ENV: "production", DATABASE_URL: `postgresql://web@db.internal:5432/vtv${tls}` })).toEqual(
+      [],
+    );
+    const emulator = { GOOGLE_CLOUD_STORAGE_BUCKET: "b-1", GOOGLE_CLOUD_STORAGE_ENDPOINT: "http://localhost:4443" };
+    expect(issuesOf(emulator)).toEqual([]);
+    expect(issuesOf({ DATABASE_URL: "postgresql://web@localhost:5432/vtv" })).toEqual([]);
   });
 });
 
