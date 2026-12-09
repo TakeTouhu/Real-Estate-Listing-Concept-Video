@@ -7,7 +7,7 @@ of production readiness, part 2, approved by the product owner on
 in `src` changes.
 
 Builds on: ADR-0106 (Decision 2: the development pipeline's assembly
-is refused in production), ADR-0237 (the worker's start file) and
+is refused in production), ADR-0237 (the worker's start check) and
 ADR-0239 (Decision 1: the production assembly runs no step; Decision
 4: these two guards are PT-14a3b's).
 
@@ -65,9 +65,10 @@ argument is skipped.
 - **The reconciliation guard matching calls alone** (`name(`), as its
   first draft did. It would miss a builder imported under another
   name.
-- **Counting what a file loads through another file.** `main.test.ts`
-  loads the start check through `main.ts` and the mock's original;
-  the rule is about what a file imports itself.
+- **Counting what a file loads at run time without an import.**
+  `main.test.ts` loads the start check through `main.ts` and through
+  Vitest's `importOriginal`; the rule is about the imports a file
+  writes itself.
 
 ## Consequences
 
