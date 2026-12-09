@@ -6064,6 +6064,11 @@ into on 2026-11-17.
       *Amended in RD-8a (ADR-0173): sign-up is counted per client address
       before the account is made; with no client address it is not counted
       at all. The answer itself stays the product owner's.*
+      *Amended in PT-13c1 (ADR-0236): a reset's delay tells the same
+      thing, and the product owner kept it on 2026-12-09 (Q6, A) because
+      this answer stays; the two signals go together, so changing this
+      answer puts the reset's timing to the product owner again. Still
+      open.*
 
 ## Open in RD-7d — what limiting sign-in leaves open
 
@@ -6219,7 +6224,7 @@ into on 2026-11-17.
       ends by that deadline, kept in our code as the scheduler guard's
       second named timer; one it ends fails as any failed send does,
       with the code `SMTP_SEND_DEADLINE`.*
-- [ ] **Decide what a password reset answers while its email is sent**
+- [x] **Decide what a password reset answers while its email is sent**
       (ADR-0166 Decision 5): the product owner's. The send now costs a
       round trip to the mail server, so the delay of the answer can tell
       an address that has an account; RD-7's limits narrow that but do
@@ -6232,6 +6237,12 @@ into on 2026-11-17.
       *Amended in RD-7e (ADR-0172): a fourth request for one address within
       the hour is refused before any lookup, the same for every address; one
       request's delay still tells an address with an account. Still open.*
+      *Amended in PT-13c1 (ADR-0236): answered. The product owner chose A
+      for Q6 on 2026-12-09 at 01:41:52Z: the reset keeps its answer and
+      its timing, and the owner accepts that one request's delay tells
+      whether an active account uses the address. Sign-up's answer tells
+      it too ("Open in RD-7e"), so the two are kept and reconsidered
+      together.*
 - [ ] **Set the library's limits from the chosen service's numbers**
       (ADR-0166 Decision 5): 10 s to connect, 10 s for the greeting and
       for DNS, 30 s idle are provisional, part 2's.

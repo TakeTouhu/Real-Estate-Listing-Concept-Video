@@ -2585,6 +2585,12 @@ the metadata server again up to 3 times when it answers busy, after
 gaxios's own waits, which an option the scheduler guard names turns on;
 a renewal while the held token lasts, the probe and every store request
 are still asked once. Still 13 checks.*
+*Amended in PT-13c1 — the password reset's answer timing is kept as it
+is (ADR-0236, no migration, no code; `docs/api-changes-pt-13c1.md`):
+the product owner's answer A to Q6 of 2026-12-09 keeps the reset's one
+answer and its timing, and accepts that its delay tells whether an
+active account uses an address, as sign-up's answer already does. Still
+13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
