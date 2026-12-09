@@ -3,11 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "main": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "dev": "tsx watch src/main.ts",
-    "start": "tsx src/main.ts",
     "pipeline": "tsx src/development-pipeline/cli.ts"
   },
   "dependencies": {

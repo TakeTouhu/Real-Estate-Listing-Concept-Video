@@ -61,7 +61,7 @@ recorded in `docs/decisions/`.
 ```text
 apps/
 ├── web/        # Next.js app: authenticated health-check console + API
-└── worker/     # async generation worker (Phase 0: bootstrap + self-check)
+└── worker/     # async generation worker (production start check; dev pipeline)
 packages/
 ├── shared/            # env schema, errors, money, security + crypto utils
 ├── observability/     # structured logger with redaction

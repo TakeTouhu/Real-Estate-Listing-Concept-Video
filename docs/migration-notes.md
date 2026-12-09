@@ -6627,3 +6627,30 @@ directory read in place of the given one. Then `pnpm run typecheck`,
 `pnpm run lint` and `pnpm run test` passed, and `mdcols5.py`, run with
 `python3` and `origin/main`, passed. No database code or page changed,
 so `pnpm run test:db` and the end-to-end specs were not run.
+
+## PT-14a2 — The worker starts on its start check
+
+**Not applicable: no migration.** No schema changes, so no "Safe with
+the previous build" line is due. `docs/api-changes-pt-14a2.md` records
+the start file's words, lines and exit codes and what was removed. The
+choices it leaves open are in `TODO.md`, "Open in PT-14a2", for the
+CTO.
+
+**What changes at deploy.** Nothing: the worker's image runs no worker
+code and still refuses by default (ADR-0151 Decision 4), and no setting
+is added. On a workstation the worker has no `dev` or `start` script;
+the development pipeline is unchanged. **Rolling back** is a revert.
+
+**What was run.** `pnpm run typecheck`, `pnpm run lint` and
+`pnpm run test` passed, and the CTO's 80-column check, `mdcols5.py` in
+the CTO's tools folder outside the repository, run with `python3` and
+`origin/main`, passed. Before them, the outbox test failed on its old
+anchor, `apps/worker/src/bootstrap.ts`, and passed on `main.ts`. Four
+changes to `main.ts` were each made once and put back, and each failed
+the new tests: `pass` accepted with words after it, the catch around
+the check taken out, the words echoed in the refusal line, and exit
+code 4 set for refused words. `main.ts` was also run with `tsx` through
+a pipe: no word and an unknown word wrote `worker arguments refused`
+and exited 2; `pass` wrote `worker start refused` and exited 4. No
+database code changed, so `pnpm run test:db` was not run; no page
+changed, so no end-to-end spec was run.

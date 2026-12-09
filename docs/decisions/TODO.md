@@ -2366,8 +2366,13 @@ into on 2026-11-17.
       know.** `apps/web/src/lib/groups.ts` and nine other helpers log a
       code alone; they could use `failureCode` and `failureName`. Their
       own catches are outside the guard.
-- [ ] **The worker prints its start failure raw**
+- [x] **The worker prints its start failure raw**
       (`apps/worker/src/main.ts`).
+      *Closed in PT-14a2: `main.ts` runs the start check of ADR-0237
+      and the Phase 0 bootstrap is gone. Every line it writes goes
+      through the logger, with a constant message and codes or names
+      alone; a check that throws writes `worker start refused` and
+      nothing of the error; the exit code is set, never forced.*
 - [ ] **Other `console` output outside the logger is not tracked.** The
       command-line tools under `apps/ops/src/bin` and
       `apps/worker/src/development-pipeline`, the web app's start report
@@ -2388,6 +2393,10 @@ into on 2026-11-17.
       print a code alone, never a message or stack (ADR-0205 Decision
       3); its receipt stays plain `console` lines (C6). The other tools
       and the start report are unchanged.*
+      *Amended in PT-14a2: the worker's start file writes through the
+      logger alone (constant messages, ADR-0182); the tools, including
+      the development pipeline's command, and the web app's start
+      report are unchanged.*
 - [ ] **No stack is logged.** Revisit only if RD-11 shows that a name and
       a code are not enough.
       *Amended in RD-11b: in the lab the run's one error line, the
@@ -5247,6 +5256,10 @@ into on 2026-11-17.
       decides.
       *CTO call, 2026-12-08: as built: an unset address keeps its
       existing refusals; the worker's image runs no Node.js.*
+      *Amended in PT-14a2: the worker's start file now runs its start
+      check (ADR-0237), which refuses a production start with no
+      address as `DATABASE_URL_UNSET`. Its image still runs no Node.js
+      (ADR-0151 Decision 4), so nothing deployed changes.*
 - [x] **The stand-in `sslcert` is the image's own CA bundle.**
       `web-image` and `ops-image` name the bundle each Dockerfile
       tests exists, `/etc/ssl/certs/ca-certificates.crt`, so
@@ -5998,6 +6011,33 @@ into on 2026-11-17.
       *CTO call, 2026-12-09: it stands, as in the web app's schema.
       Every round refuses the start and starts no work, so a second
       round costs one more start and nothing else.*
+
+## Open in PT-14a2 — what the worker's start file leaves open
+
+- [ ] **`main.ts` imports the schema's loader too.** The CTO's split
+      names static imports of the check and the logger only; the
+      check takes its loader as `loadEnv`, so `main.ts` also imports
+      `loadWorkerEnv` from `@app/shared`, read here as part of the
+      check. A test pins the three imports. The CTO decides.
+- [ ] **A check that throws is reported as `worker start refused`
+      with no codes.** None is known to throw: the loader never does,
+      and the composer's check counts an image it cannot read as not
+      reviewed. If one did, the line carries the constant message
+      alone and the exit code is 4. A closed code for it would be a
+      new rule. The CTO decides.
+- [ ] **`pass` is the only word, and alone.** `pass` followed by
+      anything is refused as arguments, exit code 2, as is any other
+      word, in any case. Nothing names an option yet. The CTO decides.
+- [ ] **An accepted start ends with nothing run.** It cannot happen
+      while the production routes are empty (ADR-0237 Decision 3); if
+      it did, `main.ts` would end with no line and exit code 0, the
+      plan's "end there" (section 3.5), until PT-15a adds the pass. The
+      CTO decides.
+- [ ] **The logger is made at its default level.** It is made before
+      the environment is read, so `LOG_LEVEL` does not apply to the
+      start's lines; each is at error level, which every level writes
+      (ADR-0237 Decision 5). Whether the pass's own lines follow
+      `LOG_LEVEL` is PT-15a's. The CTO decides.
 
 ## Open in RD-8 — what the work limits leave open
 

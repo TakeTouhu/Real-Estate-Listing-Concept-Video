@@ -217,7 +217,7 @@ describe("a conflicting model override fails closed", () => {
   });
 
   it("cannot let self-check and admission hold different model identities", () => {
-    // Everything that reads the configured id — health and worker self-checks —
+    // Everything that reads the configured id — the health self-check —
     // and everything that reads the descriptor — admission — now provably agree,
     // because a value that disagreed would not parse at all.
     const configured = serverEnvSchema.parse({ ...SECRETS }).WAVESPEED_VIDEO_MODEL_ID;
