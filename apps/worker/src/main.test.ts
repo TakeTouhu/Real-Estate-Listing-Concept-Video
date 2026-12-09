@@ -8,6 +8,9 @@ const PRODUCTION = {
   NODE_ENV: "production",
   DATABASE_URL: `postgresql://worker@db.internal:5432/never-shown${TLS}`,
   GOOGLE_CLOUD_STORAGE_BUCKET: "vtavision-objects",
+  RECONCILIATION_WINDOW_MS: "3600000",
+  STALE_SUBMITTING_AFTER_MS: "900000",
+  WORKER_PASS_ITEMS: "3",
 };
 
 let lines: string[] = [];

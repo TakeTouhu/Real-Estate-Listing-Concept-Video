@@ -14,6 +14,27 @@ import {
  */
 const web = serverEnvSchema.shape;
 
+/**
+ * A whole number written in decimal digits alone (S14): no sign, exponent, base prefix, fraction, blank, padding or
+ * leading zero, so the number judged is the one written. Its range is judged by the start check, never here.
+ */
+const wholeNumber = z
+  .string()
+  .regex(/^[1-9][0-9]*$/)
+  .transform(Number)
+  .optional();
+
+/**
+ * The settings with no default that a production worker must be given (ADR-0241): the reconciliation policy's two
+ * numbers and the pass size. No value for any of them is written in code; the owner's are set where the job is
+ * declared.
+ */
+export const WORKER_REQUIRED_NUMBERS = [
+  "RECONCILIATION_WINDOW_MS",
+  "STALE_SUBMITTING_AFTER_MS",
+  "WORKER_PASS_ITEMS",
+] as const;
+
 export const workerEnvSchema = z
   .object({
     NODE_ENV: web.NODE_ENV,
@@ -21,10 +42,17 @@ export const workerEnvSchema = z
     GOOGLE_CLOUD_STORAGE_BUCKET: web.GOOGLE_CLOUD_STORAGE_BUCKET,
     GOOGLE_CLOUD_STORAGE_ENDPOINT: web.GOOGLE_CLOUD_STORAGE_ENDPOINT,
     LOG_LEVEL: web.LOG_LEVEL,
+    RECONCILIATION_WINDOW_MS: wholeNumber,
+    STALE_SUBMITTING_AFTER_MS: wholeNumber,
+    WORKER_PASS_ITEMS: wholeNumber,
   })
   .superRefine((env, ctx) => {
     for (const issue of [...cloudStorageIssues(env), ...databaseAddressIssues(env)]) {
       ctx.addIssue({ code: "custom", path: [issue.name], message: issue.message });
+    }
+    if (env.NODE_ENV !== "production") return;
+    for (const name of WORKER_REQUIRED_NUMBERS) {
+      if (env[name] === undefined) ctx.addIssue({ code: "custom", path: [name], message: `${name} is required` });
     }
   });
 

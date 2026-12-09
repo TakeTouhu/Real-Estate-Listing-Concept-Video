@@ -1,6 +1,13 @@
+import {
+  validateReconciliationPolicy,
+  type ReconciliationPolicy,
+  type ReconciliationPolicyFailure,
+  type ReconciliationPolicyResult,
+} from "@app/domain";
 import type { Logger } from "@app/observability";
 import type { WorkerEnv, WorkerEnvResult, WorkerEnvVariable } from "@app/shared";
 import { disclosureLayersAreReviewed } from "@app/storage/disclosure-check";
+import { WORKER_PASS_ITEMS_CEILING } from "./context";
 
 /**
  * The production worker's start check (ADR-0237). It reads the worker's configuration and the image's own disclosure
@@ -15,6 +22,8 @@ export const WORKER_START_PROBLEMS = [
   "ENVIRONMENT_INVALID",
   "DATABASE_URL_UNSET",
   "STORAGE_NOT_GOOGLE",
+  "RECONCILIATION_POLICY_INVALID",
+  "PASS_ITEMS_INVALID",
   "NO_PRODUCTION_ROUTE",
   "DISCLOSURE_ASSETS_INVALID",
 ] as const;
@@ -33,10 +42,36 @@ export const PRODUCTION_ROUTES: readonly WorkerProductionRoute[] = [];
 /** Where the image puts the committed disclosure images (ADR-0176 Decision 4). */
 export const WORKER_DISCLOSURE_DIRECTORY = "/app/assets/disclosure";
 
-/** What a refused start reports: closed codes, and the names of the settings refused; never a value. */
+/**
+ * What a refused start reports: closed codes, the names of the settings refused and, with
+ * `RECONCILIATION_POLICY_INVALID` alone, the domain validator's closed reason; never a value.
+ */
 export interface WorkerStartRefusal {
   readonly problems: readonly WorkerStartProblem[];
   readonly variables: readonly WorkerEnvVariable[];
+  readonly policyReason?: ReconciliationPolicyFailure;
+}
+
+/** A start the check accepts: its parsed environment, the validated policy and the pass size (ADR-0241). */
+export interface WorkerStartAccepted {
+  readonly env: WorkerEnv;
+  readonly policy: ReconciliationPolicy;
+  readonly passItems: number;
+}
+
+/**
+ * The reconciliation policy as the domain's own validator judges the two settings (ADR-0241), never defaulted or
+ * clamped; `null` where either is unset, which the schema refuses in production.
+ */
+function policyOf(env: WorkerEnv): ReconciliationPolicyResult | null {
+  const { RECONCILIATION_WINDOW_MS: windowMs, STALE_SUBMITTING_AFTER_MS: staleMs } = env;
+  if (windowMs === undefined || staleMs === undefined) return null;
+  return validateReconciliationPolicy({ reconciliationWindowMs: windowMs, staleSubmittingAfterMs: staleMs });
+}
+
+/** Whether every one of the eight steps takes `items` in one call: from 1 to the smallest of their own ceilings. */
+export function passItemsAccepted(items: number): boolean {
+  return Number.isSafeInteger(items) && items >= 1 && items <= WORKER_PASS_ITEMS_CEILING;
 }
 
 /**
@@ -47,6 +82,7 @@ export interface WorkerStartRefusal {
  */
 export function workerStartProblems(loaded: WorkerEnvResult, disclosureAssetsReviewed: boolean): WorkerStartRefusal {
   const problems: WorkerStartProblem[] = [];
+  let policyReason: ReconciliationPolicyFailure | undefined;
   const ambient = process.env.NODE_ENV === "production";
   const configuredNodeEnv = loaded.ok ? loaded.env.NODE_ENV : loaded.nodeEnv;
   const configured = configuredNodeEnv === null ? null : configuredNodeEnv === "production";
@@ -57,10 +93,18 @@ export function workerStartProblems(loaded: WorkerEnvResult, disclosureAssetsRev
     if (loaded.env.DATABASE_URL === undefined) problems.push("DATABASE_URL_UNSET");
     const { GOOGLE_CLOUD_STORAGE_BUCKET: bucket, GOOGLE_CLOUD_STORAGE_ENDPOINT: endpoint } = loaded.env;
     if (bucket === undefined || endpoint !== undefined) problems.push("STORAGE_NOT_GOOGLE");
+    const policy = policyOf(loaded.env);
+    if (policy?.ok === false) {
+      problems.push("RECONCILIATION_POLICY_INVALID");
+      policyReason = policy.reason;
+    }
+    const items = loaded.env.WORKER_PASS_ITEMS;
+    if (items !== undefined && !passItemsAccepted(items)) problems.push("PASS_ITEMS_INVALID");
   }
   if (PRODUCTION_ROUTES.length === 0) problems.push("NO_PRODUCTION_ROUTE");
   if (!disclosureAssetsReviewed) problems.push("DISCLOSURE_ASSETS_INVALID");
-  return { problems, variables: loaded.ok ? [] : loaded.variables };
+  const variables = loaded.ok ? [] : loaded.variables;
+  return policyReason === undefined ? { problems, variables } : { problems, variables, policyReason };
 }
 
 /** The worker's exit codes, as the ops command's (ADR-0205 Decision 2). */
@@ -75,7 +119,9 @@ export function setWorkerExitCode(code: WorkerExitCode): void {
 
 /** Writes a refused start's one line through `logger`, its message a constant (ADR-0182): codes and names alone. */
 export function reportWorkerStartRefusal(logger: Pick<Logger, "error">, refusal: WorkerStartRefusal): void {
-  logger.error("worker start refused", { problems: [...refusal.problems], variables: [...refusal.variables] });
+  const { problems, variables, policyReason } = refusal;
+  const reason = policyReason === undefined ? {} : { policyReason };
+  logger.error("worker start refused", { problems: [...problems], variables: [...variables], ...reason });
 }
 
 /** How the start check reads its environment, and how a refused start is reported and ended. */
@@ -87,16 +133,21 @@ export interface WorkerStart {
 
 /**
  * Check this start of the production worker. A refused start is reported once and ended with exit code 4, and
- * nothing is returned; an accepted one returns its parsed environment. The disclosure images are checked by the
- * composer's own check (ADR-0075). The directory is for tests.
+ * nothing is returned; an accepted one returns its parsed environment, the validated reconciliation policy the
+ * production assembly takes and the pass size. The disclosure images are checked by the composer's own check
+ * (ADR-0075). The directory is for tests.
  */
 export async function checkWorkerStart(
   start: WorkerStart,
   disclosureDirectory: string = WORKER_DISCLOSURE_DIRECTORY,
-): Promise<WorkerEnv | null> {
+): Promise<WorkerStartAccepted | null> {
   const loaded = start.loadEnv();
   const refusal = workerStartProblems(loaded, await disclosureLayersAreReviewed(disclosureDirectory));
-  if (refusal.problems.length === 0 && loaded.ok) return loaded.env;
+  if (refusal.problems.length === 0 && loaded.ok) {
+    const policy = policyOf(loaded.env);
+    const passItems = loaded.env.WORKER_PASS_ITEMS;
+    if (policy?.ok === true && passItems !== undefined) return { env: loaded.env, policy: policy.policy, passItems };
+  }
   start.report(refusal);
   start.exit(WORKER_EXIT_CODES.notStarted);
   return null;

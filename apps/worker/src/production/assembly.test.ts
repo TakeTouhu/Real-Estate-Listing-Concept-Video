@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   AttemptFailureSettlementRunner,
   CompositionPlanRunner,
@@ -22,6 +22,7 @@ import { AppError } from "@app/shared";
 import { NonProductionAdapterError } from "@app/storage";
 import { assembleProductionWorker, type ProductionWorkerDeps, type WorkerWorkValues } from "./assembly";
 import { WORKER_STEPS, workerContext } from "./context";
+import type { WorkerStartAccepted } from "./start-check";
 import { createWorkerStore, type WorkerStoreEnv } from "./store";
 
 /**
@@ -144,6 +145,11 @@ describe("the production worker's assembly", () => {
     expect(() => assembleProductionWorker(ENV, deps({ work }))).toThrow(AppError);
     const refusal = new RegExp(`^${REFUSALS[path] ?? "no refusal named"} `);
     expect(() => assembleProductionWorker(ENV, deps({ work }))).toThrow(refusal);
+  });
+
+  it("takes the policy the start check accepts, validated by the domain (ADR-0241)", () => {
+    expectTypeOf<WorkerStartAccepted["policy"]>().toEqualTypeOf<ProductionWorkerDeps["policy"]>();
+    expectTypeOf<WorkerStartAccepted["env"]>().toMatchTypeOf<WorkerStoreEnv>();
   });
 
   it("gives the composer and both probes the absolute programs, and loads no route, launcher or kit", () => {

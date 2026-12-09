@@ -1,9 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { trustWideningProblems } from "./env";
-import { loadWorkerEnv, TRUST_WIDENING_SETTINGS, WORKER_ENV_VARIABLES, workerEnvSchema } from "./worker-env";
+import {
+  loadWorkerEnv,
+  TRUST_WIDENING_SETTINGS,
+  WORKER_ENV_VARIABLES,
+  WORKER_REQUIRED_NUMBERS,
+  workerEnvSchema,
+} from "./worker-env";
 
 const ADDRESS = "postgresql://worker@db.internal:5432/vtv?sslmode=require&sslaccept=strict&sslcert=/etc/ssl/ca.pem";
-const production = { NODE_ENV: "production", DATABASE_URL: ADDRESS, GOOGLE_CLOUD_STORAGE_BUCKET: "vtavision-objects" };
+/** Fixtures, not the owner's values (ADR-0241). */
+const NUMBERS = { RECONCILIATION_WINDOW_MS: 3_600_000, STALE_SUBMITTING_AFTER_MS: 900_000, WORKER_PASS_ITEMS: 3 };
+const written = Object.fromEntries(Object.entries(NUMBERS).map(([name, value]) => [name, String(value)]));
+const production = {
+  NODE_ENV: "production",
+  DATABASE_URL: ADDRESS,
+  GOOGLE_CLOUD_STORAGE_BUCKET: "vtavision-objects",
+  ...written,
+};
 
 describe("workerEnvSchema (ADR-0237)", () => {
   it("names the worker's settings alone", () => {
@@ -13,6 +27,9 @@ describe("workerEnvSchema (ADR-0237)", () => {
       "GOOGLE_CLOUD_STORAGE_BUCKET",
       "GOOGLE_CLOUD_STORAGE_ENDPOINT",
       "LOG_LEVEL",
+      "RECONCILIATION_WINDOW_MS",
+      "STALE_SUBMITTING_AFTER_MS",
+      "WORKER_PASS_ITEMS",
     ]);
     expect(WORKER_ENV_VARIABLES).toEqual(Object.keys(workerEnvSchema.shape));
   });
@@ -20,7 +37,37 @@ describe("workerEnvSchema (ADR-0237)", () => {
   it("needs no web secret and keeps nothing it does not name", () => {
     const web = { SESSION_SECRET: "s".repeat(20), STORAGE_SIGNING_SECRET: "t".repeat(20), VIDEO_PROVIDER: "wavespeed" };
     const loaded = loadWorkerEnv({ ...production, ...web });
-    expect(loaded).toEqual({ ok: true, env: { ...production, LOG_LEVEL: "info" } });
+    expect(loaded).toEqual({ ok: true, env: { ...production, ...NUMBERS, LOG_LEVEL: "info" } });
+  });
+
+  it("requires the pass's three numbers in production alone, with no default (ADR-0241)", () => {
+    expect(WORKER_REQUIRED_NUMBERS).toEqual(Object.keys(NUMBERS));
+    const { NODE_ENV: _nodeEnv, ...rest } = production;
+    const none = Object.fromEntries(Object.entries(rest).filter(([name]) => !(name in NUMBERS)));
+    expect(loadWorkerEnv({ NODE_ENV: "production", ...none })).toEqual({
+      ok: false,
+      nodeEnv: "production",
+      variables: [...WORKER_REQUIRED_NUMBERS],
+    });
+    const outside = loadWorkerEnv({ NODE_ENV: "test" });
+    expect(outside.ok && WORKER_REQUIRED_NUMBERS.map((name) => outside.env[name])).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("reads each number from decimal digits alone, refusing it by its name and never its value (S14)", () => {
+    const refused = ["", " ", "0", "00", "07", "-7", "+7", "7 ", " 7", "0x7", "0b1", "0o7", "7e3", "7.0", "7_000"];
+    for (const name of WORKER_REQUIRED_NUMBERS) {
+      for (const value of refused) {
+        const loaded = loadWorkerEnv({ ...production, [name]: value });
+        expect(loaded).toEqual({ ok: false, nodeEnv: "production", variables: [name] });
+      }
+      expect(loadWorkerEnv({ NODE_ENV: "test", [name]: "Infinity" })).toMatchObject({ ok: false, variables: [name] });
+      const longest = loadWorkerEnv({ ...production, [name]: String(Number.MAX_SAFE_INTEGER) });
+      expect(longest.ok && longest.env[name]).toBe(Number.MAX_SAFE_INTEGER);
+    }
   });
 
   it("keeps the storage pair's rules and the production address's TLS rule", () => {
