@@ -5,8 +5,16 @@ import { describe, expect, it } from "vitest";
 /**
  * What the attempt failure settlement (ADR-0083) may and may not do.
  *
- * 1. **Dormancy.** Nothing in production constructs the runner or the
- *    repository, or calls either entry point.
+ * 1. **Dormancy, as far as the checks hold it.** Outside this module, its
+ *    repository and the two package indexes, only the two worker assemblies
+ *    (`DEVELOPMENT_ASSEMBLY` and `PRODUCTION_ASSEMBLY` below) may name the
+ *    runner's or the repository's constructor, and they build both by name and
+ *    call neither; no other production file may call either of the
+ *    repository's two entry points. The runner's `runOnce` is not held here:
+ *    the development pipeline command, on the test provider only, and the
+ *    production worker's one pass (ADR-0245) call it, and no production start
+ *    reaches the pass until a route exists (ADR-0237). The test titles below
+ *    are older than the assemblies and the pass; each test admits this much.
  * 2. **No paid boundary.** Neither module can reach a provider, an HTTP client,
  *    storage or the paid-submission gate.
  * 3. **Money.** It releases a Unit and nothing else: it never consumes one,
@@ -97,7 +105,7 @@ describe("the capability exists but nothing runs it", () => {
         ".settleAttemptFailure(",
         ".findAttemptFailureCandidates(",
       ]) {
-        // The assembly builds both and calls neither.
+        // Each assembly builds both and calls neither.
         if (name === DEVELOPMENT_ASSEMBLY && !banned.startsWith(".")) continue;
         if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
         expect(`${name}: ${banned} ${text.includes(banned)}`).toBe(`${name}: ${banned} false`);

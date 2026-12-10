@@ -6371,7 +6371,7 @@ into on 2026-11-17.
       *CTO call, 2026-12-09: it stands. Moving the sums would change
       the development command, which this row does not need to change;
       each sum is one line beside its step.*
-- [ ] **Seven guards' dormancy claim is older than the assemblies
+- [x] **Seven guards' dormancy claim is older than the assemblies
       and the pass.** The headers of the `dormancy.test.ts` of
       `attempt-failure-settlement`, `failed-job-scene-closure`,
       `scene-delivery`, `deliverable-composition`,
@@ -6388,6 +6388,21 @@ into on 2026-11-17.
       runners, and the validator's, in the shape of I's, J's and G's,
       and the guards' note on the development command, which the pass
       made false.*
+      *Done in PT-16d, comment only: each of the seven headers now
+      says what its guard's checks admit. Outside the step's own
+      files and the package indexes, only the two worker assemblies
+      may build what the guard names, and they build it by name and
+      call none of it; the media validation guard also admits the
+      pass's one process runner. Only the development pipeline
+      command and the production worker's one pass may call
+      `runOnce`, which the scene delivery, composition execution and
+      media validation guards check and the other four say they do
+      not hold; no production start reaches the pass until a route
+      exists (ADR-0237). Each header says its test titles are older
+      than the assemblies and the pass, and the inline notes that
+      named one assembly or the pipeline command alone now name both
+      assemblies or the pass too. No check, import, string literal
+      or test title changed.*
 
 ## Open in PT-15b1 — what the worker's bundle leaves open
 

@@ -8,8 +8,19 @@ import { describe, expect, it } from "vitest";
  * This phase decides which paid renditions become a customer's video, so the
  * scope claim is the whole safety argument. Five claims:
  *
- * 1. **Dormancy.** Nothing in production constructs the plan repository or
- *    its runner (ADR-0104), or calls the repository except that runner.
+ * 1. **Dormancy, as far as the checks hold it.** Outside the repository's own
+ *    file and its package's index, only the two worker assemblies
+ *    (`DEVELOPMENT_ASSEMBLY` and `PRODUCTION_ASSEMBLY` below) may construct the
+ *    plan repository or its runner (ADR-0104), and they build both by name and
+ *    call neither; no production file may call the repository except that
+ *    runner, and no file under `apps/web/src` or `apps/worker/src` may name any
+ *    of the six names the entry-point test lists, but for those two
+ *    constructors in the two assemblies. The runner's `runOnce` is not held
+ *    here: the development pipeline command, on the test provider only, and
+ *    the production worker's one pass (ADR-0245) call it, and no production
+ *    start reaches the pass until a route exists (ADR-0237). The test titles
+ *    below are older than the assemblies and the pass; each test admits this
+ *    much.
  * 2. **No composition.** Nothing here can reach `ffmpeg`, `ffprobe`, an object
  *    store, a provider or an HTTP client. Planning is database-only.
  * 3. **No normalization policy.** No codec, bitrate, frame rate, crop, padding
@@ -143,7 +154,7 @@ describe("the capability exists but nothing runs it", () => {
   });
 
   it("constructs the runner nowhere in production", () => {
-    // The pipeline command (GS-9) is what will run it, on the test provider.
+    // Each assembly builds it; the pipeline command and the production pass call its `runOnce`.
     for (const { name, text } of productionSources()) {
       if (name === DEVELOPMENT_ASSEMBLY) continue;
       if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes("CompositionPlanRunner(")) continue;
@@ -201,7 +212,7 @@ describe("the capability exists but nothing runs it", () => {
           "CompositionPlanRunner",
           "findCompositionPlanCandidates",
         ]) {
-          // The assembly builds the runner and its repository, and calls neither.
+          // Each assembly builds the runner and its repository, and calls neither.
           const built = ["createDeliverableCompositionPlanRepository", "CompositionPlanRunner"];
           if ((name === DEVELOPMENT_ASSEMBLY || name === PRODUCTION_ASSEMBLY) && built.includes(banned)) continue;
           expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);

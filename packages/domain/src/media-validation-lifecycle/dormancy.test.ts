@@ -8,10 +8,21 @@ import { describe, expect, it } from "vitest";
  * The dormancy claim moved with this phase and the assertions have to move with
  * it honestly. Production source is now *allowed* to contain a durable
  * lifecycle model, a repository, and a lifecycle runner — that is the whole
- * point of the phase. What is still forbidden is any production composition
- * root that constructs the runner, schedules it, invokes it, builds the
- * concrete media validator for live use, runs `ffprobe`, performs a production
- * media-validation S3 read, or wires a credential.
+ * point of the phase. What the checks below still forbid, now that two worker
+ * assemblies and the production worker's one pass (ADR-0245) exist: outside
+ * the runner's own files and the package indexes, any production file but the
+ * two assemblies (`DEVELOPMENT_ASSEMBLY` and `PRODUCTION_ASSEMBLY` below)
+ * constructing the runner; outside the runner's own file, any but the
+ * development pipeline command and the production pass calling a step's
+ * `runOnce`, and any at all calling `runOne`; outside the storage barrels, any
+ * but the two assemblies building the concrete media validator or its
+ * `ffprobe` probe, and any but the development assembly, the production pass
+ * and the probe's own module building the default process runner; a
+ * scheduler, subprocess, network call, S3 client or environment read in the
+ * lifecycle's own files; and a credential in the environment schema. No
+ * production start reaches the pass until a route exists (ADR-0237). The test
+ * titles below are older than the assemblies and the pass; each test admits
+ * this much.
  *
  * The second group of assertions is the state freeze: this phase makes a media
  * verdict durable and says nothing about what it *means*. A `VALID` record must
@@ -124,8 +135,8 @@ describe("the lifecycle exists but nothing runs it", () => {
       if (name.endsWith(OWN)) continue;
       for (const banned of [".runOnce(", ".runOne("]) {
         // Other runners exist; this asserts no production *caller* of any of
-        // them appeared, which is the property that keeps this one unscheduled.
-        // The pipeline command runs each step's pass; it runs no single item.
+        // them appeared but the two admitted below. The pipeline command and
+        // the production pass run each step's pass; neither runs a single item.
         if (name === DEVELOPMENT_COMMAND && banned === ".runOnce(") continue;
         if (name === PRODUCTION_PASS && banned === ".runOnce(") continue;
         expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
