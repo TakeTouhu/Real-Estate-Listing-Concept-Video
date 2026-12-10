@@ -23,7 +23,8 @@ export function createWorkDefectListingRepository(prisma: PrismaClient): WorkDef
           select: { organizationId: true, step: true, subjectId: true, family: true, code: true, createdAt: true },
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         });
-        // Only closed values are shown: a row the domain would refuse stops the listing before anything is audited.
+        // A row the domain would refuse stops the listing before anything is audited, so its step, family and code
+        // are closed values; the ids are the writers' own rows' ids, which get no shape bound (ADR-0243 Decision 2).
         const defects = rows.map((row) => {
           const defect = row as ListedWorkDefect;
           assertWorkDefectRecord(defect);

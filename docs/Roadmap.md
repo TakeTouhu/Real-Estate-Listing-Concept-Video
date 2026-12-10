@@ -2698,8 +2698,9 @@ organization or of one, one line each and a count, and audits each
 organization listed in the read's own transaction before anything is
 printed; an empty result audits nothing. It refuses arguments and
 environments as provisioning does, showing no value. It runs against
-development and CI databases only: the ops image is unchanged, and
-the listing's own role, grants, secret and job wait for PT-22a or the
+development and CI databases only: the ops image holds no listing
+code, its Dockerfile and CI job are unchanged, and the listing's own
+role, grants, secret and job wait for PT-22a or the
 job-declaration row, before A5. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler

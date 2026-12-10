@@ -103,7 +103,7 @@ describe("UP-1 shape", () => {
     // race's files to a folder of their own under the system's temporary folder and delete it. PT-11a5 added its
     // entry, the check image's one command (ADR-0227), held to the same rule. PT-11b3 added the offline form check of
     // a database address (C-10), which opens no connection and is held to it too. PT-16c added the listing of work
-    // defects (ADR-0248), which reads the database alone.
+    // defects (ADR-0248), which reads work defects and writes their audit entries through the database alone.
     expect(files).toEqual([
       "apps/ops/src/bin/cancel-unit-purchase.ts",
       "apps/ops/src/bin/check-database-address.ts",

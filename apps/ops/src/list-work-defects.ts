@@ -49,7 +49,8 @@ export type ParsedListArguments =
 function text(raw: unknown, name: keyof typeof LIMITS, errors: string[]): string {
   const given = typeof raw === "string" ? raw : "";
   const value = given.trim();
-  if (NOT_ALLOWED.test(given)) errors.push(`--${name} holds a character that is not allowed`);
+  if (raw === undefined) errors.push(`--${name} is required`);
+  else if (NOT_ALLOWED.test(given)) errors.push(`--${name} holds a character that is not allowed`);
   else if (value === "") errors.push(`--${name} needs a value that is not blank`);
   else if (value.length > LIMITS[name]) errors.push(`--${name} is longer than ${LIMITS[name]} characters`);
   else if (name === "organization" && !ORGANIZATION_ID.test(value)) {
@@ -104,7 +105,10 @@ export async function runListWorkDefects(
   request: WorkDefectListingRequest,
 ): Promise<readonly string[]> {
   const defects = await listing.listForOperator(request);
-  if (defects.length === 0) return ["No work defect was recorded at or after --since. Nothing was listed or audited."];
+  if (defects.length === 0) {
+    const whose = request.organizationId === null ? "" : " of --organization";
+    return [`No work defect${whose} was recorded at or after --since. Nothing was listed or audited.`];
+  }
   const organizations = new Set(defects.map((defect) => defect.organizationId)).size;
   return [
     ...defects.map(defectLine),

@@ -23,8 +23,10 @@ action `work_defect.listed`, in one transaction. It writes nothing to
 record at or after `--since`, oldest first, then a count. Exit codes 0
 listed or nothing to list, 2 unusable arguments, 3 not completed, 4
 not started (ADR-0248 Decision 3). Development and CI databases only
-(C-22): the ops image, its CI job, ADR-0206, the ops grants file and
-the infrastructure are unchanged.
+(C-22): the ops image's Dockerfile and CI job, ADR-0206, the ops
+grants file and the infrastructure are unchanged; the provisioning
+code the image bundles exports its refusals (below), with no change in
+what it does, and the bundle holds no listing code.
 
 ## Internal API
 

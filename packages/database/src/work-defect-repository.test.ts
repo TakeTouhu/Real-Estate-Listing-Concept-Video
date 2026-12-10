@@ -52,6 +52,15 @@ describe("the work-defects table, in code", () => {
     expect(text.match(/\$executeRaw\w*|\$queryRaw\w*|work_defects/g)).toBeNull();
   });
 
+  it("checks every row listed before any audit entry and reads back its id alone (ADR-0248 Decision 2)", () => {
+    const text = productionSources().find(({ name }) => name === LISTING)?.text ?? "";
+    const checked = text.indexOf("assertWorkDefectRecord(");
+    const audited = text.indexOf("auditLog.create(");
+    expect(checked).toBeGreaterThan(text.indexOf("workDefect.findMany("));
+    expect(audited).toBeGreaterThan(checked);
+    expect(text.slice(audited)).toMatch(/^auditLog\.create\(\{[\s\S]*?\},\s*select: \{ id: true \},\s*\}\)/);
+  });
+
   it("is listed by the operator command alone (ADR-0248)", () => {
     expect(naming(/\bcreateWorkDefectListingRepository\b/)).toEqual([
       "apps/ops/src/bin/list-work-defects.ts",

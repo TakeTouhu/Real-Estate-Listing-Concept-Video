@@ -64,6 +64,10 @@ describe("reading the command line", () => {
     expect(errorOf(without(option))).toContain(option);
   });
 
+  it.each(["--operator", "--reason"])("says %s is required when it is not given", (option) => {
+    expect(errorOf(without(option))).toBe(`${option} is required`);
+  });
+
   it.each(["--operator", "--reason", "--organization"])("refuses a blank %s", (option) => {
     expect(errorOf(everyWith(option, " "))).toBe(`${option} needs a value that is not blank`);
   });
@@ -92,7 +96,7 @@ describe("reading the command line", () => {
   });
 
   it("refuses a line break or a bidirectional control in a free-text option, without showing it", () => {
-    for (const character of ["\n", "\r", " ", "‮"]) {
+    for (const character of ["\n", "\r", "\u2028", "\u202e"]) {
       for (const option of ["--operator", "--reason"]) {
         expect(errorOf(replacing(option, `${SECRET}${character}`))).toBe(
           `${option} holds a character that is not allowed`,
@@ -207,6 +211,12 @@ describe("the lines", () => {
   it("says plainly that nothing was listed or audited when there is nothing", async () => {
     expect(await runListWorkDefects(listing([]).port, REQUEST)).toEqual([
       "No work defect was recorded at or after --since. Nothing was listed or audited.",
+    ]);
+  });
+
+  it("says the empty result is --organization's alone when one was named, naming no value", async () => {
+    expect(await runListWorkDefects(listing([]).port, { ...REQUEST, organizationId: "org_a" })).toEqual([
+      "No work defect of --organization was recorded at or after --since. Nothing was listed or audited.",
     ]);
   });
 

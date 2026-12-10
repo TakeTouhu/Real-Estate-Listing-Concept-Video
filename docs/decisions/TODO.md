@@ -6460,7 +6460,12 @@ into on 2026-11-17.
       copying them. The CTO decides.
 - [ ] **No bound on how many records one listing prints.** C-21 names
       none, and a bound would be a new number; `--since` keeps a
-      listing short. The CTO decides whether one is needed before A5.
+      listing short. The read and its audit entries share one Prisma
+      interactive transaction with no time of its own, so a listing
+      whose read and audits outlast Prisma's default fails as not
+      completed, exit 3, and prints nothing (ADR-0248, Consequences).
+      The CTO decides whether a bound is needed before A5, and one
+      decision covers both the count and that time.
 
 ## Open in RD-8 — what the work limits leave open
 

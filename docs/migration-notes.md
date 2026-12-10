@@ -7106,9 +7106,11 @@ a string column that takes any action; the previous build reads
 neither.
 
 **What changes at deploy.** Nothing is deployed: the command runs from
-a developer's tree against development and CI databases only, and the
-ops image is unchanged (C-22). **Rolling back** is a revert; audit rows
-already written stay, as every audit row does.
+a developer's tree against development and CI databases only. The ops
+image's Dockerfile, CI job and grants are unchanged, and its bundle
+holds no listing code; the provisioning code it bundles exports its
+refusals, with no change in what it does (C-22). **Rolling back** is
+a revert; audit rows already written stay, as every audit row does.
 
 **What was run.** Each change below was made once, the tests run, and
 the change put back; each failed one to three tests: the audit rows

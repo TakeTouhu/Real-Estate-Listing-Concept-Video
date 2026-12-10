@@ -45,8 +45,9 @@ with a user or password in any argument; what `parseArgs` cannot
 read, naming at most an option shaped `^--[a-z-]+$` and never
 Node.js's message; a control, line-separator or bidirectional
 character in a free-text value; an organization id outside
-`[A-Za-z0-9_-]`, or over 100 characters. A blank value is refused
-too. The export's echo of `parseArgs`'s message is not followed (S7).
+`[A-Za-z0-9_-]`, or over 100 characters. A required option not given
+is named as required, and a blank value is refused too. The export's
+echo of `parseArgs`'s message is not followed (S7).
 
 ## Decision 2 — Start check, read, audit (C-21, S7)
 
@@ -60,7 +61,10 @@ too. The export's echo of `parseArgs`'s message is not followed (S7).
    reads the records at or after `--since`, oldest first, by
    `createdAt` then id, through Prisma's `findMany` alone. Each row
    passes the domain's record check (ADR-0243 Decision 2) before
-   anything is audited, so only closed values are shown.
+   anything is audited, so the step, family and code shown are closed
+   values. The organization and subject ids are the writers' own
+   rows' ids, which that check holds to be not empty and gives no
+   length or shape bound.
 3. **Audited before shown.** In the same transaction, one `AuditLog`
    row per organization listed, action `work_defect.listed`
    (`WORK_DEFECT_LISTED_AUDIT_ACTION`, named and placed as the
@@ -80,7 +84,8 @@ One line per record: `createdAt` as an ISO 8601 UTC instant, the
 organization id, the step, the subject id, the family and the code,
 separated by spaces; then `N work defects of M organizations listed;
 each organization listed was audited.` An empty result prints one
-fixed line. The operator's name and reason are not printed (S7).
+fixed line, which names `--organization` when it was given, never its
+value. The operator's name and reason are not printed (S7).
 
 Exit codes: 0 listed, or nothing to list; 2 unusable arguments; 3 not
 completed; 4 not started. Nothing is refused once the arguments and
@@ -105,10 +110,12 @@ counts the table. Nothing in the web app names it.
 ## Decision 5 — No production runner yet (C-22, S5, S18)
 
 The command, its entry and its `package.json` script only. The ops
-image, its Dockerfile and CI job, ADR-0206, the ops grants file and
-the infrastructure are unchanged, and the image gets no dispatch: the
-ops role writes `organization_subscriptions`, billing mutation, which
-ADR-0054 Decision 6 keeps apart from operator recovery. The listing's
+image's Dockerfile and CI job, ADR-0206, the ops grants file and the
+infrastructure are unchanged, and the image gets no dispatch; the
+provisioning code it bundles exports its refusals, with no change in
+what it does, and the bundle holds no listing code. The ops role
+writes `organization_subscriptions`, billing mutation, which ADR-0054
+Decision 6 keeps apart from operator recovery. The listing's
 own read-only role, grants file, secret and job come with PT-22a's
 operator sign-in or the job-declaration row, whichever is first, and
 A5 waits on them (TODO "Open in PT-16c"). Until then it runs against
@@ -141,6 +148,11 @@ with an operator console").
   whose organization no longer exists makes every listing that
   reaches it stop with exit 3 and show nothing. No code deletes an
   organization today; the retention item says what happens then.
+- The read and its audit entries run in one Prisma interactive
+  transaction with no time of its own, so Prisma's default applies: a
+  listing whose read and audits outlast it fails as not completed,
+  exit 3, and shows nothing. No bound on a listing is set (TODO "Open
+  in PT-16c").
 
 ## Tests
 
@@ -155,5 +167,7 @@ organization alone; nothing audited for an empty result; an audit
 insert refused by its foreign key leaves no audit row, prints nothing
 of the listing and exits 3; the records unchanged.
 `packages/database/src/work-defect-repository.test.ts`: Decision 4's
-rules. `packages/domain/src/entitlement/units-overview-shape.test.ts`
-lists the two new files of `apps/ops/src`, held to its bans.
+rules, and Decision 2's record check before the first audit insert,
+which reads back its id alone.
+`packages/domain/src/entitlement/units-overview-shape.test.ts` lists
+the two new files of `apps/ops/src`, held to its bans.
