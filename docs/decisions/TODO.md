@@ -6541,7 +6541,7 @@ into on 2026-11-17.
       PT-20b2's items, added here first). Only initial generations
       are candidates; regeneration waits for its Unit cost ("Decide
       what a customer regeneration costs in Units").
-- [ ] **The free-retry decision's choices where the plan is silent**
+- [x] **The free-retry decision's choices where the plan is silent**
       (ADR-0250). Candidacy is inside the pure decision; the request's
       limit comes before the allowance when both are reached; an
       attempt with no certainty is no candidate; one with no
@@ -6549,6 +6549,10 @@ into on 2026-11-17.
       Property's request is one; a limit of 0 is refused; a malformed
       count or an unmapped plan key throws, so `STEP_FAILED` is
       recorded. The CTO decides.
+      *CTO call, 2026-12-10: all stand. Each keeps the decision the
+      same as Transaction K's view of the request, refuses a value
+      no owner answer gives, or ends a defect in a recorded step
+      failure rather than a silent retry.*
 
 ## Open in RD-8 — what the work limits leave open
 

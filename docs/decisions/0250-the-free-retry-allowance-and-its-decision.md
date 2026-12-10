@@ -60,9 +60,9 @@ reads `IS NULL OR ... NOT IN`) and the newest `FAILED_RETRYABLE` with
 a certainty other than `SUBMISSION_UNKNOWN`; scene and job
 `GENERATING`; reservation `RESERVED`; Property not `DELETED`; no other
 scene of the job that K can fail now; no decision for the newest
-attempt; and a period (C-17). `decideServiceRetry(facts,
-requestLimit)` first validates the limit, so a bad one throws on
-every call, then answers, in the plan's order:
+attempt; and a period (C-17). `decideServiceRetry` first validates
+the limit it is given, so a bad one throws on every call, then
+answers, in the plan's order:
 
 1. not a candidate: `NOT_A_CANDIDATE`, write nothing;
 2. the request's count at its limit: decline, `REQUEST_LIMIT_REACHED`;
@@ -93,8 +93,8 @@ answers is 0, and Q3's "no per-scene limit" has no value here, so
 that answer changes this input in PT-21c; a count that is not a
 whole number of at least 0, or a plan key the mapping does not hold,
 throws, so the step's second transaction records `STEP_FAILED`
-(C-22). The CTO decides, in `TODO.md`, "The free-retry decision's
-choices where the plan is silent".
+(C-22). The CTO confirmed them on 2026-12-10, in `TODO.md`, "The
+free-retry decision's choices where the plan is silent".
 
 ## Considered and not done
 
@@ -107,9 +107,10 @@ choices where the plan is silent".
   candidate, and K settles it as today.
 - **The database's maps.** `unit-entitlement-repository.ts`,
   `subscription-repository.ts` and `job-launch-repository.ts` each map
-  the schema's keys to the catalog's, typed against Prisma, which the
-  domain does not import. They are left as they are; PT-21b1 reads the
-  allowance through this module.
+  the schema's keys to the catalog's inside the database package,
+  which the domain does not import; the first two are typed against
+  Prisma's rows, the third by string. They are left as they are;
+  PT-21b1 reads the allowance through this module.
 
 ## Consequences
 
