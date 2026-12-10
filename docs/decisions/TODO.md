@@ -6508,14 +6508,15 @@ into on 2026-11-17.
       never a key or a link (ADR-0249 Decision 3). Waits on T7.
 - [ ] **The port's choices where the plan is silent** (ADR-0249).
       `ALLOWED` names the items it checked and must name exactly the
-      request's; `acceptVerdict` tells a moderator's `UNAVAILABLE`
-      from a refused answer (`MALFORMED`) for the log; a request item
-      that is not an item refuses every answer; each photo carries its
-      asset id beside its read, for the test check; a blocked photo's
-      category is given with its asset id; a test marker naming no
-      category answers `UNAVAILABLE`, and the unavailable marker wins
+      request's; a request with no item, an item that is not one, or
+      one item twice refuses every answer; an answer that throws while
+      it is read is `MALFORMED`; a blocked photo's category is given
+      with its asset id; a test marker naming anything but one of the
+      eleven answers `UNAVAILABLE`, and the unavailable marker wins
       over any block; scene positions count from 1; the selector
       throws any failure but the guard's refusal. The CTO decides.
+      (The photo's asset id is plan 3.2's; the `MALFORMED` cause is
+      C-5's.)
 
 ## Open in RD-8 — what the work limits leave open
 

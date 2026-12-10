@@ -64,6 +64,9 @@ describe("the test content check's triggers (ADR-0249 Decision 4)", () => {
       ["[fake-content:block:HATE]", "[fake-content:unavailable]"],
       ["[fake-content:block:NUDITY]", "no music"],
       ["[fake-content:block:]", "no music"],
+      ["[fake-content:block:hate]", "no music"],
+      ["[fake-content:block:HATE ]", "no music"],
+      ["[fake-content:block:HATE2]", "no music"],
     ] as const) {
       expect(await moderator.check(request(notes, avoid))).toEqual({ kind: "UNAVAILABLE" });
     }

@@ -35,20 +35,28 @@ const isCategory = (value: unknown): value is ContentCategory =>
 
 /**
  * The verdict rules of ADR-0249 Decision 2, for every moderator, the fake and PT-26's adapters alike. The answer is
- * read as untrusted: whatever breaks a rule is `MALFORMED`, never `ALLOWED`. `ALLOWED` holds only when it names every
- * item of the request and nothing else. `BLOCKED` needs at least one finding, each on an item of the request and in
- * one of the eleven categories. Findings come back rebuilt from their item and category alone, so nothing else a
- * moderator adds is passed on.
+ * read as untrusted: whatever breaks a rule, or throws while it is read, is `MALFORMED`, never `ALLOWED`. `ALLOWED`
+ * holds only when it names every item of the request and nothing else. `BLOCKED` needs at least one finding, each on
+ * an item of the request and in one of the eleven categories. Findings come back rebuilt from their item and category
+ * alone, so nothing else a moderator adds is passed on.
  */
 export function acceptVerdict(request: ContentCheckRequest, raw: unknown): AcceptedContentVerdict {
-  if (!isRecord(raw)) return MALFORMED;
+  try {
+    return accept(request, raw);
+  } catch {
+    return MALFORMED;
+  }
+}
+
+function accept(request: ContentCheckRequest, raw: unknown): AcceptedContentVerdict {
   const asked = new Map<string, ContentItem>();
   for (const { item } of [...request.texts, ...request.photos]) {
-    // A request item that is not an item is a defect: no answer to it is acted on.
+    // A request with no item, an item that is not one, or one item twice is a defect: no answer to it is acted on.
     const key = itemKey(item);
-    if (key === null) return MALFORMED;
+    if (key === null || asked.has(key)) return MALFORMED;
     asked.set(key, item);
   }
+  if (asked.size === 0 || !isRecord(raw)) return MALFORMED;
   switch (raw.kind) {
     case "UNAVAILABLE":
       return UNAVAILABLE;

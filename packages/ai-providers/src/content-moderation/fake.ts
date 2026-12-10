@@ -11,7 +11,7 @@ import {
 /**
  * The test content check (PT-20a, ADR-0249 Decision 4): fixed triggers, no word list, no network, and no photo read.
  * A text holding `[fake-content:block:<CATEGORY>]` is blocked for that category, one of the eleven; a marker naming
- * any other category is a block that maps to none, so the answer is `UNAVAILABLE`, as for a vendor (Decision 2). A
+ * anything else, in any case or none, is a block that maps to none, so the answer is `UNAVAILABLE` (Decision 2). A
  * text holding `[fake-content:unavailable]` makes the answer `UNAVAILABLE`. A photo whose asset id the factory was
  * given is blocked for the category given with it. Everything else is allowed, naming every item it checked.
  */
@@ -21,7 +21,7 @@ export interface FakeContentModeratorOptions {
 }
 
 const UNAVAILABLE_MARKER = "[fake-content:unavailable]";
-const BLOCK_MARKER = /\[fake-content:block:([A-Z_]*)\]/g;
+const BLOCK_MARKER = /\[fake-content:block:([^\]]*)\]/g;
 
 const isCategory = (value: string): value is ContentCategory =>
   (CONTENT_CATEGORIES as readonly string[]).includes(value);

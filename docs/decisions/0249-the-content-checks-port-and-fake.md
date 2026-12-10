@@ -57,9 +57,10 @@ adapters are tested against these rules:
    `UNAVAILABLE`; no category is added for it.
 3. `BLOCKED` with no findings, a finding on an item not in the
    request, or a category outside the eleven is `MALFORMED`.
-4. Anything that is not one of the three answers is `MALFORMED`.
-5. A request whose own item is not an item is a defect: every answer
-   to it is `MALFORMED`.
+4. Anything that is not one of the three answers, or that throws
+   while it is read, is `MALFORMED`.
+5. A request with no item, an item that is not an item, or one item
+   twice is a defect: every answer to it is `MALFORMED`.
 
 Each finding comes back as its item and category alone, so a score,
 reason or link a moderator adds is never passed on. Both causes
@@ -78,13 +79,13 @@ closed.
 `createFakeContentModerator` in
 `packages/ai-providers/src/content-moderation/fake.ts`. A text holding
 `[fake-content:block:<CATEGORY>]` is blocked for that category; a
-marker naming no category is a block that maps to none, so the answer
-is `UNAVAILABLE` (Decision 2, rule 2). A text holding
-`[fake-content:unavailable]` makes the answer `UNAVAILABLE`, whatever
-else is blocked. A photo whose asset id the factory was given is
-blocked for the category given with it. Everything else is `ALLOWED`,
-naming every item. It never calls a photo's read and reaches no
-network.
+marker naming anything else, in any case or nothing, is a block that
+maps to none, so the answer is `UNAVAILABLE` (Decision 2, rule 2). A
+text holding `[fake-content:unavailable]` makes the answer
+`UNAVAILABLE`, whatever else is blocked. A photo whose asset id the
+factory was given is blocked for the category given with it.
+Everything else is `ALLOWED`, naming every item. It never calls a
+photo's read and reaches no network.
 
 Its guard is the test provider's route's rule (ADR-0090): refused
 with `CONFIGURATION_ERROR` when the given or the ambient `NODE_ENV`
@@ -103,6 +104,13 @@ the start, after Q1. Whoever wires a production start (G5) inherits a
 refusal per request unless this function changes, and that change
 shows in review.
 
+Where the plan and the calls are silent, this ADR records the
+builder's choices: `ALLOWED` naming exactly the request's items, rule
+5, rule 4's throw, the marker handling, a blocked photo's category per
+asset id, positions from 1 and the selector's rethrow. They await the
+CTO's confirmation in `TODO.md`, "The port's choices where the plan
+is silent".
+
 ## Considered and not done
 
 - **An answer of `ALLOWED` with no list of items.** A split call that
@@ -117,20 +125,17 @@ shows in review.
 
 ## Consequences
 
-- `@app/domain` exports `CONTENT_CATEGORIES`, `acceptVerdict`,
-  `UNAVAILABLE_CONTENT_MODERATOR`, `NO_PHOTO_SOURCE` and the port's
-  types; `@app/ai-providers` exports `createFakeContentModerator`;
-  `apps/web/src/lib/generation-start.ts` exports
-  `contentModeratorFor`.
+- The exports `docs/api-changes-pt-20a.md` lists.
 - No start, route, page or log changes. Production still has no
   start, and the worker still refuses every production start.
 
 ## Tests
 
 `packages/domain/src/content-moderation/verdict.test.ts`: each rule
-of Decision 2, rebuilt findings, a request item that is not an item,
-the unavailable moderator reading nothing and the photo source's
-refusal. `packages/ai-providers/src/content-moderation/fake.test.ts`:
+of Decision 2, the eleven codes in order, rebuilt findings, each
+defective request, the unavailable moderator reading nothing and the
+photo source's refusal.
+`packages/ai-providers/src/content-moderation/fake.test.ts`:
 each trigger, no read called, the guard given and ambient and without
 `VIDEO_PROVIDER=fake`, and its one builder outside its package.
 `apps/web/src/lib/generation-start.test.ts`: the selector in

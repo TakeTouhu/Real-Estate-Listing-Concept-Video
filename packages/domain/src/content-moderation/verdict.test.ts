@@ -34,8 +34,19 @@ const MALFORMED = { kind: "UNAVAILABLE", cause: "MALFORMED" };
 
 describe("the categories", () => {
   it("are ADR-0052 Decision 15's eleven, one code each", () => {
-    expect(CONTENT_CATEGORIES).toHaveLength(11);
-    expect(new Set(CONTENT_CATEGORIES).size).toBe(11);
+    expect(CONTENT_CATEGORIES).toEqual([
+      "SEXUAL",
+      "MINOR_SEXUALIZATION",
+      "VIOLENCE",
+      "SELF_HARM",
+      "HATE",
+      "EXTREMISM",
+      "ILLEGAL_ACTIVITY",
+      "PRIVACY_ABUSE",
+      "IMPERSONATION",
+      "FRAUD",
+      "PROVIDER_POLICY",
+    ]);
   });
 });
 
@@ -50,6 +61,8 @@ describe("acceptVerdict (ADR-0249 Decision 2)", () => {
     for (const checked of [
       EVERY_ITEM.slice(1),
       [...EVERY_ITEM, { kind: "PHOTO", position: 3 }],
+      [...EVERY_ITEM.slice(0, 3), { kind: "PHOTO", position: 3 }],
+      [...EVERY_ITEM.slice(0, 3), { kind: "PHOTO", position: 1.5 }],
       [...EVERY_ITEM, { kind: "TITLE" }],
       [...EVERY_ITEM.slice(0, 3), { kind: "PHOTO", position: 0 }],
       undefined,
@@ -99,11 +112,34 @@ describe("acceptVerdict (ADR-0249 Decision 2)", () => {
     }
   });
 
-  it("acts on no answer to a request whose own item is not an item", () => {
-    const broken = request();
-    const bad = { ...broken, photos: [{ ...broken.photos[0]!, item: { kind: "PHOTO" as const, position: 0 } }] };
-    const checked = [{ kind: "NOTES" }, { kind: "AVOID_NOTES" }];
-    expect(acceptVerdict(bad, { kind: "ALLOWED", checked })).toEqual(MALFORMED);
+  it("acts on no answer to a request with no item, an item that is not one, or one item twice", () => {
+    const asked = request();
+    const photo = asked.photos[0]!;
+    const notes = [{ kind: "NOTES" }, { kind: "AVOID_NOTES" }];
+    for (const [photos, checked] of [
+      [[{ ...photo, item: { kind: "PHOTO" as const, position: 0 } }], notes],
+      [[{ ...photo, item: { kind: "PHOTO" as const, position: 1.5 } }], [...notes, { kind: "PHOTO", position: 1.5 }]],
+      [[photo, { ...photo, assetId: "asset_2" }], [...notes, { kind: "PHOTO", position: 1 }]],
+    ] as const) {
+      const bad = { ...asked, photos };
+      for (const raw of [
+        { kind: "ALLOWED", checked },
+        { kind: "UNAVAILABLE" },
+        { kind: "BLOCKED", findings: [{ item: { kind: "NOTES" }, category: "HATE" }] },
+      ]) {
+        expect(acceptVerdict(bad, raw)).toEqual(MALFORMED);
+      }
+    }
+    expect(acceptVerdict({ ...asked, texts: [], photos: [] }, { kind: "ALLOWED", checked: [] })).toEqual(MALFORMED);
+  });
+
+  it("refuses an answer that throws while it is read", () => {
+    const raw = {
+      get kind(): string {
+        throw new Error("boom https://vendor.example");
+      },
+    };
+    expect(acceptVerdict(request(), raw)).toEqual(MALFORMED);
   });
 });
 
