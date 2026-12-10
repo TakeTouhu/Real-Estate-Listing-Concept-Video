@@ -3,7 +3,8 @@
 Status: Accepted (PT-15b2, 2026-12-09). The CTO's decisions for PT-14
 to PT-16 of 2026-12-09, call C-16 with findings F6, F15 and S8, and
 the CTO's amendments "PT-15b1 (C-15 reachability)" and "PT-15b2 (PR
-to be opened)" of the same day. A milestone of production readiness,
+to be opened)" of the same day and "PT-15b2 (size and calls)" of
+2026-12-10. A milestone of production readiness,
 part 2, approved by the product owner on 2026-11-26. No migration,
 setting, number or production value; CI still runs 13 checks. The
 start check still refuses every production start, so the image runs
@@ -60,7 +61,8 @@ since no run reaches a client.
 The default is the bundle with no argument: the start file's
 arguments refusal, one line `worker arguments refused`, exit code 2.
 `pass` runs the start check, which refuses with exit code 4.
-`worker-image-check` is unchanged and runs as the entrypoint
+`worker-image-check` checks what it checked (only a comment
+changes) and runs as the entrypoint
 (`--entrypoint worker-image-check`): given as a command it would
 reach the bundle as an argument and be refused (F6). The rest of
 ADR-0176 Decision 5 stands: the user, the check's contents and its
@@ -98,8 +100,9 @@ proves:
 - **The three refusals** (Decision 4).
 - **`/tmp`** (Decision 5).
 
-Each run has no network, drops every capability and gains none. Every
-run but the one write to `/tmp` has a read-only root.
+Each run of the image has no network, drops every capability and
+gains none. Every run of the image but the one write to `/tmp` has a
+read-only root.
 
 ## Decision 4 — The three refusals (C-16, S8)
 
@@ -107,7 +110,9 @@ Each is run with no network, a read-only root, a fresh `/tmp`, no
 capabilities and no new privileges (the options `--network none`,
 `--read-only`, `--tmpfs /tmp`, `--cap-drop ALL` and
 `--security-opt no-new-privileges`), must write exactly one line,
-and is read with `jq`, never by a match on part of the line:
+and has its contents asserted with `jq`, never by a match on part of
+the line; only the absence of the file's values (refusal 3) is a text
+match:
 
 1. **No argument**: exit 2; the line, its time aside, is the
    arguments refusal and nothing else.
