@@ -16,7 +16,8 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DISCLOSURE_LAYER_ASSETS } from "@app/domain";
-import { serverEnvSchema } from "@app/shared";
+import { loadWorkerEnv, serverEnvSchema, WORKER_ENV_VARIABLES, WORKER_REQUIRED_NUMBERS } from "@app/shared";
+import { PRODUCTION_COMPOSE_PROGRAM, PRODUCTION_PROBE_PROGRAM } from "@app/storage/managed-output-steps";
 import { FIRST_DEPLOYMENT_CHECKS } from "../apps/ops/src/first-deployment/checks";
 import { OUTCOMES, exitCodeOf, summaryOf } from "../apps/ops/src/first-deployment/report";
 import secrets from "../infra/policy/secrets.json";
@@ -2271,6 +2272,16 @@ const BUNDLE_STAGE = [
   ].join(" "),
 ];
 
+/** The ops runtime's lines the worker's repeats (PT-15b2, ADR-0247): `ca-certificates` and three names. */
+const RUNTIME_CERTIFICATES = [
+  [
+    "RUN apt-get -o Acquire::Retries=3 update",
+    "&& apt-get -o Acquire::Retries=3 install --yes --no-install-recommends ca-certificates",
+    "&& rm -rf /var/lib/apt/lists/* && test -s /etc/ssl/certs/ca-certificates.crt",
+  ].join(" "),
+  "ENV NODE_ENV=production SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR=/etc/ssl/certs",
+];
+
 /** Every non-test TypeScript file under `dir`, by its path from the repository's root. */
 function sources(dir: string): string[] {
   return readdirSync(join(REPO_ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
@@ -2280,13 +2291,40 @@ function sources(dir: string): string[] {
   });
 }
 
+/** The three TLS parameters a production database address must hold (C-10), as the worker-image job writes them. */
+const FAKE_TLS = "sslmode=require&sslaccept=strict&sslcert=/etc/ssl/certs/ca-certificates.crt";
+
+/**
+ * The complete, fake production environment the worker-image job writes for its third refusal (PT-15b2, ADR-0247),
+ * line by line: an address nothing listens on, a bucket no one owns and the start check's own tests' numbers.
+ */
+const FAKE_PRODUCTION = [
+  'echo "DATABASE_URL=postgresql://ci_worker@127.0.0.1:9/pt15b2?$tls"',
+  "echo 'GOOGLE_CLOUD_STORAGE_BUCKET=ci-pt15b2-objects'",
+  "echo 'LOG_LEVEL=warn'",
+  "echo 'RECONCILIATION_WINDOW_MS=3600000'",
+  "echo 'STALE_SUBMITTING_AFTER_MS=900000'",
+  "echo 'WORKER_PASS_ITEMS=3'",
+  "echo 'MEDIA_VALIDATION_LEASE_MS=600000'",
+  "echo 'MEDIA_VALIDATION_RETRY_DELAY_MS=60000'",
+  "echo 'COMPOSITION_LEASE_MS=3600000'",
+  "echo 'COMPOSITION_RETRY_DELAY_MS=120000'",
+  "echo 'DELIVERABLE_VALIDATION_LEASE_MS=1200000'",
+  "echo 'DELIVERABLE_VALIDATION_RETRY_DELAY_MS=180000'",
+];
+
+/** The names a start with no settings must report, three to a line, as the job lists them: the schema's own. */
+const REQUIRED_LINES = [0, 3, 6].map((at) => {
+  const names = WORKER_REQUIRED_NUMBERS.slice(at, at + 3).join(" ");
+  return at === 0 ? `required='${names}` : at === 6 ? `  ${names}'` : `  ${names}`;
+});
+
 describe("the worker image", () => {
   const file = "apps/worker/Dockerfile";
-  const refusal = "The worker has no production runtime until part 2 (ADR-0151 Decision 4).";
   const lines = (...text: string[]): string => text.join("\n");
   const words = (...text: string[]): string => text.join(" ");
 
-  it("is exactly ADR-0176's three stages and the bundle's, before the runtime layer (ADR-0246)", () => {
+  it("is exactly ADR-0176's three stages and the bundle's, then the image that runs it (ADR-0246, ADR-0247)", () => {
     expect(instructions(file)).toEqual([
       `FROM node:22-trixie-slim@${DIGEST} AS ffmpeg`,
       [
@@ -2306,12 +2344,34 @@ describe("the worker image", () => {
       ...BUNDLE_STAGE,
       "FROM ffmpeg AS runtime",
       NO_NPM,
+      ...RUNTIME_CERTIFICATES,
+      "COPY --from=bundle /out /app",
       "COPY assets/disclosure/layer-v1-*.png /app/assets/disclosure/",
       "COPY apps/worker/image/disclosure-layers.sha256 /app/assets/disclosure.sha256",
       "COPY apps/worker/image/check.sh /usr/local/bin/worker-image-check",
       "USER 1000:1000",
-      `CMD ["/bin/sh", "-c", "echo '${refusal}' >&2; exit 2"]`,
+      'ENTRYPOINT ["node", "/app/worker.mjs"]',
     ]);
+  });
+
+  it("runs the bundle by its entrypoint, no CMD or WORKDIR, with the ops runtime's certificates and names", () => {
+    const last = finalStage(file);
+    expect(ofKind(last, "ENTRYPOINT")).toEqual(['ENTRYPOINT ["node", "/app/worker.mjs"]']);
+    expect(ofKind(last, "CMD")).toEqual([]);
+    expect(ofKind(last, "WORKDIR")).toEqual([]);
+    expect(ofKind(last, "ENV").flatMap(envNames)).toEqual(["NODE_ENV", "SSL_CERT_FILE", "SSL_CERT_DIR"]);
+    const ops = finalStage("apps/ops/Dockerfile");
+    for (const line of RUNTIME_CERTIFICATES) expect(ops).toContain(line);
+    const installed = ofKind(instructions(file), "RUN").flatMap((l) => {
+      return /apt-get\b.* install --yes --no-install-recommends (.+?) &&/.exec(l)?.[1] ?? [];
+    });
+    expect(installed).toEqual(["ffmpeg", "ca-certificates"]);
+    expect(instructions(file).filter((l) => /postgres|psql/i.test(l))).toEqual([]);
+    // Absolute paths, so no working directory is needed: the images' directory the start check reads is where the
+    // image copies them, and the two programs the pass launches are those CI's job finds.
+    const directory = 'export const WORKER_DISCLOSURE_DIRECTORY = "/app/assets/disclosure";';
+    expect(raw("apps/worker/src/production/start-check.ts").split("\n").filter((l) => l === directory)).toHaveLength(1);
+    expect([PRODUCTION_COMPOSE_PROGRAM, PRODUCTION_PROBE_PROGRAM]).toEqual(["/usr/bin/ffmpeg", "/usr/bin/ffprobe"]);
   });
 
   it("bundles as the ops build does: its two refusals and the client's folder word for word, nothing fixed", () => {
@@ -2319,8 +2379,8 @@ describe("the worker image", () => {
     for (const line of [...BUILD_REFUSALS, CLIENT_FOLDER]) expect(ops).toContain(line);
     const stage = instructions(file).join("\n");
     expect(stage).not.toMatch(/--minify|--define|--inject|--banner|--footer/);
-    // The runtime layer takes nothing from the bundle's stage yet (PT-15b2 does).
-    expect(finalStage(file).filter((line) => line.includes("--from"))).toEqual([]);
+    // The image takes the bundle stage's /out whole, and nothing else from another stage (PT-15b2).
+    expect(finalStage(file).filter((line) => line.includes("--from"))).toEqual(["COPY --from=bundle /out /app"]);
   });
 
   it("refuses in its bundle every provider class and host and the test kit's exports, by exact name", () => {
@@ -2521,14 +2581,14 @@ describe("the worker image", () => {
       );
     const layers = "docker image inspect -f '{{range .RootFS.Layers}}{{println .}}{{end}}'";
     const isolated = "docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \\";
-    const find = "docker run --rm --network none --read-only --entrypoint find vtavision-worker:ci \\";
+    const env = "docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' vtavision-worker:ci";
     const steps = job.steps.map((s) => [
       s.fields.get("name") ?? "",
       s.fields.get("timeout-minutes") ?? "",
       s.fields.get("run") ?? "",
     ]);
     expect(steps).toEqual([
-      ["", "", ""],
+      ["", "5", ""],
       ["Build the media suites' stage", "20", build("media-test", "vtavision-worker-media:ci")],
       [
         "Run the media suites against the image's FFmpeg",
@@ -2542,11 +2602,12 @@ describe("the worker image", () => {
       ["Build the worker image", "10", build("", "vtavision-worker:ci")],
       [
         "Check that both share the FFmpeg stage",
-        "",
+        "2",
         lines(
           `media="$(${layers} vtavision-worker-media:ci)"`,
           `worker="$(${layers} vtavision-worker:ci)"`,
-          "shared=\"$(printf '%s\\n' \"$worker\" | grep . | head -n -4)\"",
+          // The image's own six layers (ADR-0247): RUN twice, then COPY four times.
+          "shared=\"$(printf '%s\\n' \"$worker\" | grep . | head -n -6)\"",
           "count=\"$(printf '%s\\n' \"$shared\" | grep -c .)\"",
           'test "$count" -ge 2',
           "test \"$(printf '%s\\n' \"$media\" | head -n \"$count\")\" = \"$shared\"",
@@ -2554,53 +2615,183 @@ describe("the worker image", () => {
       ],
       [
         "Check the image's user, files, entrypoint and environment",
-        "",
+        "3",
         lines(
           "test \"$(docker image inspect -f '{{.Config.User}}' vtavision-worker:ci)\" = \"1000:1000\"",
-          'test "$(docker run --rm --network none --read-only --entrypoint id vtavision-worker:ci -u)" = "1000"',
-          find,
-          "  /app /usr/local/bin/worker-image-check -printf '%u:%g %m %p\\n'",
-          `loose="$(${find}`,
-          '  /app /usr/local/bin/worker-image-check ! -user 0 -o ! -group 0 -o -perm /o=w)"',
-          'test -z "$loose"',
+          `test "$(${isolated}`,
+          '  --entrypoint id vtavision-worker:ci -u)" = "1000"',
           "test \"$(docker image inspect -f '{{json .Config.Entrypoint}}' vtavision-worker:ci)\" = \\",
-          "  '[\"docker-entrypoint.sh\"]'",
-          "env_json=\"$(docker image inspect -f '{{json .Config.Env}}' vtavision-worker:ci)\"",
-          "if printf '%s' \"$env_json\" | grep -qi proxy; then",
-          '  echo "The image\'s environment names a proxy." >&2',
+          "  '[\"node\",\"/app/worker.mjs\"]'",
+          "test \"$(docker image inspect -f '{{json .Config.Cmd}}' vtavision-worker:ci)\" = \"null\"",
+          "test -z \"$(docker image inspect -f '{{.Config.WorkingDir}}' vtavision-worker:ci)\"",
+          `names="$(${env})"`,
+          "test \"$(printf '%s\\n' \"$names\" | sed 's/=.*//' | LC_ALL=C sort | paste -sd ' ')\" = \\",
+          '  "NODE_ENV NODE_VERSION PATH SSL_CERT_DIR SSL_CERT_FILE YARN_VERSION"',
+          "find_app() {",
+          `  ${isolated}`,
+          '    --entrypoint find vtavision-worker:ci /app "$@"',
+          "}",
+          "find_app /usr/local/bin/worker-image-check -maxdepth 5 -printf '%u:%g %m %y %p\\n'",
+          "top=\"$(find_app -mindepth 1 -maxdepth 1 -printf '%y %P\\n')\"",
+          "test \"$(printf '%s\\n' \"$top\" | LC_ALL=C sort)\" = " +
+            "\"$(printf 'd assets\\nd node_modules\\nf worker.mjs')\"",
+          "images=\"$(sed -E 's|^[0-9a-f]{64}  /app/|f |' apps/worker/image/disclosure-layers.sha256)\"",
+          "assets=\"$(find_app -mindepth 1 -path '/app/assets*' -printf '%y %P\\n')\"",
+          "test \"$(printf '%s\\n' \"$assets\" | LC_ALL=C sort)\" = \\",
+          "  \"$(printf 'd assets\\nd assets/disclosure\\nf assets/disclosure.sha256\\n%s\\n' \"$images\"" +
+            " | LC_ALL=C sort)\"",
+          "nm=\"$(find_app -mindepth 2 -maxdepth 3 -path '/app/node_modules/*' ! -path '*/.pnpm/*'" +
+            " -printf '%y %P\\n')\"",
+          "test \"$(printf '%s\\n' \"$nm\" | LC_ALL=C sort)\" = \\",
+          "  \"$(printf 'd node_modules/.pnpm\\nd node_modules/@prisma\\nl node_modules/@prisma/client')\"",
+          "pkgs=\"$(find_app -mindepth 3 -maxdepth 3 -path '/app/node_modules/.pnpm/*' -printf '%y %f\\n')\"",
+          "test \"$(printf '%s\\n' \"$pkgs\" | sed -E 's/@[0-9].*$//')\" = \"d @prisma+client\"",
+          "peers=\"$(find_app -mindepth 5 -maxdepth 5 -path '/app/node_modules/.pnpm/*/node_modules/*'" +
+            " -printf '%y %f\\n')\"",
+          "test \"$(printf '%s\\n' \"$peers\" | LC_ALL=C sort)\" = \"$(printf 'd .prisma\\nd @prisma')\"",
+          "test \"$(find_app -name 'libquery_engine*' -printf '%f\\n')\" =" +
+            " \"libquery_engine-debian-openssl-3.0.x.so.node\"",
+          "loose=\"$(find_app /usr/local/bin/worker-image-check ! -user 0 -o ! -group 0 -o ! -type l -perm /o=w)\"",
+          "extra=\"$(find_app -name '*.ts' -o -path '*/node_modules/prisma' -o -path '*/.pnpm/prisma@*' \\",
+          "  -o -name 'schema-engine*' -o -name migrations -o -name tsx -o -name 'tsx@*' -o -name apps)\"",
+          'dead="$(find_app -xtype l)"',
+          'if [ -n "$loose$extra$dead" ]; then',
+          "  printf 'Not root-owned, or writable by others:\\n%s\\n' \"$loose\" >&2",
+          "  printf 'TypeScript, CLI, migrations, tsx or app:\\n%s\\nDead link:\\n%s\\n' \"$extra\" \"$dead\" >&2",
           "  exit 1",
           "fi",
-          "docker image inspect -f '{{json .Config.Cmd}}' vtavision-worker:ci",
-          "docker image inspect -f '{{json .Config.Labels}}' vtavision-worker:ci",
         ),
       ],
-      ["Run the image's check", "2", lines(isolated, "  vtavision-worker:ci worker-image-check")],
       [
-        "Refuse to run by default",
+        "Check the programs, the engine and the certificates",
         "2",
         lines(
-          "set +e",
           isolated,
-          '  vtavision-worker:ci > "$RUNNER_TEMP/refused.log" 2>&1',
-          "code=$?",
-          "set -e",
-          'cat "$RUNNER_TEMP/refused.log"',
+          `  --entrypoint test vtavision-worker:ci -x ${PRODUCTION_COMPOSE_PROGRAM}`,
+          isolated,
+          `  --entrypoint test vtavision-worker:ci -x ${PRODUCTION_PROBE_PROGRAM}`,
+          `engine="$(${isolated}`,
+          "  --entrypoint find vtavision-worker:ci /app -type f -size +0 \\",
+          "  -path '/app/node_modules/.pnpm/@prisma+client@*/node_modules/.prisma/client/libquery_engine-*')\"",
+          'test "${engine##*/}" = "libquery_engine-debian-openssl-3.0.x.so.node"',
+          `names="$(${env})"`,
+          "printf '%s\\n' \"$names\" | grep -qxF 'SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt'",
+          "printf '%s\\n' \"$names\" | grep -qxF 'SSL_CERT_DIR=/etc/ssl/certs'",
+          isolated,
+          "  --entrypoint sh vtavision-worker:ci -c 'test -s \"$SSL_CERT_FILE\" && test -d \"$SSL_CERT_DIR\"'",
+        ),
+      ],
+      ["Run the image's check", "2", lines(isolated, "  --entrypoint worker-image-check vtavision-worker:ci")],
+      [
+        "Refuse each start offline",
+        "3",
+        lines(
+          "worker() {",
+          '  log="$RUNNER_TEMP/worker-$1.log"',
+          "  shift",
+          "  set +e",
+          "  docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL" +
+            " --security-opt no-new-privileges \\",
+          '    "$@" > "$log" 2>&1',
+          "  code=$?",
+          "  set -e",
+          '  cat "$log"',
+          '  test "$(wc -l < "$log")" -eq 1',
+          "}",
+          "worker bare vtavision-worker:ci",
           'test "$code" -eq 2',
-          `grep -qF "${refusal}" "$RUNNER_TEMP/refused.log"`,
+          `test "$(jq -c 'del(.time)' "$log")" = '{"severity":"ERROR","message":"worker arguments refused"}'`,
+          "worker unset vtavision-worker:ci pass",
+          'test "$code" -eq 4',
+          `test "$(jq -c '.problems' "$log")" = '["ENVIRONMENT_INVALID","NO_PRODUCTION_ROUTE"]'`,
+          ...REQUIRED_LINES,
+          `test "$(jq -r '.variables[]' "$log" | paste -sd ' ')" = "$(echo $required)"`,
+          `tls='${FAKE_TLS}'`,
+          "{",
+          ...FAKE_PRODUCTION.map((line) => `  ${line}`),
+          '} > "$RUNNER_TEMP/worker.env"',
+          'worker complete --env-file "$RUNNER_TEMP/worker.env" vtavision-worker:ci pass',
+          'test "$code" -eq 4',
+          `test "$(jq -c '.problems' "$log")" = '["NO_PRODUCTION_ROUTE"]'`,
+          `line="$(jq -c 'del(.time)' "$log")"`,
+          `refused='{"severity":"ERROR","message":"worker start refused",'`,
+          `test "$line" = "$refused"'"problems":["NO_PRODUCTION_ROUTE"],"variables":[]}'`,
+          `jq -e '.time | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\\\.[0-9]{3}Z$")' "$log"`,
+          "while IFS= read -r setting; do",
+          '  if printf \'%s\' "$line" | grep -qF -- "${setting#*=}"; then',
+          '    echo "The run printed a value of its environment." >&2',
+          "    exit 1",
+          "  fi",
+          'done < "$RUNNER_TEMP/worker.env"',
+        ),
+      ],
+      [
+        "Check /tmp as the image's user finds it",
+        "2",
+        lines(
+          `test "$(${isolated}`,
+          "  --entrypoint stat vtavision-worker:ci -c '%u:%g %a %n' /tmp)\" = \"0:0 1777 /tmp\"",
+          "docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \\",
+          "  --entrypoint sh vtavision-worker:ci -c 'touch /tmp/written && test \"$(stat -c %u /tmp/written)\" = 1000'",
         ),
       ],
       [
         "Print what the image holds",
-        "",
+        "2",
         lines(
-          "docker run --rm --network none --read-only --entrypoint dpkg-query vtavision-worker:ci \\",
-          "  -W -f '${Package}\\t${Version}\\n'",
-          "docker run --rm --network none --read-only --entrypoint node vtavision-worker:ci --version",
+          isolated,
+          "  --entrypoint dpkg-query vtavision-worker:ci -W -f '${Package}\\t${Version}\\n'",
+          isolated,
+          "  --entrypoint node vtavision-worker:ci --version",
           "docker image inspect -f '{{.Size}} bytes' vtavision-worker:ci",
+          "docker image inspect -f '{{json .Config.Labels}}' vtavision-worker:ci",
         ),
       ],
       ...scanSteps("vtavision-worker:ci"),
     ]);
+  });
+
+  it("confines every run of the image, a writable root and a /tmp of Docker's own each for one purpose", () => {
+    // Every run but the scanners' and the media stage's, which the steps above hold word for word.
+    const runs = dockerCommands(readJob(raw(WORKFLOW), "worker-image"))
+      .filter(({ sub, command }) => sub === "run" && !/"\$(?:SYFT|GRYPE)_PIN"|vtavision-worker-media:ci/.test(command))
+      .map(({ command }) => command.slice(command.indexOf("docker run ")));
+    expect(runs).toHaveLength(12);
+    const confined = "docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges";
+    for (const command of runs) {
+      const flags = command.replace(" --read-only", "").replace(" --tmpfs /tmp", "");
+      const widened = /--privileged|--cap-add|--user|\s-v\s|--volume|--mount|--network(?! none)|--net\b/.test(command);
+      expect(`${command}: ${flags.startsWith(`${confined} `) && !widened}`).toBe(`${command}: true`);
+    }
+    // A writable root once, for the one write to /tmp; Docker's own /tmp only for the three refusals' one function.
+    expect(runs.filter((command) => !command.includes(" --read-only "))).toEqual([
+      "docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint sh" +
+        " vtavision-worker:ci -c 'touch /tmp/written && test \"$(stat -c %u /tmp/written)\" = 1000'",
+    ]);
+    expect(runs.filter((command) => command.includes("--tmpfs"))).toEqual([
+      "docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges" +
+        ' "$@" > "$log" 2>&1',
+    ]);
+  });
+
+  it("writes a complete, fake production environment the worker's schema takes, as CI's file sets it", () => {
+    // Every name the schema reads but NODE_ENV, which the image sets, and the emulator's endpoint, which production
+    // refuses; each value as the job writes it. The start check's own test refuses it for want of a route alone.
+    const settings = Object.fromEntries(
+      FAKE_PRODUCTION.map((line) => /^echo ["'](\w+)=(.*)["']$/.exec(line) ?? []).map(([, name = "", value = ""]) => [
+        name,
+        value.replace("$tls", FAKE_TLS),
+      ]),
+    );
+    expect(Object.keys(settings)).toEqual(
+      WORKER_ENV_VARIABLES.filter((name) => name !== "NODE_ENV" && name !== "GOOGLE_CLOUD_STORAGE_ENDPOINT"),
+    );
+    expect(loadWorkerEnv({ NODE_ENV: "production", ...settings }).ok).toBe(true);
+    expect(loadWorkerEnv({ NODE_ENV: "production" })).toEqual({
+      ok: false,
+      nodeEnv: "production",
+      variables: [...WORKER_REQUIRED_NUMBERS],
+    });
   });
 });
 

@@ -93,6 +93,9 @@ once on the production assembly and ends with one line and exit code
 *Amended in PT-15b1: the worker's code is bundled and checked in a
 build stage of its own; the image is unchanged and takes it in
 PT-15b2 (ADR-0246).*
+*Amended in PT-15b2: the worker image runs the bundle as its
+entrypoint, and CI runs it offline to the start check's refusal
+(ADR-0247).*
 
 ## Defaults the product owner approved
 
