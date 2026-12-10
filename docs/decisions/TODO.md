@@ -6498,6 +6498,25 @@ into on 2026-11-17.
       listing's own would be a new number for the owner, asked only
       if a listing in use needs it.*
 
+## Open in PT-20a — what the content check's port leaves open
+
+- [ ] **A real photo source for the content check** (C-2, F5). The
+      start is to get `NO_PHOTO_SOURCE`, whose every read rejects,
+      until PT-26 builds a `ModerationPhotoSource` with its adapter:
+      bound to the organization and the asset, returning the
+      normalized JPEG's bytes once their stored digest is checked,
+      never a key or a link (ADR-0249 Decision 3). Waits on T7.
+- [ ] **The port's choices where the plan is silent** (ADR-0249).
+      `ALLOWED` names the items it checked and must name exactly the
+      request's; `acceptVerdict` tells a moderator's `UNAVAILABLE`
+      from a refused answer (`MALFORMED`) for the log; a request item
+      that is not an item refuses every answer; each photo carries its
+      asset id beside its read, for the test check; a blocked photo's
+      category is given with its asset id; a test marker naming no
+      category answers `UNAVAILABLE`, and the unavailable marker wins
+      over any block; scene positions count from 1; the selector
+      throws any failure but the guard's refusal. The CTO decides.
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
