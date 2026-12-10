@@ -12,3 +12,7 @@ export {
   type DeterministicAnalysisProviderOptions,
 } from "./deterministic-analysis-provider";
 export { createImageAnalysisProvider } from "./factory";
+export {
+  createFakeContentModerator,
+  type FakeContentModeratorOptions,
+} from "./content-moderation/fake";

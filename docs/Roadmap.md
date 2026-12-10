@@ -2702,6 +2702,17 @@ development and CI databases only: the ops image holds no listing
 code, its Dockerfile and CI job are unchanged, and the listing's own
 role, grants, secret and job wait for PT-22a or the
 job-declaration row, before A5. Still 13 checks.*
+*Amended in PT-20a — the content check's port and fake (ADR-0249, no
+migration; `docs/api-changes-pt-20a.md`): `@app/domain` holds
+ADR-0052 Decision 15's eleven categories, the check's request, whose
+photos are read only through a read bound to the organization and the
+asset, and `acceptVerdict`, which refuses an `ALLOWED` that does not
+name every item and any finding off the request or outside the eleven.
+`@app/ai-providers` holds a test check with fixed markers, refused in
+production, given or ambient, and unless `VIDEO_PROVIDER` is `fake`;
+the web app's `contentModeratorFor` hands it out there and a check
+that answers every request `UNAVAILABLE` everywhere else. Nothing
+calls it yet: the start takes it in PT-20b1. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

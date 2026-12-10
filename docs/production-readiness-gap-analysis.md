@@ -40,7 +40,7 @@ production scheduler activation and live Stripe charges stay BLOCKED
 | Security headers | none app-wide; the download route sets its own `Content-Security-Policy` and `nosniff` (*app-wide headers and an API policy since RD-9d and a page Content Security Policy with a nonce since RD-9e, ADR-0174; the download route keeps its own*) | `apps/web/src/app/api/storage/download/route.ts` |
 | Container images | none; `infra/` holds a README only (*the web app's image is built and run in CI, pushed nowhere, since RD-10a, ADR-0175; the worker's runtime layer, with Debian 13's FFmpeg, since RD-10c, ADR-0176*) | `apps/web/Dockerfile`, `apps/worker/Dockerfile` |
 | Image analysis, prompt moderation | the offline adapters (ADR-0009, ADR-0014); not refused in production, and not replaced by this plan | `@app/ai-providers`, `@app/domain` |
-| Content moderation (ADR-0052 Decision 15) | **none**: no check for the prohibited-content categories, of prompts or photos | |
+| Content moderation (ADR-0052 Decision 15) | **none**: no check for the prohibited-content categories, of prompts or photos (*since PT-20a, ADR-0249: the check's port, its verdict rules and a test check, refused in production, are written; nothing calls them yet*) | |
 
 ## The milestones
 

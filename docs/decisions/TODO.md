@@ -6498,6 +6498,32 @@ into on 2026-11-17.
       listing's own would be a new number for the owner, asked only
       if a listing in use needs it.*
 
+## Open in PT-20a — what the content check's port leaves open
+
+- [ ] **A real photo source for the content check** (C-2, F5). The
+      start is to get `NO_PHOTO_SOURCE`, whose every read rejects,
+      until PT-26 builds a `ModerationPhotoSource` with its adapter:
+      bound to the organization and the asset, returning the
+      normalized JPEG's bytes once their stored digest is checked,
+      never a key or a link (ADR-0249 Decision 3). Waits on T7.
+- [x] **The port's choices where the plan is silent** (ADR-0249).
+      `ALLOWED` names the items it checked and must name exactly the
+      request's; a request with no item, an item that is not one, or
+      one item twice refuses every answer; an answer that throws while
+      it is read is `MALFORMED`; a blocked photo's category is given
+      with its asset id; a test marker naming anything but one of the
+      eleven answers `UNAVAILABLE`, and the unavailable marker wins
+      over any block; scene positions count from 1; the selector
+      throws any failure but the guard's refusal. (The photo's asset
+      id is plan 3.2's; the `MALFORMED` cause is C-5's.) The CTO
+      decides.
+      *CTO call, 2026-12-10: all stand. Each fails closed, which C-4
+      asks of the real check; an unknown test marker answering
+      `UNAVAILABLE` departs from C-11's "everything else is allowed"
+      for the same reason. PT-20b1 builds one `NOTES` and one
+      `AVOID_NOTES` text from the project (C-7), so a start never
+      repeats an item.*
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an

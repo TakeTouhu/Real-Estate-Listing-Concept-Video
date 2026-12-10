@@ -1,4 +1,5 @@
-import { GenerationStartService } from "@app/domain";
+import { createFakeContentModerator } from "@app/ai-providers";
+import { GenerationStartService, UNAVAILABLE_CONTENT_MODERATOR, type ContentModerator } from "@app/domain";
 import {
   createGenerationStartRepository,
   createPrismaPropertyRepositories,
@@ -91,6 +92,21 @@ export function testProviderRoute(env: Pick<ServerEnv, "NODE_ENV" | "VIDEO_PROVI
     return createFakeRouteKit(env);
   } catch (error) {
     if (error instanceof AppError && error.code === "CONFIGURATION_ERROR") return null;
+    throw error;
+  }
+}
+
+/**
+ * The content check the start is to be built with (PT-20a, ADR-0249 Decision 5, C-13): the test check where its own
+ * guard accepts, the test provider's rule, and everywhere else the moderator that answers every request
+ * `UNAVAILABLE`, which refuses the start. The one place that chooses; nothing calls it until PT-20b1. Any other
+ * failure is not a refusal and is thrown.
+ */
+export function contentModeratorFor(env: Pick<ServerEnv, "NODE_ENV" | "VIDEO_PROVIDER">): ContentModerator {
+  try {
+    return createFakeContentModerator(env);
+  } catch (error) {
+    if (error instanceof AppError && error.code === "CONFIGURATION_ERROR") return UNAVAILABLE_CONTENT_MODERATOR;
     throw error;
   }
 }

@@ -12,6 +12,7 @@ const seen = vi.hoisted(() => ({
   kits: [] as unknown[],
   starts: [] as { readonly qualities: unknown; readonly routes: unknown }[],
   kitFailure: null as Error | null,
+  moderatorFailure: null as Error | null,
 }));
 
 vi.mock("./env", () => ({ getServerEnv: () => env.value }));
@@ -27,6 +28,16 @@ vi.mock("@app/video-providers", async (importOriginal) => {
       const kit = actual.createFakeRouteKit(given);
       seen.kits.push(kit);
       return kit;
+    },
+  };
+});
+vi.mock("@app/ai-providers", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/ai-providers")>();
+  return {
+    ...actual,
+    createFakeContentModerator: (given: Parameters<typeof actual.createFakeContentModerator>[0]) => {
+      if (seen.moderatorFailure !== null) throw seen.moderatorFailure;
+      return actual.createFakeContentModerator(given);
     },
   };
 });
@@ -53,6 +64,7 @@ beforeEach(() => {
   seen.kits = [];
   seen.starts = [];
   seen.kitFailure = null;
+  seen.moderatorFailure = null;
 });
 
 afterEach(() => {
@@ -113,5 +125,53 @@ describe("the start", () => {
     expect(getGenerationStartService()).toBeNull();
     expect(getGenerationStartService()).toBeNull();
     expect(seen.starts).toEqual([]);
+  });
+});
+
+/**
+ * The content check's one selector (PT-20a, ADR-0249 Decision 5, C-13): the test check only where its guard accepts,
+ * the moderator that answers `UNAVAILABLE` everywhere else. Not yet called by the start.
+ */
+describe("the content check the start is to be built with", () => {
+  const unavailable = async (): Promise<unknown> => (await import("@app/domain")).UNAVAILABLE_CONTENT_MODERATOR;
+  const ask = {
+    organizationId: "org_1",
+    texts: [{ item: { kind: "NOTES" as const }, text: "[fake-content:block:HATE]" }],
+    photos: [],
+  };
+
+  it("is the test check in development with the test provider", async () => {
+    const { contentModeratorFor } = await composition();
+    const moderator = contentModeratorFor({ NODE_ENV: "development", VIDEO_PROVIDER: "fake" });
+    expect(moderator).not.toBe(await unavailable());
+    expect((await moderator.check(ask)).kind).toBe("BLOCKED");
+  });
+
+  it("answers UNAVAILABLE in production, given or ambient, and with another provider", async () => {
+    const { contentModeratorFor } = await composition();
+    const refused = await unavailable();
+    expect(contentModeratorFor({ NODE_ENV: "production", VIDEO_PROVIDER: "fake" })).toBe(refused);
+    expect(contentModeratorFor({ NODE_ENV: "development", VIDEO_PROVIDER: "wavespeed" })).toBe(refused);
+    vi.stubEnv("NODE_ENV", "production");
+    const ambient = contentModeratorFor({ NODE_ENV: "development", VIDEO_PROVIDER: "fake" });
+    expect(ambient).toBe(refused);
+    await expect(ambient.check(ask)).resolves.toEqual({ kind: "UNAVAILABLE" });
+  });
+
+  it("lets any failure but the guard's refusal through", async () => {
+    const { contentModeratorFor } = await composition();
+    const { AppError } = await import("@app/shared");
+    for (const failure of [new AppError("INTERNAL_ERROR", "broken check"), new TypeError("bug")]) {
+      seen.moderatorFailure = failure;
+      expect(() => contentModeratorFor({ NODE_ENV: "development", VIDEO_PROVIDER: "fake" })).toThrow(failure);
+    }
+  });
+
+  it("is not yet handed to the start", async () => {
+    env.value = DEVELOPMENT;
+    const { getGenerationStartService } = await composition();
+    getGenerationStartService();
+    expect(seen.starts).toHaveLength(1);
+    expect(Object.keys(seen.starts[0] ?? {})).not.toContain("moderator");
   });
 });

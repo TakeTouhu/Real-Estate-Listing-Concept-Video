@@ -7123,3 +7123,26 @@ Markdown check. Against a local PostgreSQL 16 on a Unix socket, the
 migrations applied to an empty database and `pnpm run test:db`
 passed, the new suite among them. No page changed, so no end-to-end
 spec was run.
+
+## PT-20a — The content check's port and fake
+
+**Not applicable: no migration.** No schema changes.
+
+Safe with the previous build: yes.
+
+ADR-0249 records the change; `docs/api-changes-pt-20a.md` lists it.
+The content check's port, its verdict rules, the test check and the
+web app's selector are code alone: no table, column, value or setting
+is added, and a verdict is not stored. Nothing calls them yet, so a
+deploy changes nothing a request does. **Rolling back** is a revert.
+
+**What was run.** Each change below was made once, the tests run, and
+the change put back; each failed one or two tests: `ALLOWED` accepted
+without naming every item; a finding's category not checked; a
+`BLOCKED` with no findings accepted; a request item that is not an
+item skipped; the test check's ambient `NODE_ENV` and its
+`VIDEO_PROVIDER` checks each dropped; a marker naming no category
+ignored; the selector answering with a moderator of its own. The
+typecheck, lint and unit tests passed, and so did the 80-column
+Markdown check. No database code changed, so the database tests were
+not needed; no page changed, so no end-to-end spec was run.
