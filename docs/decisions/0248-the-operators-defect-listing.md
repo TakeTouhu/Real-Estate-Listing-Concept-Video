@@ -89,6 +89,8 @@ separated by spaces; then the count line:
 N work defects of M organizations listed; each organization listed was audited.
 ~~~
 
+Each noun is singular for a count of one.
+
 An empty result prints one fixed line, which names `--organization`
 when it was given, never its value. The operator's name and reason are
 not printed (S7).
@@ -139,7 +141,9 @@ with an operator console").
   that file to one `INSERT`; a reader beside it would loosen that.
 - **Auditing a query that finds nothing.** C-21 decides an empty
   result audits nothing, as the export's Decision 5 does (S7 item 4).
-- **More audit metadata, such as `--since`.** C-21 names three keys.
+- **More audit metadata, such as `--since`.** The plan's section 6.5
+  names three keys, `{ operator, reason, count }`, which C-21 leaves
+  standing; `--since` is not one of them.
 - **Reusing provisioning's run wrapper.** Its exit-3 line says a
   replay writes nothing; a listing run again writes new audit rows.
 

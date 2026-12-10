@@ -24,9 +24,9 @@ pnpm --filter @app/ops list-work-defects --since <instant>
 ~~~
 
 One line per record at or after `--since`, oldest first, then a
-count. Exit codes 0
-listed or nothing to list, 2 unusable arguments, 3 not completed, 4
-not started (ADR-0248 Decision 3). Development and CI databases only
+count, or one fixed line when there is none. Exit codes 0 listed or
+nothing to list, 2 unusable arguments, 3 not completed, 4 not started
+(ADR-0248 Decision 3). Development and CI databases only
 (C-22): the ops image's Dockerfile and CI job, ADR-0206, the ops
 grants file and the infrastructure are unchanged; the provisioning
 code the image bundles exports its refusals (below), with no change in
