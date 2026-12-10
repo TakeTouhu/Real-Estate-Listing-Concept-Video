@@ -6514,9 +6514,9 @@ into on 2026-11-17.
       with its asset id; a test marker naming anything but one of the
       eleven answers `UNAVAILABLE`, and the unavailable marker wins
       over any block; scene positions count from 1; the selector
-      throws any failure but the guard's refusal. The CTO decides.
-      (The photo's asset id is plan 3.2's; the `MALFORMED` cause is
-      C-5's.)
+      throws any failure but the guard's refusal. (The photo's asset
+      id is plan 3.2's; the `MALFORMED` cause is C-5's.) The CTO
+      decides.
       *CTO call, 2026-12-10: all stand. Each fails closed, which C-4
       asks of the real check; an unknown test marker answering
       `UNAVAILABLE` departs from C-11's "everything else is allowed"
