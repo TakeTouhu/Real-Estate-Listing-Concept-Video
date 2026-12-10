@@ -107,9 +107,9 @@ shows in review.
 Where the plan and the calls are silent, this ADR records the
 builder's choices: `ALLOWED` naming exactly the request's items, rule
 5, rule 4's throw, the marker handling, a blocked photo's category per
-asset id, positions from 1 and the selector's rethrow. They await the
-CTO's confirmation in `TODO.md`, "The port's choices where the plan
-is silent".
+asset id, positions from 1 and the selector's rethrow. The CTO
+confirmed them on 2026-12-10, in `TODO.md`, "The port's choices where
+the plan is silent".
 
 ## Considered and not done
 

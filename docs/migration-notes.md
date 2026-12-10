@@ -7142,8 +7142,7 @@ without naming every item; a finding's category not checked; a
 `BLOCKED` with no findings accepted; a request item that is not an
 item skipped; the test check's ambient `NODE_ENV` and its
 `VIDEO_PROVIDER` checks each dropped; a marker naming no category
-ignored; the selector answering with a moderator of its own. `pnpm run
-typecheck`, `pnpm run lint` and `pnpm run test` passed, and so did the
-80-column Markdown check. No database code changed, so `pnpm run
-test:db` was not needed; no page changed, so no end-to-end spec was
-run.
+ignored; the selector answering with a moderator of its own. The
+typecheck, lint and unit tests passed, and so did the 80-column
+Markdown check. No database code changed, so the database tests were
+not needed; no page changed, so no end-to-end spec was run.
