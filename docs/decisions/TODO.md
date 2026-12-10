@@ -6524,6 +6524,36 @@ into on 2026-11-17.
       `AVOID_NOTES` text from the project (C-7), so a start never
       repeats an item.*
 
+## Open in PT-21a1 — what the free-retry allowance leaves open
+
+- [ ] **The free-retry limit per scene** (Q3). The decision takes it
+      as a required input with no default (ADR-0250 Decision 4); the
+      recommended 1 is not written. PT-21c sets it to the owner's
+      answer; "no per-scene limit" would change the input there.
+- [ ] **What counts as one free retry** (Q2). The decision assumes
+      the default, one retry of one scene; PT-21c changes the count if
+      the owner answers otherwise.
+- [ ] **A mid-period upgrade's allowance** (C-31; one of PT-20b2's
+      items, added here first). A period's plan is frozen (ADR-0056),
+      so the period's own plan decides until an upgrade rule exists;
+      upgrade is not built.
+- [ ] **Free retries of a regeneration** (C-19, C-31; one of
+      PT-20b2's items, added here first). Only initial generations
+      are candidates; regeneration waits for its Unit cost ("Decide
+      what a customer regeneration costs in Units").
+- [x] **The free-retry decision's choices where the plan is silent**
+      (ADR-0250). Candidacy is inside the pure decision; the request's
+      limit comes before the allowance when both are reached; an
+      attempt with no certainty is no candidate; one with no
+      orchestration state has not ended, as in K; an archived
+      Property's request is one; a limit of 0 is refused; a malformed
+      count or an unmapped plan key throws, so `STEP_FAILED` is
+      recorded. The CTO decides.
+      *CTO call, 2026-12-10: all stand. Each keeps the decision the
+      same as Transaction K's view of the request, refuses a value
+      no owner answer gives, or ends a defect in a recorded step
+      failure rather than a silent retry.*
+
 ## Open in RD-8 — what the work limits leave open
 
 - [ ] **A signed-in flood can hold the signed-in limiter client**; an
@@ -7255,6 +7285,10 @@ them is **built**. Each item below records the settled decision and what remains
       Decision 2). When it is built, it decides first whether a failed attempt
       gets another, and Transaction K's candidates must then exclude a request
       the budget will still retry.*
+      *Since PT-21a1 (ADR-0250) the allowance, 3, 10 or 30 from the
+      period's plan alone, and the pure decision are written; nothing
+      counts, stores or runs them yet. Not done: PT-21a2 to PT-21d2
+      build the rest, and PT-21c amends this item (C-31).*
 - [ ] **Bound how long an attempt may run before it is treated as failed.** An
       attempt left `PROCESSING` by a provider that never answers, or
       `OUTPUT_INGESTING` by an output copy that keeps failing (that state is
