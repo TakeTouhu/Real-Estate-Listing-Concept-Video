@@ -742,3 +742,27 @@ measured here). A local run keeps this form: the CTO's call of
 2026-12-08 ("Open in PT-11b3" in `docs/decisions/TODO.md`) adds no
 other, and a development database over TLS is the local run's to set
 up.*
+
+## 10. List the work defects (optional)
+
+*Added in PT-16c (ADR-0248).* An operator lists the defects the
+composition plan, composition and the final validation recorded, to
+find which job or version is held and why. With `DATABASE_URL` set
+to a development database:
+
+```bash
+pnpm --filter @app/ops list-work-defects \
+  --since 2026-12-01T00:00:00+09:00 \
+  --operator "Your name" --reason "Finding held deliverables"
+```
+
+`--since` is included. Add `--organization <organization id>` for one
+organization's records alone. Each line is a record: when it was made
+(UTC), the organization, the step, the job or version, the family and
+the code; a count follows. Each organization listed is audited with the
+operator, the reason and its count before anything is printed, so a
+failed audit prints a code alone; an empty result audits nothing.
+Exit code 0 means listed, or nothing to list, 2 unusable arguments, 3
+not completed, 4 not started. Run it against development and CI
+databases only, never production from a workstation: the command has
+no production runner, role or secret yet (C-22).

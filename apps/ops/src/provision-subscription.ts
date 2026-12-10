@@ -1,4 +1,4 @@
-import { parseArgs } from "node:util";
+import { parseArgs, type ParseArgsConfig } from "node:util";
 import {
   AGREED_MONTHLY_AMOUNT_YEN,
   provisionFromSalesContract,
@@ -44,21 +44,24 @@ const OPTIONS = {
   "monthly-amount-yen": { type: "string" },
 } as const;
 
-const KNOWN: ReadonlySet<string> = new Set(Object.keys(OPTIONS));
-
 /**
  * A user or a password inside an address, in any argument (ADR-0205 Decision 1). It is
  * looked for in the raw arguments, before anything reads them, and is never shown.
  */
 const CREDENTIAL = [/[a-z][a-z0-9+.-]*:\/\/[^/\s]*@/i, /\b(password|passwd|pwd|sslpassword)=/i] as const;
 
+/** Whether any raw argument holds a user or a password inside an address; the listing (ADR-0248) asks it too. */
+export function holdsCredential(argv: readonly string[]): boolean {
+  return argv.some((argument) => CREDENTIAL.some((pattern) => pattern.test(argument)));
+}
+
 export const CREDENTIAL_REFUSAL = "An argument holds an address with a user or password; it is not shown.";
 
 /** Control characters, the two Unicode line separators and the bidirectional controls. */
-const NOT_ALLOWED = /[\p{Cc}\u2028\u2029\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+export const NOT_ALLOWED = /[\p{Cc}\u2028\u2029\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
 
 /** An organization id holds only letters, digits, `_` and `-` (ADR-0205 Decision 1). */
-const ORGANIZATION_ID = /^[A-Za-z0-9_-]+$/;
+export const ORGANIZATION_ID = /^[A-Za-z0-9_-]+$/;
 
 export type ParsedArguments =
   | { readonly ok: true; readonly value: SalesContractProvisioning }
@@ -77,30 +80,33 @@ function text(values: Record<string, unknown>, name: keyof typeof LIMITS): strin
   return value;
 }
 
-function optionTokens(argv: readonly string[]) {
+type Options = NonNullable<ParseArgsConfig["options"]>;
+
+function optionTokens(argv: readonly string[], options: Options) {
   const args = [...argv];
-  const { tokens } = parseArgs({ args, options: OPTIONS, strict: false, allowPositionals: true, tokens: true });
+  const { tokens } = parseArgs({ args, options, strict: false, allowPositionals: true, tokens: true });
   return tokens.flatMap((token) => (token.kind === "option" ? [token] : []));
 }
 
 /**
  * Node's own message quotes the argument it could not read, so it is never shown: each
  * failure becomes fixed text that names at most an option (ADR-0205 Decision 1).
- * Exported for its tests only.
+ * Exported for its tests and for the listing (ADR-0248), which passes its own options.
  */
-export function parseFailure(error: unknown, argv: readonly string[]): string {
+export function parseFailure(error: unknown, argv: readonly string[], options: Options = OPTIONS): string {
   const code = error instanceof Error && "code" in error ? error.code : undefined;
+  const known: ReadonlySet<string> = new Set(Object.keys(options));
   switch (code) {
     case "ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL":
       return "Positional arguments are not accepted.";
     case "ERR_PARSE_ARGS_UNKNOWN_OPTION": {
-      const name = optionTokens(argv).find((token) => !KNOWN.has(token.name))?.rawName ?? "";
+      const name = optionTokens(argv, options).find((token) => !known.has(token.name))?.rawName ?? "";
       return /^--[a-z-]+$/.test(name) ? `An unknown option was given: ${name}.` : "An unknown option was given.";
     }
     case "ERR_PARSE_ARGS_INVALID_OPTION_VALUE": {
-      const missing = optionTokens(argv).find(
+      const missing = optionTokens(argv, options).find(
         (token) =>
-          KNOWN.has(token.name) &&
+          known.has(token.name) &&
           // Node's rule: a value is missing when it is longer than one character and starts with "-".
           (token.value === undefined ||
             (!token.inlineValue && token.value.length > 1 && token.value.startsWith("-"))),
@@ -141,7 +147,7 @@ function monthlyAmount(values: Record<string, unknown>, planKey: CustomerPlanKey
  * Enterprise alone requires (ADR-0208); nothing is defaulted.
  */
 export function parseProvisionArguments(argv: readonly string[]): ParsedArguments {
-  if (argv.some((argument) => CREDENTIAL.some((pattern) => pattern.test(argument)))) {
+  if (holdsCredential(argv)) {
     return { ok: false, error: CREDENTIAL_REFUSAL };
   }
   let values: Record<string, unknown>;
@@ -207,7 +213,7 @@ const ERROR_CODE = /^[A-Za-z0-9_]{1,64}$/;
  * stack, which can name the database's host. The first of its `errorCode` (Prisma's initialization errors),
  * its `.code` (Prisma's known request errors), its class name if that is letters only, or `UNKNOWN`.
  */
-function reducedCode(error: unknown): string {
+export function reducedCode(error: unknown): string {
   try {
     if (typeof error !== "object" || error === null) return "UNKNOWN";
     const candidates = ["errorCode" in error ? error.errorCode : undefined, "code" in error ? error.code : undefined];
@@ -241,14 +247,19 @@ export function disconnectFailed(error: unknown): string {
  * misconfiguration check, not a control; no value is repeated.
  */
 export function startProblems(env: Readonly<Record<string, string | undefined>>): string[] {
+  return environmentProblems(env).map(
+    (problem) =>
+      `Not started: ${problem}. Nothing was written; the job's configuration must change before it is run again.`,
+  );
+}
+
+/** The problems alone, which the listing (ADR-0248) words as its own refusal. */
+export function environmentProblems(env: Readonly<Record<string, string | undefined>>): string[] {
   const problems = trustWideningProblems(env).map((problem) => problem.message);
   const address = env.DATABASE_URL ?? "";
   if (address.trim() === "") problems.push("DATABASE_URL is not set");
   else if (env.NODE_ENV === "production") problems.push(...databaseTlsProblems(address));
-  return problems.map(
-    (problem) =>
-      `Not started: ${problem}. Nothing was written; the job's configuration must change before it is run again.`,
-  );
+  return problems;
 }
 
 export interface RunOutput {

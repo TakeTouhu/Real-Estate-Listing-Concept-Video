@@ -67,6 +67,7 @@ export { createUnitPurchaseCancellationRepository } from "./unit-purchase-cancel
 export { readBillingCycleRevenueWithin } from "./billing-cycle-revenue-reader";
 export { createStorageUsageReader } from "./storage-usage-reader";
 export { createWorkDefectRepository } from "./work-defect-repository";
+export { createWorkDefectListingRepository } from "./work-defect-listing-repository";
 // `cost-admission-lock` is deliberately absent. A caller outside this package
 // holding that lock would hold it without the transaction that makes it mean
 // anything, and one key formula is worth nothing if it can be taken from

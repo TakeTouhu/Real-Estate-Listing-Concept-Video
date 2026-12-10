@@ -7,7 +7,8 @@ import type { DeliverableValidationDefectCode } from "../deliverable-validation/
 /**
  * A work defect's record (ADR-0243): a step saw one of its closed defect codes on a subject, once, at `createdAt`.
  * Only closed values are kept; no message, key, URL, payload or customer text exists to keep. The composition plan,
- * composition and the final validation record theirs (PT-16b, ADR-0244); nothing reads one yet (PT-16c).
+ * composition and the final validation record theirs (PT-16b, ADR-0244); the operator's listing reads them (PT-16c,
+ * ADR-0248).
  */
 
 /** The steps that record, by the worker's step names: the composition plan (I), composition (J), validation (G). */

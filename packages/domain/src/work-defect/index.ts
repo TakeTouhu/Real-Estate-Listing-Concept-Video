@@ -13,3 +13,5 @@ export type {
   WorkDefectRecorder,
   WorkDefectStep,
 } from "./work-defect";
+export { WORK_DEFECT_LISTED_AUDIT_ACTION } from "./listing";
+export type { ListedWorkDefect, WorkDefectListing, WorkDefectListingRequest } from "./listing";

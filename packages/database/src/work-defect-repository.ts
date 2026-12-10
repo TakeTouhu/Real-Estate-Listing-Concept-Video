@@ -12,7 +12,8 @@ import type { PrismaClient } from "@prisma/client";
  * code outside its family even if the domain's check were passed by.
  *
  * The composition plan's, composition's and the final validation's catches call it (PT-16b, ADR-0244): the
- * development assembly builds it and the production assembly requires one. The read is the operator command of PT-16c.
+ * development assembly builds it and the production assembly requires one. The operator's listing reads the table
+ * through Prisma's model, in `work-defect-listing-repository.ts` (PT-16c, ADR-0248).
  */
 export function createWorkDefectRepository(prisma: PrismaClient): WorkDefectRecorder {
   return {
