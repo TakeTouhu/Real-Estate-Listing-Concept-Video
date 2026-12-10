@@ -1,6 +1,7 @@
 #!/bin/sh
 # The worker image's explicit check (RD-10c, ADR-0176), installed as
-# `worker-image-check` and run by CI with no network and a read-only root:
+# `worker-image-check` and run by CI with no network and a read-only root,
+# by `--entrypoint`, since the image's entrypoint is the worker (ADR-0247):
 # FFmpeg and ffprobe of the series CI requires, FFmpeg's libx264 encoder, and
 # the six disclosure images matching their pinned SHA-256, no more and no
 # fewer, a dotfile counted too. It prints what it read, exits 1 at the first

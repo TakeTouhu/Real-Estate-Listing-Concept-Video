@@ -2681,6 +2681,16 @@ is admitted once, as the web schema's default. A bare run of the
 bundle exits 2. The worker imports storage through two narrow
 subpaths. The image is unchanged until PT-15b2; CI's `worker-image`
 job builds the stage. Still 13 checks.*
+*Amended in PT-15b2 — the worker image runs its bundle (ADR-0247, no
+migration; `docs/api-changes-pt-15b2.md`): the runtime stage copies
+the bundle stage's `/out` to `/app`, installs `ca-certificates`, sets
+`NODE_ENV` and the two certificate names as the ops image does, and
+runs `node /app/worker.mjs` as its entrypoint, with no `CMD` or
+`WORKDIR`. CI lists `/app` exactly, proves the two programs, the
+engine and the certificates, runs the check by `--entrypoint`, and
+runs three refusals offline: exit 2 with no argument, and exit 4 with
+`pass`, with no settings and with a complete, fake production
+environment refused for want of a route alone. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

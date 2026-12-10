@@ -7029,3 +7029,66 @@ assignment too (the table's row for it); a comparison such as
 the refused hosts now reads any quote and either scheme: a provider
 host added in single quotes to a provider source, for that run only,
 failed it; the source was then restored.
+
+## PT-15b2 — The worker image runs its bundle
+
+**Not applicable: no migration.** No schema changes.
+
+Safe with the previous build: yes.
+
+ADR-0247 records the change; `docs/api-changes-pt-15b2.md` lists it.
+Nothing is read or written in the database.
+
+**What changes at deploy.** Nothing is deployed: no job runs the
+worker image yet (C-17). The image now runs `node /app/worker.mjs` by
+default, which refuses every start: exit code 2 with no argument, 4
+with `pass`. A command named after the image reaches the bundle as an
+argument; it needs `--entrypoint`. **Rolling back** is a revert.
+
+**What was run.** No Docker daemon was available on the build machine;
+CI's job is the image's first build and run. The bundle was built with
+the stage's esbuild command into a scratch folder, beside the client's
+folder assembled as the stage does, and run with `env -i`, the image's
+three names and the job's fake file:
+
+| Run | Exit | Problems |
+|---|---|---|
+| No argument | 2 | (the arguments refusal) |
+| `pass`, no settings | 4 | `ENVIRONMENT_INVALID`, `NO_PRODUCTION_ROUTE`, `DISCLOSURE_ASSETS_INVALID` |
+| `pass`, the fake file | 4 | `NO_PRODUCTION_ROUTE`, `DISCLOSURE_ASSETS_INVALID` |
+| `pass`, the fake file, a scratch copy reading the repository's images | 4 | `NO_PRODUCTION_ROUTE` |
+
+`DISCLOSURE_ASSETS_INVALID` appears in the second and third only because
+the build machine has no `/app/assets/disclosure`; the constant was not
+changed, and the fourth run's scratch copy alone named the repository's
+folder. The second run's variables were the nine required settings in
+the schema's order.
+
+The job's "Check the image's user, files, entrypoint and environment"
+and "Refuse each start offline" steps were then run as written, with a
+stand-in for `docker` that runs `find` and the bundle against a scratch
+`/app` assembled as the image is; both passed. Each change below,
+made once on the scratch copy, failed its step with exit code 1:
+
+| Change | Step |
+|---|---|
+| A seventh file among the images | user, files |
+| The bundle writable by others; the check writable by others | user, files |
+| A `.ts` file at the top, and one in the generated client | user, files |
+| A dead link in the client's folder | user, files |
+| One image missing | refusals |
+| The refusal's line given the bucket's name | refusals |
+| A second line after the refusal | refusals |
+
+`pnpm run typecheck`, `pnpm run lint` and `pnpm run test` passed, and
+so did the 80-column Markdown check. No database code changed, so
+`pnpm run test:db` was not run; no page changed, so no end-to-end spec
+was run.
+
+**Review fixes.** A test now requires the number of top layers the
+shared-stage step sets aside to equal the runtime stage's `RUN`,
+`COPY` and `ADD` lines; with the step's count lowered by one, for that
+run only, it failed, and the workflow was then restored. The setup
+guide's and `infra/README.md`'s worker image text gained amendments
+for the entrypoint, and ADR-0247 names three more sentences it
+supersedes, in ADR-0180 and ADR-0213.

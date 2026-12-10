@@ -1880,6 +1880,9 @@ into on 2026-11-17.
       to `/etc/ssl/certs/ca-certificates.crt` and `/etc/ssl/certs`, which
       its build requires to exist. The worker image runs no database
       client until part 2 gives it its code ("Open in RD-10").*
+      *Amended in PT-15b2 (ADR-0247): the worker image now sets both,
+      to the same store, which its build requires to exist, and holds
+      a database client, beside its bundle.*
 - [ ] **Find the error behind a browser test's lost press.** Seen once
       (#178, the `e2e` job of one of a commit's two runs): after pressing
       `Videos →` the first test did not find the next page's form in 30
@@ -2696,7 +2699,7 @@ into on 2026-11-17.
       (RD-9e) lets it through. A link on the store's own address would
       be refused after the post, so a change to store-signed links must
       widen `form-action` or change the download form.
-- [ ] **Give the worker image its code.** It carries the base, FFmpeg
+- [x] **Give the worker image its code.** It carries the base, FFmpeg
       and the disclosure images, and its default command refuses
       (ADR-0176). Part 2 adds the code and how it runs (`tsx` or a
       bundle), the two names and `ca-certificates`, its start check,
@@ -2714,6 +2717,12 @@ into on 2026-11-17.
       client's folder beside it in `/out`; the image is unchanged.
       Copying `/out` into the runtime stage, the two names,
       `ca-certificates` and the entrypoint stay PT-15b2's.*
+      *Amended in PT-15b2 (ADR-0247): done. The runtime stage copies
+      `/out` to `/app`, installs `ca-certificates`, sets the two names
+      and `NODE_ENV`, and runs the bundle as its entrypoint; CI runs it
+      offline to the start check's refusal. Composition's activation
+      still waits on counsel's answer on FFmpeg's licensing, which the
+      counsel review item holds.*
 
 ## Open in RD-9 — what the origin check and the headers leave open
 

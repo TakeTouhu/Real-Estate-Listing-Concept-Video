@@ -27,7 +27,13 @@ import {
   validateSceneDeliveryBatchLimit,
 } from "@app/domain";
 import { createLogger } from "@app/observability";
-import { loadWorkerEnv, WORKER_WORK_SETTINGS, workerEnvSchema, type WorkerEnvResult } from "@app/shared";
+import {
+  loadWorkerEnv,
+  WORKER_ENV_VARIABLES,
+  WORKER_WORK_SETTINGS,
+  workerEnvSchema,
+  type WorkerEnvResult,
+} from "@app/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { disclosureLayersAreReviewed } from "@app/storage/disclosure-check";
 import { WORKER_PASS_ITEMS_CEILING, WORKER_STEP_CEILINGS, WORKER_STEPS, type WorkerStep } from "./context";
@@ -78,6 +84,22 @@ afterEach(() => {
 describe("workerStartProblems (ADR-0237)", () => {
   it("refuses a complete production start for want of a route, and for nothing else", () => {
     expect(problemsOf("production", PRODUCTION)).toEqual({ problems: ["NO_PRODUCTION_ROUTE"], variables: [] });
+  });
+
+  it("refuses the worker-image job's fake production environment for want of a route alone (ADR-0247)", () => {
+    // The file the job's third refusal writes, read from the workflow; NODE_ENV is the image's own.
+    const ci = readFileSync(join(__dirname, "..", "..", "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+    const job = ci.slice(ci.indexOf("\n  worker-image:\n"), ci.indexOf("\n  migrate-image:\n"));
+    const tls = /^ {10}tls='([^']+)'$/m.exec(job)?.[1] ?? "";
+    const file = job.slice(job.indexOf("\n          {\n"), job.indexOf('} > "$RUNNER_TEMP/worker.env"'));
+    const lines = [...file.matchAll(/^ {12}echo (["'])(\w+)=(.*)\1$/gm)];
+    const settings = Object.fromEntries(lines.map(([, , name = "", value = ""]) => [name, value.replace("$tls", tls)]));
+    const unset = ["NODE_ENV", "GOOGLE_CLOUD_STORAGE_ENDPOINT"];
+    expect(Object.keys(settings)).toEqual(WORKER_ENV_VARIABLES.filter((name) => !unset.includes(name)));
+    expect(problemsOf("production", { NODE_ENV: "production", ...settings })).toEqual({
+      problems: ["NO_PRODUCTION_ROUTE"],
+      variables: [],
+    });
   });
 
   it("is not lifted by any provider setting", () => {
