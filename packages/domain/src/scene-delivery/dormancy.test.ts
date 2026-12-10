@@ -13,9 +13,24 @@ import { describe, expect, it } from "vitest";
  *
  * Three claims:
  *
- * 1. **Dormancy.** Nothing in production constructs the runner, schedules it or
- *    calls it. A `VALID` verdict still does not deliver by itself; turning that
- *    on is a separate reviewed decision.
+ * 1. **Dormancy, as far as the checks hold it.** The checks read the non-test
+ *    sources `productionSources()` lists: `apps/web/src`, `apps/worker/src`
+ *    and the database, video-provider, storage and domain packages, and the
+ *    environment schema (`packages/shared/src/env.ts`). They do not read
+ *    `apps/ops/src`, the rest of `packages/shared` or any other package. In
+ *    what they read, outside their own files and the package indexes, only
+ *    the two worker assemblies (`DEVELOPMENT_ASSEMBLY` and
+ *    `PRODUCTION_ASSEMBLY` below) may construct the runner or its repository,
+ *    and they build both by name. Outside this runner's file and the media
+ *    validation runner's, only the development pipeline command, on the test
+ *    provider only, and the production worker's one pass (ADR-0245) may call
+ *    a step's `runOnce`, and no file they read may call the delivery
+ *    transaction or its discovery; no production start reaches the pass until
+ *    a route exists (ADR-0237). Neither the module nor its repository has a
+ *    scheduler of its own. A `VALID` verdict does not automatically deliver
+ *    in production yet; turning that on is a separate reviewed decision. The
+ *    test titles below are older than the assemblies and the pass; each test
+ *    admits this much.
  * 2. **Scope freeze.** Delivery cannot reach recovery, provider submission,
  *    composition, the deliverable, quota, the reservation or money. The only
  *    Job state it names is `SCENES_READY`.
@@ -144,7 +159,7 @@ describe("the capability exists but nothing runs it", () => {
       if (name.endsWith("scene-delivery/runner.ts")) continue;
       if (name.endsWith("media-validation-lifecycle/runner.ts")) continue;
       for (const banned of [".runOnce(", ".deliverValidatedScene(", ".findValidatedDeliveryCandidates("]) {
-        // The pipeline command runs each step's pass and calls no transaction itself.
+        // The pipeline command and the production pass run each step's pass and call no transaction themselves.
         if (name === DEVELOPMENT_COMMAND && banned === ".runOnce(") continue;
         if (name === PRODUCTION_PASS && banned === ".runOnce(") continue;
         expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
