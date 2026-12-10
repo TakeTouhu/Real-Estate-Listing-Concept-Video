@@ -6392,7 +6392,8 @@ into on 2026-11-17.
       what its guard's checks admit. The five whose scan stops short of
       `apps/ops/src` or of the whole `packages` tree first name the
       sources they read: the scene delivery and media validation guards
-      skip `apps/ops/src` and `packages/shared`, the composition
+      skip `apps/ops/src` and all of `packages/shared` but its
+      environment schema, the composition
       execution and validation guards skip `apps/ops/src`, and none of
       the five reads the AI provider, observability or queue packages.
       In what each guard reads, outside the step's own files and the

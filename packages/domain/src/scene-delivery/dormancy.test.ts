@@ -15,21 +15,22 @@ import { describe, expect, it } from "vitest";
  *
  * 1. **Dormancy, as far as the checks hold it.** The checks read the non-test
  *    sources `productionSources()` lists: `apps/web/src`, `apps/worker/src`
- *    and the database, video-provider, storage and domain packages. They do
- *    not read `apps/ops/src`, `packages/shared` or any other package. In what
- *    they read, outside their own files and the package indexes, only the two
- *    worker assemblies (`DEVELOPMENT_ASSEMBLY` and `PRODUCTION_ASSEMBLY`
- *    below) may construct the runner or its repository, and they build both
- *    by name. Outside this runner's file and the media validation runner's,
- *    only the development pipeline command, on the test provider only, and
- *    the production worker's one pass (ADR-0245) may call a step's `runOnce`,
- *    and no file they read may call the delivery transaction or its
- *    discovery; no production start reaches the pass until a route exists
- *    (ADR-0237). Neither the module nor
- *    its repository has a scheduler of its own. A `VALID` verdict does not
- *    automatically deliver in production yet; turning that on is a separate
- *    reviewed decision. The test titles below are older than the assemblies and
- *    the pass; each test admits this much.
+ *    and the database, video-provider, storage and domain packages, and the
+ *    environment schema (`packages/shared/src/env.ts`). They do not read
+ *    `apps/ops/src`, the rest of `packages/shared` or any other package. In
+ *    what they read, outside their own files and the package indexes, only
+ *    the two worker assemblies (`DEVELOPMENT_ASSEMBLY` and
+ *    `PRODUCTION_ASSEMBLY` below) may construct the runner or its repository,
+ *    and they build both by name. Outside this runner's file and the media
+ *    validation runner's, only the development pipeline command, on the test
+ *    provider only, and the production worker's one pass (ADR-0245) may call
+ *    a step's `runOnce`, and no file they read may call the delivery
+ *    transaction or its discovery; no production start reaches the pass until
+ *    a route exists (ADR-0237). Neither the module nor its repository has a
+ *    scheduler of its own. A `VALID` verdict does not automatically deliver
+ *    in production yet; turning that on is a separate reviewed decision. The
+ *    test titles below are older than the assemblies and the pass; each test
+ *    admits this much.
  * 2. **Scope freeze.** Delivery cannot reach recovery, provider submission,
  *    composition, the deliverable, quota, the reservation or money. The only
  *    Job state it names is `SCENES_READY`.
