@@ -17,6 +17,9 @@ from the repository root (ADR-0175):
   in `apps/worker/image/`: the worker's runtime layer, Debian 13's FFmpeg
   and the six disclosure images with no worker code (ADR-0176), built
   and checked by CI's `worker-image` job and pushed nowhere.
+  *Amended in PT-15b2: the image now also carries the worker's bundle
+  and Prisma's client folder, and runs the bundle as its entrypoint
+  (ADR-0247).*
 - `packages/database/Dockerfile`, with its own ignore file
   `packages/database/Dockerfile.dockerignore`: the migration image, the
   Prisma CLI, its engines, `schema.prisma` and the migrations, running

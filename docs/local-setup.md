@@ -609,6 +609,18 @@ system that loses modes), the base's entrypoint hands the check to
 `node`, which fails with "Cannot find module" instead of a refusal; the
 guard test fails there too.
 
+*Amended in PT-15b2: since ADR-0247 the image also carries the worker's
+bundle and Prisma's client folder under `/app`, and its entrypoint is
+`node /app/worker.mjs`, with no default command. A name given after
+the image reaches the bundle as an argument and is refused, so the
+check runs with `--entrypoint worker-image-check` before the image's
+name and nothing after it. A bare run is the bundle's arguments
+refusal, one line `worker arguments refused` and exit code 2; `pass`
+is refused by the start check with exit code 4, since no production
+route exists. The base's entrypoint no longer runs: a check that lost
+its executable bit is not handed to `node` but cannot be executed
+(inference, not measured here), and the guard test still fails.*
+
 ## 8. Build and check the migration image (optional)
 
 The migration image (ADR-0192) carries the Prisma CLI, its engines,

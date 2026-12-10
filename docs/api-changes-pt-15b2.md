@@ -1,8 +1,9 @@
 # API Changes — PT-15b2
 
 The worker image runs its bundle (ADR-0247). Production readiness,
-part 2. No migration, setting, number, package or customer-visible
-text. No route changes.
+part 2. No migration, setting, number or customer-visible text; no
+npm package or lockfile change, while the worker image gains Debian's
+`ca-certificates`. No route changes.
 
 ## HTTP
 
@@ -26,9 +27,10 @@ None changes. The image runs the start file of ADR-0237 as it is.
 
 ## Logs and exit codes
 
-None change. The image's default is now the start file's: with no
-argument, the line `worker arguments refused` and exit code 2, where
-the image's own sentence and exit code 2 were; `pass` writes
+The start file's lines and codes do not change; the image's default
+does. It is now the start file's: with no argument, the line
+`worker arguments refused` and exit code 2, where the image's own
+sentence and exit code 2 were; `pass` writes
 `worker start refused` and exits 4 on every start. The image no
 longer prints "The worker has no production runtime until part 2
 (ADR-0151 Decision 4)." Anything that ran a command in the image by

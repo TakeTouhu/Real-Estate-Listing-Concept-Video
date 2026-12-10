@@ -2751,6 +2751,18 @@ describe("the worker image", () => {
     ]);
   });
 
+  it("sets aside as many top layers as the runtime stage's RUN, COPY and ADD lines make", () => {
+    // ENV, USER and ENTRYPOINT make no layer under BuildKit; every other line of the stage is FROM.
+    const stage = finalStage(file).slice(1);
+    const layered = stage.filter((line) => ["RUN", "COPY", "ADD"].includes(keyword(line)));
+    expect(stage.filter((line) => !layered.includes(line)).map(keyword)).toEqual(["ENV", "USER", "ENTRYPOINT"]);
+    const step = readJob(raw(WORKFLOW), "worker-image").steps.find(
+      (s) => s.fields.get("name") === "Check that both share the FFmpeg stage",
+    );
+    const counts = [...(step?.fields.get("run") ?? "").matchAll(/head -n -(\d+)\)/g)].map((m) => Number(m[1]));
+    expect(counts).toEqual([layered.length]);
+  });
+
   it("confines every run of the image, a writable root and a /tmp of Docker's own each for one purpose", () => {
     // Every run but the scanners' and the media stage's, which the steps above hold word for word.
     const runs = dockerCommands(readJob(raw(WORKFLOW), "worker-image"))

@@ -128,7 +128,7 @@ and is read with `jq`, never by a match on part of the line:
 The start check's own test reads the file's lines from the workflow
 and runs the check's function on them, with `NODE_ENV` production: it
 must refuse for want of a route alone, and the names must be the
-schema's. Only the production folder's own files may import it
+schema's. Outside the production folder only `main.ts` may import it
 (ADR-0240 Decision 2), so `tests/container-images.test.ts` holds the
 lines word for word and the schema's verdict on them.
 
@@ -156,13 +156,33 @@ headings.
 - **ADR-0176 Decision 6**: "the base's entrypoint" and "runs
   `worker-image-check` and the default ..., the default to exit 2 with
   its sentence" are superseded by Decision 3 and Decision 4 above.
-  The rest stands.
+  Its proxy check gives way to the exact list of the environment's
+  names, none of them a proxy's, as the ops job's does, and its print
+  of the command to the check that the command is `null` (Decision
+  3). The rest stands.
 - **ADR-0176 Decision 7**: built but for composition's activation.
   The bundle is ADR-0246's and this ADR's, the two names and
   `ca-certificates` this ADR's, the start check ADR-0237's, the
   images' directory ADR-0239's, the guards' amendment ADR-0245's; the
   writable `/tmp` is Decision 5. Composition's activation still waits
   on counsel's answer on FFmpeg's licensing.
+- **ADR-0180 Decision 6**, "in `worker-image`, which copies no app
+  `node_modules`, every `npm` finding is one of them": the image now
+  carries the client's folder under `/app/node_modules`, so an `npm`
+  finding there can be an app package's. Like any `npm` entry, its
+  accepted entry's version must be in the lockfile; the exception for
+  the base's own npm and corepack still names a location under
+  `/usr/local/lib/node_modules/`, which holds no app package. The rest
+  stands.
+- **ADR-0213 Decision 1**, "the worker's default is a `/bin/sh`
+  refusal through the base's `docker-entrypoint.sh`": the image now
+  runs `node` directly, as the ops and migration images do. Nothing at
+  run time still runs npm, npx or corepack, so the decision stands.
+- **ADR-0213 Decision 2**, "sets the image's top four layers aside
+  (the removal and the three `COPY` lines), not three": superseded by
+  Decision 3 above. The step sets aside the layers the runtime stage's
+  `RUN` and `COPY` lines make: the removal, the install and the four
+  `COPY` lines. The rest stands.
 - **ADR-0246 Decision 7**, "the image's build skips the `bundle`
   stage": the image now copies from it, so its build builds the stage
   too. The step stays, so a bundle its checks refuse fails before the
@@ -196,12 +216,17 @@ ops runtime's two lines found in the ops Dockerfile; the start check's
 directory and the two program constants equal to the paths the image
 and the job use; the runtime takes the bundle's `/out` alone from
 another stage; the `worker-image` job step by step, word for word,
-its names list drawn from `WORKER_REQUIRED_NUMBERS`; every run of the
+its names list drawn from `WORKER_REQUIRED_NUMBERS`; the count of top
+layers the shared-stage step sets aside equal to the runtime stage's
+`RUN`, `COPY` and `ADD` lines, its only other lines being `ENV`, `USER`
+and `ENTRYPOINT`; every run of the
 image confined, one alone with a writable root and one with Docker's
 `/tmp`; and the fake environment's names the schema's, which takes
 it, while an environment with no settings names the nine required.
 `apps/worker/src/production/start-check.test.ts`: the fake
 environment, read from the workflow, refused for want of a route
-alone. The job's two new checking
-steps were run on the build machine against a stand-in for `docker`
-(`docs/migration-notes.md`, PT-15b2).
+alone. Two of the job's checking steps, "Check the image's user,
+files, entrypoint and environment" (rewritten) and "Refuse each start
+offline" (new), were run on the build machine against a stand-in for
+`docker` (`docs/migration-notes.md`, PT-15b2); the others are first
+run by CI.

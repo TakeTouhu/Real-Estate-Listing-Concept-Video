@@ -7058,7 +7058,7 @@ three names and the job's fake file:
 | `pass`, the fake file | 4 | `NO_PRODUCTION_ROUTE`, `DISCLOSURE_ASSETS_INVALID` |
 | `pass`, the fake file, a scratch copy reading the repository's images | 4 | `NO_PRODUCTION_ROUTE` |
 
-`DISCLOSURE_ASSETS_INVALID` appears in the first three only because
+`DISCLOSURE_ASSETS_INVALID` appears in the second and third only because
 the build machine has no `/app/assets/disclosure`; the constant was not
 changed, and the fourth run's scratch copy alone named the repository's
 folder. The second run's variables were the nine required settings in
@@ -7084,3 +7084,11 @@ made once on the scratch copy, failed its step with exit code 1:
 so did the 80-column Markdown check. No database code changed, so
 `pnpm run test:db` was not run; no page changed, so no end-to-end spec
 was run.
+
+**Review fixes.** A test now requires the number of top layers the
+shared-stage step sets aside to equal the runtime stage's `RUN`,
+`COPY` and `ADD` lines; with the step's count lowered by one, for that
+run only, it failed, and the workflow was then restored. The setup
+guide's and `infra/README.md`'s worker image text gained amendments
+for the entrypoint, and ADR-0247 names three more sentences it
+supersedes, in ADR-0180 and ADR-0213.
