@@ -3,9 +3,9 @@
  *
  * The persistence layer reads the locked rows into {@link ServiceRetryFacts}
  * and asks this module what they decide. Pure: it counts nothing and writes
- * nothing. Its candidate conditions are the ones the step's query and
- * Transaction K's wait share (C-18, C-21), so a request this calls no
- * candidate is one neither offers.
+ * nothing. The step's query and Transaction K's wait must share its
+ * candidate conditions (C-18, C-21; PT-21b1, PT-21c), so that a request
+ * this calls no candidate is one neither offers.
  *
  * One use of the allowance is one `RETRIED` decision, that is, one retry of one
  * scene: the owner's Q2 default, not yet answered.
@@ -68,8 +68,15 @@ export function serviceRetryRequestLimit(value: number): ServiceRetryRequestLimi
 export interface ServiceRetryFacts {
   readonly requestKind: SceneGenerationRequestKind;
   readonly requestState: SceneGenerationRequestState;
+  /**
+   * Anything delivered: the request's `deliveredAt`, a delivered request named
+   * by the scene, or a deliverable held by the job (K's `INITIAL` shape).
+   */
   readonly requestDelivered: boolean;
-  /** Every attempt of the request, newest last. `null` is a row with no orchestration state. */
+  /**
+   * Every attempt of the request, newest last. `null` is a row with no
+   * orchestration state, which has not ended, as in K's query.
+   */
   readonly attemptStates: readonly (GenerationAttemptState | null)[];
   readonly newestAttemptCertainty: SubmissionCertainty | null;
   readonly sceneState: GenerationSceneState;
@@ -117,13 +124,13 @@ export function isServiceRetryCandidate(facts: ServiceRetryFacts): boolean {
   );
 }
 
-/** Decide in the plan's order: candidate, the request's limit, the period's allowance. */
+/** Validate the limit, then decide in the plan's order: candidate, the request's limit, the allowance. */
 export function decideServiceRetry(
   facts: ServiceRetryFacts,
   requestLimit: ServiceRetryRequestLimit,
 ): ServiceRetryVerdict {
-  if (!isServiceRetryCandidate(facts) || facts.periodPlanKey === null) return { kind: "NOT_A_CANDIDATE" };
   const limit = serviceRetryRequestLimit(requestLimit);
+  if (!isServiceRetryCandidate(facts) || facts.periodPlanKey === null) return { kind: "NOT_A_CANDIDATE" };
   if (!isCount(facts.periodRetried) || !isCount(facts.requestRetried)) {
     throw new AppError("INTERNAL_ERROR", "A free-retry count is not a whole number");
   }

@@ -112,9 +112,11 @@ describe("the per-request limit (owner Q3, unanswered)", () => {
 
   it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])("refuses %s", (value) => {
     expect(() => serviceRetryRequestLimit(value)).toThrow(expect.objectContaining({ code: "VALIDATION_FAILED" }));
-    expect(() => decide({}, value as ServiceRetryRequestLimit)).toThrow(
-      expect.objectContaining({ code: "VALIDATION_FAILED" }),
-    );
+    for (const facts of [{}, { requestKind: "USER_REGENERATION" as const }]) {
+      expect(() => decide(facts, value as ServiceRetryRequestLimit)).toThrow(
+        expect.objectContaining({ code: "VALIDATION_FAILED" }),
+      );
+    }
   });
 
   it("has no default anywhere in the module", () => {

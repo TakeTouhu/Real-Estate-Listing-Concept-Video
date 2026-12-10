@@ -3,9 +3,9 @@
  *
  * VTaVision absorbs a bounded number of its own failures per organization and
  * Unit period: the base plan's included users, Standard 3, Premium 10,
- * Enterprise 30. It is read from the plan the period froze, alone (ADR-0056
- * Decision 2), and never from bought seats, members or Units. It is internal:
- * no customer surface reads it.
+ * Enterprise 30. It is read from the plan the period froze, alone (ADR-0055;
+ * ADR-0056 Decision 3), and never from bought seats, members or Units. It is
+ * internal: no customer surface reads it.
  */
 
 import { AppError } from "@app/shared";

@@ -9,9 +9,10 @@ dependency or customer-visible text; CI still runs 13 checks.
 
 Builds on: ADR-0052 Decision 5 (the internal service-recovery
 budget), ADR-0053 Decision 1 (the plans' included users), ADR-0056
-Decision 2 (monthly periods), ADR-0054 Decision 4 (no blind retry of
-an unknown submission) and ADR-0083 (Transaction K). The owner's
-questions Q2 and Q3 are open; Decision 4 says what waits on them.
+Decisions 2 and 3 (monthly periods, the frozen plan), ADR-0054
+Decision 4 (no blind retry of an unknown submission) and ADR-0083
+(Transaction K). The owner's questions Q2 and Q3 are open; Decision 4
+says what waits on them.
 
 ## Context
 
@@ -51,13 +52,17 @@ table and defect values take these; no other value is added.
 `ServiceRetryFacts` are the rows the persistence layer reads under its
 locks, and the two counts of `RETRIED` decisions: the organization's
 in the period, and the request's. `isServiceRetryCandidate` is C-18:
-an `INITIAL` request `GENERATING`, nothing delivered; every attempt
-ended and the newest `FAILED_RETRYABLE` with a certainty other than
-`SUBMISSION_UNKNOWN`; scene and job `GENERATING`; reservation
-`RESERVED`; Property not `DELETED`; no other scene of the job that K
-can fail now; no decision for the newest attempt; and a period
-(C-17). `decideServiceRetry(facts, requestLimit)` answers, in the
-plan's order:
+an `INITIAL` request `GENERATING`, nothing delivered (the request,
+the scene's delivered pointer and the job's deliverable, K's `INITIAL`
+shape, all in `requestDelivered`); every attempt ended (one with no
+orchestration state has not, as in K's query, so PT-21b1's fragment
+reads `IS NULL OR ... NOT IN`) and the newest `FAILED_RETRYABLE` with
+a certainty other than `SUBMISSION_UNKNOWN`; scene and job
+`GENERATING`; reservation `RESERVED`; Property not `DELETED`; no other
+scene of the job that K can fail now; no decision for the newest
+attempt; and a period (C-17). `decideServiceRetry(facts,
+requestLimit)` first validates the limit, so a bad one throws on
+every call, then answers, in the plan's order:
 
 1. not a candidate: `NOT_A_CANDIDATE`, write nothing;
 2. the request's count at its limit: decline, `REQUEST_LIMIT_REACHED`;
@@ -100,6 +105,11 @@ choices where the plan is silent".
   it in code.
 - **A decline for a missing period.** C-17 makes such a reservation no
   candidate, and K settles it as today.
+- **The database's maps.** `unit-entitlement-repository.ts`,
+  `subscription-repository.ts` and `job-launch-repository.ts` each map
+  the schema's keys to the catalog's, typed against Prisma, which the
+  domain does not import. They are left as they are; PT-21b1 reads the
+  allowance through this module.
 
 ## Consequences
 
@@ -116,6 +126,8 @@ per plan and equal to the catalog; the schema's enum mapped in order;
 unknown keys refused; the module's code names no seat, member,
 invitation or subscription.
 `packages/domain/src/service-retry/decision.test.ts`: each candidate
-condition; each reason; the request's limit and each plan's allowance
-at their edges; the order when both are reached; malformed counts and
-limits; no default limit exported; the closed codes.
+condition; each reason the decision gives (the request's limit, the
+allowance); the request's limit and each plan's allowance at their
+edges; the order when both are reached; malformed counts, and
+malformed limits on a candidate and on a request that is none; no
+default limit exported; the four closed reasons listed.

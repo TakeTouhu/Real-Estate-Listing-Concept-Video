@@ -6533,16 +6533,19 @@ into on 2026-11-17.
 - [ ] **What counts as one free retry** (Q2). The decision assumes
       the default, one retry of one scene; PT-21c changes the count if
       the owner answers otherwise.
-- [ ] **A mid-period upgrade's allowance** (C-31). A period's plan is
-      frozen (ADR-0056), so the period's own plan decides until an
-      upgrade rule exists; upgrade is not built.
-- [ ] **Free retries of a regeneration** (C-19, C-31). Only initial
-      generations are candidates; regeneration waits for its Unit
-      cost ("Decide what a customer regeneration costs in Units").
+- [ ] **A mid-period upgrade's allowance** (C-31; one of PT-20b2's
+      items, added here first). A period's plan is frozen (ADR-0056),
+      so the period's own plan decides until an upgrade rule exists;
+      upgrade is not built.
+- [ ] **Free retries of a regeneration** (C-19, C-31; one of
+      PT-20b2's items, added here first). Only initial generations
+      are candidates; regeneration waits for its Unit cost ("Decide
+      what a customer regeneration costs in Units").
 - [ ] **The free-retry decision's choices where the plan is silent**
       (ADR-0250). Candidacy is inside the pure decision; the request's
       limit comes before the allowance when both are reached; an
-      attempt with no certainty is no candidate; an archived
+      attempt with no certainty is no candidate; one with no
+      orchestration state has not ended, as in K; an archived
       Property's request is one; a limit of 0 is refused; a malformed
       count or an unmapped plan key throws, so `STEP_FAILED` is
       recorded. The CTO decides.
