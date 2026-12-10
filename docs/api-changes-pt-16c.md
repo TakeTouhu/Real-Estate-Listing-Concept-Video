@@ -18,9 +18,13 @@ action `work_defect.listed`, in one transaction. It writes nothing to
 
 ## Operator command
 
-`pnpm --filter @app/ops list-work-defects --since <instant>
-[--organization <id>] --operator <name> --reason <why>`: one line per
-record at or after `--since`, oldest first, then a count. Exit codes 0
+~~~
+pnpm --filter @app/ops list-work-defects --since <instant>
+  [--organization <id>] --operator <name> --reason <why>
+~~~
+
+One line per record at or after `--since`, oldest first, then a
+count. Exit codes 0
 listed or nothing to list, 2 unusable arguments, 3 not completed, 4
 not started (ADR-0248 Decision 3). Development and CI databases only
 (C-22): the ops image's Dockerfile and CI job, ADR-0206, the ops

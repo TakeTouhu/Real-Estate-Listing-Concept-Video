@@ -45,8 +45,9 @@ with a user or password in any argument; what `parseArgs` cannot
 read, naming at most an option shaped `^--[a-z-]+$` and never
 Node.js's message; a control, line-separator or bidirectional
 character in a free-text value; an organization id outside
-`[A-Za-z0-9_-]`, or over 100 characters. A required option not given
-is named as required, and a blank value is refused too. The export's
+`[A-Za-z0-9_-]`, or over 100 characters. `--operator` or `--reason`
+not given is named as required, and a blank value is refused too; a
+missing `--since` gets the instant's own line. The export's
 echo of `parseArgs`'s message is not followed (S7).
 
 ## Decision 2 — Start check, read, audit (C-21, S7)
@@ -82,17 +83,25 @@ migration. No test closes a list of audit actions.
 
 One line per record: `createdAt` as an ISO 8601 UTC instant, the
 organization id, the step, the subject id, the family and the code,
-separated by spaces; then `N work defects of M organizations listed;
-each organization listed was audited.` An empty result prints one
-fixed line, which names `--organization` when it was given, never its
-value. The operator's name and reason are not printed (S7).
+separated by spaces; then the count line:
+
+~~~
+N work defects of M organizations listed; each organization listed was audited.
+~~~
+
+An empty result prints one fixed line, which names `--organization`
+when it was given, never its value. The operator's name and reason are
+not printed (S7).
 
 Exit codes: 0 listed, or nothing to list; 2 unusable arguments; 3 not
 completed; 4 not started. Nothing is refused once the arguments and
 the environment pass, so 1 is not used. A run that throws, the read or
-any audit insert, prints `Not completed (<code>): nothing was listed,
-and whether its audit entries were written is not known.`, the code
-reduced as ADR-0205 Decision 3 reduces it, and nothing of the listing.
+any audit insert, prints one line, which opens with
+`Not completed (<code>):` and says that nothing was listed and that
+whether its audit entries were written is not known; the code is
+reduced as ADR-0205 Decision 3 reduces it, and nothing of the listing
+is printed.
+
 A failure to disconnect adds provisioning's line and keeps the code.
 
 ## Decision 4 — The table's one reader

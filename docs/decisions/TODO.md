@@ -6451,14 +6451,17 @@ into on 2026-11-17.
       `UPDATE` or `DELETE` on `work_defects` by any role, its own
       database address secret and its own job. A5 waits on it. Until
       then it is never run against production from a workstation.
-- [ ] **The listing's choices where the plan is silent** (ADR-0248).
+- [x] **The listing's choices where the plan is silent** (ADR-0248).
       Records are ordered by `createdAt`, then id, and `createdAt` is
       printed in UTC; a blank `--organization` is refused like the
       other options; exit code 1 is not used, since nothing is refused
       once the arguments and environment pass; the listing calls
       provisioning's refusals, now exported from its file, rather than
       copying them. The CTO decides.
-- [ ] **No bound on how many records one listing prints.** C-21 names
+      *CTO call, 2026-12-10: all four stand. Exporting provisioning's
+      refusals changes none of its behaviour, which its own tests
+      hold.*
+- [x] **No bound on how many records one listing prints.** C-21 names
       none, and a bound would be a new number; `--since` keeps a
       listing short. The read and its audit entries share one Prisma
       interactive transaction with no time of its own, so a listing
@@ -6466,6 +6469,12 @@ into on 2026-11-17.
       completed, exit 3, and prints nothing (ADR-0248, Consequences).
       The CTO decides whether a bound is needed before A5, and one
       decision covers both the count and that time.
+      *CTO call, 2026-12-10: no bound now. A record is written once
+      per step, subject, family and code, so a window holds few, and
+      an operator whose listing fails as not completed narrows
+      `--since` or names `--organization`. A bound or a time of the
+      listing's own would be a new number for the owner, asked only
+      if a listing in use needs it.*
 
 ## Open in RD-8 — what the work limits leave open
 
