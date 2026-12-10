@@ -96,6 +96,10 @@ PT-15b2 (ADR-0246).*
 *Amended in PT-15b2: the worker image runs the bundle as its
 entrypoint, and CI runs it offline to the start check's refusal
 (ADR-0247).*
+*Amended in PT-16c: an operator command lists the recorded defects,
+auditing each organization listed before anything is shown, against
+development and CI databases only until it has a role of its own
+(ADR-0248).*
 
 ## Defaults the product owner approved
 

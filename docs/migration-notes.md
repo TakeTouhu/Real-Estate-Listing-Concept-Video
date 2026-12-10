@@ -7092,3 +7092,32 @@ run only, it failed, and the workflow was then restored. The setup
 guide's and `infra/README.md`'s worker image text gained amendments
 for the entrypoint, and ADR-0247 names three more sentences it
 supersedes, in ADR-0180 and ADR-0213.
+
+## PT-16c — The operator's defect listing
+
+**Not applicable: no migration.** No schema changes.
+
+Safe with the previous build: yes.
+
+ADR-0248 records the change; `docs/api-changes-pt-16c.md` lists it.
+The listing reads `work_defects`, migration 39's table (PT-16a), and
+inserts `audit_logs` rows with a new action, `work_defect.listed`, in
+a string column that takes any action; the previous build reads
+neither.
+
+**What changes at deploy.** Nothing is deployed: the command runs from
+a developer's tree against development and CI databases only, and the
+ops image is unchanged (C-22). **Rolling back** is a revert; audit rows
+already written stay, as every audit row does.
+
+**What was run.** Each change below was made once, the tests run, and
+the change put back; each failed one to three tests: the audit rows
+written outside the read's transaction (an audit failure left
+rows behind); the first organization not audited; `--since` made exclusive;
+the listing's options not passed to the shared refusal of unreadable
+arguments (an unknown option was named wrongly). `pnpm run typecheck`,
+`pnpm run lint` and `pnpm run test` passed, and so did the 80-column
+Markdown check. Against a local PostgreSQL 16 on a Unix socket, the
+migrations applied to an empty database and `pnpm run test:db`
+passed, the new suite among them. No page changed, so no end-to-end
+spec was run.

@@ -8,7 +8,8 @@
     "provision-subscription": "tsx src/bin/provision-subscription.ts",
     "export-unit-purchases": "tsx src/bin/export-unit-purchases.ts",
     "cancel-unit-purchase": "tsx src/bin/cancel-unit-purchase.ts",
-    "check-database-address": "tsx src/bin/check-database-address.ts"
+    "check-database-address": "tsx src/bin/check-database-address.ts",
+    "list-work-defects": "tsx src/bin/list-work-defects.ts"
   },
   "dependencies": {
     "@app/database": "workspace:*",

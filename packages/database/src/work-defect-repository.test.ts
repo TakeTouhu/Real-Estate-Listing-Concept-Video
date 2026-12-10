@@ -4,10 +4,12 @@ import { describe, expect, it } from "vitest";
 
 /**
  * The work-defects table is insert-once and kept, held in code (PT-16a, ADR-0243, C-19): its one writer inserts and
- * does nothing else, no production file updates, deletes, counts or reads it, and nothing in the web app names it.
+ * does nothing else, no production file updates, deletes or counts it, and nothing in the web app names it. Its one
+ * reader is the operator's listing, through Prisma's `findMany` alone (PT-16c, ADR-0248).
  */
 const REPO = join(__dirname, "..", "..", "..");
 const REPOSITORY = "packages/database/src/work-defect-repository.ts";
+const LISTING = "packages/database/src/work-defect-listing-repository.ts";
 
 /** Every production source under apps and packages, comments left out. */
 function productionSources(): { name: string; text: string }[] {
@@ -43,8 +45,19 @@ describe("the work-defects table, in code", () => {
     expect(text.match(/\$executeRaw\b|\$queryRaw\b|\$executeRawUnsafe|\$queryRawUnsafe/g)).toEqual(["$executeRaw"]);
   });
 
-  it("is never reached through Prisma's model, so nothing updates, deletes, counts or reads it", () => {
-    expect(naming(/\bworkDefect\b/)).toEqual([]);
+  it("is read through Prisma's model by the listing alone, by findMany: nothing updates, deletes or counts it", () => {
+    expect(naming(/\bworkDefect\b/)).toEqual([LISTING]);
+    const text = productionSources().find(({ name }) => name === LISTING)?.text ?? "";
+    expect(text.match(/\bworkDefect\b\.?\w*\(?/g)).toEqual(["workDefect.findMany("]);
+    expect(text.match(/\$executeRaw\w*|\$queryRaw\w*|work_defects/g)).toBeNull();
+  });
+
+  it("is listed by the operator command alone (ADR-0248)", () => {
+    expect(naming(/\bcreateWorkDefectListingRepository\b/)).toEqual([
+      "apps/ops/src/bin/list-work-defects.ts",
+      "packages/database/src/index.ts",
+      LISTING,
+    ]);
   });
 
   it("is built by the development assembly and the production pass, which gives it to its assembly (ADR-0245)", () => {

@@ -6234,6 +6234,11 @@ into on 2026-11-17.
       key, an organization's records also outlive its deletion (S12);
       the period chosen must say what happens to them then
       (ADR-0243).
+      *Amended in PT-16c: the listing audits each organization it
+      lists, and the audit log names its organization by foreign key,
+      so a record that outlives its organization stops every listing
+      that reaches it, which then shows nothing (ADR-0248,
+      Consequences).*
 - [ ] **PT-22b: add a cycle to the key if recovery reuses a subject's
       id.** The key `(step, subjectId, family, code)` assumes a
       recovery cycle works on a new subject (ADR-0243 Decision 4,
@@ -6432,6 +6437,30 @@ into on 2026-11-17.
       Cloud Storage request, whose throw fetch-blob's own `try`
       ignores, at no cost on Node.js 22. A run that loads the pass in
       the image waits for an accepted start: PT-25, behind A5 and A6.
+
+## Open in PT-16c — what the defect listing leaves open
+
+- [ ] **Give the defect listing its own role, grants file, secret and
+      job before A5** (C-22, S5). `list-work-defects` (ADR-0248) runs
+      against development and CI databases only, and the ops image
+      stays provisioning's alone. With PT-22a's operator sign-in or
+      the row that declares the worker's job, whichever is first: a
+      read-only database role of its own (`SELECT` on `work_defects`,
+      `INSERT` and `SELECT ("id")` on `audit_logs`, as S5's option (a)
+      names), its own grants file, whose policy test refuses any
+      `UPDATE` or `DELETE` on `work_defects` by any role, its own
+      database address secret and its own job. A5 waits on it. Until
+      then it is never run against production from a workstation.
+- [ ] **The listing's choices where the plan is silent** (ADR-0248).
+      Records are ordered by `createdAt`, then id, and `createdAt` is
+      printed in UTC; a blank `--organization` is refused like the
+      other options; exit code 1 is not used, since nothing is refused
+      once the arguments and environment pass; the listing calls
+      provisioning's refusals, now exported from its file, rather than
+      copying them. The CTO decides.
+- [ ] **No bound on how many records one listing prints.** C-21 names
+      none, and a bound would be a new number; `--since` keeps a
+      listing short. The CTO decides whether one is needed before A5.
 
 ## Open in RD-8 — what the work limits leave open
 
@@ -7956,6 +7985,9 @@ them is **built**. Each item below records the settled decision and what remains
       discovery no longer offers is never caught, leaves no record and
       stays unnamed until an operator acts. The operator's listing
       command is PT-16c's.*
+      *Amended in PT-16c (ADR-0248): `list-work-defects` lists them,
+      auditing each organization listed; development and CI databases
+      only until its own role and job exist ("Open in PT-16c").*
 - [x] **Record which plan an organization is on, and renew its periods.**
       *Built in Phase 6B (ADR-0056): one `organization_subscriptions` row per
       organization (plan, channel, anchor, commercial reference; Enterprise
@@ -7968,6 +8000,8 @@ them is **built**. Each item below records the settled decision and what remains
       has its own sign-in. The command of ADR-0066 records the operator's name as
       declared, not authenticated: anyone with the database credentials can
       write any name. ADR-0054 Decision 6.
+      *Amended in PT-16c: `list-work-defects` declares its operator the
+      same way (ADR-0248 Decision 5).*
 - [ ] **Build subscription billing, cancellation and plan changes.** ADR-0053
       Decisions 1A, 3A and 3B: monthly Stripe recurring billing with automatic
       renewal; cancellation effective at period end with no proration; the refund

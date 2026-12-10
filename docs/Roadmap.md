@@ -2691,6 +2691,16 @@ engine and the certificates, runs the check by `--entrypoint`, and
 runs three refusals offline: exit 2 with no argument, and exit 4 with
 `pass`, with no settings and with a complete, fake production
 environment refused for want of a route alone. Still 13 checks.*
+*Amended in PT-16c — the operator's defect listing (ADR-0248, no
+migration; `docs/api-changes-pt-16c.md`): `list-work-defects` lists
+the work defects recorded at or after an instant, of every
+organization or of one, one line each and a count, and audits each
+organization listed in the read's own transaction before anything is
+printed; an empty result audits nothing. It refuses arguments and
+environments as provisioning does, showing no value. It runs against
+development and CI databases only: the ops image is unchanged, and
+the listing's own role, grants, secret and job wait for PT-22a or the
+job-declaration row, before A5. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —

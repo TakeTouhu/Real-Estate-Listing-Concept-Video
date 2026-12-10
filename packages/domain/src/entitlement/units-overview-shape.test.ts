@@ -102,12 +102,14 @@ describe("UP-1 shape", () => {
     // and probe alone, and names no network module itself. PT-11a2 added its first checks, which write their
     // race's files to a folder of their own under the system's temporary folder and delete it. PT-11a5 added its
     // entry, the check image's one command (ADR-0227), held to the same rule. PT-11b3 added the offline form check of
-    // a database address (C-10), which opens no connection and is held to it too.
+    // a database address (C-10), which opens no connection and is held to it too. PT-16c added the listing of work
+    // defects (ADR-0248), which reads the database alone.
     expect(files).toEqual([
       "apps/ops/src/bin/cancel-unit-purchase.ts",
       "apps/ops/src/bin/check-database-address.ts",
       "apps/ops/src/bin/export-unit-purchases.ts",
       "apps/ops/src/bin/first-deployment-checks.ts",
+      "apps/ops/src/bin/list-work-defects.ts",
       "apps/ops/src/bin/provision-subscription.ts",
       "apps/ops/src/cancel-unit-purchase.ts",
       "apps/ops/src/check-database-address.ts",
@@ -117,6 +119,7 @@ describe("UP-1 shape", () => {
       "apps/ops/src/first-deployment/report.ts",
       "apps/ops/src/first-deployment/runner.ts",
       "apps/ops/src/instant.ts",
+      "apps/ops/src/list-work-defects.ts",
       "apps/ops/src/provision-subscription.ts",
     ]);
     for (const path of files) {

@@ -170,6 +170,8 @@ member, permission or existing plan, adds no Unit block and charges
 nothing (ADR-0066 Decision 2; ADR-0054 Decision 6). Stripe stays
 blocked. `cancel-unit-purchase` and `export-unit-purchases` stay
 development-only (ADR-0207, Q7).
+*Amended in PT-16c: `list-work-defects` is development-only too
+(ADR-0248 Decision 5).*
 
 ## Enterprise: the agreed monthly amount (PT-9d1)
 
