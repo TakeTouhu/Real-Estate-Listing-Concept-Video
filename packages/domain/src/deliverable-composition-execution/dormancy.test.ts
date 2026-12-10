@@ -8,19 +8,22 @@ import { describe, expect, it } from "vitest";
  * This phase runs an encoder over paid generated media and publishes the file a
  * customer will be shown, so the scope claim is the safety argument. Six claims:
  *
- * 1. **Dormancy, as far as the checks hold it.** Outside the factories' own
- *    modules and the package barrels, only the two worker assemblies
- *    (`DEVELOPMENT_ASSEMBLY` and `PRODUCTION_ASSEMBLY` below) may construct the
- *    execution repository, the runner, the source materializer, the output
- *    publisher, the composer, the clean-master store or the inspector, and
- *    they build each by name and run no batch. Outside this module and its
- *    repository, only the development pipeline command, on the test provider
- *    only, and the production worker's one pass (ADR-0245) may call a step's
- *    `runOnce`, and no production file may call a composition transaction or
- *    its discovery; no production start reaches the pass until a route exists
- *    (ADR-0237). The module has no scheduler, timer or loop of its own. The
- *    test titles below are older than the assemblies and the pass; each test
- *    admits this much.
+ * 1. **Dormancy, as far as the checks hold it.** The checks read the non-test
+ *    sources `productionSources()` lists: `apps/web/src`, `apps/worker/src`
+ *    and the database, video-provider, storage, domain and shared packages.
+ *    They do not read `apps/ops/src` or any other package. In what they read,
+ *    outside the factories' own modules and the package barrels, only the two
+ *    worker assemblies (`DEVELOPMENT_ASSEMBLY` and `PRODUCTION_ASSEMBLY`
+ *    below) may construct the execution repository, the runner, the source
+ *    materializer, the output publisher, the composer, the clean-master store
+ *    or the inspector, and they build each by name and run no batch. Outside
+ *    this module and its repository, only the development pipeline command, on
+ *    the test provider only, and the production worker's one pass (ADR-0245)
+ *    may call a step's `runOnce`, and no file they read may call a composition
+ *    transaction or its discovery; no production start reaches the pass until
+ *    a route exists (ADR-0237). The module has no scheduler, timer or loop of
+ *    its own. The test titles below are older than the assemblies and the
+ *    pass; each test admits this much.
  * 2. **No transaction spans external work.** The database boundary and the
  *    object-store, subprocess and filesystem boundaries are separate modules,
  *    and the repository can reach none of the others.

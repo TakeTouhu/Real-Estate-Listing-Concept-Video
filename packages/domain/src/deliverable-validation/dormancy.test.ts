@@ -8,18 +8,22 @@ import { describe, expect, it } from "vitest";
  * This phase spends a customer's entitlement and decides which file they can
  * download, so the scope claim *is* the safety argument. Six claims:
  *
- * 1. **Dormancy, as far as the checks hold it.** Outside the repository's own
- *    module and its package's barrel, only the two worker assemblies
- *    (`DEVELOPMENT_ASSEMBLY` and `PRODUCTION_ASSEMBLY` below) may construct the
- *    validation repository or the runner, and they build both by name and run
- *    no batch. Outside this module, its repository and the storage adapter
- *    that implements `validateDeliverable`, no production file may call a
- *    validation or publication entry point. The runner's `runOnce` is not held
- *    here: the development pipeline command, on the test provider only, and
- *    the production worker's one pass (ADR-0245) call it, and no production
- *    start reaches the pass until a route exists (ADR-0237). The module has no
- *    scheduler, timer or loop of its own. The test titles below are older than
- *    the assemblies and the pass; each test admits this much.
+ * 1. **Dormancy, as far as the checks hold it.** The checks read the non-test
+ *    sources `productionSources()` lists: `apps/web/src`, `apps/worker/src`
+ *    and the database, video-provider, storage, domain and shared packages.
+ *    They do not read `apps/ops/src` or any other package. In what they read,
+ *    outside the repository's own module and its package's barrel, only the
+ *    two worker assemblies (`DEVELOPMENT_ASSEMBLY` and `PRODUCTION_ASSEMBLY`
+ *    below) may construct the validation repository or the runner, and they
+ *    build both by name. Outside this module, its repository and the storage
+ *    adapter that implements `validateDeliverable`, no file they read, the
+ *    assemblies included, may call a validation or publication entry point.
+ *    The runner's `runOnce` is not held here: the development pipeline
+ *    command, on the test provider only, and the production worker's one pass
+ *    (ADR-0245) call it, and no production start reaches the pass until a
+ *    route exists (ADR-0237). The module has no scheduler, timer or loop of its
+ *    own. The test titles below are older than the assemblies and the pass;
+ *    each test admits this much.
  * 2. **No transaction spans external work.** The database boundary is its own
  *    module and can reach no object store, subprocess, filesystem or HTTP client.
  * 3. **Only Transaction G moves money or the pointer here.** Every claim,
@@ -166,7 +170,7 @@ describe("the capability exists but nothing runs it", () => {
       // legitimately appears.
       if (name.endsWith("deliverable-validation-repository.ts")) continue;
       if (name.endsWith("packages/database/src/index.ts")) continue;
-      // Each assembly builds the validation and runs no batch.
+      // Each assembly builds the validation; the next test bars its entry points there too.
       if (name === DEVELOPMENT_ASSEMBLY) continue;
       for (const banned of CONSTRUCTORS) {
         if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;

@@ -8,8 +8,8 @@ import { describe, expect, it } from "vitest";
  * 1. **Dormancy, as far as the checks hold it.** Outside this module, its
  *    repository and the two package indexes, only the two worker assemblies
  *    (`DEVELOPMENT_ASSEMBLY` and `PRODUCTION_ASSEMBLY` below) may name the
- *    runner's or the repository's constructor, and they build both by name and
- *    call neither; no other production file may call either of the
+ *    runner's or the repository's constructor, and they build both by name;
+ *    no production file, the assemblies included, may call either of the
  *    repository's two entry points. The runner's `runOnce` is not held here:
  *    the development pipeline command, on the test provider only, and the
  *    production worker's one pass (ADR-0245) call it, and no production start
@@ -105,7 +105,7 @@ describe("the capability exists but nothing runs it", () => {
         ".settleAttemptFailure(",
         ".findAttemptFailureCandidates(",
       ]) {
-        // Each assembly builds both and calls neither.
+        // Each assembly builds both and calls neither of the repository's entry points.
         if (name === DEVELOPMENT_ASSEMBLY && !banned.startsWith(".")) continue;
         if (name === PRODUCTION_ASSEMBLY && PRODUCTION_BUILDS.includes(banned)) continue;
         expect(`${name}: ${banned} ${text.includes(banned)}`).toBe(`${name}: ${banned} false`);

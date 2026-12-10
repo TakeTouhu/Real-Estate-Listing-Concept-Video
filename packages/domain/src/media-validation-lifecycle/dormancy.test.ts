@@ -8,18 +8,22 @@ import { describe, expect, it } from "vitest";
  * The dormancy claim moved with this phase and the assertions have to move with
  * it honestly. Production source is now *allowed* to contain a durable
  * lifecycle model, a repository, and a lifecycle runner — that is the whole
- * point of the phase. What the checks below still forbid, now that two worker
- * assemblies and the production worker's one pass (ADR-0245) exist: outside
- * the runner's own files and the package indexes, any production file but the
- * two assemblies (`DEVELOPMENT_ASSEMBLY` and `PRODUCTION_ASSEMBLY` below)
- * constructing the runner; outside the runner's own file, any but the
- * development pipeline command and the production pass calling a step's
- * `runOnce`, and any at all calling `runOne`; outside the storage barrels, any
- * but the two assemblies building the concrete media validator or its
- * `ffprobe` probe, and any but the development assembly, the production pass
- * and the probe's own module building the default process runner; a
- * scheduler, subprocess, network call, S3 client or environment read in the
- * lifecycle's own files; and a credential in the environment schema. No
+ * point of the phase. The checks below read the non-test sources
+ * `productionSources()` lists (`apps/web/src`, `apps/worker/src` and the
+ * database, video-provider, storage and domain packages), the lifecycle's own
+ * files and the environment schema; they do not read `apps/ops/src`, the rest
+ * of `packages/shared` or any other package. What they still forbid, now that
+ * two worker assemblies and the production worker's one pass (ADR-0245)
+ * exist: outside the runner's own files and the package indexes, any file
+ * they read but the two assemblies (`DEVELOPMENT_ASSEMBLY` and
+ * `PRODUCTION_ASSEMBLY` below) constructing the runner; outside the runner's
+ * own file, any but the development pipeline command and the production pass
+ * calling a step's `runOnce`, and any at all calling `runOne`; outside the
+ * storage barrels, any but the two assemblies building the concrete media
+ * validator or its `ffprobe` probe, and any but the development assembly, the
+ * production pass and the probe's own module building the default process
+ * runner; a scheduler, subprocess, network call, S3 client or environment read
+ * in the lifecycle's own files; and a credential in the environment schema. No
  * production start reaches the pass until a route exists (ADR-0237). The test
  * titles below are older than the assemblies and the pass; each test admits
  * this much.

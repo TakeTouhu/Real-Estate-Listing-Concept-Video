@@ -8,19 +8,22 @@ import { describe, expect, it } from "vitest";
  * This phase decides which paid renditions become a customer's video, so the
  * scope claim is the whole safety argument. Five claims:
  *
- * 1. **Dormancy, as far as the checks hold it.** Outside the repository's own
- *    file and its package's index, only the two worker assemblies
- *    (`DEVELOPMENT_ASSEMBLY` and `PRODUCTION_ASSEMBLY` below) may construct the
- *    plan repository or its runner (ADR-0104), and they build both by name and
- *    call neither; no production file may call the repository except that
- *    runner, and no file under `apps/web/src` or `apps/worker/src` may name any
- *    of the six names the entry-point test lists, but for those two
- *    constructors in the two assemblies. The runner's `runOnce` is not held
- *    here: the development pipeline command, on the test provider only, and
- *    the production worker's one pass (ADR-0245) call it, and no production
- *    start reaches the pass until a route exists (ADR-0237). The test titles
- *    below are older than the assemblies and the pass; each test admits this
- *    much.
+ * 1. **Dormancy, as far as the checks hold it.** The checks read the non-test
+ *    sources `productionSources()` lists: `apps/web/src`, `apps/worker/src`,
+ *    `apps/ops/src` and the database, video-provider, storage, domain and
+ *    shared packages, and no other package. In what they read, outside the
+ *    repository's own file and its package's index, only the two worker
+ *    assemblies (`DEVELOPMENT_ASSEMBLY` and `PRODUCTION_ASSEMBLY` below) may
+ *    construct the plan repository or its runner (ADR-0104), and they build
+ *    both by name and call neither of the repository's entry points; no file
+ *    they read may call the repository except that runner, and no non-test
+ *    file under `apps/web/src` or `apps/worker/src` may name any of the six
+ *    names the entry-point test lists, but for those two constructors in the
+ *    two assemblies. The runner's `runOnce` is not held here: the development
+ *    pipeline command, on the test provider only, and the production worker's
+ *    one pass (ADR-0245) call it, and no production start reaches the pass
+ *    until a route exists (ADR-0237). The test titles below are older than the
+ *    assemblies and the pass; each test admits this much.
  * 2. **No composition.** Nothing here can reach `ffmpeg`, `ffprobe`, an object
  *    store, a provider or an HTTP client. Planning is database-only.
  * 3. **No normalization policy.** No codec, bitrate, frame rate, crop, padding
@@ -212,7 +215,7 @@ describe("the capability exists but nothing runs it", () => {
           "CompositionPlanRunner",
           "findCompositionPlanCandidates",
         ]) {
-          // Each assembly builds the runner and its repository, and calls neither.
+          // Each assembly builds the runner and its repository, and names neither entry point.
           const built = ["createDeliverableCompositionPlanRepository", "CompositionPlanRunner"];
           if ((name === DEVELOPMENT_ASSEMBLY || name === PRODUCTION_ASSEMBLY) && built.includes(banned)) continue;
           expect(`${name}:${banned}: ${text.includes(banned)}`).toBe(`${name}:${banned}: false`);
