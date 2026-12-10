@@ -39,9 +39,9 @@ stage:
    `NODE_ENV` values to say production (ADR-0237 Decision 4), and the
    two names are set before any client exists (`TODO.md`, "Set the
    two names for the app's own processes");
-3. copies the bundle stage's `/out` to `/app` by one line, `COPY
-   --from=bundle /out /app`: `worker.mjs`, the client's one folder and
-   its link, assembled as the ops image's (ADR-0246 Decision 3);
+3. copies the bundle stage's `/out` to `/app` by one `COPY` line:
+   `worker.mjs`, the client's one folder and its link, assembled as
+   the ops image's (ADR-0246 Decision 3);
 4. keeps the six images, their checksum list and the check where
    ADR-0176 Decision 4 put them;
 5. runs as `1000:1000`, with `ENTRYPOINT ["node", "/app/worker.mjs"]`
@@ -60,10 +60,11 @@ since no run reaches a client.
 The default is the bundle with no argument: the start file's
 arguments refusal, one line `worker arguments refused`, exit code 2.
 `pass` runs the start check, which refuses with exit code 4.
-`worker-image-check` is unchanged and runs by `--entrypoint
-worker-image-check`: given as a command it would reach the bundle as
-an argument and be refused (F6). The rest of ADR-0176 Decision 5
-stands: the user, the check's contents and its mode.
+`worker-image-check` is unchanged and runs as the entrypoint
+(`--entrypoint worker-image-check`): given as a command it would
+reach the bundle as an argument and be refused (F6). The rest of
+ADR-0176 Decision 5 stands: the user, the check's contents and its
+mode.
 
 ## Decision 3 — What CI proves
 
@@ -102,8 +103,10 @@ run but the one write to `/tmp` has a read-only root.
 
 ## Decision 4 — The three refusals (C-16, S8)
 
-Each is run with `--network none --read-only --tmpfs /tmp --cap-drop
-ALL --security-opt no-new-privileges`, must write exactly one line,
+Each is run with no network, a read-only root, a fresh `/tmp`, no
+capabilities and no new privileges (the options `--network none`,
+`--read-only`, `--tmpfs /tmp`, `--cap-drop ALL` and
+`--security-opt no-new-privileges`), must write exactly one line,
 and is read with `jq`, never by a match on part of the line:
 
 1. **No argument**: exit 2; the line, its time aside, is the
