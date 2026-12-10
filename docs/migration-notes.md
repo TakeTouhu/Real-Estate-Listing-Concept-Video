@@ -7146,3 +7146,25 @@ ignored; the selector answering with a moderator of its own. The
 typecheck, lint and unit tests passed, and so did the 80-column
 Markdown check. No database code changed, so the database tests were
 not needed; no page changed, so no end-to-end spec was run.
+
+## PT-21a1 — The free-retry allowance and its decision
+
+**Not applicable: no migration.** No schema changes.
+
+Safe with the previous build: yes.
+
+ADR-0250 records the change; `docs/api-changes-pt-21a1.md` lists it.
+The allowance, the closed codes and the decision are pure domain
+code: no table, column, value or setting is added, and nothing is
+counted or stored. Nothing calls them yet, so a deploy changes nothing
+a request does. **Rolling back** is a revert.
+
+**What was run.** Each change below was made once, the tests run, and
+the change put back; each failed one to three tests: the allowance
+compared with `>` for `>=`; the request's limit likewise; Premium
+mapped to Standard's plan; the unknown-submission, sibling, deleted
+Property, initial-request and already-decided conditions each
+dropped; a limit of 0 accepted. The typecheck, lint and unit tests
+passed, and so did the 80-column Markdown check. No database code
+changed, so the database tests were not needed; no page changed, so
+no end-to-end spec was run.

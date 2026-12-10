@@ -2713,6 +2713,15 @@ production, given or ambient, and unless `VIDEO_PROVIDER` is `fake`;
 the web app's `contentModeratorFor` hands it out there and a check
 that answers every request `UNAVAILABLE` everywhere else. Nothing
 calls it yet: the start takes it in PT-20b1. Still 13 checks.*
+*Amended in PT-21a1 — the free-retry allowance and its decision
+(ADR-0250, no migration; `docs/api-changes-pt-21a1.md`): `@app/domain`
+gives each Unit period's allowance, 3, 10 or 30, from the plan it
+froze alone, through a mapping from the schema's plan keys that a test
+holds to the schema; the closed outcomes and reasons; and the pure
+decision, which reads the candidate's facts and declines at the
+request's limit or the allowance. The limit is a required input with
+no default (Q3). Nothing counts, stores or runs it yet: PT-21a2 adds
+the table, PT-21b1 and PT-21b2 the step. Still 13 checks.*
 
 **The production scheduler is not activated by this phase.** Cloud Scheduler
 requires explicit CTO activation approval, and the timing values it needs —
